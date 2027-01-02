@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -286,7 +287,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest impl
 
     private HeadPipelineDetails headPipeline(MergeRequest change) {
         return Objects.requireNonNull(pullRequestRepository
-                .findHeadPipeline(change.getId())
+                .findHeadPipeline(savedWorkspace.getId(), change.getId())
                 .orElseThrow()
                 .details());
     }
@@ -302,7 +303,9 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest impl
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
         pr.setServerId(Objects.requireNonNull(provider.getId()));
-        return pullRequestRepository.save(pr);
+        var saved = pullRequestRepository.save(pr);
+        StoredWorkFixtures.selected(savedWorkspace.getId(), saved.getId());
+        return saved;
     }
 
     /** Delivers {@code event} on the connection route of the fixture workspace, as admission would. */

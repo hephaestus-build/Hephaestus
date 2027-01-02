@@ -1,4 +1,4 @@
-import type { Byline, ReadName, ReadInput, ReadResult } from "./work.ts";
+import type { PartFacts, ReadName, ReadInput, ReadResult } from "./work.ts";
 
 export type Some<T> = readonly [T, ...T[]];
 export interface Ref {
@@ -100,14 +100,18 @@ export interface Span {
 	to: number;
 }
 export type Quote = Span & { quote: string };
-export type Page = Span & {
-	id: string;
-	path: string;
-	text: string;
-	plain: string;
-	receipt: string;
-	byline?: Byline;
-};
+// The part that the page shows, the version of that part, and what the tool says about it.
+export type Page = Span &
+	PartFacts & {
+		id: string;
+		path: string;
+		text: string;
+		plain: string;
+		receipt: string;
+		partType: string;
+		partKey: string;
+		version: string;
+	};
 interface Omission {
 	source?: string;
 	reason: Reason;

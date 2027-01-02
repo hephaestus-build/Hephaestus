@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.CommitMessages;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;

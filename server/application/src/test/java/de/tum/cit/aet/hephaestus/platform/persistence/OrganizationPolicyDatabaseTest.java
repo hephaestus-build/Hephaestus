@@ -8,11 +8,9 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +31,6 @@ class OrganizationPolicyDatabaseTest {
             entry("learning_catalog_entry", "The installation offers one catalog to every organization."),
             entry("connection_public_address", "The installation publishes one callback address."),
             entry("database_restore", "A restore applies to the whole database."),
-            entry("emergency_stop", "The operator can stop the installation."),
             entry("event_publication", "the handler binds the organization before it reads"),
             entry(
                     "organization_erasure",
@@ -83,59 +80,6 @@ class OrganizationPolicyDatabaseTest {
                         "github.repository",
                         "account_export",
                         "sync_job");
-    }
-
-    @Test
-    void aStopSilencesAllOrganizationsWithoutCopyingTheActorAcrossHosts() {
-        var database = TestDatabaseCleanup.createMigratedDatabase("organization_stop");
-        var owner = PostgreSQLTestContainer.ownerJdbc(database);
-        owner.execute("""
-                INSERT INTO organization (id, host, name) VALUES
-                    (1, 'one.example.test', 'One'), (2, 'two.example.test', 'Two'), (3, 'three.example.test', 'Three'),
-                    (4, 'four.example.test', 'Four');
-                INSERT INTO account (organization_id, id, display_name) VALUES (1, 41, 'Sam');
-                INSERT INTO silent_mode (organization_id, engaged, reason) VALUES
-                    (1, false, NULL), (2, false, NULL), (3, true, 'Maintenance');
-                INSERT INTO public_usage_policy (organization_id) VALUES (1), (2);
-                """);
-        var app = PostgreSQLTestContainer.asApplication(database);
-        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
-            var jdbc = new JdbcTemplate(source);
-            jdbc.execute("SET hephaestus.organization_id = '1'");
-            assertThat(jdbc.queryForList("SELECT organization_id FROM silent_mode", Long.class))
-                    .containsExactly(1L);
-            assertThat(jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = true"))
-                    .isOne();
-            assertThatThrownBy(() -> jdbc.execute("SELECT public.audit_silent_stop(2, now(), NULL, 'Spoofed')"))
-                    .hasRootCauseInstanceOf(SQLException.class)
-                    .hasStackTraceContaining("permission denied");
-            var stop = "SELECT public.silence_organizations('Stopped', now(), 41, true)";
-            assertThatThrownBy(() -> jdbc.queryForObject(stop, Integer.class))
-                    .hasRootCauseInstanceOf(SQLException.class)
-                    .hasMessageContaining("A restore or an emergency stop must be active.");
-            owner.execute("UPDATE emergency_stop SET engaged = true, stopped_at = now()");
-            // An admin's stop is not a restore, so it cannot write an event without an organization.
-            assertThatThrownBy(() -> jdbc.execute("SELECT public.audit_restore_stop(now())"))
-                    .hasStackTraceContaining("permission denied");
-            assertThatThrownBy(() -> jdbc.queryForObject("SELECT public.record_stop_after_restore()", Long.class))
-                    .hasMessageContaining("A restore and an emergency stop must be active.");
-            assertThat(jdbc.queryForObject(stop, Integer.class)).isEqualTo(2);
-            assertThat(owner.queryForList("""
-                    SELECT concat_ws(':', organization_id, reason, changed_by_account_id)
-                    FROM silent_mode WHERE engaged ORDER BY organization_id
-                    """, String.class))
-                    .containsExactly("1:Stopped:41", "2:Stopped", "3:Maintenance", "4");
-            var actors = """
-                    SELECT concat_ws(':', organization_id, acting_account_id)
-                    FROM auth_event WHERE event_type = 'SILENT_MODE_CHANGED' ORDER BY organization_id
-                    """;
-            assertThat(owner.queryForList(actors, String.class)).containsExactly("1:41", "2");
-            var revisions = owner.queryForList("SELECT revision FROM silent_mode", UUID.class);
-            assertThat(jdbc.queryForObject(stop, Integer.class)).isZero();
-            assertThat(owner.queryForList("SELECT revision FROM silent_mode", UUID.class))
-                    .doesNotContainAnyElementsOf(revisions);
-            assertThat(owner.queryForList(actors, String.class)).containsExactly("1:41", "2");
-        }
     }
 
     @Test

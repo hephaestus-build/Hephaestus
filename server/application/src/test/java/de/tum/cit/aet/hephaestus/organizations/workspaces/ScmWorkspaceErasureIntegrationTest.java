@@ -229,8 +229,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(sweep(retention)).isZero();
         assertThat(mirror).isDirectory();
 
-        assertThat(WorkFixtures.withdraw(
-                        workspaceId, Objects.requireNonNull(tenantA.getMembershipConnectionId()), item))
+        assertThat(WorkFixtures.withdraw(workspaceId, WorkspaceTestFixtures.connectionOf(tenantA), item))
                 .isTrue();
         assertThat(sweep(retention)).isEqualTo(1);
         assertThat(mirror).doesNotExist();
@@ -260,7 +259,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         var repository = repositoryRepository.findById(repositoryId).orElseThrow();
         return WorkFixtures.supply(
                         workspace.getId(),
-                        Objects.requireNonNull(workspace.getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(workspace),
                         new ItemKind(ItemKind.GITHUB_REPOSITORY),
                         repository.getNativeId().toString(),
                         null)
@@ -627,7 +626,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private void persistMonitor(Workspace workspace, Repository repository) {
         var row = new ConnectedRepository();
         row.setWorkspaceId(workspace.getId());
-        row.setConnectionId(Objects.requireNonNull(workspace.getMembershipConnectionId()));
+        row.setConnectionId(WorkspaceTestFixtures.connectionOf(workspace));
         row.setServerId(repository.getServerId());
         row.setNameWithOwner(repository.getNameWithOwner());
         row.setNativeId(repository.getNativeId());
@@ -636,7 +635,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     private Connection source(Workspace tenant) {
         return connectionRepository
-                .findByIdAndWorkspaceId(Objects.requireNonNull(tenant.getMembershipConnectionId()), tenant.getId())
+                .findByIdAndWorkspaceId(WorkspaceTestFixtures.connectionOf(tenant), tenant.getId())
                 .orElseThrow();
     }
 

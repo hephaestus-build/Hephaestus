@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExemption;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;
@@ -162,7 +162,7 @@ public class GitLabTokenRotationClient {
     public RotatedToken rotateToken(Credentials creds, LocalDate expiresAt) {
         requireNoTransaction();
 
-        // The caller asked Silent Mode and the public address before it decided to rotate.
+        // The caller asked the restore hold and the public address before it decided to rotate.
         JsonNode response = gitlab.ofToken(creds.serverUrl(), creds.token())
                 .send(
                         REQUEST_TIMEOUT,

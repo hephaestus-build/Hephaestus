@@ -46,8 +46,8 @@ const reply = z.object({
 			status: z.literal("complete"),
 			query: z.object({
 				op: z.literal("open"),
-				part: z.enum(["discussion", "comments"]),
-				member: z.string(),
+				partType: z.literal("comment"),
+				partKey: z.string(),
 			}),
 		}),
 		pages: z.array(z.object({ lines: z.array(z.tuple([z.number(), z.string()])) })),
@@ -57,7 +57,7 @@ export interface CourseQuestion {
 	text: string;
 	filter: string;
 	kind: string;
-	part: string;
+	partType: string;
 	title: string;
 	answer: string;
 	link: string;
@@ -73,7 +73,7 @@ const found = z.object({ state: z.literal("candidates"), items: z.array(hit) });
 const opened = z.object({
 	state: z.literal("opened"),
 	item: z.string(),
-	part: z.string(),
+	partType: z.string(),
 	content: z.array(z.object({ content: z.string() })),
 });
 
@@ -87,7 +87,7 @@ function questionModel(question: CourseQuestion) {
 		},
 		text: question.text,
 		answer({ messages, tools, stream }: z.infer<typeof request>) {
-			const { kind, filter, part, title, answer, link } = question;
+			const { kind, filter, partType, title, answer, link } = question;
 			if (stage === "question") {
 				stage = "find";
 				return completion(stream, tools, { name: "find", args: { kind, filter } });
@@ -107,12 +107,12 @@ function questionModel(question: CourseQuestion) {
 				assert.ok(match);
 				item = match.item;
 				stage = "open";
-				return completion(stream, tools, { name: "open", args: { item: match.item, part } });
+				return completion(stream, tools, { name: "open", args: { item: match.item, partType } });
 			}
 			assert.equal(stage, "open");
 			const read = opened.parse(value);
 			assert.equal(read.item, item);
-			assert.equal(read.part, part);
+			assert.equal(read.partType, partType);
 			assert.ok(read.content.some((row) => row.content.includes(answer)));
 			stage = "done";
 			return completion(stream, tools, { name: "reply", args: { text: `${answer} ${link}` } });
@@ -129,7 +129,6 @@ export interface CourseExample {
 	objection: string;
 	comment: string;
 	correction: string;
-	discussion: "discussion" | "comments";
 	/** Words from a comment that the first Review must receive. */
 	context?: string;
 	frameImage?: string;
@@ -286,7 +285,10 @@ export class CourseModel {
 			const item = reads[0]?.receipt.pin.work;
 			assert.ok(item !== undefined && item.length > 0 && first.includes(this.example.place));
 			this.reviewStage = "image";
-			return { name: "open", args: { item, part: "image", member: this.example.place } };
+			return {
+				name: "open",
+				args: { item, partType: "node", partKey: this.example.place, as: "picture" },
+			};
 		}
 		if (this.reviewStage === "review" || this.reviewStage === "image") {
 			if (this.reviewStage === "image") {
@@ -298,17 +300,16 @@ export class CourseModel {
 			return { name: "respond", args };
 		}
 		const { instruction, evidence: reads } = recheckInput.parse(JSON.parse(first));
-		const member = /Read reply (?<member>\S+) in thread /u.exec(instruction)?.groups?.member;
+		const partKey = /Read reply (?<key>\S+) in thread /u.exec(instruction)?.groups?.key;
 		const item = reads[0]?.receipt.pin.work;
-		assert.ok(member !== undefined && item !== undefined);
+		assert.ok(partKey !== undefined && item !== undefined);
 		if (this.reviewStage === "recheck") {
 			this.reviewStage = "objection";
-			return { name: "open", args: { item, part: this.example.discussion, member } };
+			return { name: "open", args: { item, partType: "comment", partKey } };
 		}
 		assert.ok(this.reviewStage === "objection" && second !== undefined);
 		const { result } = reply.parse(JSON.parse(second));
-		assert.equal(result.receipt.query.member, member);
-		assert.equal(result.receipt.query.part, this.example.discussion);
+		assert.equal(result.receipt.query.partKey, partKey);
 		assert.ok(
 			result.pages.some((page) =>
 				page.lines.some(([, line]) => line.includes(this.example.objection)),

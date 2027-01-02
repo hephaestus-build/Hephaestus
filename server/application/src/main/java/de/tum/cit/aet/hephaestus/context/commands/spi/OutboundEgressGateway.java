@@ -5,7 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Marks a reviewed adapter that enforces Silent Mode before external delivery writes. */
+/** Marks a reviewed adapter that enforces the restore hold before external delivery writes. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface OutboundEgressGateway {}

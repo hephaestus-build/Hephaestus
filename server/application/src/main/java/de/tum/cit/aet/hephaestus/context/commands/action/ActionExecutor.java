@@ -481,9 +481,9 @@ public class ActionExecutor implements SmartLifecycle {
     }
 
     /**
-     * The result of an action that its workspace, an earlier silent mode or the provider of its tool stops now; null when
+     * The result of an action that its workspace, a previous restore hold or the provider of its tool stops now; null when
      * it may run. The workspace decides first, so an admin's pause withholds an action also while the provider pauses the
-     * tool. While silent mode is on, the adapter decides.
+     * tool. During recovery the executor cannot claim new work.
      *
      * @param mayHaveWritten a write of the action may have reached the provider, and no readback settled it
      */
@@ -505,7 +505,7 @@ public class ActionExecutor implements SmartLifecycle {
         }
         if (!mayHaveWritten
                 && adapter.whileInactive(claim.idempotencyKey(), payload) == InactiveWorkspace.WITHHELD
-                && store.silencedSinceQueued(claim.id())) return new ActionResult.Cancelled(ActionStopReason.SILENCED);
+                && store.queuedBeforeRelease(claim.id())) return new ActionResult.Cancelled(ActionStopReason.SILENCED);
         return adapter instanceof ToolActionAdapter tool && tool.toolPaused(workspace, payload)
                 ? new ActionResult.ToolPaused(UNTIL_RESUME)
                 : null;

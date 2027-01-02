@@ -7,7 +7,6 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
@@ -50,8 +49,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
         lenient().when(options.all()).thenReturn(List.of(descriptor));
-        var core = new SourceKind("scm.pull-request.core");
-        lenient().when(catalog.requireSource(core)).thenReturn(new ReviewPart(core, "description", "Details", false));
         lenient().when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
         lenient().when(descriptor.reviewable()).thenReturn(true);
         lenient().when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
@@ -70,13 +67,13 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var designs = new PracticeDefinitionValidator(sources, items);
         var kind = new PracticeKind("design");
         var submitted = design("design.work.elements", false);
-        var connected = design("design.file.pages", true);
+        var connected = design("design.file.node", true);
         designs.validate(10L, kind, submitted);
         designs.validate(kind, connected);
         assertThatThrownBy(() -> designs.validate(10L, kind, connected)).isInstanceOf(InvalidInputException.class);
         var file = mock(WorkDeclarations.Declaration.class);
         when(file.kind()).thenReturn(FigmaFileDescriptor.FILE);
-        when(file.sources()).thenReturn(Set.of(new SourceKind("design.file.pages"), new SourceKind("design.content")));
+        when(file.sources()).thenReturn(Set.of(new SourceKind("design.file.node"), new SourceKind("design.content")));
         when(file.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
         when(sources.connected(10L)).thenReturn(List.of(file));
         designs.validate(10L, kind, connected);
@@ -84,37 +81,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         designs.validate(10L, kind, design("design.content", true));
         assertThatThrownBy(() -> designs.validate(10L, kind, design("design.work.elements", true)))
                 .isInstanceOf(InvalidInputException.class);
-    }
-
-    @Test
-    void acceptsOneFrameOnlyAsOptionalEvidenceAlongsideTheFile() {
-        var items = new ItemDescriptorRegistry(List.of(new FigmaFileDescriptor()));
-        var designs = new PracticeDefinitionValidator(sources, items);
-        var kind = new PracticeKind("design");
-        var file = mock(WorkDeclarations.Declaration.class);
-        when(file.kind()).thenReturn(FigmaFileDescriptor.FILE);
-        when(file.sources()).thenReturn(items.sourcesFor("figma.file"));
-        when(file.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
-        when(sources.connected(10L)).thenReturn(List.of(file));
-        var original = design("design.file.pages", true);
-        for (var part : List.of("design.file.frame", "design.file.image")) {
-            for (var need : ReadNeed.values()) {
-                var definition = withReads(
-                        original,
-                        new PracticeReads(List.of(
-                                original.reads().sources().getFirst(),
-                                new PracticeReadSource(new SourceKind(part), need))));
-                if (need == ReadNeed.OPTIONAL) {
-                    designs.validate(kind, definition);
-                    designs.validate(10L, kind, definition);
-                } else {
-                    assertThatThrownBy(() -> designs.validate(kind, definition))
-                            .isInstanceOf(InvalidInputException.class);
-                    assertThatThrownBy(() -> designs.validate(10L, kind, definition))
-                            .isInstanceOf(InvalidInputException.class);
-                }
-            }
-        }
     }
 
     private static PracticeDefinition design(String part, boolean connected) {

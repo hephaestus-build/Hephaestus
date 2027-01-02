@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -232,6 +231,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */
     private void raise(List<UUID> ours) {
+        // A live lease from another test would also keep this hold up.
+        jdbc.update(
+                "UPDATE agent_action SET leased_until = now() - interval '1 second' "
+                        + "WHERE state = 'EXECUTING' AND NOT (CAST(id AS text) = ANY (string_to_array(?, ',')))",
+                String.join(",", ours.stream().map(UUID::toString).toList()));
         barrier.raise();
         jdbc.update(
                 "UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
@@ -245,7 +249,18 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 "UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,"
                         + " check_leased_until = NULL, check_token = NULL WHERE ended_at IS NULL AND restore_outcome IS NOT NULL");
         jdbc.update("DELETE FROM restore_barrier");
-        SilentModeRows.remove(fixtureSql);
+    }
+
+    @Test
+    void shouldBlockACommentFromBeforeTheReleaseEvenAfterWorkResumes() {
+        var before = Instant.EPOCH;
+        assertThat(barrier.allowsSendFor(before)).isTrue();
+        var held = barrier.raise().heldSince();
+        assertThat(barrier.allowsSendFor(held.plusSeconds(60))).isFalse();
+        jdbc.update("UPDATE restore_barrier SET lifted_at=?, lift_counts='{}' WHERE id=1", Timestamp.from(held));
+        assertThat(barrier.allowsSendFor(before)).isFalse();
+        assertThat(barrier.allowsSendFor(held)).isFalse();
+        assertThat(barrier.allowsSendFor(held.plusNanos(1000))).isTrue();
     }
 
     @UnboundEntryPoint
@@ -397,7 +412,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(removal)).containsEntry("state", "CANCELLED");
     }
 
-    /** Nothing can have been sent for it, so it holds no lift, and it ends as withdrawn after the lift. */
+    /** A withdrawn action needs no check, but its live attempt must end before confirmation. */
     @Test
     void shouldNotCheckAnActionThatItsOwnerWithdrewBeforeTheBarrier() {
         String lane = "lane:" + UUID.randomUUID();
@@ -409,8 +424,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", null);
-        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isFalse();
         jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(store.findStale(1000)).contains(id);
         store.endStale(id, ended -> {});
         assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
@@ -1101,6 +1117,31 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(store.settle(attempt, result, ends::add)).isPresent();
 
         assertPendingThenSentOnce(id, marked);
+    }
+
+    /** The check can answer before the wait of the last attempt is over, and then the next claim comes early. */
+    @Test
+    void shouldEndTheWaitOfAnActionThatIsClaimedAfterAnEarlyCheck() {
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                SlackMessageAdapter.NOTICE,
+                workspace(),
+                "lane:" + UUID.randomUUID(),
+                "restore:" + UUID.randomUUID() + ":KNOWN",
+                payload("absent"),
+                new ActionRequest.Options(null, 1, null, null, fixtureScope(SlackMessageAdapter.NOTICE))));
+        ActionStore.Claim attempt = beginWrite(id);
+        raise(List.of(id));
+        assertThat(store.settle(attempt, new ActionResult.Reread(Duration.ofMinutes(5)), ends::add))
+                .isPresent();
+        script.put("absent", new CheckResult.Absent());
+        restoreChecks().run(claimCheck(id));
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
+        String waits = "SELECT next_attempt_at > updated_at FROM agent_action WHERE id = ?";
+        assertThat(jdbc.queryForObject(waits, Boolean.class, id)).isTrue();
+
+        assertThat(store.claim(1000, LEASE)).extracting(ActionStore.Claim::id).contains(id);
+
+        assertThat(jdbc.queryForObject(waits, Boolean.class, id)).isFalse();
     }
 
     @Test

@@ -222,8 +222,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, ofExclusive);
 
         var ended = connections
-                .findByIdAndWorkspaceId(
-                        Objects.requireNonNull(departing.getMembershipConnectionId()), departing.getId())
+                .findByIdAndWorkspaceId(WorkspaceTestFixtures.connectionOf(departing), departing.getId())
                 .orElseThrow();
         OrganizationJobs.workspace(departing.getId())
                 .run(() -> transactions.executeWithoutResult(status -> disconnects.erase(new WorkspaceConnectionRef(

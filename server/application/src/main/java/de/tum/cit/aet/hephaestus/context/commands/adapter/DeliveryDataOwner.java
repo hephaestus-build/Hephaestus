@@ -16,7 +16,6 @@ import tools.jackson.databind.ObjectMapper;
 final class DeliveryDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ActionPersonDataCatalog action;
-    private final SilentModePersonDataCatalog silentMode;
     private final DeliveryPersonData notifications;
     private final ObjectMapper mapper;
 
@@ -24,12 +23,10 @@ final class DeliveryDataOwner implements DataOwner {
             PersonDataRows operations,
             ObjectMapper mapper,
             ActionPersonDataCatalog action,
-            SilentModePersonDataCatalog silentMode,
             DeliveryPersonData notifications) {
-        local = OwnedStores.of(operations, action, notifications, silentMode);
+        local = OwnedStores.of(operations, action, notifications);
         this.mapper = mapper;
         this.action = action;
-        this.silentMode = silentMode;
         this.notifications = notifications;
     }
 
@@ -47,10 +44,7 @@ final class DeliveryDataOwner implements DataOwner {
     public Result erase(Removal removal) {
         switch (removal) {
             case EraseActions account -> action.eraseAccount(account.accountId());
-            case EraseReferences account -> {
-                silentMode.eraseAccount(account.accountId());
-                notifications.eraseAccount(account.accountId());
-            }
+            case EraseReferences account -> notifications.eraseAccount(account.accountId());
             default -> {
                 return local.erase(removal);
             }

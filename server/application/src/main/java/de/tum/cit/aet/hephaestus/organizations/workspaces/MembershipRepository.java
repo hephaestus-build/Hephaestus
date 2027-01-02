@@ -290,11 +290,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            joined_at,left_at,last_left_at,
-            listed_by_connection_ids,joined_directly)
+            joined_at,left_at,last_left_at,joined_directly)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            joined_at,left_at,last_left_at,
-            listed_by_connection_ids,joined_directly
+            joined_at,left_at,last_left_at,joined_directly
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -309,8 +307,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
             last_left_at=GREATEST(membership.last_left_at,EXCLUDED.last_left_at),
-            listed_by_connection_ids=ARRAY(SELECT DISTINCT id FROM unnest(
-                membership.listed_by_connection_ids || EXCLUDED.listed_by_connection_ids) id ORDER BY id),
             joined_directly=membership.joined_directly OR EXCLUDED.joined_directly
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
@@ -373,19 +369,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Membership> lockByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
-    /** The current members who would leave if this connection gave them no more. */
+    /** The current members among these accounts whom neither an owner role nor an invitation holds. */
     @Query(value = """
         SELECT count(*) FROM membership
         WHERE workspace_id = :workspaceId AND left_at IS NULL AND role <> 'OWNER' AND NOT joined_directly
-          AND listed_by_connection_ids = ARRAY[CAST(:connectionId AS bigint)]
+          AND account_id = ANY(CAST(:accountIds AS bigint[]))
         """, nativeQuery = true)
-    long countHeldOnlyBy(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
-
-    @Query(value = """
-        SELECT EXISTS (SELECT FROM membership
-            WHERE workspace_id = :workspaceId AND left_at IS NULL AND :connectionId = ANY(listed_by_connection_ids))
-        """, nativeQuery = true)
-    boolean existsListedBy(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+    long countHeldByConnections(@Param("workspaceId") long workspaceId, @Param("accountIds") Long[] accountIds);
 
     interface JoiningCount {
         long getListed();

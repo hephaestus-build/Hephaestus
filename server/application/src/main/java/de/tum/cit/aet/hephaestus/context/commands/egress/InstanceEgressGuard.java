@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.commands.egress;
 
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -14,8 +12,6 @@ import org.springframework.stereotype.Component;
 @Slf4j
 class InstanceEgressGuard implements OutboundEgressGuard {
 
-    private final EmergencyStop emergencyStop;
-    private final SilentModeQuery silentModeQuery;
     private final RestoreBarrier restoreBarrier;
 
     @Override
@@ -37,12 +33,9 @@ class InstanceEgressGuard implements OutboundEgressGuard {
     private Decision decide(String operation) {
         final boolean engaged;
         try {
-            engaged = emergencyStop.isOn() || silentModeQuery.isSilentModeEngaged() || restoreBarrier.isUp();
+            engaged = restoreBarrier.isUp();
         } catch (RuntimeException e) {
-            log.error(
-                    "Outbound operation blocked: emergency stop, Silent Mode or restore barrier unavailable, operation={}",
-                    operation,
-                    e);
+            log.error("Outbound operation blocked: restore hold unavailable, operation={}", operation, e);
             return new Decision(false, e);
         }
         if (engaged) {

@@ -77,7 +77,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubApp(1L, 7L)));
 
         assertThat(adapter.activeSources(WORKSPACE))
-                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com"));
+                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com", false));
     }
 
     @Test
@@ -98,8 +98,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(gitHubApp(1L, 7L), gitLab(2L, 3L, SELF_HOSTED_GITLAB)));
         assertThat(adapter.activeSources(WORKSPACE))
                 .containsExactly(
-                        new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com"),
-                        new ConnectedProvider.Provider(2L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB));
+                        new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com", false),
+                        new ConnectedProvider.Provider(2L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB, false));
     }
 
     @Test
@@ -251,7 +251,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubToken(1L, "https://ghe.example.org")));
 
         assertThat(adapter.activeSources(WORKSPACE))
-                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://ghe.example.org"));
+                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://ghe.example.org", false));
     }
 
     @Test

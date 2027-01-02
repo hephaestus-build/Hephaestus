@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.Feedb
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.PostedCopyCorrector;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
@@ -154,7 +154,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         List.of(writer),
                         corrector,
                         new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
-                        mock(SilentModeQuery.class),
+                        mock(RestoreHold.class),
                         Clock.systemUTC(),
                         mock(EarlierCommentReadback.class)),
                 writer);

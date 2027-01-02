@@ -79,9 +79,10 @@ public class FeedbackCopyCleanupCustody {
         }
     }
 
+    /** A send that waits for its next readback keeps its claim, but it writes nothing until then. */
     private boolean running(long workspaceId, UUID feedbackId) {
         return actions.newestWithKeyPrefix(workspaceId, FeedbackSendQueue.ownerPrefix(feedbackId))
-                .filter(send -> send.state() == ActionState.EXECUTING)
+                .filter(send -> send.state() == ActionState.EXECUTING && !send.rereading())
                 .isPresent();
     }
 

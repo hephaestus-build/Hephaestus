@@ -60,12 +60,7 @@ import { readInventory } from "./commit-image-lock.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
 import { ROLL_BRIEF, ROLL_ECHO, ROLL_HOLD } from "./lib/capacity-replay.ts";
-import {
-	bindReplayModel,
-	releaseSilentMode,
-	syntheticApi,
-	syntheticSession,
-} from "./lib/capacity-seed.ts";
+import { bindReplayModel, syntheticApi, syntheticSession } from "./lib/capacity-seed.ts";
 import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { resolveCiTool } from "./lib/ci-tool-resolver.ts";
 import { claimDevNamespace, DEV_OWNER, ownsDevNamespace } from "./lib/dev-namespace.ts";
@@ -2073,17 +2068,6 @@ async function slackTurn(base: string, token: string): Promise<void> {
 		},
 		(names) => names.size > 0,
 	);
-	// A release starts with Silent Mode on, which suppresses every outbound post. The instance admin releases it through
-	// the API, as an operator does. This release has no real provider: its only outbound targets are the two fakes.
-	// Silent Mode stays on for the app turn, which posts nothing outward, and a regression that silences the reply
-	// again still ends the wait at once (`FAILED`).
-	const engaged = await releaseSilentMode(base, token);
-	report([
-		{
-			claim: "Silent Mode is released before the Slack message",
-			failure: engaged ? "the instance settings still show it engaged" : undefined,
-		},
-	]);
 	const { registration, signingSecret } = await registerSlackApp(
 		syntheticApi(base, token),
 		`/workspaces/${ROLL_WORKSPACE}`,

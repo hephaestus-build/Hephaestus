@@ -64,13 +64,13 @@ const work: Work = {
 	revision: pin.revision,
 	reads: [{ partType: "comment", required: true }],
 	criteria: [clarity, open],
-	names: { comment: "discussion" },
+	names: { comment: "comment" },
 	earlier: [],
 };
 function reply(q: Query, complete: boolean): PinnedRead {
 	const id = JSON.stringify(q);
 	const members = Object.keys(bodies);
-	const scope = "part" in q ? q.part : "items";
+	const scope = ("partType" in q ? q.partType : undefined) ?? "items";
 	const base = { id, pin, scope, query: q, scanned: 3, matches: 3 };
 	const receipt = complete
 		? { ...base, total: 3, status: "complete" as const, omitted: [] as const }
@@ -86,20 +86,27 @@ function reply(q: Query, complete: boolean): PinnedRead {
 		common: "",
 		instructions: "",
 		filterHelp: "",
-		parts: {},
+		partTypes: {},
 		relations: {},
-		part: scope,
+		partType: scope,
 	};
 	if (q.op === "search") {
 		// Without the version of the part, the tools refuse to list it.
 		assert.equal(q.version, "v");
-		const items = members.map((member) => ({ ...address, member, version: `v-${member}` }));
+		const items = members.map((member) => ({
+			...address,
+			partKey: member,
+			version: `v-${member}`,
+		}));
 		return { receipt, pages: [], result: { state: "candidates", items } };
 	}
 	const pages = members.map((member) => ({
 		id: `${id}.${member}`,
 		receipt: id,
-		path: `${member}:body`,
+		path: member,
+		partType: scope,
+		partKey: member,
+		version: "v",
 		source: `part:${member}`,
 		revision: "v",
 		from: 1,
@@ -345,10 +352,7 @@ void test("a question that a person answered is asked again, with that answer an
 		assert.ok(
 			checking.io
 				.receipts()
-				.some(
-					({ query }) =>
-						query.op === "open" && "member" in query && query.member === evidence[0]?.partKey,
-				),
+				.some(({ query }) => query.op === "open" && query.partKey === evidence[0]?.partKey),
 		);
 	}
 });
@@ -419,7 +423,7 @@ void test("a path that is too long or cannot be read closes no other file", asyn
 	const checking = new Checking(
 		{
 			...work,
-			names: { changed_file: "change" },
+			names: { changed_file: "changed_file" },
 			reads: [{ partType: "changed_file", required: true }],
 			criteria: [{ ...clarity, subject: "changed_file" }],
 		},
@@ -427,16 +431,17 @@ void test("a path that is too long or cannot be read closes no other file", asyn
 			read: async (q) => {
 				const id = JSON.stringify(q);
 				const count = q.op === "search" ? files.length : 1;
-				const base = { id, pin, scope: "change", query: q, scanned: count, matches: count };
+				const base = { id, pin, scope: "changed_file", query: q, scanned: count, matches: count };
 				const whole = { ...base, total: count, status: "complete" as const, omitted: [] as [] };
 				const about = { item: pin.work, kind: "pull", common: "", instructions: "" };
-				const address = { ...about, filterHelp: "", parts: {}, relations: {}, part: "change" };
+				const kind = { ...about, filterHelp: "", partTypes: {}, relations: {} };
+				const address = { ...kind, partType: "changed_file" };
 				if (q.op === "search") {
 					receipts.push(whole);
-					const items = files.map((member) => ({ ...address, member, version: "v" }));
+					const items = files.map((partKey) => ({ ...address, partKey, version: "v" }));
 					return { receipt: whole, pages: [], result: { state: "candidates", items } };
 				}
-				const member = "member" in q ? (q.member ?? "") : "";
+				const member = ("partKey" in q ? q.partKey : undefined) ?? "";
 				opened.push(member);
 				if (member !== fits) {
 					const receipt = {
@@ -452,8 +457,25 @@ void test("a path that is too long or cannot be read closes no other file", asyn
 				const line = { source: id, revision: "v", from: 1, to: 1, text: "x();", plain: "x();" };
 				return {
 					receipt: whole,
-					pages: [{ ...line, id: "page", receipt: id, path: `${member}:patch` }],
-					result: { state: "opened", ...address, member, version: "v", evidence: "", content: [] },
+					pages: [
+						{
+							...line,
+							id: "page",
+							receipt: id,
+							path: member,
+							partType: "changed_file",
+							partKey: member,
+							version: "v",
+						},
+					],
+					result: {
+						state: "opened",
+						...address,
+						partKey: member,
+						version: "v",
+						evidence: "",
+						content: [],
+					},
 				};
 			},
 			receipts: () => receipts,
@@ -505,7 +527,7 @@ void test("a comment that a method leaves out is named as not selected", async (
 const rule = (one: ToldBy) => ({ by: "RULE", told: [one] }) as const;
 
 void test("a rule measures without a model, and cannot answer outside the criterion", async () => {
-	const whole = JSON.stringify({ op: "open", item: pin.work, part: "discussion" });
+	const whole = JSON.stringify({ op: "open", item: pin.work, partType: "comment" });
 	const told = {
 		subject: "item",
 		criterion: "open-threads",
@@ -564,7 +586,7 @@ const decision: Assigned = {
 };
 /** One file for each call, because both together are larger than what a call shows. */
 function large(): PinnedRead {
-	const read = reply({ op: "open", item: pin.work, part: "discussion" }, true);
+	const read = reply({ op: "open", item: pin.work, partType: "comment" }, true);
 	const [page] = read.pages;
 	assert.ok(page);
 	const pages = ["a.ts", "b.ts"].map((file) => {
@@ -652,7 +674,7 @@ const about = (page: number, quote: string, option: string) => ({
 
 void test("a question about requirements is answered once for each one that the work states", async () => {
 	const met: Assigned = { ...decision, key: "covered", requirement: "acceptance_criterion" };
-	const all = reply({ op: "open", item: pin.work, part: "discussion" }, true);
+	const all = reply({ op: "open", item: pin.work, partType: "comment" }, true);
 	let form: CheckForm | undefined;
 	const { checking, check } = world(
 		(asked) => {

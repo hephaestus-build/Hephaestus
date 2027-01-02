@@ -12,14 +12,14 @@ import type {
 
 export const meta = {
 	name: "Validate and escape untrusted input",
-	inputs: ["description", "change", "targets"],
+	inputs: ["text", "changed_file", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["description", "change"] as const;
+	const scopes = ["text", "changed_file"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -28,7 +28,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -50,7 +50,7 @@ export default (async (kit) => {
 	}
 
 	const parts = evidence
-		.filter((r) => r.receipt.scope === "change")
+		.filter((r) => r.receipt.scope === "changed_file")
 		.flatMap(({ receipt, pages }) => pages.map((page) => ({ id: page.id, page, receipt })));
 	const record = evidence[0]?.pages[0];
 

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
@@ -48,7 +48,7 @@ public class ProviderResourceCleanupDispatcher {
     private final ProviderResourceOperations coordination;
     private final ProviderResourceCleanups cleanups;
     private final InstanceWebhooks providerChanges;
-    private final SilentModeQuery silentMode;
+    private final RestoreHold restoreHold;
     private final PastedTokenHolders tokens;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -63,7 +63,7 @@ public class ProviderResourceCleanupDispatcher {
             ProviderResourceOperations coordination,
             ProviderResourceCleanups cleanups,
             InstanceWebhooks providerChanges,
-            SilentModeQuery silentMode,
+            RestoreHold restoreHold,
             PastedTokenHolders tokens,
             PlatformTransactionManager transactionManager,
             Clock clock,
@@ -73,7 +73,7 @@ public class ProviderResourceCleanupDispatcher {
         this.coordination = coordination;
         this.cleanups = cleanups;
         this.providerChanges = providerChanges;
-        this.silentMode = silentMode;
+        this.restoreHold = restoreHold;
         this.tokens = tokens;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -252,12 +252,10 @@ public class ProviderResourceCleanupDispatcher {
 
     /**
      * Whether the revocation of a pasted token has to wait. A restored copy of the database holds the tokens of the live
-     * server, and silent mode is what stops such a copy. A wait changes no row, so it costs no delay.
+     * server, and the restore hold is what stops such a copy. A wait changes no row, so it costs no delay.
      */
     private boolean mustWait(List<WorkspaceConnectionRef> owners) {
-        return !providerChanges.providerChangesAllowed()
-                || silentMode.isSilentModeEngaged()
-                || coordination.webhooksPending(owners);
+        return !providerChanges.providerChangesAllowed() || restoreHold.isUp() || coordination.webhooksPending(owners);
     }
 
     private List<WorkspaceConnectionRef> ownersOf(ProviderResourceOperation operation) {

@@ -7,17 +7,16 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITH
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitCommits;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestChecksSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReviewHold;
@@ -30,6 +29,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitChanges;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommits;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitFiles;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubWorkRequests;
@@ -41,6 +43,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -61,61 +64,88 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     private static final Pattern PATH =
             Pattern.compile("/([A-Za-z0-9_-]+/[A-Za-z0-9._-]+)/(pull|issues)/([1-9][0-9]{0,8})");
     private static final Pattern REVIEW = Pattern.compile("pullrequestreview-([1-9][0-9]{0,18})");
+    /** The key of the one text of an item. */
+    private static final String TEXT = "text";
+
+    private static final Declared FILE = new Declared(
+            "One file at the head commit, by its path. Search the files to find one.",
+            Set.of(Location.Form.LINES, Location.Form.TEXT),
+            false,
+            false);
+    private static final Declared CHANGED_FILE = new Declared(
+            "One changed file with its patch from base to head, by its path. An empty search lists the changed files.",
+            Set.of(Location.Form.LINES, Location.Form.TEXT),
+            false,
+            false);
     private static final Map<String, Kind> KINDS = Map.of(
             GITHUB_PULL_REQUEST,
                     new Kind(
                             "change",
-                            "Open the description or search the changed files.",
+                            "Open the pull request for its title and state, its text, or search the changed files.",
                             "Search by title, repository or #number.",
                             Map.of(
-                                    "description",
-                                    "Title and description",
-                                    "change",
-                                    "File patches at a head commit",
-                                    "commits",
-                                    "Read the commits from base to head, or open one by SHA",
-                                    "repository",
-                                    "Search files at the head commit and open one by path",
-                                    "checks",
-                                    "Check runs and statuses on the head commit, with the merge decision kept separate",
-                                    "reviews",
-                                    "Read the visible review decisions in submission order",
-                                    "discussion",
-                                    "Search comments or open one issue: or review: member"),
+                                    PartType.TEXT,
+                                    Declared.text("The description").own(),
+                                    PartType.CHANGED_FILE,
+                                    CHANGED_FILE,
+                                    PartType.COMMIT,
+                                    Declared.text("One commit from base to head, by its SHA"),
+                                    PartType.FILE,
+                                    FILE,
+                                    PartType.CI_JOB,
+                                    Declared.text(
+                                                    "One check run or status of the head commit. The answer for all of them has the merge decision")
+                                            .own(),
+                                    PartType.REVIEW,
+                                    Declared.text("One submitted review with its decision, in submission order")
+                                            .own()
+                                            .written(),
+                                    PartType.COMMENT,
+                                    Declared.text("One comment. Its key starts with issue: or review:")
+                                            .own()
+                                            .written()),
                             Map.of(
                                     "closes",
                                     "Issues this pull request closes",
-                                    "reviewOf",
-                                    "Submitted reviews of this pull request",
                                     "mentions",
                                     "Follow references in the title and description"),
-                            Set.of("description", "reviews", "checks", "discussion"),
-                            Set.of("discussion", "reviews", "commits"),
-                            Set.of(),
-                            List.of("Discussion", "Reviews", "Commits", "Files", "Checks")),
+                            List.of("Comments", "Reviews", "Commits", "Files", "Checks")),
+            // A submitted review is the part `review` of its pull request. This kind stays until no event names it.
             GITHUB_PULL_REQUEST_REVIEW,
                     new Kind(
                             "review",
                             "Open the submitted review to read its decision, words and reviewed commit.",
                             "Search by repository, pull request number, decision or review text.",
                             Map.of(
-                                    "description", "Submitted decision, reviewer, time and review body",
-                                    "discussion", "Inline comments submitted with this review",
-                                    "reviews", "The decision on this submission",
-                                    "change", "Changes at the reviewed commit",
-                                    "repository", "Files at the reviewed commit",
-                                    "checks", "Check runs and statuses at the reviewed commit"),
+                                    PartType.TEXT,
+                                    Declared.text("The words of the review").written(),
+                                    PartType.REVIEW,
+                                    Declared.text("The decision of this review, as the one review of this item")
+                                            .own()
+                                            .written(),
+                                    PartType.COMMENT,
+                                    Declared.text("One inline comment submitted with this review")
+                                            .own()
+                                            .written(),
+                                    PartType.CHANGED_FILE,
+                                    CHANGED_FILE.own(),
+                                    PartType.FILE,
+                                    FILE.own(),
+                                    PartType.CI_JOB,
+                                    Declared.text("One check run or status of the reviewed commit")
+                                            .own()),
                             Map.of("reviewOf", "Pull request this review was submitted on"),
-                            Set.of("discussion", "reviews", "checks", "repository", "change"),
-                            Set.of("description", "discussion", "reviews"),
-                            Set.of(),
                             List.of("Inline comments")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
                             "Open the issue or follow its closing pull requests.",
                             "Search by title, repository or #number.",
-                            Map.of("description", "Title and description", "discussion", "Issue comments"),
+                            Map.of(
+                                    PartType.TEXT,
+                                    Declared.text("The description"),
+                                    PartType.COMMENT,
+                                    Declared.text("One issue comment").own().written()),
                             Map.of(
                                     "closes",
                                     "Pull requests that close this issue",
@@ -129,10 +159,11 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                                     "Original issue or its duplicates",
                                     "mentions",
                                     "Follow references in the title and description"),
-                            Set.of("discussion"),
-                            Set.of("discussion"),
-                            Set.of(),
-                            List.of("Discussion")));
+                            List.of("Comments")));
+    /** What only a reader of the files of the repository can open. */
+    private static final Set<PartType> NEEDS_FILES =
+            Set.of(PartType.COMMIT, PartType.FILE, PartType.REVIEW, PartType.CHANGED_FILE, PartType.CI_JOB);
+
     private final GitFiles files;
     private final GitCommits commits;
     private final GitHubSelection selection;
@@ -237,9 +268,17 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                 new ProviderVersion(version.orElseThrow()), "github:" + subject.nodeId(), conversation.hex(), state));
     }
 
-    private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
+    private static boolean declared(Address address) {
         var kind = KINDS.get(address.kind());
-        if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
+        var type = address.partType().orElse(null);
+        return kind != null
+                && (type == null || kind.parts().containsKey(type))
+                && (!PartType.TEXT.equals(type)
+                        || address.partKey().filter(key -> !key.equals(TEXT)).isEmpty());
+    }
+
+    private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
+        if (!declared(address)) return Optional.empty();
         if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())) {
             // The live comparison and check rollup belong to the head, not an earlier reviewed commit.
             return submission(access, address)
@@ -249,31 +288,32 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                                     && parent.repositoryId() == review.repositoryId()
                                     && parent.version().equals(review.commit())));
         }
-        boolean comments = address.part().equals("discussion");
-        boolean needsFiles =
-                Set.of("commits", "repository", "reviews", "change", "checks").contains(address.part())
-                        || (comments
-                                && address.kind().equals(GITHUB_PULL_REQUEST)
-                                && address.member()
-                                        .map(member -> !member.startsWith("issue:"))
-                                        .orElse(true));
-        if (!needsFiles && !comments && address.member().isPresent()) return Optional.empty();
+        var type = address.partType().orElse(null);
+        boolean needsFiles = (type != null && NEEDS_FILES.contains(type))
+                || (PartType.COMMENT.equals(type)
+                        && address.kind().equals(GITHUB_PULL_REQUEST)
+                        && address.partKey()
+                                .map(key -> !key.startsWith("issue:"))
+                                .orElse(true));
         return selection
                 .one(access, address.item(), needsFiles)
                 .filter(row -> row.kind().equals(address.kind()));
     }
 
+    /**
+     * The review itself, its decision, its words and its inline comments. Its other parts are those of the reviewed
+     * commit.
+     */
     private static boolean submissionPart(Address address) {
         return GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())
-                && Set.of("description", "discussion", "reviews").contains(address.part());
+                && address.partType()
+                        .filter(type -> !Set.of(PartType.TEXT, PartType.REVIEW, PartType.COMMENT)
+                                .contains(type))
+                        .isEmpty();
     }
 
     private Optional<GitHubSelection.Submission> submission(ItemAccess<Scope> access, Address address) {
-        var kind = KINDS.get(address.kind());
-        if (kind == null
-                || !kind.parts().containsKey(address.part())
-                || (address.part().equals("description") && address.member().isPresent())) return Optional.empty();
-        return selection.submission(access, address.item());
+        return declared(address) ? selection.submission(access, address.item()) : Optional.empty();
     }
 
     @Override
@@ -300,109 +340,114 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
             });
         return selected(access, address).map(row -> {
             CapturedReferences.repository(row.repositoryId());
-            return "github:" + row.repositoryId() + ":" + address.part();
+            return "github:" + row.repositoryId() + ":"
+                    + address.partType().map(PartType::wire).orElse("item");
         });
     }
 
-    @Override
-    public Optional<String> sharedPart(String kind) {
-        if (!KINDS.containsKey(kind)) return Optional.empty();
-        return Optional.of(GITHUB_PULL_REQUEST.equals(kind) ? "change" : "description");
-    }
-
+    /**
+     * The item with its fields and people. The version is that of the item: the head commit of a pull request.
+     */
     private static ItemContent root(Work row) {
-        if (!GITHUB_PULL_REQUEST.equals(row.kind())) return description(row);
-        return new ItemContent(
-                row.id(),
-                row.version(),
-                List.of(new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
+        return new ItemContent(row.id(), row.version(), fields(row), people(row), Map.of());
     }
 
-    private static ItemContent description(Work row) {
-        var parts = new ArrayList<ItemContent.Part>();
-        parts.add(new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()));
-        parts.add(new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of()));
-        if (row.state() != null)
-            parts.add(new ItemContent.Part("state", ItemContent.Kind.TEXT, row.state(), List.of()));
-        if (row.createdAt() != null)
-            parts.add(new ItemContent.Part(
-                    "createdAt", ItemContent.Kind.TEXT, row.createdAt().toString(), List.of()));
-        if (row.closedAt() != null)
-            parts.add(new ItemContent.Part(
-                    "closedAt", ItemContent.Kind.TEXT, row.closedAt().toString(), List.of()));
+    private static Map<String, String> fields(Work row) {
+        var fields = new HashMap<String, String>();
+        fields.put("title", row.title());
+        if (row.state() != null) fields.put("state", row.state());
+        if (row.createdAt() != null) fields.put("createdAt", row.createdAt().toString());
+        if (row.closedAt() != null) fields.put("closedAt", row.closedAt().toString());
         if (row.mergedAt() != null) {
-            parts.add(new ItemContent.Part(
-                    "mergedAt", ItemContent.Kind.TEXT, row.mergedAt().toString(), List.of()));
+            fields.put("mergedAt", row.mergedAt().toString());
             if (row.mergedByAuthor() != null)
-                parts.add(new ItemContent.Part(
-                        "mergedByAuthor",
-                        ItemContent.Kind.TEXT,
-                        row.mergedByAuthor().toString(),
-                        List.of()));
+                fields.put("mergedByAuthor", row.mergedByAuthor().toString());
         }
-        return new ItemContent(row.id(), row.updated(), parts);
+        if (GITHUB_PULL_REQUEST.equals(row.kind())) {
+            fields.put("head", row.version());
+            if (row.base() != null) fields.put("base", row.base());
+        }
+        return fields;
     }
 
-    @Override
-    public Optional<String> discussionPart(String kind) {
-        return Optional.of("discussion");
+    private static List<ItemContent.Person> people(Work row) {
+        var people = new ArrayList<ItemContent.Person>();
+        for (var author : row.writers()) {
+            people.add(new ItemContent.Person(ItemContent.Person.AUTHOR, author, null));
+            if (row.mergedAt() != null && Boolean.TRUE.equals(row.mergedByAuthor()))
+                people.add(new ItemContent.Person(ItemContent.Person.MERGED_BY, author, null));
+        }
+        return people;
+    }
+
+    /** The fields change while the head commit stays. So the answer names their version. */
+    private static Answer item(Work row, Address address) {
+        if (address.version()
+                .filter(version -> !version.equals(row.version()) && !version.equals(row.updated()))
+                .isPresent()) return Gap.UNAVAILABLE;
+        return new Content(
+                new ItemContent(row.id(), row.updated(), fields(row), people(row), Map.of()),
+                row.writers(),
+                Optional.empty());
+    }
+
+    private static PartList text(Work row) {
+        return new PartList(
+                List.of(new ItemContent.Part(PartType.TEXT, TEXT, row.updated(), ItemContent.Format.TEXT, row.body())),
+                Map.of(TEXT, row.writers()),
+                Optional.empty());
     }
 
     /** The comments of a submitted review belong to its pull request, and they stay when the head moves. */
     @Override
-    public Optional<Messages> discussion(ItemAccess<Scope> access, Address address) {
+    public Optional<Messages> messages(ItemAccess<Scope> access, Address address) {
         if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind()))
             return submission(access, address)
-                    .flatMap(review -> discussion(
+                    .flatMap(review -> messages(
                             access,
-                            new Address(
-                                    GITHUB_PULL_REQUEST,
-                                    review.parent(),
-                                    address.part(),
-                                    Optional.empty(),
-                                    Optional.empty())));
+                            Address.item(GITHUB_PULL_REQUEST, review.parent()).parts(PartType.COMMENT)));
         return selected(access, address).flatMap(row -> discussion.messages(row, address));
     }
 
     @Override
     public ImageRead image(ItemAccess<Scope> access, Address address) {
-        if (!address.part().equals("repository")) return Gap.UNSUPPORTED;
+        if (!address.is(PartType.FILE)) return Gap.UNSUPPORTED;
         var row = selected(access, address).orElse(null);
         return row == null ? Gap.REFUSED : files.image(tree(row), address);
     }
 
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
+        var type = address.partType().orElse(null);
         if (submissionPart(address)) {
             var review = submission(access, address).orElse(null);
             if (review == null) return Gap.REFUSED;
-            if (address.part().equals("reviews")) return review.decision().open(address);
-            if (address.part().equals("discussion")) {
+            var version = review.address().version();
+            if (PartType.COMMENT.equals(type)) {
                 var parent = selection.one(access, review.parent(), true).orElse(null);
                 if (parent == null) return Gap.REFUSED;
-                return discussion.open(parent, address, review.review().key());
+                return discussion.open(parent, address, review.review().partKey());
             }
-            if (address.version().isPresent()
-                    && !address.version().equals(review.address().version())) return Gap.UNAVAILABLE;
-            return new Content(review.content(), review.review().writers(), Optional.empty());
+            if (PartType.TEXT.equals(type))
+                return new PartList(List.of(review.text()), Optional.empty()).open(address, version);
+            if (PartType.REVIEW.equals(type)) return review.decision().open(address);
+            if (address.version().isPresent() && !address.version().equals(version)) return Gap.UNAVAILABLE;
+            return new Content(review.content(), Set.of(), Optional.empty());
         }
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
-        if (address.part().equals("change") && address.member().isEmpty()) {
-            if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
-            var content =
-                    new ItemContent(address.item(), row.version(), root(row).parts());
-            return new Content(content, row.writers(), Optional.empty());
-        }
-        if (address.part().equals("commits")) return commits.open(range(row), address);
-        if (address.part().equals("repository")) return files.open(tree(row), address);
-        if (address.part().equals("checks"))
-            return selection.checks(row).map(report -> report.open(address)).orElse(Gap.UNAVAILABLE);
-        if (address.part().equals("reviews")) return selection.reviews(row).open(address);
-        if (address.part().equals("discussion")) return discussion.open(row, address, null);
-        if (address.part().equals("change")) return changes.open(row.change(), address);
-        if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
-        return new Content(description(row), row.writers(), Optional.empty());
+        if (type == null) return item(row, address);
+        return switch (type.common()) {
+            case COMMIT -> commits.open(range(row), address);
+            case FILE -> files.open(tree(row), address);
+            case CI_JOB ->
+                selection.checks(row).<Answer>map(jobs -> jobs.open(address)).orElse(Gap.UNAVAILABLE);
+            case REVIEW -> selection.reviews(row).open(address);
+            case COMMENT -> discussion.open(row, address, null);
+            case CHANGED_FILE -> changes.open(row.change(), address);
+            case TEXT -> text(row).open(address, Optional.of(row.updated()));
+            case null, default -> Gap.UNSUPPORTED;
+        };
     }
 
     @Override
@@ -448,7 +493,7 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
+        return Candidates.gap(gap);
     }
 
     @Override
@@ -463,47 +508,34 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
         }
         if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
         var root = search.root();
+        var type = root.partType().orElse(null);
+        // A search names the part type: the text and the comments are one call each, the files another.
+        if (type == null) return gap(Gap.UNSUPPORTED);
         if (submissionPart(root)) {
-            if (root.part().equals("reviews"))
-                return submission(access, root)
-                        .map(review -> review.decision().search(search))
-                        .orElseGet(() -> gap(Gap.REFUSED));
-            if (root.part().equals("discussion")) {
-                var review = submission(access, root).orElse(null);
-                if (review == null) return gap(Gap.REFUSED);
+            var review = submission(access, root).orElse(null);
+            if (review == null) return gap(Gap.REFUSED);
+            if (PartType.COMMENT.equals(type)) {
                 var parent = selection.one(access, review.parent(), true).orElse(null);
                 if (parent == null) return gap(Gap.REFUSED);
-                return discussion.search(parent, search, review.review().key());
+                return discussion.search(parent, search, review.review().partKey());
             }
-            var answer = open(access, root);
-            if (!(answer instanceof Content content)) return gap((Gap) answer);
-            return searchText(search, content.value());
+            if (PartType.REVIEW.equals(type)) return review.decision().search(search);
+            return new PartList(List.of(review.text()), Optional.empty())
+                    .search(search, review.address().version());
         }
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
-        if (root.part().equals("commits")) return commits.search(range(row), search);
-        if (root.part().equals("repository")) return files.search(tree(row), search);
-        if (root.part().equals("checks"))
-            return selection.checks(row).map(report -> report.search(search)).orElseGet(() -> gap(Gap.UNAVAILABLE));
-        if (root.part().equals("reviews")) return selection.reviews(row).search(search);
-        if (root.part().equals("discussion")) return discussion.search(row, search, null);
-        if (root.part().equals("change")) return changes.search(row.change(), search);
-        String version = row.updated();
-        if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
-        return searchText(search, description(row));
-    }
-
-    private static Candidates searchText(Search search, ItemContent content) {
-        if (search.page().offset() != 0) return gap(Gap.INCOMPLETE);
-        boolean found = content.parts().stream()
-                .anyMatch(part -> part.content()
-                        .toLowerCase(Locale.ROOT)
-                        .contains(search.text().toLowerCase(Locale.ROOT)));
-        return new Candidates(
-                found ? List.of(search.root().at(content.version())) : List.of(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.of(content.version()));
+        return switch (type.common()) {
+            case COMMIT -> commits.search(range(row), search);
+            case FILE -> files.search(tree(row), search);
+            case CI_JOB ->
+                selection.checks(row).map(jobs -> jobs.search(search)).orElseGet(() -> gap(Gap.UNAVAILABLE));
+            case REVIEW -> selection.reviews(row).search(search);
+            case COMMENT -> discussion.search(row, search, null);
+            case CHANGED_FILE -> changes.search(row.change(), search);
+            case TEXT -> text(row).search(search, Optional.of(row.updated()));
+            case null, default -> gap(Gap.UNSUPPORTED);
+        };
     }
 
     private static final Pattern REFERENCE = Pattern.compile(
@@ -534,11 +566,11 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
             if (!work.kind().isChange() || !REVIEW.matcher(anchor).matches()) return Optional.empty();
             key += "#" + anchor;
         }
-        return Optional.of(new ItemContent.Destination(key, "description"));
+        return Optional.of(new ItemContent.Destination(key));
     }
 
     @Override
-    public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
+    public Optional<Address> parse(ItemAccess<Scope> access, URI origin, URI link) {
         var work = ReviewedWorkUrls.page(origin, link)
                 .flatMap(GitHubManifest::workAddress)
                 .orElse(null);
@@ -549,36 +581,28 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
             if (!work.kind().isChange() || !review.matches()) return Optional.empty();
             return selection
                     .submissionAt(access, work.repositoryName(), work.number(), review.group(1))
-                    .map(row -> new Target(row.address(), Optional.empty()));
+                    .map(GitHubSelection.Submission::address);
         }
         var scope = access.parameters();
         return subjects.byNumber(scope.workspaceId(), scope.connectionId(), work.repositoryName(), work.number())
                 .filter(subject -> work.kind().equals(subject.kind()))
                 .flatMap(subject -> selection.one(access, Long.toString(subject.itemId()), false))
-                .map(row -> new Target(row.address(), Optional.empty()));
+                .map(Work::address);
     }
 
     @Override
-    public URI link(ItemAccess<Scope> access, URI origin, Target target) {
-        if (GITHUB_PULL_REQUEST_REVIEW.equals(target.address().kind())) {
-            var review = submission(access, target.address()).orElseThrow(SecurityException::new);
+    public URI link(ItemAccess<Scope> access, URI origin, Address target) {
+        if (GITHUB_PULL_REQUEST_REVIEW.equals(target.kind())) {
+            var review = submission(access, target).orElseThrow(SecurityException::new);
             var path = "/" + review.repository() + "/pull/" + review.number();
             if (!PATH.matcher(path).matches()) throw new SecurityException("Invalid GitHub link");
-            return origin.resolve(path + "#pullrequestreview-" + review.review().key());
+            return origin.resolve(path + "#pullrequestreview-" + review.review().partKey());
         }
-        var row = selected(access, target.address()).orElseThrow(SecurityException::new);
+        var row = selected(access, target).orElseThrow(SecurityException::new);
         String path = "/" + row.repository() + (row.kind().equals(GITHUB_PULL_REQUEST) ? "/pull/" : "/issues/")
                 + row.number();
         if (!PATH.matcher(path).matches()) throw new SecurityException("Invalid GitHub link");
         return origin.resolve(path);
-    }
-
-    @Override
-    public Optional<String> locate(String place, ItemContent current) {
-        return current.parts().stream()
-                .map(ItemContent.Part::place)
-                .filter(place::equals)
-                .findFirst();
     }
 
     @Override

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
@@ -61,6 +62,9 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private WorkspaceOnboardingLinks links;
 
     @Mock
+    private ConnectionPeople connections;
+
+    @Mock
     private WorkspaceAiAvailability availability;
 
     @Mock
@@ -84,7 +88,17 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new WorkspaceOnboardingService(
-                workspaces, settings, members, people, choices, memberships, links, availability, aiReadiness, audit);
+                workspaces,
+                settings,
+                members,
+                people,
+                choices,
+                memberships,
+                links,
+                connections,
+                availability,
+                aiReadiness,
+                audit);
         lenient().when(people.find(anyLong())).thenAnswer(invocation -> {
             var row = savedChoices.get(invocation.<Long>getArgument(0));
             return row == null
@@ -194,8 +208,8 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @Test
     void shouldSaveTheChoiceOnTheAccountEvenWhenRequiredAccountIsUnavailable() {
         member();
-        var policy = enabledPolicy();
-        policy.setRequiredConnectionIds(List.of(9L));
+        enabledPolicy();
+        when(connections.requiredLinks(1L)).thenReturn(List.of(9L));
         when(links.options(1L, 10L, List.of(9L))).thenReturn(List.of(UNAVAILABLE_SLACK));
         var result = service.choose(context, 10L, AiChoice.NO_AI, "2026-12-23");
         verify(choices).setAiChoice(10L, AiChoice.NO_AI, "2026-12-23");
@@ -260,8 +274,8 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @Test
     void shouldStillAskForARequiredAccountLinkWhenTheChoiceIsAlreadyMade() {
         member();
-        var policy = enabledPolicy();
-        policy.setRequiredConnectionIds(List.of(9L));
+        enabledPolicy();
+        when(connections.requiredLinks(1L)).thenReturn(List.of(9L));
         chose(AiChoice.CLOUD);
         when(links.options(1L, 10L, List.of(9L))).thenReturn(List.of(OPEN_SLACK));
         assertThat(service.state(context, 10L).needsSetup()).isTrue();
@@ -272,8 +286,8 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @Test
     void shouldReturnAfterASkipOnlyOnceTheOwnerChangedTheSetup() {
         var workspace = member();
-        var policy = enabledPolicy();
-        policy.setRequiredConnectionIds(List.of(9L));
+        enabledPolicy();
+        when(connections.requiredLinks(1L)).thenReturn(List.of(9L));
         chose(AiChoice.CLOUD);
         when(links.options(1L, 10L, List.of(9L))).thenReturn(List.of(OPEN_SLACK));
         var row = seen(workspace, 3);
@@ -303,6 +317,23 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldShowTheSetupPageAgainOnlyWhenWhatItAsksChanged() {
+        var workspace = new Workspace();
+        workspace.setId(1L);
+        when(workspaces.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
+        enabledPolicy();
+        when(links.options(1L, 10L, List.of())).thenReturn(List.of(OPEN_SLACK));
+        when(connections.requireLinks(1L, List.of(9L))).thenReturn(true, false);
+
+        assertThat(service.configure(context, 10L, new WorkspaceOnboardingSettingsDTO(true, 3, List.of(9L)))
+                        .revision())
+                .isEqualTo(4);
+        assertThat(service.configure(context, 10L, new WorkspaceOnboardingSettingsDTO(true, 4, List.of(9L)))
+                        .revision())
+                .isEqualTo(4);
+    }
+
+    @Test
     void shouldHideTheSetupPageWhenTheOwnerTurnsItOff() {
         var workspace = new Workspace();
         workspace.setId(1L);
@@ -313,6 +344,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
 
         assertThat(policy.isEnabled()).isFalse();
         assertThat(result.enabled()).isFalse();
+        assertThat(result.revision()).isEqualTo(4);
         verify(audit).record(any());
     }
 }

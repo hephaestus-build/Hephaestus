@@ -108,8 +108,8 @@ Practice reviews run in the [workflow runtime](./sandboxes), which each chart pr
 
 ## 7. Run the first practice review
 
-A new instance starts in **Silent mode**.
-Sync and reviews can run while silent mode blocks feedback on the work.
+Use a repository that you control. A review can post feedback as soon as the workspace permits it.
+If you want to inspect a review first, turn off **Post on the work** before you request the review.
 
 A new team workspace starts with **Automatic** and **Post on the work** on.
 Existing workspaces keep their settings when you upgrade.
@@ -129,10 +129,10 @@ Everyone who can see the work can read its feedback comments.
 5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to tell the members first and to save the settings.
 6. From **Work**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
    Use one with a known problem that the practice checks.
-7. When the review finishes, decide how you continue.
-   If other people will use the instance, first do [Prepare an instance for production](./go-live-checklist). Its last stage turns off silent mode.
-   For a trial, follow [Prove silence, then turn off silent mode](./silent-deployment).
-   It shows where you check the review and the withheld feedback, and how you verify the first post.
+7. Check the review in the workspace and compare it with the comments on the pull request.
+   If you turned off **Post on the work**, check that no new feedback comment appeared.
+   To test delivery, turn it on and request a new review on controlled work.
+   Before you give other people access, [prepare the instance for production](./go-live-checklist).
 
 ## Next steps
 

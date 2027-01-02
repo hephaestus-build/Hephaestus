@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckQueryServi
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.reflect.Modifier;
 import java.sql.Timestamp;
@@ -38,6 +37,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -90,8 +90,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
         permit(check);
         var event = startedByAnEvent(check, "github.pull_request.opened");
-        var feedback = feedback(check, "ON_WORK", "Say why the change is needed.");
-        comment(feedback);
+        var finding = data.commentAt(check, AT);
 
         var trace = trace(check);
 
@@ -123,13 +122,15 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(content.path("feedback").path("loaded").asBoolean()).isTrue();
         assertThat(content.path("feedback").path("onWork")).singleElement().satisfies(given -> {
-            assertThat(given.path("id").asString()).isEqualTo(feedback.toString());
+            assertThat(given.path("id").asString()).isEqualTo(finding.toString());
             assertThat(given.path("checkIds").path(0).asString())
                     .isEqualTo(check.getId().toString());
-            assertThat(given.path("text").asString()).isEqualTo("Say why the change is needed.");
+            assertThat(given.path("state").asString()).isEqualTo("DELIVERED");
+            assertThat(given.path("text").isNull()).isTrue();
+            assertThat(given.path("textHidden").asBoolean()).isTrue();
             assertThat(given.path("comments")).singleElement().satisfies(comment -> {
-                assertThat(comment.path("state").asString()).isEqualTo("POSTED");
-                assertThat(comment.path("url").asString()).isEqualTo(URL);
+                assertThat(comment.path("state").asString()).isEqualTo("UNKNOWN");
+                assertThat(comment.path("url").isNull()).isTrue();
             });
         });
         // The words of the work stay with the detail of a check.
@@ -140,29 +141,27 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     void shouldSayNothingOfHowAPersonReacted() {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
         permit(check);
-        var onWork = feedback(check, "ON_WORK", "Words on the work");
-        comment(onWork);
-        var onPage = feedback(check, "PRACTICE_PAGE", PRIVATE_WORDS);
+        var finding = data.commentAt(check, AT);
         var before = trace(check);
 
-        respond(onWork, check, "DISAGREE");
-        respond(onPage, check, "DISAGREE");
-        noteKeptBackAfterAReaction(onWork);
+        respond(finding, check, "DISAGREE");
 
         assertThat(before.path("content").path("feedbackAfterReview"))
                 .isEqualTo(json.readTree("{\"work\":\"FEEDBACK\"}"));
-        assertThat(before.path("content").path("feedback").path("onPracticePage"))
+        assertThat(before.path("content").path("feedback").path("onWork"))
                 .singleElement()
-                .satisfies(page -> assertThat(page.propertyNames()).containsExactlyInAnyOrder("id", "checkIds"));
-        assertThat(before.toString()).doesNotContain(PRIVATE_WORDS);
+                .satisfies(piece -> assertThat(piece.path("id").asString()).isEqualTo(finding.toString()));
+        assertThat(before.path("content").path("feedback").path("onPracticePage"))
+                .isEmpty();
         assertThat(trace(check)).isEqualTo(before);
+        assertThat(before.toString()).doesNotContain(PRIVATE_WORDS, "DISAGREE");
     }
 
     @Test
     void shouldGiveStaffOnlyTheStateAndTheDayOfAPersonalReview() {
         var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
         permit(check);
-        comment(feedback(check, "ON_WORK", PRIVATE_WORDS));
+        data.commentAt(check, AT);
 
         assertThat(trace(check)).isEqualTo(json.readTree("""
                         {"reviewId": "%s", "audience": "PERSONAL", "status": "COMPLETE", "day": "2026-01-01T00:00:00Z",
@@ -210,7 +209,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldShowAStateButNoEvidenceWhenTheWorkMayNotBeReadAnyMore() {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        feedback(check, "ON_WORK", "Words about the work");
+        data.commentAt(check, AT);
 
         var trace = trace(check);
 
@@ -231,7 +230,11 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                     assertThat(given.path("textHidden").asBoolean()).isTrue();
                 });
         assertThat(trace.toString())
-                .doesNotContain("Recorded check", "A recorded problem", "src/Main.java", "Words about the work");
+                .doesNotContain(
+                        "Recorded check",
+                        "A recorded problem",
+                        "src/Main.java",
+                        "Check this branch before the next release.");
     }
 
     @Test
@@ -243,13 +246,25 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
             @Autowired CheckEvidenceQuery evidence) {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
         permit(check);
-        feedback(check, "ON_WORK", "Words");
+        var finding = data.commentAt(check, AT);
         var meters = new SimpleMeterRegistry();
-        var unavailable = mock(FeedbackOfChecks.class);
-        when(unavailable.forStaff(anyLong(), anyCollection(), any()))
-                .thenThrow(new IllegalStateException("The feedback cannot be read"));
+        var feedback = mock(FeedbackOfChecks.class);
+        var ids = List.of(check.getId());
+        when(feedback.forStaff(anyLong(), anyCollection(), any()))
+                .thenThrow(new IllegalStateException("The feedback cannot be read"))
+                .thenReturn(List.of(
+                        new FeedbackOfChecks.OnWork(
+                                finding,
+                                ids,
+                                FeedbackOfChecks.State.DELIVERED,
+                                AT,
+                                "Say why the change is needed.",
+                                false,
+                                List.of(new FeedbackOfChecks.Copy(
+                                        FeedbackOfChecks.Kind.SUMMARY, FeedbackOfChecks.CopyState.POSTED, AT, URL))),
+                        new FeedbackOfChecks.OnPracticePage(UUID.randomUUID(), ids)));
         var service = new ReviewTraces(
-                new ReviewRecords(reviews, details, checks, checkRows, evidence, unavailable, readers, meters), json);
+                new ReviewRecords(reviews, details, checks, checkRows, evidence, feedback, readers, meters), json);
 
         var content = Objects.requireNonNull(service.forStaff(
                         check.getWorkspaceId(),
@@ -263,6 +278,25 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(content.checks().shown())
                 .singleElement()
                 .satisfies(shown -> assertThat(shown.id()).isEqualTo(check.getId()));
+        var retry = Objects.requireNonNull(service.forStaff(
+                        check.getWorkspaceId(),
+                        check.getReviewId(),
+                        Objects.requireNonNull(scenario.account().getId()))
+                .content());
+        assertThat(retry.feedback().loaded()).isTrue();
+        assertThat(retry.feedback().onWork()).singleElement().satisfies(given -> {
+            assertThat(given.id()).isEqualTo(finding);
+            assertThat(given.checkIds()).isEqualTo(ids);
+            assertThat(given.text()).isEqualTo("Say why the change is needed.");
+            assertThat(given.comments()).singleElement().satisfies(comment -> {
+                assertThat(comment.state()).isEqualTo(FeedbackOfChecks.CopyState.POSTED);
+                assertThat(comment.url()).isEqualTo(URL);
+            });
+        });
+        JsonNode shown = json.valueToTree(retry.feedback());
+        assertThat(shown.path("onPracticePage"))
+                .singleElement()
+                .satisfies(page -> assertThat(page.propertyNames()).containsExactlyInAnyOrder("id", "checkIds"));
         assertThat(meters.counter("practice.work.lookup.failures", "part", "feedback")
                         .count())
                 .isEqualTo(1);
@@ -343,83 +377,15 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private UUID feedback(ReviewCheck check, String destination, String body) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,:destination,'DELIVERED',:body,:at,:at)
-            """)
-                .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", check.getAboutAccountId())
-                .param("destination", destination)
-                .param("body", body)
-                .param("at", Timestamp.from(AT))
-                .update();
-        jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:check,:developer,0)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", id)
-                .param("check", check.getId())
-                .param("developer", check.getAboutAccountId())
-                .update();
-        return id;
-    }
-
-    private void comment(UUID feedback) {
-        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,external_ref,external_url,created_at,write_started_at,posted_at) AS (
-                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',0,'src/Main.java','Copy text','POSTED','comment-1',:url,CAST(:at AS timestamptz),CAST(:at AS timestamptz),CAST(:at AS timestamptz))
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
-                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,external_ref,external_url,write_started_at,posted_at)
-                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
-                       state,external_ref,external_url,write_started_at,posted_at FROM sample JOIN stored USING(id)
-                """)
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", feedback)
-                .param("url", URL)
-                .param("at", Timestamp.from(AT))
-                .update();
-    }
-
-    private void noteKeptBackAfterAReaction(UUID feedback) {
-        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,stop_reason,created_at) AS (
-                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',1,'src/Main.java','Not sent again','WITHHELD','REACTED_DISAGREE',CAST(:at AS timestamptz))
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at,stop_reason)
-                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at,CASE WHEN state='WITHHELD' OR stop_reason NOT IN ('DELIVERY_UNCONFIRMED','WRITTEN_BY_ANOTHER_ACCOUNT') THEN stop_reason END FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,stop_reason)
-                SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING',
-                       state,CASE WHEN state<>'WITHHELD' AND stop_reason IN ('DELIVERY_UNCONFIRMED','WRITTEN_BY_ANOTHER_ACCOUNT') THEN stop_reason END FROM sample JOIN stored USING(id)
-                """)
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", feedback)
-                .param("at", Timestamp.from(AT))
-                .update();
-    }
-
-    private void respond(UUID feedback, ReviewCheck check, String resolution) {
+    private void respond(UUID finding, ReviewCheck check, String resolution) {
         jdbc.sql("""
             INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
-            VALUES(:id,:ws,:feedback,:resolution,'Private answer',:at)
+            VALUES(:id,:ws,:feedback,:resolution,:words,:at)
             """)
                 .param("id", UUID.randomUUID())
                 .param("ws", check.getWorkspaceId())
-                .param("feedback", feedback)
+                .param("feedback", finding)
+                .param("words", PRIVATE_WORDS)
                 .param("resolution", resolution)
                 .param("at", Timestamp.from(AT))
                 .update();

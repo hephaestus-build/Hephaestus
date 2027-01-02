@@ -26,9 +26,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal.L
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal.NoAnswer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal.Renewal;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLocks;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -76,7 +76,7 @@ class TokenRenewerTest extends BaseUnitTest {
     private ConnectionProblemRecorder problems;
 
     @Mock
-    private SilentModeQuery silentMode;
+    private RestoreHold restoreHold;
 
     @Mock
     private SharedTokens sharedTokens;
@@ -417,7 +417,7 @@ class TokenRenewerTest extends BaseUnitTest {
                 sharedTokens,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 locks,
-                silentMode,
+                restoreHold,
                 changesWhen(() -> true),
                 mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(renewer, "entityManager", mock(EntityManager.class));

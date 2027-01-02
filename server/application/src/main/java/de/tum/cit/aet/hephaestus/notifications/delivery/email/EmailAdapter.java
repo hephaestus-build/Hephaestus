@@ -227,7 +227,7 @@ public class EmailAdapter implements ActionAdapter {
         ActionResult result = switch (outcome) {
             case EXPIRED -> new ActionResult.Cancelled(ActionStopReason.EXPIRED);
             case UNSUBSCRIBED -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            case SILENT_MODE -> new ActionResult.Cancelled(ActionStopReason.SILENCED);
+            case RESTORE_HOLD -> new ActionResult.Cancelled(ActionStopReason.SILENCED);
             case NOT_CONFIGURED -> new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED);
             case NO_RECIPIENT, INVALID_ADDRESS -> new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
             default -> new ActionResult.Failed(ActionStopReason.REJECTED);
@@ -250,7 +250,7 @@ public class EmailAdapter implements ActionAdapter {
                 switch (cancelled.reason()) {
                     case EXPIRED -> Outcome.EXPIRED;
                     case WITHDRAWN -> Outcome.UNSUBSCRIBED;
-                    default -> Outcome.SILENT_MODE;
+                    default -> Outcome.RESTORE_HOLD;
                 };
             case ActionResult.Abandoned abandoned -> Outcome.UNAVAILABLE;
             case ActionResult.Failed failed ->
@@ -284,9 +284,9 @@ public class EmailAdapter implements ActionAdapter {
             egressGuard.requireDeliveryAllowed(EGRESS_OPERATION);
         } catch (OutboundEgressSuppressedException e) {
             log.info(
-                    "email: Silent Mode engaged, withheld kind={}",
+                    "email: The restore hold engaged, withheld kind={}",
                     message.kind().tag());
-            return new Delivery(Outcome.SILENT_MODE, new ActionResult.Cancelled(ActionStopReason.SILENCED));
+            return new Delivery(Outcome.RESTORE_HOLD, new ActionResult.Cancelled(ActionStopReason.SILENCED));
         }
 
         Optional<Duration> refill = rateLimiter.acquire(message.kind().optional());

@@ -5,6 +5,8 @@ import com.slack.api.methods.SlackApiException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExemption;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.ProviderReads;
@@ -13,8 +15,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackTransport.Use;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.UncheckedIOException;

@@ -76,8 +76,5 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
     }
 
     static final ReviewPart TREE = new ReviewPart(
-            RepositoryTreeContentSource.KIND,
-            "repository",
-            "Repository files and history",
-            CitationRequirement.FORBIDDEN);
+            RepositoryTreeContentSource.KIND, "file", "Repository files and history", CitationRequirement.FORBIDDEN);
 }

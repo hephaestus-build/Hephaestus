@@ -198,7 +198,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -237,7 +236,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -461,11 +459,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         "review",
                         ModelKind.CHAT,
                         new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
-    }
-
-    @AfterEach
-    void restoreInstanceDeliveryBrake() {
-        SilentModeRows.turnOn(fixtureSql);
     }
 
     @Test

@@ -61,7 +61,6 @@ class LiquibaseBaselineIntegrationTest {
             """)).containsExactly("1:t");
         assertThat(query(database, "SELECT purse FROM llm_budget WHERE monthly_usd IS NULL ORDER BY purse"))
                 .containsExactly("INSTALLATION");
-        assertThat(query(database, "SELECT engaged::text FROM emergency_stop")).containsExactly("false");
         assertThat(query(database, "SELECT provider_changes_held::text FROM connection_public_address"))
                 .containsExactly("false");
         assertThat(query(database, """
@@ -73,7 +72,7 @@ class LiquibaseBaselineIntegrationTest {
             SELECT relname FROM pg_class
             WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relispartition
               AND relname NOT IN ('instance_llm_settings',
-                                  'connection_public_address', 'emergency_stop', 'llm_budget',
+                                  'connection_public_address', 'llm_budget',
                                   'databasechangelog', 'databasechangeloglock')
               AND (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', relname), false, true, '')))[1]::text::bigint > 0
             """)).as("every other table starts empty").isEmpty();

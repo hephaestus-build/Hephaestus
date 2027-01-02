@@ -36,6 +36,7 @@ final class PersonErasureAllStoresFixture {
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_WRITE = Set.of(
+            "connection_member",
             "agreed_moment",
             "artifact",
             "artifact_dependency",
@@ -184,11 +185,6 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "new_value",
                 CANARY);
-        jdbc.update("""
-                INSERT INTO silent_mode(organization_id,changed_by_account_id,reason)
-                SELECT organization_id,id,? FROM account WHERE id=?
-                ON CONFLICT (organization_id) DO UPDATE SET changed_by_account_id=EXCLUDED.changed_by_account_id, reason=EXCLUDED.reason
-                """, CANARY, account);
         row(
                 "event_publication",
                 "event_type",
@@ -377,6 +373,7 @@ final class PersonErasureAllStoresFixture {
                 "UTARGET",
                 "granted_at",
                 now);
+        row("connection_member", "workspace_id", workspace, "connection_id", connection, "account_id", account);
         row(
                 "connection_audit",
                 "workspace_id",
@@ -1343,7 +1340,7 @@ final class PersonErasureAllStoresFixture {
                 user,
                 "body",
                 CANARY);
-        seedCommits(user, base);
+        seedCommits(user, provider, base);
         return pullRequest;
     }
 
@@ -1522,12 +1519,12 @@ final class PersonErasureAllStoresFixture {
                 user,
                 "body",
                 CANARY);
-        seedCommits(user, base);
+        seedCommits(user, provider, base);
         return base + 4;
     }
 
     /** Commits of the repository {@code base + 2}, which every tool stores in the same tables. */
-    private void seedCommits(long user, long base) {
+    private void seedCommits(long user, long server, long base) {
         row(
                 "git.commit",
                 "id",
@@ -1540,9 +1537,22 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "message_body",
                 CANARY);
-        row("git.actor", "id", base + 9, "repository_id", base + 2, "name", CANARY, "email", CANARY);
+        row(
+                "git.actor",
+                "id",
+                base + 9,
+                "repository_id",
+                base + 2,
+                "server_id",
+                server,
+                "name",
+                CANARY,
+                "email",
+                CANARY);
         row(
                 "git.actor_account",
+                "server_id",
+                server,
                 "actor_id",
                 base + 9,
                 "user_id",
@@ -1608,9 +1618,7 @@ final class PersonErasureAllStoresFixture {
                 "name_with_owner",
                 "readers/repository-" + base,
                 "native_id",
-                base,
-                "generated_paths",
-                "[]");
+                base);
         row(
                 "github.repository_access",
                 "workspace_id",
@@ -1638,9 +1646,7 @@ final class PersonErasureAllStoresFixture {
                 "path_with_namespace",
                 "readers/project-" + base,
                 "native_id",
-                base,
-                "generated_paths",
-                "[]");
+                base);
         row(
                 "gitlab.project_access",
                 "workspace_id",

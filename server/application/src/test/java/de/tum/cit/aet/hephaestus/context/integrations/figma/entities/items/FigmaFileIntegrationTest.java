@@ -21,12 +21,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
@@ -46,7 +47,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -309,7 +310,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
                 VALUES (?,?,?,'file:abc123',true,'Old name',now() - interval '1 day')
                 """, workspace, connection.getId(), UUID.randomUUID())));
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
         figma.renewals.set(0);
         figma.renewedReads.set(0);
         figma.refreshing = new CountDownLatch(1);
@@ -443,26 +444,27 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var directory = get(files + "?name=check", member);
         assertThat(directory.at("/content/0/reference/title").asString()).isEqualTo("Checkout");
         String item = directory.at("/content/0/id").asString();
-        String path = files + "/" + item + "?part=frame&member=6:7";
+        String path = files + "/" + item + "?partType=node&partKey=6:7";
         var frame = get(path, member);
         assertThat(frame.at("/work/revision").asString()).isEqualTo("41");
         assertThat(frame.at("/image/mimeType").asString()).isEqualTo("image/png");
         assertThat(frame.at("/image/data").asString()).isEqualTo(FigmaCourseTest.PNG);
         assertThat(frame.at("/image/sha256").asString()).hasSize(64);
-        String history = files + "/" + item + "?part=versions";
-        var recent = get(history, member);
-        assertThat(recent.at("/parts/0/place").asString()).isEqualTo("41");
-        assertThat(recent.path("gap").asString()).isEqualTo("INCOMPLETE");
-        var earlier = get(history + "&member=41", member);
-        assertThat(earlier.at("/parts/0/place").asString()).isEqualTo("40");
-        assertThat(earlier.hasNonNull("gap")).isFalse();
+        // The saved versions are not asked for with a node, and the answer says so by their absence.
+        assertThat(frame.hasNonNull("versions")).isFalse();
+        var saved = get(files + "/" + item + "?versions=true", member);
+        assertThat(saved.at("/versions/0/id").asString()).isEqualTo("41");
+        assertThat(saved.at("/versions/1/id").asString()).isEqualTo("40");
+        assertThat(saved.path("versions").size()).isEqualTo(2);
+        assertThat(saved.hasNonNull("gap")).isFalse();
         checkPersonalAndCase(workspace.getId(), connection, item, admin, member);
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
 
         var location = get("/work/links/resolve?url=" + link, member);
         assertThat(location.path("itemId").asString()).isEqualTo(item);
         assertThat(location.path("kind").asString()).isEqualTo("figma.file");
-        assertThat(location.path("place").asString()).isEqualTo("6:7");
+        assertThat(location.path("partType").asString()).isEqualTo("node");
+        assertThat(location.path("partKey").asString()).isEqualTo("6:7");
         assertThat(location.path("version").asString()).isEqualTo("41");
         fixtureSql
                 .first()
@@ -483,15 +485,15 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     assertThat(text.items()).isEmpty();
                     assertThat(text.gap()).contains(Gap.INCOMPLETE);
                     var target = reader.resolve(link).orElseThrow();
-                    assertThat(target.address().item()).isEqualTo(item);
-                    assertThat(reader.open(target.address()))
+                    assertThat(target.item()).isEqualTo(item);
+                    assertThat(reader.open(target))
                             .isInstanceOfSatisfying(
                                     Content.class,
                                     content -> assertThat(content.value()
                                                     .parts()
                                                     .getLast()
-                                                    .content())
-                                            .contains("Button"));
+                                                    .fields())
+                                            .containsEntry("componentName", "Button"));
                     linkedFrameAndDiscussion(
                             workspace.getId(),
                             connection.getId(),
@@ -577,18 +579,17 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void linkedFrameAndDiscussion(long workspace, long connection, URI link, UUID selection) {
         var reader = reads.bind(workspace, connection, 0, Purpose.REVIEW);
-        var frame = reader.resolve(link).orElseThrow().address();
+        var frame = reader.resolve(link).orElseThrow();
+        var node = new PartRef(PartType.NODE, "6:7");
+        assertThat(frame.part()).contains(node);
+        assertThat(frame.version()).contains("41");
         var read = new WorkReads.Read(reader, UUID.randomUUID(), WorkReads.Owner.WORK);
         try {
-            var images = reads.follow(read, new Follow(frame, "image", false, new Page(0, 10)));
-            assertThat(images.items()).hasSize(1);
-            var image = images.items().getFirst().address();
-            assertThat(image.member()).contains("6:7");
-            assertThat(image.version()).contains("41");
-            assertThat(reads.open(read, image)).isInstanceOfSatisfying(WorkReads.Opened.class, opened -> {
+            assertThat(reads.picture(read, frame)).isInstanceOfSatisfying(WorkReads.Opened.class, opened -> {
+                assertThat(opened.reference().form()).isEqualTo(WorkReads.Form.PICTURE);
                 assertThat(opened.image().orElseThrow().data())
                         .isEqualTo(Base64.getDecoder().decode(FigmaCourseTest.PNG));
-                assertThat(opened.verifies("6:7", "Pay")).isTrue();
+                assertThat(opened.verifies(node, "Pay")).isTrue();
             });
         } finally {
             reads.release(workspace, read.owner(), read.cause());
@@ -598,7 +599,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var writes = new ArrayList<String>();
         var client = clients.open(receiver);
         var file = new ActionInput.Address(frame.item(), Optional.empty());
-        var comment = new ActionInput.Comment(file, frame.member(), "The button hides the saved card.");
+        var comment = new ActionInput.Comment(file, frame.partKey(), "The button hides the saved card.");
         var state = integration.current(client, frame.item(), file.thread()).orElseThrow();
         var pin = new UnconfirmedAction<>(
                 client.principal(),
@@ -620,7 +621,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(observed.item()).isEqualTo(frame.item());
         assertThat(observed.thread()).contains("100");
         var question = observed.messageAddress().orElseThrow();
-        assertThat(question.member()).contains("101");
+        assertThat(question.part()).contains(new PartRef(PartType.COMMENT, "101"));
         assertThat(reader.open(question))
                 .isInstanceOfSatisfying(
                         Content.class,
@@ -704,7 +705,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var directory = get(files, member);
         assertThat(directory.path("content").size()).isOne();
         String item = directory.at("/content/0/id").asString();
-        String path = files + "/" + item + "?part=frame&member=6:7";
+        String path = files + "/" + item + "?partType=node&partKey=6:7";
         assertThat(get(files, admin).path("content").size()).isZero();
         assertThat(get(files + "?name=checkout", admin).path("content").size()).isZero();
         assertThat(get(files + "?name=checkout", member).path("content").size()).isOne();

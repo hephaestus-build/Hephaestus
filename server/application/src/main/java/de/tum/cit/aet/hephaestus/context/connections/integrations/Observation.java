@@ -87,9 +87,9 @@ public record Observation(
         messageAddress.ifPresent(part -> {
             if (message.isEmpty()
                     || !part.item().equals(item)
-                    || part.member().isEmpty()
+                    || part.partKey().isEmpty()
                     || part.version().isEmpty())
-                throw new IllegalArgumentException("The message address must name a member and version of this item");
+                throw new IllegalArgumentException("The message address must name a part and version of this item");
         });
         if (address == Address.DIRECT) {
             if (item != null

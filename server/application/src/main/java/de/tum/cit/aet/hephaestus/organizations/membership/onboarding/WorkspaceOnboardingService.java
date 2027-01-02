@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
@@ -42,6 +43,7 @@ class WorkspaceOnboardingService {
     private final AccountDirectory choices;
     private final AccountMembershipQuery memberships;
     private final WorkspaceOnboardingLinks links;
+    private final ConnectionPeople connections;
     private final WorkspaceAiAvailability availability;
     private final MemberAiReadiness aiReadiness;
     private final AuditLog audit;
@@ -55,7 +57,7 @@ class WorkspaceOnboardingService {
         requireMember(context.id(), accountId);
         var policy = settings.findByWorkspaceId(context.id()).orElseGet(WorkspaceOnboardingSettings::new);
         var choice = people.find(accountId).map(People.AccountView::aiChoice).orElse(null);
-        var linkOptions = links.options(context.id(), accountId, policy.getRequiredConnectionIds());
+        var linkOptions = links.options(context.id(), accountId, connections.requiredLinks(context.id()));
         var member = members.findByWorkspace_IdAndId_AccountId(context.id(), accountId);
         @Nullable
         Long seenRevision = member.map(Membership::getOnboardingSeenRevision).orElse(null);
@@ -143,18 +145,13 @@ class WorkspaceOnboardingService {
     @Transactional(readOnly = true)
     public WorkspaceOnboardingSettingsDTO settings(WorkspaceContext context) {
         var policy = settings.findByWorkspaceId(context.id()).orElseGet(WorkspaceOnboardingSettings::new);
-        return toDTO(policy);
+        return toDTO(context.id(), policy);
     }
 
     @Transactional(readOnly = true)
     public List<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO> linkOptions(
             WorkspaceContext context, long accountId) {
-        return links.options(
-                context.id(),
-                accountId,
-                settings.findByWorkspaceId(context.id())
-                        .map(WorkspaceOnboardingSettings::getRequiredConnectionIds)
-                        .orElse(List.of()));
+        return links.options(context.id(), accountId, connections.requiredLinks(context.id()));
     }
 
     @Transactional
@@ -176,11 +173,12 @@ class WorkspaceOnboardingService {
             if (available.stream().noneMatch(link -> link.connectionId() == id && link.available()))
                 throw conflict("Required accounts must use an active integration and enabled"
                         + " account-linking provider configured for this workspace.");
-        var before = new SettingsSnapshot(toDTO(policy));
+        var before = new SettingsSnapshot(toDTO(context.id(), policy));
+        boolean linksChanged = connections.requireLinks(context.id(), request.requiredConnectionIds());
+        if (linksChanged || request.enabled() != policy.isEnabled()) policy.setRevision(policy.getRevision() + 1);
         policy.setEnabled(request.enabled());
-        policy.setRequiredConnectionIds(List.copyOf(request.requiredConnectionIds()));
-        settings.saveAndFlush(policy);
-        var result = toDTO(policy);
+        settings.save(policy);
+        var result = toDTO(context.id(), policy);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_FEATURES,
                 "member-onboarding",
@@ -208,9 +206,9 @@ class WorkspaceOnboardingService {
                                 + " deleted. Reload the page to see what is current."));
     }
 
-    private static WorkspaceOnboardingSettingsDTO toDTO(WorkspaceOnboardingSettings policy) {
+    private WorkspaceOnboardingSettingsDTO toDTO(long workspaceId, WorkspaceOnboardingSettings policy) {
         return new WorkspaceOnboardingSettingsDTO(
-                policy.isEnabled(), policy.getRevision(), policy.getRequiredConnectionIds());
+                policy.isEnabled(), policy.getRevision(), connections.requiredLinks(workspaceId));
     }
 
     private static ResponseStatusException conflict(String message) {

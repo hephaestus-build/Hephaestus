@@ -270,7 +270,8 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
                         null,
                         Set.of(),
                         null,
-                        7L)));
+                        7L,
+                        false)));
     }
 
     private void group(long id, long provider, String path) {

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.audit.WorkspaceAuditSnapshots.MemberConnectionSnapshot;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.InsufficientWorkspacePermissionsException;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
@@ -11,10 +12,10 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.CannotAcquireLockException;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MemberConnectionsService implements MemberConnections {
     private final WorkspaceRepository workspaces;
     private final MembershipRepository memberships;
+    private final ConnectionPeople connections;
     private final ProviderMembershipService providerMemberships;
     private final EntityManager entityManager;
     private final AuditLog audit;
@@ -37,19 +39,22 @@ class MemberConnectionsService implements MemberConnections {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> of(long workspaceId) {
-        return workspaces.findMemberConnectionIds(workspaceId).stream().collect(Collectors.toUnmodifiableSet());
+        return connections.choice(workspaceId).joining();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Setting read(long workspaceId, long connectionId) {
-        var workspace = workspaces
-                .findById(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        var choice = connections.choice(workspaceId);
+        var listed = connections.listed(workspaceId, connectionId);
         return new Setting(
-                workspace.membersJoinFrom(connectionId),
-                Objects.equals(workspace.getMembershipConnectionId(), connectionId),
-                memberships.countHeldOnlyBy(workspaceId, connectionId));
+                choice.letsJoin(connectionId),
+                Objects.equals(choice.roles(), connectionId),
+                memberships.countHeldByConnections(
+                        workspaceId,
+                        listed.here().stream()
+                                .filter(account -> !listed.elsewhere().contains(account))
+                                .toArray(Long[]::new)));
     }
 
     @Override
@@ -74,11 +79,10 @@ class MemberConnectionsService implements MemberConnections {
         if (!admins.getObject().holdAdmin(workspaceId, adminAccountId))
             throw new InsufficientWorkspacePermissionsException(
                     workspace.getWorkspaceSlug(), "Only a workspace admin can choose whose people can join.");
-        boolean before = workspace.membersJoinFrom(connectionId);
+        boolean before = connections.choice(workspaceId).letsJoin(connectionId);
         if (before != enabled) {
-            if (!enabled) end(workspace, connectionId);
-            workspace.letMembersJoinFrom(connectionId, enabled);
-            workspaces.save(workspace);
+            if (!enabled) end(workspaceId, connectionId);
+            connections.letJoin(workspaceId, connectionId, enabled);
         }
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.MEMBER_CONNECTION,
@@ -92,20 +96,15 @@ class MemberConnectionsService implements MemberConnections {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(long workspaceId, long connectionId) {
-        end(lock(workspaceId), connectionId);
+        lock(workspaceId);
+        end(workspaceId, connectionId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void replace(long workspaceId, long connectionId, long by) {
-        var workspace = lock(workspaceId);
-        workspace.replaceMemberConnection(connectionId, by);
-        workspaces.save(workspace);
-        for (var member : memberships.findByWorkspace_Id(workspaceId)) {
-            if (!member.isListedBy(connectionId)) continue;
-            member.setListedBy(connectionId, false);
-            member.setListedBy(by, true);
-        }
+        lock(workspaceId);
+        connections.replace(workspaceId, connectionId, by);
     }
 
     private Workspace lock(long workspaceId) {
@@ -117,12 +116,17 @@ class MemberConnectionsService implements MemberConnections {
         return workspace;
     }
 
-    private void end(Workspace workspace, long connectionId) {
-        boolean setsRoles = Objects.equals(workspace.getMembershipConnectionId(), connectionId);
-        for (var member : memberships.findByWorkspace_Id(workspace.getId())) {
-            if (member.isListedBy(connectionId))
-                providerMemberships.drop(member, connectionId, setsRoles, this::holdUnlessErasing);
+    private void end(long workspaceId, long connectionId) {
+        boolean setsRoles = Objects.equals(connections.choice(workspaceId).roles(), connectionId);
+        var listed = connections.listed(workspaceId, connectionId);
+        var gone = new ArrayList<Long>();
+        for (var member : memberships.findByWorkspace_Id(workspaceId)) {
+            Long accountId = member.getAccountId();
+            if (listed.here().contains(accountId)
+                    && providerMemberships.drop(member, listed, setsRoles, this::holdUnlessErasing))
+                gone.add(accountId);
         }
+        connections.unlist(workspaceId, connectionId, gone);
     }
 
     /** An erasure removes the membership itself. Any other holder of the row makes the whole change wait. */

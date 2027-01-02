@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.Expiry;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.Failure;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.StoredToken;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -56,7 +56,7 @@ public class TokenRenewer {
     private final SharedTokens sharedTokens;
     private final Clock clock;
     private final ClusterLock locks;
-    private final SilentModeQuery silentMode;
+    private final RestoreHold restoreHold;
     private final InstanceWebhooks providerChanges;
     private final TransactionTemplate reads;
     private final TransactionTemplate writes;
@@ -75,7 +75,7 @@ public class TokenRenewer {
             SharedTokens sharedTokens,
             Clock clock,
             ClusterLock locks,
-            SilentModeQuery silentMode,
+            RestoreHold restoreHold,
             InstanceWebhooks providerChanges,
             PlatformTransactionManager transactions) {
         this.connections = connections;
@@ -85,7 +85,7 @@ public class TokenRenewer {
         this.sharedTokens = sharedTokens;
         this.clock = clock;
         this.locks = locks;
-        this.silentMode = silentMode;
+        this.restoreHold = restoreHold;
         this.providerChanges = providerChanges;
         this.reads = new TransactionTemplate(transactions);
         this.reads.setReadOnly(true);
@@ -184,13 +184,13 @@ public class TokenRenewer {
     }
 
     /**
-     * Silent mode holds the renewal, and so does a database that belongs to another public address. An answer that cannot
-     * be read holds it too. The restore barrier does not: a token can expire under it.
+     * The restore hold blocks the renewal, and so does a database that belongs to another public address. An answer that cannot
+     * be read holds it too. A token can expire during recovery.
      */
     private boolean renewalHeld(long workspaceId) {
         try {
-            if (silentMode.isSilentModeEngaged()) {
-                log.info("Token renewal held back by silent mode: workspaceId={}", workspaceId);
+            if (restoreHold.isUp()) {
+                log.info("Token renewal held back by the restore hold: workspaceId={}", workspaceId);
             } else if (!providerChanges.providerChangesAllowed()) {
                 log.info(
                         "Token renewal waits until an instance admin confirms the public address: workspaceId={}",
@@ -200,7 +200,7 @@ public class TokenRenewer {
             }
         } catch (RuntimeException failure) {
             log.error(
-                    "Token renewal held back, silent mode or the public address could not be read: workspaceId={}",
+                    "Token renewal held back, the restore hold or the public address could not be read: workspaceId={}",
                     workspaceId,
                     failure);
         }
@@ -219,7 +219,7 @@ public class TokenRenewer {
             case Look.Accepted found -> {
                 var expiry = Expiry.of(found.expiresAt(), today, rule.daysBefore());
                 // A copy of the database holds the live tokens, and its renewal would end the live instance's token. So
-                // silent mode and an unconfirmed address hold the renewal back, and the token shows as expiring.
+                // the restore hold and an unconfirmed address hold the renewal back, and the token shows as expiring.
                 // A look that settles an earlier renewal starts none itself. Otherwise a provider that never answers a
                 // renewal in time would get one with each short check.
                 if (expiry.renew() && !check.renewing() && !renewalHeld(check.workspaceId())) {

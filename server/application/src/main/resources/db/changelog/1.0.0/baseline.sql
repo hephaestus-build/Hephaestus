@@ -4248,6 +4248,12 @@ CREATE TABLE public.connection (
     server_id bigint,
     CONSTRAINT uk_connection_source UNIQUE (workspace_id, id, server_id),
     CONSTRAINT uk_connection_server UNIQUE (workspace_id, id, kind, server_id),
+    people_can_join boolean DEFAULT false NOT NULL,
+    sets_roles boolean DEFAULT false NOT NULL,
+    link_required boolean DEFAULT false NOT NULL,
+    -- The config keeps what one integration needs. Export and erasure look for the account of a token.
+    token_account_id text GENERATED ALWAYS AS (config->>'accountId') STORED,
+    CONSTRAINT ck_connection_token_account CHECK (token_account_id = root_native_id::text),
     id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     kind character varying(48) NOT NULL,
@@ -4673,7 +4679,7 @@ CREATE TABLE github.connected_repository (
     native_id bigint CONSTRAINT repository_to_monitor_native_id_not_null NOT NULL,
     historical_backfill_sync_error character varying(2048),
     recent_sync_error character varying(2048),
-    generated_paths jsonb CONSTRAINT repository_to_monitor_generated_paths_not_null NOT NULL,
+    generated_paths text[] DEFAULT '{}'::text[] NOT NULL,
     unavailable_retry_at timestamp(6) with time zone,
     unavailable_since timestamp(6) with time zone,
     backfill_repair_provider_count integer,
@@ -4694,7 +4700,7 @@ CREATE TABLE github.connected_repository (
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
     server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
-    CONSTRAINT ck_connected_repository_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
+    CONSTRAINT ck_connected_repository_generated_paths CHECK (array_position(generated_paths, NULL) IS NULL),
     CONSTRAINT ck_connected_repository_native_id CHECK ((native_id > 0)),
     CONSTRAINT ck_connected_repository_proof_key CHECK ((((proof_connection_id IS NULL) = (proof_access_generation IS NULL)) AND ((proof_connection_id IS NOT NULL) OR (((visibility_class)::text = 'UNPROVEN'::text) AND (public_observation_at IS NULL))))),
     CONSTRAINT ck_connected_repository_proof_owner CHECK ((proof_connection_id = connection_id)),
@@ -5169,7 +5175,7 @@ CREATE TABLE gitlab.connected_project (
     native_id bigint CONSTRAINT repository_to_monitor_native_id_not_null NOT NULL,
     historical_backfill_sync_error character varying(2048),
     recent_sync_error character varying(2048),
-    generated_paths jsonb CONSTRAINT repository_to_monitor_generated_paths_not_null NOT NULL,
+    generated_paths text[] DEFAULT '{}'::text[] NOT NULL,
     unavailable_retry_at timestamp(6) with time zone,
     unavailable_since timestamp(6) with time zone,
     backfill_repair_provider_count integer,
@@ -5190,7 +5196,7 @@ CREATE TABLE gitlab.connected_project (
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
     server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
-    CONSTRAINT ck_connected_project_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
+    CONSTRAINT ck_connected_project_generated_paths CHECK (array_position(generated_paths, NULL) IS NULL),
     CONSTRAINT ck_connected_project_native_id CHECK ((native_id > 0)),
     CONSTRAINT ck_connected_project_proof_key CHECK ((((proof_connection_id IS NULL) = (proof_access_generation IS NULL)) AND ((proof_connection_id IS NOT NULL) OR (((visibility_class)::text = 'UNPROVEN'::text) AND (public_observation_at IS NULL))))),
     CONSTRAINT ck_connected_project_proof_owner CHECK ((proof_connection_id = connection_id)),
@@ -5916,7 +5922,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6119,13 +6125,17 @@ ALTER TABLE git.commit_file ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY
 CREATE TABLE git.actor (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     repository_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     name text,
     email text,
     erased boolean NOT NULL DEFAULT false,
     CONSTRAINT ck_actor_erased CHECK ((erased AND name IS NULL AND email IS NULL)
         OR (NOT erased AND name IS NOT NULL AND email IS NOT NULL)),
-    CONSTRAINT uq_actor_repository UNIQUE (id, repository_id)
+    CONSTRAINT uq_actor_repository UNIQUE (id, repository_id),
+    CONSTRAINT uq_actor_server UNIQUE (id, server_id)
 );
+
+COMMENT ON COLUMN git.actor.server_id IS 'Copied from the repository only for the foreign keys of the actor and its account links.';
 
 -- A missing address cannot show that two people are the same.
 CREATE UNIQUE INDEX uq_actor_name_email ON git.actor (repository_id, email, name) WHERE email <> '';
@@ -6145,6 +6155,7 @@ CREATE TABLE git.commit_actor (
 CREATE TABLE git.actor_account (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     actor_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     user_id bigint,
     source character varying(16) NOT NULL,
     since timestamp with time zone NOT NULL,
@@ -6152,6 +6163,8 @@ CREATE TABLE git.actor_account (
     CONSTRAINT ck_actor_account_source CHECK (source = 'HOST' OR (source = 'PROFILE' AND user_id IS NOT NULL)),
     CONSTRAINT ck_actor_account_time CHECK (until IS NULL OR since <= until)
 );
+
+COMMENT ON COLUMN git.actor_account.server_id IS 'Copied from the repository only so both foreign keys require the same server.';
 
 CREATE TABLE git.account_question (
     id bigint NOT NULL,
@@ -6321,15 +6334,6 @@ CREATE TABLE public.database_restore (
     restored_at timestamp(6) with time zone NOT NULL,
     restore_point timestamp(6) with time zone NOT NULL,
     CONSTRAINT ck_database_restore_singleton CHECK ((id = 1))
-);
-
-CREATE TABLE public.emergency_stop (
-    id bigint NOT NULL,
-    engaged boolean DEFAULT false NOT NULL,
-    stopped_at timestamp(6) with time zone,
-    revision uuid DEFAULT gen_random_uuid() NOT NULL,
-    CONSTRAINT ck_emergency_stop_singleton CHECK ((id = 1)),
-    CONSTRAINT ck_emergency_stop_time CHECK (((NOT engaged) OR (stopped_at IS NOT NULL)))
 );
 
 CREATE TABLE public.event_publication (
@@ -7148,11 +7152,9 @@ CREATE TABLE public.membership (
     left_at timestamp with time zone,
     role_source character varying(16) DEFAULT 'PROVIDER'::character varying NOT NULL,
     last_left_at timestamp with time zone,
-    listed_by_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     joined_directly boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_membership_dates CHECK (((left_at IS NULL) OR (left_at >= joined_at))),
     CONSTRAINT ck_membership_joined CHECK (((joined_at IS NOT NULL) OR (left_at IS NOT NULL))),
-    CONSTRAINT ck_membership_listed_by_connection_ids CHECK ((array_position(listed_by_connection_ids, NULL::bigint) IS NULL)),
     CONSTRAINT ck_membership_owner_role_source CHECK ((((role)::text <> 'OWNER'::text) OR ((role_source)::text = 'PERSON'::text))),
     CONSTRAINT ck_membership_role CHECK (((role)::text = ANY (ARRAY[('OWNER'::character varying)::text, ('ADMIN'::character varying)::text, ('MEMBER'::character varying)::text]))),
     CONSTRAINT ck_membership_role_source CHECK (((role_source)::text = ANY (ARRAY[('PROVIDER'::character varying)::text, ('PERSON'::character varying)::text]))),
@@ -7635,7 +7637,7 @@ CREATE TABLE public.provider_event (
     closed_at timestamp(6) with time zone,
     close_reason character varying(16),
     closed_by bigint,
-    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE', 'OFF_FOR_ORGANIZATION', 'OFF_FOR_WORKSPACE', 'OFF_FOR_CONNECTION'))),
+    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('RESTORE_HOLD', 'TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE', 'OFF_FOR_ORGANIZATION', 'OFF_FOR_WORKSPACE', 'OFF_FOR_CONNECTION'))),
     CONSTRAINT ck_provider_event_closed CHECK ((closed_at IS NULL) = (close_reason IS NULL)
         AND (closed_at IS NULL OR state = 'DEAD') AND (closed_by IS NULL OR closed_at IS NOT NULL)),
     CONSTRAINT ck_provider_event_close_reason CHECK (close_reason IN ('HANDLED', 'OUTDATED', 'NOT_NEEDED')),
@@ -7878,7 +7880,7 @@ CREATE TABLE public.review (
     CONSTRAINT ck_review_runtime_pin CHECK ((jsonb_typeof(runtime_pin) = 'object'::text)),
     CONSTRAINT ck_review_saved_case CHECK (((saved_case_id IS NULL) OR (((kind)::text = 'TRIAL'::text) AND ((origin)::text = 'TRIAL'::text)))),
     CONSTRAINT ck_review_status CHECK (((status)::text = ANY (ARRAY[('QUEUED'::character varying)::text, ('RUNNING'::character varying)::text, ('COMPLETE'::character varying)::text, ('PARTIAL'::character varying)::text, ('FAILED'::character varying)::text, ('CANCELLED'::character varying)::text]))),
-    CONSTRAINT ck_review_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['TIMED_OUT'::character varying, 'EXECUTION_FAILED'::character varying, 'PREPARATION_FAILED'::character varying, 'PROCESSING_FAILED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'CANCELLED_BY_ADMIN'::character varying, 'REPLACED'::character varying, 'EXECUTION_INCOMPLETE'::character varying, 'READINESS_REFUSED'::character varying, 'BUDGET'::character varying, 'DEADLINE'::character varying, 'CANCELLED'::character varying, 'EMERGENCY_STOP'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'CONTRACT_CHANGED'::character varying, 'NO_SANDBOX_ROOM'::character varying, 'COMPOSITION_UNCONFIRMED'::character varying, 'PROVIDER_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'SOURCES_MOVED'::character varying, 'NOT_RUN'::character varying, 'AUTHORITY_CHANGED'::character varying, 'BOARD_REVIEWS_OFF'::character varying, 'PERSON_ATTRIBUTION_UNKNOWN'::character varying, 'PRACTICES_DISABLED'::character varying, 'LINKED_WORK_NOT_ACCESSIBLE'::character varying, 'CALL_UNKNOWN'::character varying, 'WORKFLOW_FAILED'::character varying, 'EVIDENCE_NOT_READ'::character varying, 'ENGINE_CHANGED'::character varying, 'CHECK_WITHHELD'::character varying])::text[]))),
+    CONSTRAINT ck_review_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['TIMED_OUT'::character varying, 'EXECUTION_FAILED'::character varying, 'PREPARATION_FAILED'::character varying, 'PROCESSING_FAILED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'CANCELLED_BY_ADMIN'::character varying, 'REPLACED'::character varying, 'EXECUTION_INCOMPLETE'::character varying, 'READINESS_REFUSED'::character varying, 'BUDGET'::character varying, 'DEADLINE'::character varying, 'CANCELLED'::character varying, 'RESTORE_HOLD'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'CONTRACT_CHANGED'::character varying, 'NO_SANDBOX_ROOM'::character varying, 'COMPOSITION_UNCONFIRMED'::character varying, 'PROVIDER_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'SOURCES_MOVED'::character varying, 'NOT_RUN'::character varying, 'AUTHORITY_CHANGED'::character varying, 'BOARD_REVIEWS_OFF'::character varying, 'PERSON_ATTRIBUTION_UNKNOWN'::character varying, 'PRACTICES_DISABLED'::character varying, 'LINKED_WORK_NOT_ACCESSIBLE'::character varying, 'CALL_UNKNOWN'::character varying, 'WORKFLOW_FAILED'::character varying, 'EVIDENCE_NOT_READ'::character varying, 'ENGINE_CHANGED'::character varying, 'CHECK_WITHHELD'::character varying])::text[]))),
     CONSTRAINT ck_review_trial_kind CHECK ((((kind)::text = 'TRIAL'::text) = ((origin)::text = 'TRIAL'::text))),
     CONSTRAINT ck_review_version_kind CHECK (((version_kind)::text = ANY ((ARRAY['ITEM_REVISION'::character varying, 'SUBMITTED_VERSION'::character varying])::text[])))
 );
@@ -8086,9 +8088,11 @@ END))),
 
 CREATE TABLE public.review_scope_repository (
     workspace_id bigint NOT NULL,
-    base_branches jsonb DEFAULT '[]'::jsonb NOT NULL,
+    base_branches text[] DEFAULT '{}'::text[] NOT NULL,
     item_id bigint NOT NULL,
-    CONSTRAINT ck_review_scope_repository_branches CHECK (((jsonb_typeof(base_branches) = 'array'::text) AND (NOT jsonb_path_exists(base_branches, '$[*]?((@.type() != "string" || @ like_regex "^[[:space:]]*$") || @ like_regex "^.{255}." flag "s")'::jsonpath))))
+    -- No branch is empty, blank or longer than 255 characters. Git allows no line break in a name.
+    CONSTRAINT ck_review_scope_repository_branches CHECK (array_position(base_branches, NULL) IS NULL AND (cardinality(base_branches) = 0
+        OR (E'\n' || array_to_string(base_branches, E'\n') || E'\n') !~ E'\n[[:space:]]*\n|[^\n]{255}[^\n]'))
 );
 
 CREATE TABLE public.review_settings (
@@ -8224,15 +8228,6 @@ CREATE TABLE public.review_organization (
     off_count bigint DEFAULT 0 NOT NULL,
     off_at timestamp(6) with time zone,
     CONSTRAINT ck_review_organization_off_at CHECK (enabled OR off_at IS NOT NULL)
-);
-
-CREATE TABLE public.silent_mode (
-    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
-    engaged boolean DEFAULT true NOT NULL,
-    reason character varying(500),
-    changed_at timestamp(6) with time zone,
-    changed_by_account_id bigint,
-    revision uuid DEFAULT gen_random_uuid() NOT NULL
 );
 
 CREATE VIEW public.standing_link_view WITH (security_invoker='true') AS
@@ -8428,8 +8423,6 @@ CREATE TABLE public.workspace (
     closing_at timestamp with time zone,
     erase_after timestamp with time zone,
     deletion_requested_at timestamp with time zone,
-    membership_connection_id bigint,
-    member_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     CONSTRAINT chk_workspace_slug_assignable CHECK (
 CASE kind
     WHEN 'PERSONAL'::text THEN (((slug)::text COLLATE "C") ~ '^me--[a-z2-7]{16}$'::text)
@@ -8439,7 +8432,6 @@ END),
     CONSTRAINT ck_workspace_authority_generation CHECK ((authority_generation >= 0)),
     CONSTRAINT ck_workspace_erasure_needs_closing CHECK (((erase_after IS NULL) OR (closing_at IS NOT NULL))),
     CONSTRAINT ck_workspace_kind CHECK (((kind)::text = ANY (ARRAY[('TEAM'::character varying)::text, ('PERSONAL'::character varying)::text]))),
-    CONSTRAINT ck_workspace_member_connection_ids CHECK ((array_position(member_connection_ids, NULL::bigint) IS NULL)),
     CONSTRAINT ck_workspace_personal_owner CHECK ((((kind)::text = 'PERSONAL'::text) = (personal_account_id IS NOT NULL))),
     CONSTRAINT ck_workspace_source_account CHECK (((((kind)::text = 'TEAM'::text) AND (account_login IS NULL) AND (account_type IS NULL)) OR ((account_login IS NOT NULL) AND (account_type IS NOT NULL)))),
     CONSTRAINT ck_workspace_status CHECK (((status)::text = ANY (ARRAY[('ACTIVE'::character varying)::text, ('SUSPENDED'::character varying)::text, ('PURGED'::character varying)::text]))),
@@ -8568,9 +8560,7 @@ CREATE TABLE public.workspace_namespace_erasure_connection (
 CREATE TABLE public.workspace_onboarding_settings (
     workspace_id bigint NOT NULL,
     enabled boolean DEFAULT false NOT NULL,
-    required_connection_ids jsonb NOT NULL,
-    revision bigint DEFAULT 0 NOT NULL,
-    CONSTRAINT ck_onboarding_required_links_array CHECK ((jsonb_typeof(required_connection_ids) = 'array'::text))
+    revision bigint DEFAULT 0 NOT NULL
 );
 
 CREATE TABLE public.workspace_slug_history (
@@ -9480,9 +9470,6 @@ ALTER TABLE ONLY public.connection_audit
 ALTER TABLE ONLY public.consent_decision
     ADD CONSTRAINT pk_consent_decision PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.emergency_stop
-    ADD CONSTRAINT pk_emergency_stop PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.fx_rate
     ADD CONSTRAINT pk_fx_rate PRIMARY KEY (id);
 
@@ -9662,9 +9649,6 @@ ALTER TABLE ONLY public.session
 
 ALTER TABLE ONLY public.finding
     ADD CONSTRAINT finding_pk PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT "silent_modePK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY public.system_secret
     ADD CONSTRAINT system_secret_pkey PRIMARY KEY (name);
@@ -9936,6 +9920,9 @@ ALTER TABLE ONLY git.repository
 ALTER TABLE ONLY git.repository
     ADD CONSTRAINT uq_git_repository_identity UNIQUE (id, server_id, native_id);
 
+ALTER TABLE ONLY git.repository
+    ADD CONSTRAINT uq_git_repository_server UNIQUE (id, server_id);
+
 ALTER TABLE ONLY public.integration_server
     ADD CONSTRAINT uq_integration_server UNIQUE (organization_id, type, server_url);
 
@@ -9959,6 +9946,9 @@ ALTER TABLE ONLY public.provider_resource_operation
 
 ALTER TABLE ONLY public.provider_user
     ADD CONSTRAINT uq_provider_user_person UNIQUE (server_id, provider_user_key, provider_team_id);
+
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT uq_provider_user_server UNIQUE (id, server_id);
 
 ALTER TABLE ONLY public.provider_user
     ADD CONSTRAINT provider_user_pkey PRIMARY KEY (id);
@@ -10663,8 +10653,6 @@ CREATE INDEX idx_workflow_head_active ON public.workflow_head USING btree (works
 
 CREATE INDEX idx_workflow_head_draft ON public.workflow_head USING btree (workspace_id, workflow_key, draft_version_id);
 
-CREATE INDEX idx_workspace_membership_connection ON public.workspace USING btree (membership_connection_id);
-
 CREATE INDEX idx_workspace_namespace_erasure_connection_workspace ON public.workspace_namespace_erasure_connection USING btree (workspace_id);
 
 CREATE INDEX idx_workspace_slug_history_old_slug ON public.workspace_slug_history USING btree (old_slug);
@@ -10796,6 +10784,8 @@ CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection
 CREATE UNIQUE INDEX uq_connection_one_active_slack_per_workspace ON public.connection USING btree (workspace_id) WHERE (((state)::text = 'ACTIVE'::text) AND ((kind)::text = 'SLACK'::text));
 
 CREATE UNIQUE INDEX uq_connection_one_github_token_per_workspace ON public.connection USING btree (workspace_id) WHERE (((kind)::text = 'GITHUB'::text) AND ((config ->> 'mode'::text) = 'GITHUB_PAT'::text));
+
+CREATE UNIQUE INDEX uq_connection_one_sets_roles ON public.connection USING btree (workspace_id) WHERE sets_roles;
 
 CREATE UNIQUE INDEX uq_connection_workspace_github_installation
     ON public.connection (github_app_id, github_installation_id, workspace_id) NULLS NOT DISTINCT
@@ -11768,7 +11758,7 @@ CREATE TRIGGER trg_keep_erased_text BEFORE INSERT OR UPDATE OF message, message_
 ALTER TABLE git.commit ENABLE ALWAYS TRIGGER trg_keep_erased_text;
 
 ALTER TABLE ONLY git.actor
-    ADD CONSTRAINT sfk_actor_repository FOREIGN KEY (repository_id) REFERENCES git.repository(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_actor_repository FOREIGN KEY (repository_id, server_id) REFERENCES git.repository(id, server_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY git.commit_actor
     ADD CONSTRAINT sfk_commit_actor_commit FOREIGN KEY (commit_id, repository_id) REFERENCES git.commit(id, repository_id) ON DELETE CASCADE;
@@ -11780,10 +11770,10 @@ ALTER TABLE ONLY git.commit_actor
     ADD CONSTRAINT sfk_commit_actor_repository FOREIGN KEY (repository_id) REFERENCES git.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY git.actor_account
-    ADD CONSTRAINT sfk_actor_account_actor FOREIGN KEY (actor_id) REFERENCES git.actor(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_actor_account_actor FOREIGN KEY (actor_id, server_id) REFERENCES git.actor(id, server_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY git.actor_account
-    ADD CONSTRAINT sfk_actor_account_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_actor_account_user FOREIGN KEY (user_id, server_id) REFERENCES public.provider_user(id, server_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY git.commit_parent
     ADD CONSTRAINT sfk_commit_parent_commit FOREIGN KEY (commit_id) REFERENCES git.commit(id) ON DELETE CASCADE;
@@ -12428,10 +12418,6 @@ ALTER TABLE ONLY public.finding
 
 ALTER TABLE ONLY public.finding
     ADD CONSTRAINT sfk_finding_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (organization_id, changed_by_account_id)
-        REFERENCES public.account(organization_id, id) ON DELETE SET NULL (changed_by_account_id);
 
 ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT sfk_sync_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -14435,6 +14421,7 @@ CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_
 
 -- Shared native rows can disappear in a different workspace or during erasure outside any workspace.
 -- A trigger can invalidate only the imports of the row that changed, and returns no workspace data.
+-- It removes each mention of the item and names no part type: the index writes the mentions of all parts together.
 CREATE FUNCTION public.clear_work_description() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -14449,7 +14436,7 @@ BEGIN
     )
     DELETE FROM public.item_relation r USING copies c
     WHERE r.workspace_id = c.workspace_id AND r.connection_id = c.connection_id
-      AND r.from_item_id = c.item_id AND r.kind = 'mentions' AND r.from_part = 'description';
+      AND r.from_item_id = c.item_id AND r.kind = 'mentions';
     RETURN NULL;
 END
 $$;
@@ -14652,6 +14639,28 @@ CREATE POLICY delivery_erasure ON public.personal_message_delivery FOR DELETE TO
 CREATE TRIGGER delivery_export_changed AFTER INSERT OR UPDATE OR DELETE ON public.personal_message_delivery
     FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaestus_app;
+
+-- The members whom a connection listed when it was last read.
+CREATE TABLE public.connection_member (
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    CONSTRAINT connection_memberpk PRIMARY KEY (workspace_id, account_id, connection_id),
+    CONSTRAINT sfk_connection_member_membership FOREIGN KEY (workspace_id, account_id)
+        REFERENCES public.membership(workspace_id, account_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_connection_member_connection FOREIGN KEY (workspace_id, connection_id)
+        REFERENCES public.connection(workspace_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_connection_member_connection ON public.connection_member (workspace_id, connection_id);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.connection_member TO hephaestus_app;
+ALTER TABLE public.connection_member ENABLE ROW LEVEL SECURITY;
+CREATE POLICY connection_member_owner ON public.connection_member TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+CREATE POLICY connection_member_export ON public.connection_member FOR SELECT TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+CREATE POLICY connection_member_erasure ON public.connection_member FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
 
 DO $$
 DECLARE t regclass;
@@ -15724,94 +15733,52 @@ ALTER TABLE public.mentoring_organization ADD CONSTRAINT fk_mentoring_organizati
 ALTER TABLE public.review_organization ADD CONSTRAINT fk_review_organization_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
-    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
--- A restore or an emergency stop holds delivery for all organizations in the same transaction.
--- An organization without a row is already silent.
--- Only the owner of the stop function may record a change for another organization.
-CREATE FUNCTION public.audit_silent_stop(org bigint, stopped_at timestamptz, actor bigint, stop_reason text)
-    RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
-    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
-    VALUES (org, stopped_at, actor, 'SILENT_MODE_CHANGED', 'SUCCESS',
-            json_build_object('engaged', true, 'reason', stop_reason)::text)
-    RETURNING id
-$$;
-REVOKE ALL ON FUNCTION public.audit_silent_stop(bigint,timestamptz,bigint,text) FROM PUBLIC, hephaestus_app;
-
-CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
-    RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE changed integer;
-BEGIN
-    IF NOT EXISTS (SELECT FROM public.emergency_stop WHERE engaged)
-        AND NOT EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL)
-    THEN
-        RAISE EXCEPTION 'A restore or an emergency stop must be active.' USING ERRCODE='42501';
-    END IF;
-    IF renew THEN
-        -- A form loaded before the stop can also carry the tag of an absent row.
-        INSERT INTO public.silent_mode (organization_id)
-        SELECT id FROM public.organization ORDER BY id ON CONFLICT DO NOTHING;
-    END IF;
-    WITH stopped AS (
-        UPDATE public.silent_mode
-        SET engaged = true,
-            reason = CASE WHEN engaged THEN reason ELSE stop_reason END,
-            changed_at = CASE WHEN engaged THEN changed_at ELSE stopped_at END,
-            changed_by_account_id = CASE WHEN engaged THEN changed_by_account_id
-                WHEN organization_id = public.current_organization() THEN actor END,
-            revision = gen_random_uuid()
-        WHERE NOT engaged OR renew
-        RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
-    )
-    SELECT count(public.audit_silent_stop(organization_id, stopped_at, changed_by_account_id, stop_reason))
-    INTO changed FROM stopped WHERE NOT already_silent;
-    RETURN changed;
-END $$;
-
-REVOKE ALL ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) TO hephaestus_app;
-
--- A restore turns the emergency stop on before any organization is bound, so its audit event names no organization.
-CREATE FUNCTION public.audit_restore_stop(stopped_at timestamptz)
+-- A recovery starts before any organization is bound. Only the owner can record its event.
+CREATE FUNCTION public.audit_restore_hold(held timestamptz)
     RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     INSERT INTO public.auth_event (organization_id, occurred_at, event_type, result, details)
-    VALUES (NULL, stopped_at, 'EMERGENCY_STOP_CHANGED', 'SUCCESS', json_build_object('engaged', true)::text)
+    VALUES (NULL, held, 'RESTORE_HOLD_RAISED', 'SUCCESS', json_build_object('heldSince', held)::text)
     RETURNING id
 $$;
-REVOKE ALL ON FUNCTION public.audit_restore_stop(timestamptz) FROM PUBLIC, hephaestus_app;
+REVOKE ALL ON FUNCTION public.audit_restore_hold(timestamptz) FROM PUBLIC, hephaestus_app;
 
-CREATE FUNCTION public.record_stop_after_restore()
-    RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE stopped timestamptz;
-BEGIN
-    SELECT stop.stopped_at INTO stopped FROM public.emergency_stop stop
-     WHERE stop.engaged
-       AND EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL);
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'A restore and an emergency stop must be active.' USING ERRCODE='42501';
-    END IF;
-    RETURN public.audit_restore_stop(stopped);
-END $$;
-REVOKE ALL ON FUNCTION public.record_stop_after_restore() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.record_stop_after_restore() TO hephaestus_app;
-
--- An instance admin must release the stop of a restore, so only an active instance admin reads its audit event.
-CREATE FUNCTION public.restore_stop_events(p_actor bigint)
+-- An instance admin must release the restore hold, so only an active instance admin reads its audit event.
+CREATE FUNCTION public.restore_hold_events(p_actor bigint)
     RETURNS SETOF public.auth_event LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT e.* FROM public.auth_event e
-     WHERE e.organization_id IS NULL AND e.event_type='EMERGENCY_STOP_CHANGED'
+     WHERE e.organization_id IS NULL AND e.event_type='RESTORE_HOLD_RAISED'
        AND EXISTS (SELECT FROM public.account a JOIN public.organization_authority o ON o.id=a.organization_id
                     WHERE a.id=p_actor AND a.organization_id=public.current_organization()
                       AND a.status='ACTIVE' AND a.app_role='APP_ADMIN' AND o.first_organization)
 $$;
-REVOKE ALL ON FUNCTION public.restore_stop_events(bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.restore_stop_events(bigint) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.restore_hold_events(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.restore_hold_events(bigint) TO hephaestus_app;
+
+-- The instance admin sees totals across organizations, never the addresses or the account changes.
+CREATE FUNCTION public.restore_email_counts(p_actor bigint, held timestamptz)
+    RETURNS TABLE(waiting bigint, expired bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT count(*) FILTER (WHERE b.lifted_at IS NULL AND a.state='ADMITTED'
+                             AND a.payload->>'kind'='ACCOUNT_SECURITY_CHANGED'
+                             AND a.restore_barrier_at IS DISTINCT FROM held),
+           count(*) FILTER (WHERE a.expires_at BETWEEN held AND COALESCE(b.lifted_at, statement_timestamp())
+                             AND (a.stop_reason IN ('EXPIRED','RESTORE_HELD') OR (a.state='ADMITTED' AND a.write_started_at IS NULL)))
+      FROM public.restore_barrier b JOIN public.agent_action a ON a.kind='EMAIL'
+     WHERE b.id=1 AND b.held_since=held AND (a.state='ADMITTED' OR a.stop_reason IN ('EXPIRED','RESTORE_HELD'))
+       AND EXISTS (SELECT FROM public.account actor JOIN public.organization_authority o ON o.id=actor.organization_id
+                    WHERE actor.id=p_actor AND actor.organization_id=public.current_organization()
+                      AND actor.status='ACTIVE' AND actor.app_role='APP_ADMIN' AND o.first_organization)
+$$;
+REVOKE ALL ON FUNCTION public.restore_email_counts(bigint,timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.restore_email_counts(bigint,timestamptz) TO hephaestus_app;
 
 -- A restore puts one hold on the installation. Mark and count actions across organizations
 -- without returning any organization, workspace, recipient or payload to the caller.
 CREATE FUNCTION public.mark_restored_actions(held timestamptz, kinds text[])
     RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    -- An admin re-hold has its own actor and audit. Only a new recovery needs this event.
+    SELECT public.audit_restore_hold(held) FROM public.restore_barrier
+     WHERE id = 1 AND held_since = held AND lifted_at IS NULL AND raised_for_restore_point IS NOT NULL;
     WITH locked AS MATERIALIZED (
         SELECT id, kind = ANY(kinds) AS known,
                kind = 'SLACK_REMOVE' OR operation IS NOT DISTINCT FROM 'RETRACT' AS repeats
@@ -15840,7 +15807,9 @@ CREATE FUNCTION public.lift_restore_barrier()
                    FROM (SELECT restore_outcome, count(*) AS actions FROM public.agent_action
                           WHERE restore_barrier_at = b.held_since GROUP BY restore_outcome) o), '{}'::jsonb)
          WHERE b.id = 1 AND b.held_since IS NOT NULL AND b.lifted_at IS NULL
-           AND NOT EXISTS (SELECT FROM public.agent_action WHERE restore_outcome = 'PENDING')
+           AND NOT EXISTS (SELECT FROM public.agent_action
+                            WHERE restore_outcome = 'PENDING'
+                               OR (state = 'EXECUTING' AND leased_until > clock_timestamp()))
         RETURNING 1
     )
     SELECT count(*)::integer FROM lifted

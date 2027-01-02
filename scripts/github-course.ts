@@ -121,7 +121,6 @@ const courseModel = new CourseModel({
 	comment: "Explain why the default limit is ten.",
 	objection: "The pull request description already explains the limit of ten.",
 	correction: "The description explains the default limit of ten. I missed that.",
-	discussion: "discussion",
 });
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
@@ -662,7 +661,6 @@ async function push() {
 
 async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
-	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
 	const workspace = asRecord(
 		await owner.json("POST", "/workspaces", { workspaceSlug: "course", displayName: "Course" }),
@@ -715,7 +713,7 @@ async function course() {
 		text: "Which default limit protects the queue?",
 		filter: "protect the queue",
 		kind: "github.pull_request",
-		part: "description",
+		partType: "text",
 		title: pull.title,
 		answer: pull.body,
 		link: pull.html_url,
@@ -726,7 +724,7 @@ async function course() {
 		["Which check run passed on this change?", "Queue unit tests"],
 		["Which commit status failed on this change?", "Queue compatibility"],
 	] as const) {
-		const checks = { ...question, text: prompt, part: "checks", answer };
+		const checks = { ...question, text: prompt, partType: "ci_job", answer };
 		courseModel.expectQuestion(checks);
 		await askCourseQuestion(owner, place, checks);
 	}

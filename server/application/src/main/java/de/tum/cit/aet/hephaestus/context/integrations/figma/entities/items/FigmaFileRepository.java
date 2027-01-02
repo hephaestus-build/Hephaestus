@@ -57,15 +57,15 @@ class FigmaFileRepository {
             UUID selection,
             boolean shared,
             String scope) {
-        ItemContent title() {
-            var address = new FigmaFileLink(key, Optional.empty(), Optional.empty()).uri(editor);
+        /** The file itself. Its fields need no call to Figma. */
+        ItemContent content() {
+            var url = new FigmaFileLink(key, Optional.empty(), Optional.empty()).uri(editor);
             return new ItemContent(
                     item,
                     version,
-                    List.of(
-                            new ItemContent.Part("name", ItemContent.Kind.TEXT, name, List.of(address)),
-                            new ItemContent.Part("editor", ItemContent.Kind.TEXT, editor, List.of()),
-                            new ItemContent.Part("scope", ItemContent.Kind.TEXT, scope, List.of())));
+                    Map.of("name", name, "editor", editor, "scope", scope, "url", url.toASCIIString()),
+                    List.of(),
+                    Map.of());
         }
 
         String projection() {

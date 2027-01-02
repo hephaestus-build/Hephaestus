@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Lets an instance admin prove the relay end to end. The test email goes through the same outbox and
- * {@link EmailAdapter} as every notification — Silent Mode, the sender identity and the headers
+ * {@link EmailAdapter} as every notification — The restore hold, the sender identity and the headers
  * included — so {@code SENT} proves relay acceptance, not inbox delivery. Every delivery outcome is
  * HTTP 200 with the outcome named in the body; malformed requests remain HTTP 400. While a database
  * migration runs, the request sends nothing and answers HTTP 503.

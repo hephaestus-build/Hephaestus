@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.CommitMessages;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;

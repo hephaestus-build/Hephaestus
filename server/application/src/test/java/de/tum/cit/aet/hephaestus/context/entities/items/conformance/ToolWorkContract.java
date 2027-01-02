@@ -9,9 +9,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.RunOpens;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -23,6 +26,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -42,6 +46,12 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private WorkReads reads;
+
+    @Autowired
+    private BeanFactory beans;
+
+    @Autowired
+    private ItemDescriptorRegistry descriptors;
 
     /**
      * One type of work that the tool has.
@@ -70,7 +80,7 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
     /**
      * Words that the stranger wrote in the tool, and that the reader can open there.
      *
-     * @param part the part that shows the words, such as the discussion of an item
+     * @param part the parts that show the words, such as the comments of an item
      */
     public record Said(Work work, long connection, Address part, String words) {}
 
@@ -86,6 +96,14 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
 
     /** Stores {@link #prepare() the work}, with words in it by the stranger. */
     protected abstract Said said();
+
+    /**
+     * Whether the tool shows the words of a person who chose No AI on the pages of Hephaestus. Outline and Slack leave
+     * them out of every read, before anybody asks who reads.
+     */
+    protected boolean showsPeopleWhoChoseNoAi() {
+        return true;
+    }
 
     /** The addresses that the tool still lacks. The suite fails when one of them answers, so a gap cannot outlive it. */
     protected abstract Set<String> missing();
@@ -227,7 +245,7 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
                     assertThat(opened.gap()).isPresent();
             }
             var page = reads.bind(workspace, said.connection(), said.work().reader(), Purpose.VIEW);
-            assertThat(words(page.open(said.part()))).contains(said.words());
+            assertThat(words(page.open(said.part())).contains(said.words())).isEqualTo(showsPeopleWhoChoseNoAi());
             return null;
         });
 
@@ -236,6 +254,33 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
             assertThat(words(reads.open(reading(workspace, said), said.part()))).contains(said.words());
             return null;
         });
+    }
+
+    /** A Check can rest on the fields of the item alone, so an open of the item counts as a read of their source. */
+    @Test
+    void shouldCountAnOpenOfTheItemAsAReadOfItsFields() {
+        var said = said();
+        long workspace = fixtureSql.read(jdbc -> Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM workspace WHERE slug = ?",
+                Long.class,
+                said.work().workspace())));
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = TRUE WHERE id = ?", workspace));
+        choose(said.work().reader(), "CLOUD");
+        choose(said.work().stranger(), "CLOUD");
+        var item = Address.item(said.part().kind(), said.part().item());
+
+        var sources = inWorkspace(workspace, () -> {
+            var opened = reads.open(reading(workspace, said), item);
+            assertThat(opened).isInstanceOf(WorkReads.Opened.class);
+            var version =
+                    ((WorkReads.Opened) opened).reference().address().version().orElseThrow();
+            return RunOpens.sourcesOfItem(beans, workspace, said.work().reader(), item.item(), version);
+        });
+
+        assertThat(sources)
+                .isNotEmpty()
+                .allMatch(
+                        source -> descriptors.isSourceUsePermitted(source, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW));
     }
 
     private void choose(long account, String choice) {

@@ -10,13 +10,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
-import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /** Optional first-visit setup; it never creates or revokes membership. */
 @Entity
@@ -40,11 +36,7 @@ class WorkspaceOnboardingSettings {
     @Column(nullable = false)
     private boolean enabled = false;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "required_connection_ids", nullable = false, columnDefinition = "jsonb")
-    private List<Long> requiredConnectionIds = List.of();
-
-    @Version
+    /** Counts the changes of what setup asks, so that a member who skipped it sees it again. */
     @ColumnDefault("0")
     @Column(nullable = false)
     private long revision = 0;

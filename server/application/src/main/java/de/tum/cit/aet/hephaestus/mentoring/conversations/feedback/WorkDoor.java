@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlaceNews;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -50,7 +50,7 @@ public class WorkDoor implements OnWork {
 
     static final String NO_BOARD_FEEDBACK = "NO_BOARD_FEEDBACK";
 
-    static final String HELD_BACK = "silent mode held this back, and what it held back is not sent later";
+    static final String HELD_BACK = "recovery held this back, and it will not be sent later";
 
     /** Later, the reason that no review started may no longer be true, and nobody waits for it. */
     private static final Duration ANSWERABLE = Duration.ofMinutes(30);
@@ -63,7 +63,7 @@ public class WorkDoor implements OnWork {
     private final OwnerScope owners;
     private final Clock clock;
     private final SessionComments comments;
-    private final SilentModeQuery silentMode;
+    private final RestoreHold restoreHold;
     private final TransactionOperations transactions;
 
     /** The news that a comment asked for a review. */
@@ -84,7 +84,7 @@ public class WorkDoor implements OnWork {
         Map<EntryKey, String> blocked = new LinkedHashMap<>(read.refused());
         // The session has to see this before it writes: a text with one such finding is refused as a whole.
         read.allowed().forEach((key, point) -> {
-            if (!silentMode.allowsSendFor(point.said().reviewedAt())) blocked.put(key, HELD_BACK);
+            if (!restoreHold.allowsSendFor(point.said().reviewedAt())) blocked.put(key, HELD_BACK);
             else words.put(key.problem(), finding(point));
         });
         return new View(words, blocked);
@@ -247,7 +247,7 @@ public class WorkDoor implements OnWork {
             if (undecided(workspaceId, itemId, request) == null) return;
             String why;
             if (!answerable(refusal)) why = "the request is too old for an answer";
-            else if (!say || !silentMode.allowsSendFor(refusal.at()))
+            else if (!say || !restoreHold.allowsSendFor(refusal.at()))
                 why = "Hephaestus may not comment on the work now";
             else if (place.isEmpty()) why = "Hephaestus cannot read the work now";
             else why = comments.answer(place.get(), refusal, text, n);

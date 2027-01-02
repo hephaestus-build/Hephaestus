@@ -32,8 +32,8 @@ class ResultProofTest {
             "binding",
             new SourceOperations.Snapshot(
                     "head", Instant.EPOCH, Instant.MAX, List.of("origin"), List.of(3L), List.of(), "proof"));
-    private static final Place FIRST = new Place("discussion", "c1", "v1");
-    private static final Place SECOND = new Place("discussion", "c2", "v2");
+    private static final Place FIRST = new Place("comment", "c1", "v1");
+    private static final Place SECOND = new Place("comment", "c2", "v2");
 
     private final Map<JsonNode, JsonNode> answers = new HashMap<>();
     private final ObjectNode step = JSON.createObjectNode().put("step", "check");
@@ -66,22 +66,22 @@ class ResultProofTest {
     }
 
     private JsonNode discussion(String gap) {
-        read("search", "{\"item\":\"1\",\"part\":\"discussion\",\"text\":\"\"}", """
+        read("search", "{\"item\":\"1\",\"partType\":\"comment\",\"text\":\"\"}", """
                 {"state":"candidates","completeAt":"head","items":[
-                {"item":"1","part":"discussion","member":"c1","version":"v1"},
-                {"item":"1","part":"discussion","member":"c2","version":"v2"}]}
+                {"item":"1","partType":"comment","partKey":"c1","version":"v1"},
+                {"item":"1","partType":"comment","partKey":"c2","version":"v2"}]}
                 """);
-        return read("open", "{\"item\":\"1\",\"part\":\"discussion\"}", """
+        return read("open", "{\"item\":\"1\",\"partType\":\"comment\"}", """
                 {"state":"opened","version":"head"%s,"content":[
-                {"kind":"text","place":"c1:body","content":"Return early.",
-                 "byline":{"serverId":"8","subject":"56","name":"Mara","time":"2026-03-01T10:00:00Z","version":"v1"}},
-                {"kind":"text","place":"c2:body","content":"Fix this."}]}
+                {"partType":"comment","partKey":"c1","version":"v1","format":"text","content":"Return early.",
+                 "writer":{"serverId":"8","subject":"56","name":"Mara","time":"2026-03-01T10:00:00Z"}},
+                {"partType":"comment","partKey":"c2","version":"v2","format":"text","content":"Fix this."}]}
                 """.formatted(gap));
     }
 
     private static ObjectNode subject(Place place) {
         return JSON.createObjectNode()
-                .put("part", place.part())
+                .put("partType", place.part())
                 .put("partKey", place.member())
                 .put("version", place.version());
     }
@@ -114,9 +114,9 @@ class ResultProofTest {
     @Test
     void shouldNameTheSubjectsTheirMakersAndTheItemOfEachSourceWhenTheRunReadThem() {
         var pages = discussion("").required("pages");
-        var linked =
-                read("open", "{\"item\":\"7\",\"part\":\"description\"}", """
-                {"state":"opened","version":"issue-4","content":[{"kind":"text","place":"body","content":"Say why."}]}
+        var linked = read("open", "{\"item\":\"7\",\"partType\":\"text\"}", """
+                {"state":"opened","version":"issue-4","content":[
+                {"partType":"text","partKey":"text","version":"issue-4","format":"text","content":"Say why."}]}
                 """).at("/pages/0");
         var claim = claim(SECOND);
         claim.withArray("quotes").add(span(pages.get(1)).put("quote", "Fix this."));
@@ -125,16 +125,16 @@ class ResultProofTest {
 
         var proof = prove().orElseThrow();
 
-        assertThat(proof.listed()).containsExactly(Map.entry("discussion", Set.of(FIRST, SECOND)));
-        assertThat(proof.read()).contains("discussion");
-        // The second comment has no byline, so nobody is named for it.
+        assertThat(proof.listed()).containsExactly(Map.entry("comment", Set.of(FIRST, SECOND)));
+        assertThat(proof.read()).contains("comment");
+        // The second comment names no writer, so nobody is named for it.
         assertThat(proof.makers())
                 .containsExactly(Map.entry(
                         FIRST, new Maker(new PersonIdentity(8, "56", null), Instant.parse("2026-03-01T10:00:00Z"))));
         assertThat(proof.cited()).hasSize(2);
         assertThat(proof.addresses())
-                .containsEntry(pages.at("/1/source").asString(), new Address(1, "head", "discussion", "c2"))
-                .containsEntry(linked.required("source").asString(), new Address(7, "issue-4", "description", null));
+                .containsEntry(pages.at("/1/source").asString(), new Address(1, "head", "comment", "c2"))
+                .containsEntry(linked.required("source").asString(), new Address(7, "issue-4", "text", null));
     }
 
     @Test
@@ -157,16 +157,16 @@ class ResultProofTest {
                     .isTrue();
         }
         var scope = JSON.createObjectNode();
-        scope.putArray("notChecked").addObject().set("subject", subject(new Place("discussion", "c3", "v3")));
+        scope.putArray("notChecked").addObject().set("subject", subject(new Place("comment", "c3", "v3")));
         assertThat(refuses("scopes", scope, _ -> {})).isTrue();
     }
 
     @Test
     void shouldCountASearchOnlyWithASourceThatTheRunReadToItsEnd() {
         var whole = discussion("");
-        var partial = read("open", "{\"item\":\"1\",\"part\":\"change\"}", """
-                {"state":"opened","version":"head","cursor":"1","gap":"incomplete",
-                 "content":[{"kind":"code","place":"a.ts","content":"let a;"}]}
+        var partial = read("open", "{\"item\":\"1\",\"partType\":\"changed_file\"}", """
+                {"state":"opened","version":"head","cursor":"1","gap":"incomplete","content":[
+                {"partType":"changed_file","partKey":"a.ts","version":"head","format":"code","content":"let a;"}]}
                 """);
         var claim = claim(SECOND);
         claim.putArray("searched").add(whole.required("receipt"));
@@ -189,26 +189,27 @@ class ResultProofTest {
     @Test
     void shouldKnowTheItemWhenTheRunOpensAFileByTheNameFromTheListing() {
         var name = "item:1:" + "0".repeat(64);
-        read("search", "{\"item\":\"1\",\"part\":\"change\",\"text\":\"\"}", """
+        read("search", "{\"item\":\"1\",\"partType\":\"changed_file\",\"text\":\"\"}", """
                 {"state":"candidates","completeAt":"abc","items":[
-                {"item":"%s","part":"change","member":"a.ts","version":"abc"}]}
+                {"item":"%s","partType":"changed_file","partKey":"a.ts","version":"abc"}]}
                 """.formatted(name));
         var page = read(
                         "open",
-                        "{\"item\":\"%s\",\"part\":\"change\",\"member\":\"a.ts\",\"version\":\"abc\"}".formatted(name),
+                        "{\"item\":\"%s\",\"partType\":\"changed_file\",\"partKey\":\"a.ts\",\"version\":\"abc\"}"
+                                .formatted(name),
                         """
-                {"state":"opened","item":"%s","part":"change","member":"a.ts","version":"abc",
-                 "content":[{"kind":"code","place":"a.ts","content":"let a;"}]}
+                {"state":"opened","item":"%s","partType":"changed_file","partKey":"a.ts","version":"abc","content":[
+                {"partType":"changed_file","partKey":"a.ts","version":"abc","format":"code","content":"let a;"}]}
                 """.formatted(name))
                 .at("/pages/0");
 
         var proof = prove().orElseThrow();
 
-        assertThat(proof.read()).containsExactly("change");
+        assertThat(proof.read()).containsExactly("changed_file");
         assertThat(proof.addresses())
                 .containsExactly(
-                        Map.entry(page.required("source").asString(), new Address(1, "head", "change", "a.ts")));
-        assertThat(proof.digests()).containsOnlyKeys(new Spot(1, "change", "a.ts"));
+                        Map.entry(page.required("source").asString(), new Address(1, "head", "changed_file", "a.ts")));
+        assertThat(proof.digests()).containsOnlyKeys(new Spot(1, "changed_file", "a.ts"));
     }
 
     /** A listing alone reads nothing. */
@@ -216,17 +217,17 @@ class ResultProofTest {
     void shouldNotCountAPartAsReadWhenItsMembersWereOnlyListed() {
         discussion(",\"cursor\":\"1\",\"gap\":\"incomplete\"");
         var proof = prove().orElseThrow();
-        assertThat(proof.listed()).containsKey("discussion");
+        assertThat(proof.listed()).containsKey("comment");
         assertThat(proof.read()).isEmpty();
     }
 
     /** A correction stands while the digest is the same, so only the text may change it. */
     @Test
     void shouldGiveTheSameTextTheSameDigestHoweverTheRunReadIt() {
-        var place = new Spot(1, "discussion", "c1");
+        var place = new Spot(1, "comment", "c1");
         discussion("");
         var digests = prove().orElseThrow().digests();
-        assertThat(digests).containsOnlyKeys(place, new Spot(1, "discussion", "c2"));
+        assertThat(digests).containsOnlyKeys(place, new Spot(1, "comment", "c2"));
         assertThat(opened("", "Return early.")).containsEntry(place, digests.get(place));
         assertThat(opened("", "Return late.").get(place)).isNotNull().isNotEqualTo(digests.get(place));
         assertThat(opened(",\"cursor\":\"1\",\"gap\":\"incomplete\"", "Return early."))
@@ -236,11 +237,13 @@ class ResultProofTest {
     /** The digests of a run that opened only the first comment. */
     private static Map<Spot, String> opened(String gap, String text) {
         var run = new ResultProofTest();
-        run.read("open", "{\"item\":\"1\",\"part\":\"discussion\",\"member\":\"c1\",\"version\":\"v1\"}", """
-                {"state":"opened","item":"1","part":"discussion","member":"c1","version":"v1"%s,"content":[
-                {"kind":"text","place":"body","content":"%s"}]}
-                """.formatted(
-                        gap, text));
+        run.read(
+                "open",
+                "{\"item\":\"1\",\"partType\":\"comment\",\"partKey\":\"c1\",\"version\":\"v1\"}",
+                """
+                {"state":"opened","item":"1","partType":"comment","partKey":"c1","version":"v1"%s,"content":[
+                {"partType":"comment","partKey":"c1","version":"v1","format":"text","content":"%s"}]}
+                """.formatted(gap, text));
         return run.prove().orElseThrow().digests();
     }
 }

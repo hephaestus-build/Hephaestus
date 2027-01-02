@@ -13,7 +13,7 @@ Use this procedure after each restore of a live instance.
 
 - You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation).
   Provider egress is open and you signed in as an instance admin.
-  Keep silent mode on until the end of this procedure.
+  Keep access to the instance restricted to the recovery team.
 - On **Instance settings**, **Public address of this server** shows **Changes are on**.
   Otherwise Hephaestus does not ask GitHub to send missed events again.
 - You know the recovery point and the time of the restore.
@@ -21,7 +21,7 @@ Use this procedure after each restore of a live instance.
 ## Check the restore barrier
 
 The restore barrier holds sends, new reviews and model calls across all workspaces.
-Silent mode lets Hephaestus read the providers while it blocks delivery.
+Hephaestus can read provider state while the hold blocks delivery.
 Only an instance admin who signed in recently can release the hold.
 A later send can still need a check, for example a reply to a Slack question from before the restore.
 
@@ -34,20 +34,17 @@ A later send can still need a check, for example a reply to a Slack question fro
    See `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
    If the provider can recover, wait for the next check.
    If the provider cannot answer, [stop the checks](#stop-the-checks).
-4. If the hold is active and no check is pending, [confirm the hold](#confirm-the-hold).
-   Silent mode stays on.
-5. Record the results on every page of **Held sends** in the restricted incident record.
+4. Record the results on every page of **Held sends** in the restricted incident record.
    For **Will not be sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
    A missing receipt does not prove that the send failed.
-6. After you turn off silent mode, check the destination of each send that you recorded.
-   Silent mode withheld most of the sends that the hold released, and Hephaestus does not post them later.
-   Their results are **Continues after the hold**, **Finishes after the hold** or **Safe to repeat**.
-   The missing parts of feedback that was partly posted are also withheld.
-
-   Some sends wait while silent mode is on, and continue after you turn it off. For example:
-
-   - a copy of feedback whose write started and has no confirmed result
-   - the removal of a Hephaestus post from Slack, which waits only for a limited time.
+5. Check the credentials and the work that can start again.
+   Ask each workspace admin to open **Practice reviews** and select **Waiting** in the queue.
+   Open each stale review, select **Cancel review** and confirm the cancellation.
+   Verify that the review no longer waits before you release the hold.
+   When no check is pending and the installation is ready, [confirm the hold](#confirm-the-hold).
+6. After confirmation, check each destination against your record.
+   A queued report, removal or retry can now run.
+   Check for a copy on the provider before you repeat any action.
 
    Then do what applies:
 
@@ -67,7 +64,18 @@ A later send can still need a check, for example a reply to a Slack question fro
 ### Confirm the hold
 
 Confirmation lets sends, new reviews and model calls proceed if the other controls permit them.
-It does not change the emergency stop or silent mode.
+Keep the hold active if any of these effects would be unsafe.
+Never release the hold on a clone. Keep outgoing traffic blocked.
+
+On the live installation, check the number of waiting account security emails.
+These notices do not expire. Each notice gives the time of the account change.
+Other emails can expire during recovery. The card counts these emails while their records remain in the queue.
+Release the hold as soon as the checks and the installation permit.
+
+On **Sends held after a restore**, select **Release the hold…** and then **Release the hold**.
+Refresh the page and check the end time.
+
+To use the API instead, follow these steps.
 
 1. Sign in again as an instance admin if your session needs a recent sign-in.
 2. Send `GET /api/admin/restore-barrier`.
@@ -78,7 +86,7 @@ It does not change the emergency stop or silent mode.
 4. Check for HTTP `204` and refresh **Sends held after a restore**.
    The hold must show an end time.
 
-HTTP `409` means that the hold changed or a check is pending.
+HTTP `409` means that the hold changed, a check is pending or an attempt still has a live lease.
 Read the current hold again before you retry.
 If the audit write fails, the server returns `503` and keeps the hold active.
 Restore the audit service before you retry.

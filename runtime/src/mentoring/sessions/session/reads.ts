@@ -50,7 +50,7 @@ export function workTools(
 							text:
 								text.length <= 65_536
 									? text
-									: "The part is too large to show. Open a smaller member.",
+									: "The answer is too large to show. Open one part by its key.",
 						},
 					],
 				};

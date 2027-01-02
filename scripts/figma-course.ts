@@ -30,7 +30,7 @@ const example = {
 		text: `What limit does the design in folder ${folder} show?`,
 		filter: folder,
 		kind: "figma.file",
-		part: "pages",
+		partType: "node",
 		title,
 		answer: passage,
 		link: `https://www.figma.com/design/${file}/Design?version-id=41`,
@@ -40,7 +40,6 @@ const example = {
 	objection: "The next frame explains why we chose ten.",
 	comment: "Explain why the order limit defaults to ten.",
 	correction: "I missed the explanation about the queue in the next frame.",
-	discussion: "comments",
 	frameImage: png.data,
 } as const;
 const restricted = "onlyMe";
@@ -228,7 +227,6 @@ async function notify(event: string, comment?: string) {
 
 async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
-	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	const link = owner.redirects();
 	const start = await link(
 		new URL("/api/auth/login?provider=figma&mode=link&returnTo=%2Fsettings", SERVER_URL),
@@ -294,7 +292,7 @@ async function course() {
 	await configureCourse(owner, place, port, {
 		kind: "design",
 		event: "new_version",
-		sources: ["design.file.pages"],
+		sources: ["design.file.node"],
 		criteria:
 			"Does the frame explain why the order limit defaults to ten? Check the rendered frame.",
 	});

@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Grants;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Source;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -145,8 +147,13 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 var descriptor = descriptors.require(new ItemKind(read.getKey()));
                 for (var declared : descriptor.reviewParts()) {
                     var kind = read.getValue();
-                    var names = declared.followFrom().isPresent() ? kind.relations() : kind.parts();
-                    if (!names.containsKey(declared.part())) unreadable.add(read.getKey() + " " + declared.part());
+                    boolean readable = declared.followFrom().isPresent()
+                            ? kind.relations().containsKey(declared.part())
+                            : declared.part().equals(ReviewPart.VERSIONS)
+                                    || PartType.find(declared.part())
+                                            .filter(kind.parts()::containsKey)
+                                            .isPresent();
+                    if (!readable) unreadable.add(read.getKey() + " " + declared.part());
                 }
             }
         }
@@ -156,12 +163,13 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     private <A extends AccessParameters> List<String> undeclared(ItemParts<A> source) {
         return source.kinds().entrySet().stream()
                 .flatMap(kind -> kind.getValue().parts().keySet().stream()
-                        .filter(part ->
-                                descriptors.openedSources(kind.getKey(), part).isEmpty())
+                        .filter(part -> descriptors
+                                .openedSources(kind.getKey(), part.wire())
+                                .isEmpty())
                         // A shared Review cannot open a restricted part.
                         .filter(part -> !restricted(
-                                source, new Address(kind.getKey(), "1", part, Optional.empty(), Optional.empty())))
-                        .map(part -> kind.getKey() + " " + part))
+                                source, Address.item(kind.getKey(), "1").parts(part)))
+                        .map(part -> kind.getKey() + " " + part.wire()))
                 .toList();
     }
 
@@ -178,7 +186,12 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         when(read.list(any(), anyInt(), anyInt()))
                 .thenAnswer(call -> List.of(parts.restricted(call.getArgument(0), address)));
         return new ItemReads<>(grants, (reader, request) -> parameters, read)
-                .list(new Request("REVIEW", Set.of(address.part())), 0, 1)
+                .list(
+                        new Request(
+                                "REVIEW",
+                                Set.of(address.partType().orElseThrow().wire())),
+                        0,
+                        1)
                 .getFirst();
     }
 

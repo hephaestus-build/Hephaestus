@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -37,6 +38,7 @@ class ProviderMembershipService implements ProviderMembers {
     private final Clock clock;
     private final MembershipDecisions decisions;
     private final GitProviderRegistry providers;
+    private final ConnectionPeople connections;
 
     HumanAccount humanForUser(long scmUserId) {
         return humanFor(requireHuman(scmUserId));
@@ -102,8 +104,9 @@ class ProviderMembershipService implements ProviderMembers {
      */
     private int ensureMemberships(ProviderSync sync, long connectionId, Set<Long> scmUserIds, Set<Long> listedUserIds) {
         Workspace workspace = sync.workspace();
-        boolean initialImport = sync.setsRoles(connectionId) && isInitialImport(workspace);
+        boolean initialImport = sync.setsRoles(connectionId) && isInitialImport(workspace, connectionId);
         int added = 0;
+        var listedHere = new HashSet<Long>();
         var profiles = providers.actors(scmUserIds);
         for (long scmUserId : scmUserIds) {
             var actor = profiles.get(scmUserId);
@@ -116,8 +119,7 @@ class ProviderMembershipService implements ProviderMembers {
                     if (!(MembershipDecisions.answer(accountId, member, new MembershipRequest.NamedByProvider(listed))
                             instanceof MembershipRequest.Change change)) {
                         // The stored roster can be old, so it alone says nothing about a person who is not a member.
-                        if (member != null && (listed || member.getLeftAt() == null))
-                            member.setListedBy(connectionId, true);
+                        if (member != null && (listed || member.getLeftAt() == null)) listedHere.add(accountId);
                         continue;
                     }
                     if (member == null) {
@@ -130,11 +132,11 @@ class ProviderMembershipService implements ProviderMembers {
                                         false)
                                 == 0) continue;
                         member = Objects.requireNonNull(decisions.find(workspace, accountId));
-                        member.setListedBy(connectionId, true);
+                        listedHere.add(accountId);
                     } else {
                         boolean contributor = member.isNeverJoined();
                         member.become(change.after(), clock.instant());
-                        member.setListedBy(connectionId, true);
+                        listedHere.add(accountId);
                         // The row of a hidden contributor becomes the membership without a record of its own.
                         if (contributor) continue;
                     }
@@ -151,13 +153,14 @@ class ProviderMembershipService implements ProviderMembers {
                 }
             }
         }
+        connections.list(workspace.getId(), connectionId, listedHere);
         return added;
     }
 
     private void syncWorkspaceMembers(ProviderSync sync, long connectionId, Map<Long, Role> providerRoles) {
         Workspace workspace = sync.workspace();
         boolean setsRoles = sync.setsRoles(connectionId);
-        boolean initialImport = setsRoles && isInitialImport(workspace);
+        boolean initialImport = setsRoles && isInitialImport(workspace, connectionId);
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         Set<Long> untouched = new HashSet<>();
         Set<Long> erased = new HashSet<>();
@@ -186,27 +189,34 @@ class ProviderMembershipService implements ProviderMembers {
                 }
             }
         }
-        desired.forEach((accountId, role) ->
-                grant(sync, connectionId, accountId, decisions.find(workspace, accountId), role, initialImport));
+        var listedHere = new HashSet<Long>();
+        desired.forEach((accountId, role) -> {
+            if (grant(sync, connectionId, accountId, decisions.find(workspace, accountId), role, initialImport))
+                listedHere.add(accountId);
+        });
+        connections.list(workspace.getId(), connectionId, listedHere);
+        var listed = connections.listed(workspace.getId(), connectionId);
+        var gone = new HashSet<Long>();
         for (var member : memberships.findByWorkspace_Id(workspace.getId())) {
             long accountId = Objects.requireNonNull(member.getAccountId());
             if (desired.containsKey(accountId) || untouched.contains(accountId)) continue;
             if (erased.contains(accountId)) depart(member, sync::mayDepart);
             // The connection that sets roles names every member, so its list also ends a membership that nothing holds.
-            else if (setsRoles || member.isListedBy(connectionId))
-                drop(member, connectionId, setsRoles, sync::mayDepart);
+            else if ((setsRoles || listed.here().contains(accountId))
+                    && drop(member, listed, setsRoles, sync::mayDepart)
+                    && listed.here().contains(accountId)) gone.add(accountId);
         }
+        connections.unlist(workspace.getId(), connectionId, gone);
         if (!setsRoles) return;
         workspace.setMembersSyncedAt(clock.instant());
         workspaces.save(workspace);
     }
 
     /** A replacement source connection has an initial roster of its own. */
-    private boolean isInitialImport(Workspace workspace) {
+    private boolean isInitialImport(Workspace workspace, long connectionId) {
         Instant synced = workspace.getMembersSyncedAt();
         return synced == null
-                || provider.findConnectedAt(
-                                workspace.getId(), Objects.requireNonNull(workspace.getMembershipConnectionId()))
+                || provider.findConnectedAt(workspace.getId(), connectionId)
                         .filter(synced::isBefore)
                         .isPresent();
     }
@@ -242,9 +252,16 @@ class ProviderMembershipService implements ProviderMembers {
         if (account.isEmpty()) return;
         long accountId = account.get();
         var member = decisions.find(workspace, accountId);
-        if (role != null && !erased) grant(sync, connectionId, accountId, member, role, false);
-        else if (member != null && erased) depart(member, sync::mayDepart);
-        else if (member != null) drop(member, connectionId, sync.setsRoles(connectionId), sync::mayDepart);
+        if (role != null && !erased) {
+            if (grant(sync, connectionId, accountId, member, role, false))
+                connections.list(workspace.getId(), connectionId, List.of(accountId));
+        } else if (member != null && erased) depart(member, sync::mayDepart);
+        else if (member != null
+                && drop(
+                        member,
+                        connections.listed(workspace.getId(), connectionId),
+                        sync.setsRoles(connectionId),
+                        sync::mayDepart)) connections.unlist(workspace.getId(), connectionId, List.of(accountId));
     }
 
     private void lowerRole(ProviderSync sync, long scmUserId, Membership.WorkspaceRole role) {
@@ -263,8 +280,12 @@ class ProviderMembershipService implements ProviderMembers {
                 });
     }
 
-    /** The connection lists the person. Only the connection that sets roles changes the role of a current member. */
-    private void grant(
+    /**
+     * The connection lists the person. Only the connection that sets roles changes the role of a current member.
+     *
+     * @return whether the person has a membership, so the caller can store that the connection lists them
+     */
+    private boolean grant(
             ProviderSync sync,
             long connectionId,
             long accountId,
@@ -275,8 +296,7 @@ class ProviderMembershipService implements ProviderMembers {
         if (sync.setsRoles(connectionId)) applyProviderRole(workspace, accountId, existing, role, initialImport);
         else if (existing == null || existing.getLeftAt() != null)
             applyProviderRole(workspace, accountId, existing, Membership.WorkspaceRole.MEMBER, initialImport);
-        var member = existing == null ? decisions.find(workspace, accountId) : existing;
-        if (member != null) member.setListedBy(connectionId, true);
+        return existing != null || decisions.find(workspace, accountId) != null;
     }
 
     private void applyProviderRole(
@@ -298,20 +318,23 @@ class ProviderMembershipService implements ProviderMembers {
      * holds it. An admin whom only the provider made then stays as a member. If the account row is busy, everything
      * stays as it is, and so the next sync decides again.
      *
+     * @param listed who the connections of the workspace list
      * @param setsRoles whether this connection decided the provider's roles
+     * @return whether the caller removes the person from the list of this connection
      */
-    void drop(Membership member, long connectionId, boolean setsRoles, LongPredicate mayDepart) {
-        if (member.getLeftAt() == null && !member.holdsWithout(connectionId)) {
-            if (member.getRole() != Membership.WorkspaceRole.OWNER && !depart(member, mayDepart)) return;
+    boolean drop(Membership member, ConnectionPeople.Listed listed, boolean setsRoles, LongPredicate mayDepart) {
+        long accountId = Objects.requireNonNull(member.getAccountId());
+        boolean held = member.isJoinedDirectly() || listed.elsewhere().contains(accountId);
+        if (member.getLeftAt() == null && !held) {
+            if (member.getRole() != Membership.WorkspaceRole.OWNER && !depart(member, mayDepart)) return false;
         } else if (member.getLeftAt() == null
                 && setsRoles
                 && member.getRole() == Membership.WorkspaceRole.ADMIN
                 && member.getRoleSource() == Membership.RoleSource.PROVIDER) {
-            long accountId = Objects.requireNonNull(member.getAccountId());
-            if (!mayDepart.test(accountId)) return;
+            if (!mayDepart.test(accountId)) return false;
             applyProviderRole(member.getWorkspace(), accountId, member, Membership.WorkspaceRole.MEMBER, false);
         }
-        member.setListedBy(connectionId, false);
+        return true;
     }
 
     /** @return whether the membership has ended */

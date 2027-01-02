@@ -9,22 +9,18 @@ import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.context.commands.emergencystop.EmergencyStopService;
-import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
 import java.util.Objects;
@@ -36,15 +32,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** A restored server starts no review and pays for no model call until an admin releases the emergency stop. */
+/** A restored server starts no review and pays for no model call until an admin releases the restore hold. */
 class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private static final Instant RESTORE_POINT = Instant.parse("2026-01-01T00:00:00Z");
-
-    @Autowired
-    private ApplicationContext context;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -56,13 +48,13 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
     private RestoreBarrier barrier;
 
     @Autowired
-    private EmergencyStopService stop;
+    private RestoreChecks checks;
 
     @Autowired
-    private SilentModeService silentMode;
+    private ReviewService reviews;
 
     @Autowired
-    private EmergencyStopReviews running;
+    private RestoredReviews running;
 
     @Autowired
     private RuntimeStarts reviewStarts;
@@ -83,10 +75,6 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcTemplate fixtureRows;
-
     private Scenario scenario;
     private long workspace;
     private long person;
@@ -96,11 +84,10 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
         // The setup, and the requests of an admin and a member. The restore and the jobs start without an organization.
         data = fixtureSql.asCaller(data);
         admissions = fixtureSql.asCaller(admissions);
-        stop = fixtureSql.asCaller(stop);
         conversations = fixtureSql.asCaller(conversations);
-        silentMode = fixtureSql.asCaller(silentMode);
+        checks = fixtureSql.asCaller(checks);
+        reviews = fixtureSql.asCaller(reviews);
         clearRestore();
-        SilentModeRows.turnOff(fixtureSql);
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         person = Objects.requireNonNull(scenario.account().getId());
@@ -108,47 +95,45 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
 
     @AfterEach
     void clearRestore() {
-        fixtureRows.update("DELETE FROM restore_barrier WHERE id = 1");
-        fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOn(fixtureSql);
+        jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
     }
 
     @UnboundEntryPoint
     @Test
-    void shouldHoldReviewsAndModelCallsAfterARestoreUntilAnAdminReleasesTheStopAndConfirmsTheChecks() {
+    void shouldHoldReviewsAndModelCallsAfterARestoreUntilAnAdminReleasesTheHold() {
         var ranInTheBackup = admissions.pending(scenario, Instant.now(), person);
         admissions.running(ranInTheBackup);
         var waiting = data.activeReview(data.onOtherWork(scenario), person, ReviewStatus.QUEUED, Instant.now(), person);
         var run = data.waitingRun(waiting, Instant.now());
 
-        assertThat(barrier.raiseForRestore(RESTORE_POINT)).isPresent();
+        var held = barrier.raiseForRestore(RESTORE_POINT).orElseThrow().heldSince();
         runTheJobs();
 
-        assertThat(state(ranInTheBackup.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
-        assertHeld(waiting.getId(), run);
-
-        // Neither the end of silent mode nor a restart with the same hold is a release.
-        SilentModeRows.turnOff(fixtureSql);
+        assertThat(state(ranInTheBackup.review().getId())).isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
         assertHeld(waiting.getId(), run);
         assertThat(barrier.raiseForRestore(RESTORE_POINT)).isEmpty();
         assertHeld(waiting.getId(), run);
-        assertThatThrownBy(() -> stop.turnOff(person, tag(UUID.randomUUID())))
-                .isInstanceOf(PreconditionFailedException.class);
+        assertThat(checks.confirm(Instant.EPOCH, () -> {})).isFalse();
         assertHeld(waiting.getId(), run);
-
-        stop.turnOff(person, tag(Objects.requireNonNull(stop.current().revision())));
-        // The restore holds on its own until an admin confirms its checks.
-        assertHeld(waiting.getId(), run);
-        assertThat(fixtureSql.first().bind().call(() -> ActionTestSupport.confirmBarrier(context)))
-                .isTrue();
+        assertThat(checks.confirm(held, () -> {})).isTrue();
         runTheJobs();
 
-        assertThat(silentMode.isSilentModeEngaged()).isTrue();
         assertThat(lastStartAttempt(run)).as("the waiting run has its turn").isNotNull();
         assertThat(conversations.refusal(workspace, person)).isNotEqualTo(paused());
         assertThat(state(ranInTheBackup.review().getId()))
                 .as("the release does not bring the ended review back")
-                .isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
+                .isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
+    }
+
+    @UnboundEntryPoint
+    @Test
+    void shouldLetTheWorkspaceCancelAQueuedReviewBeforeRelease() {
+        var waiting = data.activeReview(data.onOtherWork(scenario), person, ReviewStatus.QUEUED, Instant.now(), person);
+        var held = barrier.raiseForRestore(RESTORE_POINT).orElseThrow().heldSince();
+        assertThat(reviews.cancel(workspace, waiting.getId())).isTrue();
+        assertThat(checks.confirm(held, () -> {})).isTrue();
+        runTheJobs();
+        assertThat(state(waiting.getId())).isEqualTo(tuple("CANCELLED", "CANCELLED"));
     }
 
     private void assertHeld(UUID review, UUID run) {
@@ -172,7 +157,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
 
     /** Each scheduled job once, past the lock that lets only one server run it in a second. */
     private void runTheJobs() {
-        ScheduledLocks.free(jdbc, EmergencyStopReviews.class, "endRunning");
+        ScheduledLocks.free(jdbc, RestoredReviews.class, "endRunning");
         running.endRunning();
         ScheduledLocks.free(jdbc, RuntimeStarts.class, "dispatch");
         reviewStarts.dispatch();
@@ -190,10 +175,6 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
 
     private static Optional<ConversationRefusal> paused() {
         return Optional.of(ConversationRefusal.PAUSED);
-    }
-
-    private static EntityTagPrecondition tag(UUID revision) {
-        return EntityTagPrecondition.parse("\"" + revision + "\"");
     }
 
     private @Nullable Instant lastStartAttempt(UUID run) {

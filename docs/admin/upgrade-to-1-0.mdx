@@ -33,8 +33,11 @@ The new installation starts without these records:
 - **Records**: audit logs, research datasets and their removals and the privacy journal.
 
 The providers keep the original work, so a sync imports it again.
-They also keep the comments that the earlier installation posted.
-The new installation has no record of these comments: it does not edit, withdraw, resolve or delete them.
+GitHub and GitLab keep the comments that the earlier installation posted.
+Slack keeps the messages that the earlier installation posted.
+
+The new installation has no record of these comments or messages.
+It cannot edit, withdraw, resolve or delete them.
 A new review can read such a comment as part of the discussion, and can raise the same problem again.
 The preview of a later erasure does not list them.
 
@@ -71,8 +74,9 @@ Do these steps in the earlier installation while it still runs.
    ```
 
    Keep the list in your restricted incident record. It names people, so give no other person access.
-5. Delete the posted comments that must go, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+5. Before you upgrade, delete the posted comments and Slack messages that must go.
    Only the earlier installation can tell you where they are.
+   See [Remove feedback from a provider](./remove-feedback-from-a-provider).
 6. Write down the settings you want to enter again.
    Examples are the review scope, feedback modes, hidden people and blocked accounts.
 7. If a private repository holds reports from the earlier installation, remove it from the GitHub App installation before you upgrade.
@@ -101,8 +105,7 @@ Do these steps in the earlier installation while it still runs.
 
 ## Ask each person before AI reads their work
 
-A new workspace has practice reviews off, and a new installation has silent mode on.
-Silent mode stops comments. It does not stop AI from reading work.
+A new workspace has practice reviews off. Check **Post on the work** before you enable them.
 
 1. Ask each member to sign in and to make their AI choice under **Settings → AI**.
    Ask them to check **Comments on your work** too.

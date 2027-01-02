@@ -31,7 +31,7 @@ class StoredTransitionQualificationTest {
                             'https://github.com','https://github.com',997112,
                     '{"mode":"GITHUB_APP","enabledStreams":[]}');
             INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
-                VALUES(997112,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','repo/w997112',997112);
+                VALUES(997112,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','repo/w997112',997112);
             """;
 
     /** An erased GitHub person whose provider row still has its profile. */
@@ -135,7 +135,7 @@ class StoredTransitionQualificationTest {
                             'https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id,
                             proof_connection_id,proof_access_generation)
-                        VALUES(997110,997110,997110,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""", """
+                        VALUES(997110,997110,997110,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/w997110',997110,997110,1)""", """
                     UPDATE github.connected_repository
                     SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
                         visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
@@ -154,7 +154,7 @@ class StoredTransitionQualificationTest {
                     INSERT INTO integration_server(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id,
                             visibility_class,proof_state,proof_reason,readers_synced_at,proof_connection_id,proof_access_generation)
-                        VALUES(997111,997111,997111,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
+                        VALUES(997111,997111,997111,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
                     INSERT INTO github.repository_access(workspace_id,connected_repository_id,server_id,reader_native_id)
                         VALUES(997111,997111,997111,1)""",
                     """
@@ -187,7 +187,7 @@ class StoredTransitionQualificationTest {
                         """,
                     """
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
-                        VALUES(997113,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113),(997114,997113,997113,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113)""",
+                        VALUES(997113,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/w997113',997113),(997114,997113,997113,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/w997113',997113)""",
                     """
                     SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY monitor_id)
                         = ARRAY['FAILED CREDENTIAL_REVOKED', 'PENDING AWAITING_READERS']

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -22,7 +23,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -118,10 +118,7 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
                         workspace,
                         connection.getId()))));
         return new Said(
-                work,
-                connection.getId(),
-                new Address(FigmaSync.KIND, item, "frame", Optional.of("6:7"), Optional.empty()),
-                "Pay");
+                work, connection.getId(), Address.item(FigmaSync.KIND, item).part(PartType.NODE, "6:7"), "Pay");
     }
 
     private JsonNode post(Work work, String path, Map<String, ?> body) {

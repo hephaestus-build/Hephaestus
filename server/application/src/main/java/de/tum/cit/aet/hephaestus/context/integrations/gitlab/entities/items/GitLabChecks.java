@@ -7,9 +7,14 @@ import static de.tum.cit.aet.hephaestus.context.connections.integrations.ItemPar
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Part;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Answer;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.entities.items.ProviderReadFailure;
@@ -27,9 +32,12 @@ import java.io.Serial;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -64,25 +72,56 @@ class GitLabChecks {
         }
     }
 
-    Answer open(Work work, URI origin, Optional<String> version) {
+    /** The jobs of the head pipeline that have failed tests. The facts of the pipeline are fields of the answer. */
+    Answer open(Work work, URI origin, Address address) {
         try {
-            return new Read(work, origin, clients.open(work.receiver())).report(version);
-        } catch (Stop stop) {
+            var report = new Read(work, origin, clients.open(work.receiver())).report(address.version());
+            var answer = report.jobs().open(address, Optional.of(report.stamp()));
+            // The report is about the work of the author of the merge request.
+            return answer instanceof Content content
+                    ? new Content(content.value(), work.writers(), content.gap())
+                    : answer;
+        } catch (RuntimeException failure) {
+            return gap(failure);
+        }
+    }
+
+    Candidates search(Work work, URI origin, Search search) {
+        try {
+            var report = new Read(work, origin, clients.open(work.receiver()))
+                    .report(search.root().version());
+            return report.jobs().search(search, Optional.of(report.stamp()));
+        } catch (RuntimeException failure) {
+            return Candidates.gap(gap(failure));
+        }
+    }
+
+    private static Gap gap(RuntimeException failure) {
+        if (failure instanceof Stop stop) {
             log.debug("Stopped reading a GitLab test report: reason={}", stop.gap);
             return stop.gap;
-        } catch (RuntimeException failure) {
-            // The provider may put confidential report content in an exception message.
-            var site = Arrays.stream(failure.getStackTrace())
-                    .filter(frame -> frame.getClassName().startsWith("de.tum.cit.aet.hephaestus."))
-                    .findFirst()
-                    .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber())
-                    .orElse("unknown");
-            log.debug(
-                    "Could not read the GitLab test report: error={}, site={}",
-                    failure.getClass().getSimpleName(),
-                    site);
-            return ProviderReadFailure.gap(failure);
         }
+        // The provider may put confidential report content in an exception message.
+        var site = Arrays.stream(failure.getStackTrace())
+                .filter(frame -> frame.getClassName().startsWith("de.tum.cit.aet.hephaestus."))
+                .findFirst()
+                .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber())
+                .orElse("unknown");
+        log.debug(
+                "Could not read the GitLab test report: error={}, site={}",
+                failure.getClass().getSimpleName(),
+                site);
+        return ProviderReadFailure.gap(failure);
+    }
+
+    /** @param stamp the version of the report: the head commit, the pipeline and when the pipeline last changed */
+    private record Listed(PartList jobs, String stamp) {}
+
+    /** One job with a line for each of its failed tests. */
+    private static final class Job {
+        final Map<String, String> fields = new HashMap<>();
+        final List<String> tests = new ArrayList<>();
+        List<URI> links = List.of();
     }
 
     private static final class Stop extends RuntimeException {
@@ -100,7 +139,10 @@ class GitLabChecks {
         private final Work work;
         private final URI origin;
         private final ConnectionClient client;
-        private final List<Part> parts = new ArrayList<>();
+        private final Map<String, Job> jobs = new LinkedHashMap<>();
+        private final Map<String, String> keys = new HashMap<>();
+        private final Map<String, Integer> names = new HashMap<>();
+        private int tests;
         private final Set<String> builds = new LinkedHashSet<>();
         private int pages;
         private int failures;
@@ -113,29 +155,35 @@ class GitLabChecks {
             this.client = client;
         }
 
-        Answer report(Optional<String> version) {
+        Listed report(Optional<String> version) {
             var first = page(Optional.empty(), Optional.empty());
-            if (first == null) return UNAVAILABLE;
+            if (first == null) throw new Stop(UNAVAILABLE);
             String stamp = work.version() + "/" + first.getId() + "/" + first.getUpdatedAt();
-            if (version.isPresent() && !version.get().equals(stamp)) return UNAVAILABLE;
+            if (version.isPresent() && !version.get().equals(stamp)) throw new Stop(UNAVAILABLE);
             var type = first.getMergeRequestEventType();
             boolean same = work.version().equals(first.getSha());
-            if (type == GLPipelineMergeRequestEventType.DETACHED && !same) return UNAVAILABLE;
-            if (type == null && !same) return INCOMPLETE;
+            if (type == GLPipelineMergeRequestEventType.DETACHED && !same) throw new Stop(UNAVAILABLE);
+            if (type == null && !same) throw new Stop(INCOMPLETE);
             String tested = type == null || type == GLPipelineMergeRequestEventType.DETACHED ? "source" : type.name();
             var summary = first.getTestReportSummary();
-            if (summary == null || summary.getTotal() == null) return INCOMPLETE;
+            if (summary == null || summary.getTotal() == null) throw new Stop(INCOMPLETE);
             var totals = summary.getTotal();
-            if (totals.getCount() == null || totals.getFailed() == null || totals.getError() == null) return INCOMPLETE;
-            var status = "Pipeline " + first.getId() + " " + first.getStatus() + " (" + first.getSource()
-                    + ", " + first.getRef() + "). Source " + work.version() + ". Tested " + tested + " "
-                    + first.getSha()
-                    + ". "
-                    + (totals.getCount() == 0
-                            ? "No test results reported."
-                            : "Tests " + totals.getCount() + ", failed " + totals.getFailed() + ", errors "
-                                    + totals.getError() + ".");
-            parts.add(new Part("pipeline", ItemContent.Kind.TEXT, status, link(first.getPath(), "pipelines")));
+            if (totals.getCount() == null || totals.getFailed() == null || totals.getError() == null)
+                throw new Stop(INCOMPLETE);
+            var pipeline = new HashMap<String, String>();
+            pipeline.put("pipeline", first.getId());
+            pipeline.put("status", String.valueOf(first.getStatus()));
+            pipeline.put("source", String.valueOf(first.getSource()));
+            pipeline.put("ref", String.valueOf(first.getRef()));
+            pipeline.put("commit", work.version());
+            pipeline.put("tested", tested);
+            pipeline.put("testedCommit", first.getSha());
+            pipeline.put("tests", totals.getCount().toString());
+            pipeline.put("failed", totals.getFailed().toString());
+            pipeline.put("errors", totals.getError().toString());
+            link(first.getPath(), "pipelines").stream()
+                    .findFirst()
+                    .ifPresent(link -> pipeline.put("url", link.toString()));
             incomplete = totals.getSuiteError() != null;
             try {
                 suites(first);
@@ -145,10 +193,21 @@ class GitLabChecks {
                 if (stop.gap != INCOMPLETE) throw stop;
                 incomplete = true;
             }
-            return new Content(
-                    new ItemContent(work.id(), stamp, parts),
-                    work.writers(),
-                    incomplete ? Optional.of(INCOMPLETE) : Optional.empty());
+            var parts = new ArrayList<Part>();
+            jobs.forEach((key, job) -> parts.add(new Part(
+                    PartType.CI_JOB,
+                    key,
+                    stamp,
+                    ItemContent.Format.TEXT,
+                    String.join("\n", job.tests),
+                    job.fields,
+                    null,
+                    null,
+                    null,
+                    null,
+                    job.links)));
+            return new Listed(
+                    new PartList(parts, incomplete ? Optional.of(INCOMPLETE) : Optional.empty()).with(pipeline), stamp);
         }
 
         private void suites(GLPipeline first) {
@@ -181,7 +240,6 @@ class GitLabChecks {
         private void cases(GLPipeline first, String build) {
             var after = Optional.<String>empty();
             Set<String> seen = new HashSet<>();
-            int number = 0;
             do {
                 var pipeline = more(first, Optional.of(build), after);
                 var job = pipeline.getJob();
@@ -201,9 +259,8 @@ class GitLabChecks {
                         || suite.getSuiteError() != null
                         || suite.getTestCases() == null
                         || suite.getTestCases().getNodes() == null) throw new Stop(INCOMPLETE);
-                var tests = suite.getTestCases();
-                for (var test : tests.getNodes()) {
-                    number++;
+                var cases = suite.getTestCases();
+                for (var test : cases.getNodes()) {
                     if (test == null || test.getStatus() == null) {
                         incomplete = true;
                         continue;
@@ -215,22 +272,31 @@ class GitLabChecks {
                         incomplete = true;
                         continue;
                     }
-                    if (parts.size() > 100) throw new Stop(INCOMPLETE);
+                    if (++tests > 100) throw new Stop(INCOMPLETE);
                     if (test.getStatus() == GLTestCaseStatus.failed) failures++;
                     else errors++;
-                    String detail = "Job " + safeName(job.getName()).orElse("") + " (attempt " + job.getId()
-                            + ", " + job.getStatus() + ", allowed failure " + job.getAllowFailure() + "). Test "
-                            + safeName(test.getClassname())
+                    // A rerun of a job keeps its name, so the name is the key. The attempt is a field. Two jobs of
+                    // one pipeline can have the same name, so each one after the first gets a number.
+                    var called =
+                            safeName(job.getName()).orElseGet(() -> "job:" + GitLabCalls.extractNumericId(job.getId()));
+                    var key = keys.computeIfAbsent(build, _ -> {
+                        int number = names.merge(called, 1, Integer::sum);
+                        return number == 1 ? called : called + " #" + number;
+                    });
+                    var failed = jobs.computeIfAbsent(key, _ -> new Job());
+                    failed.fields.put("attempt", job.getId());
+                    failed.fields.put("status", String.valueOf(job.getStatus()));
+                    failed.fields.put("allowFailure", String.valueOf(job.getAllowFailure()));
+                    failed.links = link(job.getWebPath(), "jobs");
+                    failed.tests.add(safeName(test.getClassname())
                                     .map(value -> value + ".")
                                     .orElse("") + name.get()
                             + " " + test.getStatus()
                             + message(test.getStackTrace())
-                                    .map(value -> ". " + value)
-                                    .orElse("");
-                    parts.add(new Part(
-                            job.getId() + "/" + number, ItemContent.Kind.TEXT, detail, link(job.getWebPath(), "jobs")));
+                                    .map(value -> ": " + value)
+                                    .orElse(""));
                 }
-                after = next(tests.getPageInfo(), seen);
+                after = next(cases.getPageInfo(), seen);
             } while (after.isPresent());
         }
 

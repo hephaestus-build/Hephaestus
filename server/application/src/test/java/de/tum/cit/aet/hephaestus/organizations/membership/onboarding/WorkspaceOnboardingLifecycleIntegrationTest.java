@@ -13,7 +13,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,9 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycle;
 
+    @Autowired
+    private ConnectionPeople connections;
+
     @Test
     void shouldExportOnlyOwnChoiceAndEraseOnlyTheRequestedAccountOrWorkspace() {
         var first =
@@ -65,6 +71,10 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
         var policy = new WorkspaceOnboardingSettings();
         policy.setWorkspace(first);
         settings.save(policy);
+        long tool = WorkspaceTestFixtures.retainedSource(Objects.requireNonNull(first.getId()));
+        assertThat(require(first, tool)).isTrue();
+        assertThat(require(first, tool)).as("nothing changed").isFalse();
+        assertThat(connections.requiredLinks(first.getId())).containsExactly(tool);
 
         var exported = exports.choice(account);
         assertThat(exported).isNotNull();
@@ -87,12 +97,18 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
 
         purgeIdle(workspaceLifecycle, first.getWorkspaceSlug());
         assertThat(settings.findByWorkspaceId(first.getId())).isEmpty();
+        assertThat(connections.requiredLinks(first.getId())).isEmpty();
         assertThat(members.findByWorkspace_IdAndId_AccountId(first.getId(), other))
                 .isEmpty();
         assertThat(members.findByWorkspace_IdAndId_AccountId(second.getId(), other))
                 .isPresent();
         // Purging a workspace never touches a member's account-level answer.
         assertThat(exports.choice(other)).isNotNull();
+    }
+
+    private boolean require(Workspace workspace, long connectionId) {
+        return Boolean.TRUE.equals(new TransactionTemplate(transactions)
+                .execute(status -> connections.requireLinks(workspace.getId(), List.of(connectionId))));
     }
 
     private void chose(long accountId, AiChoice choice, @Nullable String wording) {

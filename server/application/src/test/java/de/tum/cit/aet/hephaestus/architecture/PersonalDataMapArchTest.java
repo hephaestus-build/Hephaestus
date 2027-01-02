@@ -95,10 +95,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
-            // The instance's one emergency stop: whether it is on, since when and its revision, no account. The audit
+            // The instance's one restore hold: whether it is on, since when and its revision, no account. The audit
             // event
             // records the admin.
-            "emergency_stop",
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
             // A board that was sent for a review: a workspace, a kind, a random key and a time, no account. The sender
@@ -134,7 +133,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
-            "connection",
             "connection_activity",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
@@ -325,10 +323,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * connection is installed on, and the repository that a workspace monitors. It is a person's login when the account
      * is a personal one. Person export lists it, and it stays while the source exists.
      */
-    private static final Set<String> SOURCE_NAMESPACE = Set.of(
-            "connection.display_name",
-            "github.connected_repository.name_with_owner",
-            "github.repository.name_with_owner");
+    private static final Set<String> SOURCE_NAMESPACE =
+            Set.of("github.connected_repository.name_with_owner", "github.repository.name_with_owner");
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
@@ -340,9 +336,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "A key of a Git actor. Erasure deletes the question with the address"),
             Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
             Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
-            Map.entry(
-                    "membership.listed_by_connection_ids",
-                    "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
             Map.entry(
                     "case_expectation.proven_by",

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
@@ -62,7 +63,7 @@ class EvidenceServiceTest {
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
     private final WorkTools tools = mock(WorkTools.class);
     private static final JsonNode RECORD = JSON.readTree("""
-            {"item":"4","part":"record"}
+            {"item":"4","partType":"text"}
             """);
     private final EvidenceService evidence =
             new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), tools);
@@ -281,7 +282,12 @@ class EvidenceServiceTest {
 
     private UUID part(List<ItemContent.Part> content) {
         var body = new ItemEvidence.Body(
-                new ItemContent("4", "a", content), Optional.empty(), List.of(), Map.of(), Optional.empty());
+                new ItemContent("4", "a", content),
+                Optional.empty(),
+                List.of(),
+                List.of(),
+                List.of(),
+                Optional.empty());
         return new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC))
                 .keep(
                         7,
@@ -304,10 +310,12 @@ class EvidenceServiceTest {
 
     private void openedRecord() {
         var result = JSON.readTree("""
-                {"state":"opened","item":"4","part":"record","version":"a","title":"A private title",
-                 "content":[{"place":"item/description.md","placeName":"An admitted name","kind":"text","content":"old"}]}
+                {"state":"opened","item":"4","partType":"text","version":"a","title":"A private title",
+                 "content":[{"partType":"text","partKey":"text","version":"a","format":"text","content":"old",
+                             "fields":{"name":"An admitted name"}}]}
                 """);
-        var id = part(List.of(new ItemContent.Part("item/description.md", ItemContent.Kind.TEXT, "old", List.of())));
+        var id = part(List.of(new ItemContent.Part(PartType.TEXT, "text", "a", ItemContent.Format.TEXT, "old")
+                .fields(Map.of("name", "An admitted name"))));
         when(tools.pinned(any(), eq(review), eq(4L), eq(new ItemVersion("a", null)), eq("open"), eq(RECORD)))
                 .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("scm.record"), Optional.of(id)));
     }
@@ -397,7 +405,8 @@ class EvidenceServiceTest {
             current.withArray("items")
                     .addObject()
                     .put("item", "8")
-                    .put("part", "description")
+                    .put("partType", "text")
+                    .put("partKey", "text")
                     .put("version", "b");
         assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
         assertThat(evidence.confirm(selected, verified.reads().opened())).isEmpty();
@@ -421,11 +430,11 @@ class EvidenceServiceTest {
         var pin = capture();
         var version = new ItemVersion("a", null);
         var check = UUID.randomUUID();
-        var query = JSON.createObjectNode().put("item", "4").put("part", "frame");
+        var query = JSON.createObjectNode().put("item", "4").put("partType", "node");
         var result = JSON.createObjectNode()
                 .put("state", "opened")
                 .put("item", "4")
-                .put("part", "frame")
+                .put("partType", "node")
                 .put("version", "native-version");
         result.putArray("content");
         var id = part(List.of());
@@ -449,11 +458,11 @@ class EvidenceServiceTest {
     @Test
     void listingReviewsNeverReopensFigmaCommentsWhenTheProviderIsDown() {
         var pin = capture();
-        var query = JSON.createObjectNode().put("item", "4").put("part", "comments");
+        var query = JSON.createObjectNode().put("item", "4").put("partType", "comment");
         var result = JSON.createObjectNode()
                 .put("state", "opened")
                 .put("item", "4")
-                .put("part", "comments")
+                .put("partType", "comment")
                 .put("version", "thread-1");
         result.putArray("content");
         var version = new ItemVersion("a", null);
@@ -561,7 +570,8 @@ class EvidenceServiceTest {
         openedRecord();
         var response = evidence.read(reader, review, run, "open", pin, RECORD);
         var source = response.at("/pages/0/source").asString();
-        assertThat(response.at("/pages/0/path").asString()).isEqualTo("item/description.md");
+        assertThat(response.at("/pages/0/path").asString()).isEqualTo("text");
+        assertThat(response.at("/pages/0/fields/name").asString()).isEqualTo("An admitted name");
         var closure = JSON.createObjectNode()
                 .put("review", review.toString())
                 .put("run", run.toString())
@@ -605,10 +615,10 @@ class EvidenceServiceTest {
             assertThat(evidence.verified(reader, review, run, forged)).isEmpty();
         }
         var search = JSON.readTree("""
-                {"item":"4","part":"change","text":""}
+                {"item":"4","partType":"changed_file","text":""}
                 """);
         var member = JSON.readTree("""
-                {"item":"item:4:one","part":"change","member":"file","version":"a"}
+                {"item":"item:4:one","partType":"changed_file","partKey":"file","version":"a"}
                 """);
         var listing = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
         listing.putArray("items").add(member);
@@ -662,7 +672,7 @@ class EvidenceServiceTest {
                 "proof");
         when(sources.capture(sender.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         var pin = evidence.pin(sender, review, 4, "a");
-        var input = JSON.createObjectNode().put("item", "4").put("part", "content");
+        var input = JSON.createObjectNode().put("item", "4").put("partType", "node");
         var opened = evidence.read(runAccess, review, run, "open", pin, input);
         assertThat(opened.at("/result/kind").asString()).isEqualTo("design.board");
         assertThat(opened.at("/result/common").asString()).isEqualTo("design");
@@ -702,14 +712,16 @@ class EvidenceServiceTest {
                 runAccess,
                 new PinnedRead(pin, "binding", snapshot),
                 "open",
-                input.deepCopy().put("part", "record"));
+                input.deepCopy().put("partType", "record"));
         assertThat(detail.source()).isEqualTo(new SourceKind("design.work.elements"));
         assertThat(detail.object())
                 .contains(UUID.fromString(pin.at("/manifest/id").asString()));
         for (var invalid : List.of(
                 input.deepCopy().put("version", "b"),
                 input.deepCopy().put("item", "7"),
-                input.deepCopy().put("part", "image"),
+                input.deepCopy().put("partType", "attachment"),
+                // A sent board has no picture: nobody can open one, also not its sender.
+                input.deepCopy().put("as", "picture"),
                 input.deepCopy().put("cursor", "-1"))) {
             var gap = evidence.read(runAccess, review, run, "open", pin, invalid);
             assertThat(gap.at("/result/state").asString()).isEqualTo("gap");
@@ -812,7 +824,7 @@ class EvidenceServiceTest {
         var pin = evidence.pin(owner, review, 4, "a");
         assertThat(evidence.unread(reader, review, run, pin, "issues")).containsExactly(unread);
         assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
-        var input = JSON.createObjectNode().put("item", "4").put("part", "issues");
+        var input = JSON.createObjectNode().put("item", "4").put("partType", "text");
         var gap = JSON.createObjectNode().put("state", "gap").put("reason", "unavailable");
         when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", input))
                 .thenReturn(new WorkTools.Answer(gap, List.of()));

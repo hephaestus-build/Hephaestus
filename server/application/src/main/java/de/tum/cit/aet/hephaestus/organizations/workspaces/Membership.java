@@ -18,7 +18,6 @@ import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
-import java.util.stream.LongStream;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -28,8 +27,6 @@ import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -94,34 +91,10 @@ public class Membership extends OrganizationOwned {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant lastLeftAt;
 
-    /** The connections that let people join and that listed this person when they were last read. */
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @ColumnDefault("'{}'::bigint[]")
-    @Column(name = "listed_by_connection_ids", nullable = false)
-    @Setter(AccessLevel.NONE)
-    private long[] listedByConnectionIds = new long[0];
-
     /** Whether the membership holds without a connection: by an invitation, or because Hephaestus or an admin made it. */
     @ColumnDefault("false")
     @Column(name = "joined_directly", nullable = false)
     private boolean joinedDirectly;
-
-    public boolean isListedBy(long connectionId) {
-        return LongStream.of(listedByConnectionIds).anyMatch(id -> id == connectionId);
-    }
-
-    void setListedBy(long connectionId, boolean listed) {
-        if (listed == isListedBy(connectionId)) return;
-        var others = LongStream.of(listedByConnectionIds).filter(id -> id != connectionId);
-        listedByConnectionIds = (listed ? LongStream.concat(others, LongStream.of(connectionId)) : others)
-                .sorted()
-                .toArray();
-    }
-
-    /** Whether the membership holds when {@code connectionId} gives it no more. */
-    boolean holdsWithout(long connectionId) {
-        return joinedDirectly || LongStream.of(listedByConnectionIds).anyMatch(id -> id != connectionId);
-    }
 
     /** The row of a contributor who never was a member, to keep whether an admin hid them. */
     public static Membership ofContributor(Workspace workspace, long accountId) {

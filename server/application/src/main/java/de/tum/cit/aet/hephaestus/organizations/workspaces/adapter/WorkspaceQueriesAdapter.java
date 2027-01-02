@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     private final WorkspaceRepository workspaces;
     private final WorkspaceRoots.Organizations links;
     private final WorkspaceQueryService metadata;
+    private final ConnectionPeople connections;
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
@@ -79,15 +82,18 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
 
     @Override
     public Optional<ProviderAccount> providerAccount(long workspaceId, long connectionId) {
-        return workspaces.findRosterLogin(workspaceId, connectionId).map(ProviderAccount::new);
+        return setsRoles(workspaceId, connectionId) ? providerAccount(workspaceId) : Optional.empty();
     }
 
     @Override
     public Optional<Long> organizationId(long workspaceId, long connectionId) {
-        return workspaces
-                .findRosterConnection(workspaceId)
-                .filter(roster -> roster == connectionId)
-                .flatMap(roster -> links.organizationOf(workspaceId, roster));
+        return setsRoles(workspaceId, connectionId)
+                ? links.organizationOf(workspaceId, connectionId)
+                : Optional.empty();
+    }
+
+    private boolean setsRoles(long workspaceId, long connectionId) {
+        return Objects.equals(connections.choice(workspaceId).roles(), connectionId);
     }
 
     private static ReviewWorkspace snapshot(Workspace workspace) {

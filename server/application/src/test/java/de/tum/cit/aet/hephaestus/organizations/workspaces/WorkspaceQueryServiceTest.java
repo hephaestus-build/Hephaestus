@@ -89,10 +89,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         var service = newService();
         when(provider.activeSources(220L))
                 .thenReturn(List.of(
-                        new ConnectedProvider.Provider(21L, IntegrationKind.GITHUB, "https://github.com"),
-                        new ConnectedProvider.Provider(22L, IntegrationKind.GITLAB, "https://lab.example"),
-                        new ConnectedProvider.Provider(23L, IntegrationKind.GITLAB, "https://other.example"),
-                        new ConnectedProvider.Provider(24L, IntegrationKind.GITLAB, "https://lab.example")));
+                        new ConnectedProvider.Provider(21L, IntegrationKind.GITHUB, "https://github.com", false),
+                        new ConnectedProvider.Provider(22L, IntegrationKind.GITLAB, "https://lab.example", false),
+                        new ConnectedProvider.Provider(23L, IntegrationKind.GITLAB, "https://other.example", false),
+                        new ConnectedProvider.Provider(24L, IntegrationKind.GITLAB, "https://lab.example", false)));
         var profiles = List.of(
                 new GitProviderRegistry.ActorProfile(17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true),
                 new GitProviderRegistry.ActorProfile(
@@ -227,8 +227,8 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     void shouldNameTheProviderOfTheActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace");
         when(provider.activeSources(1L))
-                .thenReturn(List.of(
-                        new ConnectedProvider.Provider(4L, IntegrationKind.GITLAB, "https://gitlab.example.org")));
+                .thenReturn(List.of(new ConnectedProvider.Provider(
+                        4L, IntegrationKind.GITLAB, "https://gitlab.example.org", false)));
 
         assertThat(newService().scmProviderType(workspace)).isEqualTo(IdentityProviderType.GITLAB);
     }

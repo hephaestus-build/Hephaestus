@@ -74,7 +74,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock(), mock());
         var monitors = new RepositoryMonitors(List.of(repositories));
         eraser = new ScmWorkspaceContentEraser(
                 links,
@@ -160,7 +160,6 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         doNothing().when(context).requireExcluded(WORKSPACE_ID);
         Workspace workspace = newWorkspace();
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
-        workspace.setMembershipConnectionId(3L);
         when(links.organizationOf(workspace)).thenReturn(Optional.of(17L));
         when(sources.repositoryIds(WORKSPACE_ID, 7L)).thenReturn(List.of(101L));
 

@@ -17,8 +17,7 @@ class ReadVersionsTest {
 
     @Test
     void aDescriptionEditDoesNotChangeTheHeadButDoesChangeTheOpenedPart() {
-        var before =
-                answer("opened").put("item", "4").put("part", "description").put("version", "d1");
+        var before = answer("opened").put("item", "4").put("partType", "text").put("version", "d1");
         assertThat(StoredReceipts.compare(before, before.deepCopy().put("version", "d2")))
                 .isEqualTo(CHANGED);
         assertThat(StoredReceipts.compare(before, before.deepCopy().put("title", "New label")))
@@ -36,8 +35,8 @@ class ReadVersionsTest {
         added.withArray("items")
                 .addObject()
                 .put("item", "4")
-                .put("part", "discussion")
-                .put("member", "1")
+                .put("partType", "comment")
+                .put("partKey", "1")
                 .put("version", "v1");
         assertThat(StoredReceipts.compare(empty, added)).isEqualTo(CHANGED);
         assertThat(StoredReceipts.compare(added, empty)).isEqualTo(CHANGED);
@@ -56,7 +55,7 @@ class ReadVersionsTest {
         before.putArray("items")
                 .addObject()
                 .put("item", "item:8:a")
-                .put("part", "body")
+                .put("partType", "text")
                 .put("version", "v1");
         var after = before.deepCopy();
         var linked = (ObjectNode) after.at("/items/0");

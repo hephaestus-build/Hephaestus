@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
@@ -36,7 +37,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credent
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
 import jakarta.mail.Transport;
 import java.net.HttpURLConnection;
 import java.time.Duration;
@@ -120,7 +120,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The same fail-closed decision, for a gateway that defers a write instead of throwing.
                 .orShould()
                 .callMethod(OutboundEgressGuard.class, "deliveryAllowed", String.class)
-                .because("a declared gateway without the shared fail-closed guard can bypass Silent Mode");
+                .because("a declared gateway without the shared fail-closed guard can bypass the restore hold");
 
         rule.check(classes);
     }
@@ -239,7 +239,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .resideInAnyPackage("com.slack.api.methods..")
                 .because(
-                        "Slack SDK access must stay behind Silent Mode unless a writer declares a reviewed control-plane exemption");
+                        "Slack SDK access must stay behind the restore hold unless a writer declares a reviewed control-plane exemption");
 
         rule.check(classes);
     }
@@ -249,7 +249,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepScmRestWritesInsideGatewaysOrExemptions() {
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -262,7 +263,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -275,7 +277,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -429,7 +432,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)

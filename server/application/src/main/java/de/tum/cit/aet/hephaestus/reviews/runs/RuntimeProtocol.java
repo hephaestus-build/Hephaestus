@@ -454,11 +454,11 @@ final class RuntimeProtocol {
                 var scope = text(claim, "scope");
                 var expected = text(claim, "expected");
                 boolean matches = switch (text(query, "op")) {
-                    case "search" -> scope.equals(text(query, "part")) && expected.equals(text(query, "text"));
+                    case "search" -> scope.equals(text(query, "partType")) && expected.equals(text(query, "text"));
                     case "follow" ->
                         scope.equals(text(query, "relation"))
                                 && expected.equals(scope)
-                                && !text(query, "part").isBlank()
+                                && !query.has("partType")
                                 && !query.path("incoming").asBoolean(false);
                     default -> false;
                 };
@@ -468,7 +468,7 @@ final class RuntimeProtocol {
                                 && text(query, "item").equals(text(search.path("pin"), "work"))
                                 && text(search, "status").equals("complete")
                                 && !query.has("cursor")
-                                && !query.has("member")
+                                && !query.has("partKey")
                                 && !search.has("cursor")
                                 && search.path("matches").isIntegralNumber()
                                 && search.path("matches").canConvertToLong()

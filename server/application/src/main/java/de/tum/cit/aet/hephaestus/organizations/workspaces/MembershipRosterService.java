@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,6 +23,7 @@ public class MembershipRosterService implements MembershipRoster {
     private final People accounts;
     private final PeopleRegistry people;
     private final Clock clock;
+    private final ConnectionPeople connections;
 
     @Override
     @Transactional
@@ -32,19 +34,18 @@ public class MembershipRosterService implements MembershipRoster {
                 .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) return Map.of();
+        // The list of the connection that sets roles decides alone who stays, as before the person wrote here.
+        boolean holds = !connections.choice(workspaceId).followsRoles();
         var members = new LinkedHashMap<PersonIdentity, Long>();
         humans.forEach((identity, name) -> people.ensureHuman(identity, name)
                 .account()
-                .filter(accountId -> member(workspace, accountId))
+                .filter(accountId -> member(workspaceId, accountId, holds))
                 .ifPresent(accountId -> members.put(identity, accountId)));
         return members;
     }
 
     /** Whether the account is a current member after it joins: a departed member stays departed. */
-    private boolean member(Workspace workspace, long accountId) {
-        long workspaceId = workspace.getId();
-        // The list of the connection that sets roles decides alone who stays, as before the person wrote here.
-        boolean holds = !workspace.followsRoster();
+    private boolean member(long workspaceId, long accountId, boolean holds) {
         var account = accounts.find(accountId).orElseThrow(() -> new EntityNotFoundException("Account", accountId));
         var existing = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)

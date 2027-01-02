@@ -12,14 +12,14 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers.Member;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitChanges;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,8 +29,8 @@ import java.net.URI;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -114,7 +114,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             @Nullable Boolean mergedByAuthor,
             @Nullable String base) {
         Address address() {
-            return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
+            return Address.item(kind, id).at(updated);
         }
 
         Subject subject() {
@@ -356,15 +356,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return query.params(find.page().limit() + 1, find.page().offset())
                 .query((row, index) -> new Located(
                         row.getLong("connection_id"),
-                        new Address(
-                                row.getString("kind"),
-                                row.getString("id"),
-                                "description",
-                                Optional.empty(),
-                                Optional.of(row.getTimestamp("updated_at")
-                                        .toInstant()
-                                        .toString())),
-                        Optional.empty()))
+                        Address.item(row.getString("kind"), row.getString("id"))
+                                .at(row.getTimestamp("updated_at").toInstant().toString())))
                 .list();
     }
 
@@ -378,7 +371,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return subject -> key.apply(scope + subject);
     }
 
-    public ItemMembers reviews(Work work) {
+    public PartList reviews(Work work) {
         var key = reviewKeys(work);
         var reviews = jdbc.sql("""
                  SELECT v.id AS approval_id,
@@ -401,7 +394,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                  """)
                 .params(work.row(), work.version())
                 .query((row, index) -> {
-                    var fields = new ArrayList<ItemContent.Part>();
+                    var fields = new HashMap<String, String>();
                     var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_number"), null);
                     var state = row.getString("state");
                     if (index < 500 && "APPROVED".equals(state))
@@ -409,19 +402,25 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     if (index < 500 && "REQUESTED_CHANGES".equals(state))
                         CapturedReferences.include(
                                 DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("native_number"));
-                    Member.field(fields, "state", state);
-                    Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
-                    if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
-                    Member.field(fields, "dismissed", row.getBoolean("dismissed"));
+                    if (state != null) fields.put("state", state);
+                    var byAuthor = row.getObject("by_author", Boolean.class);
+                    if (byAuthor != null) fields.put("byAuthor", byAuthor.toString());
+                    if (row.getString("type") != null)
+                        fields.put("bot", Boolean.toString("BOT".equals(row.getString("type"))));
+                    fields.put("dismissed", Boolean.toString(row.getBoolean("dismissed")));
                     var submitted = instant(row, "submitted_at");
-                    Member.field(fields, "submittedAt", submitted);
-                    Member.field(fields, "observedAt", instant(row, "observed_at"));
+                    var observed = instant(row, "observed_at");
+                    if (observed != null) fields.put("observedAt", observed.toString());
                     String member = key.apply(author.subject());
-                    return new Member(member, fields, Set.of(author)).authored(author, submitted);
+                    // GitLab has no words for an approval. The decision is the field `state`.
+                    var part = new ItemContent.Part(PartType.REVIEW, member, member, ItemContent.Format.TEXT, "")
+                            .fields(fields);
+                    return part.by(author, null, submitted);
                 })
                 .list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
-        return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
+        return new PartList(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE))
+                .digested(Address.item(work.kind(), work.id()));
     }
 
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt, boolean onCode) {}

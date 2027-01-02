@@ -52,14 +52,14 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -183,8 +183,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private PublicApiUrls publicApiUrls;
 
-    // The base class empties both tables. Without their rows both changes and sends stop.
-    // Each of them holds rotation back.
     @BeforeEach
     void permitRotation() {
         // The test calls these itself, also from other threads. The upkeep under test keeps its own beans.
@@ -194,13 +192,14 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         tokenReplacement = fixtureSql.asCaller(tokenReplacement);
         syncTargets = fixtureSql.asCaller(syncTargets);
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
     }
 
     // The other tests of this application use the same client: neither their calls nor the answers here may cross over.
     @BeforeEach
     @AfterEach
     void forgetRotationAnswers() {
+        RestoreRows.turnOff(fixtureSql);
         reset(rotation);
     }
 
@@ -301,7 +300,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldRotateOnlyAfterTheDatabaseBelongsToThisAddressWhenSilentModeIsOff() {
+    void shouldRotateOnlyAfterTheDatabaseBelongsToThisAddressWhenRestoreHoldIsOff() {
         var connection = connection("moved");
         long workspace = connection.getWorkspaceId();
         var expiry = LocalDate.now(ZoneOffset.UTC).plusDays(2);
@@ -322,13 +321,13 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldHoldBackRotationAndShowTheTokenAsExpiringWhenSilentModeIsOn() {
+    void shouldHoldBackRotationAndShowTheTokenAsExpiringWhenRestoreHoldIsOn() {
         var connection = connection("restore-clone");
         long workspace = connection.getWorkspaceId();
         when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
                         1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(2)));
-        SilentModeRows.turnOn(fixtureSql);
+        RestoreRows.turnOn(fixtureSql);
         tokens.check(workspace, renewal);
         verify(rotation, never()).rotateToken(any(), any());
         assertThat(connections
@@ -343,15 +342,14 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldHoldBackRotationAndShowTheTokenAsExpiringWhenSilentModeCannotBeRead() {
-        var connection = connection("unreadable-silent-mode");
+    void shouldHoldBackRotationAndShowTheTokenAsExpiringWhenRestoreHoldCannotBeRead() {
+        var connection = connection("unreadable-hold");
         long workspace = connection.getWorkspaceId();
         when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
                         1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(2)));
-        SilentModeQuery silentMode = () -> {
-            throw new IllegalStateException("database unavailable");
-        };
+        var restoreHold = mock(RestoreHold.class);
+        when(restoreHold.isUp()).thenThrow(new IllegalStateException("database unavailable"));
         var unreadable = new TokenRenewer(
                 connections,
                 tokenReplacement,
@@ -360,7 +358,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 sharedTokens,
                 clock,
                 locks,
-                silentMode,
+                restoreHold,
                 changesWhen(() -> true),
                 transactions);
         beans.autowireBean(unreadable);

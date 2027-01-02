@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.TrialFinished;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -80,11 +82,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -279,7 +283,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .isEqualTo(refusal);
         assertThat(adoptionRows(elsewhere)).isEmpty();
 
-        adoptBy(browser, local, own)
+        adoptBy(browser, local, own, 0)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -311,7 +315,60 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 id, Objects.requireNonNull(saved.current()).changedAt().toString());
     }
 
-    private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved) {
+    @Test
+    void shouldPauseAutomaticAdoptionUntilTheAdminReplacesTheChangedCase(
+            @Autowired ApplicationEventPublisher events, @Autowired TransactionTemplate transaction) throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        var chosen = caseForAdoption(tried);
+        adoptBy(client, tried, chosen, 0)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.setting.revision")
+                .isEqualTo(1);
+        var before = Objects.requireNonNull(expectations
+                        .ofCases(tried.workspace(), List.of(chosen.id()))
+                        .get(chosen.id()))
+                .getFirst();
+        var changed = expectations.write(
+                tried.workspace(),
+                tried.admin(),
+                before.key(),
+                new Expectations.Answer(
+                        before.decidedAtVersionId(),
+                        CheckOutcome.NOT_MET,
+                        "The reason is missing.",
+                        before.revision()));
+        assertThat(changed.saved()).isTrue();
+        var revised = new ChosenCase(
+                chosen.id(),
+                Objects.requireNonNull(changed.current()).changedAt().toString());
+
+        OrganizationJobs.workspace(tried.workspace())
+                .run(() -> transaction.executeWithoutResult(status -> events.publishEvent(
+                        new TrialFinished(tried.workspace(), tried.admin(), UUID.randomUUID(), WORKFLOW))));
+
+        await().untilAsserted(() -> assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList("""
+                SELECT setting->>'paused' FROM workflow_decision
+                WHERE workspace_id=? AND workflow_key=? AND revision=2 AND admin_id IS NULL AND adoption IS NULL
+                """, String.class, tried.workspace(), WORKFLOW))
+                .containsExactly("CASE_UNAVAILABLE_OR_CHANGED"));
+        adoptBy(client, tried, revised, 2).expectStatus().isBadRequest();
+        var replacement = caseForAdoption(tried);
+        adoptBy(client, tried, replacement, 2)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.setting.revision")
+                .isEqualTo(3)
+                .jsonPath("$.setting.cases[0].id")
+                .isEqualTo(replacement.id().toString())
+                .jsonPath("$.paused")
+                .doesNotExist();
+    }
+
+    private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved, long revision) {
         return browser.post()
                 .uri("/workspaces/{slug}/calibration/setting", tried.slug())
                 .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
@@ -319,7 +376,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                         "workflow",
                         WORKFLOW,
                         "revision",
-                        0,
+                        revision,
                         "mode",
                         "automatic",
                         "cases",
@@ -334,7 +391,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private record Refusal(HttpHeaders headers, ObjectNode body) {}
 
     private Refusal refusedAdoption(WebTestClient browser, Tried tried, ChosenCase saved) {
-        var check = adoptBy(browser, tried, saved)
+        var check = adoptBy(browser, tried, saved, 0)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(ObjectNode.class)

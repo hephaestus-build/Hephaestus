@@ -20,7 +20,7 @@ public final class WorkspacePortFixtures {
     private WorkspacePortFixtures() {}
 
     public static WorkspaceQueries queries(WorkspaceRepository repository) {
-        return new WorkspaceQueriesAdapter(repository, mock(), mock(WorkspaceQueryService.class));
+        return new WorkspaceQueriesAdapter(repository, mock(), mock(WorkspaceQueryService.class), mock());
     }
 
     public static WorkspaceMemberships memberships(MembershipRepository memberships) {

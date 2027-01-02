@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.commands.action;
 
-import de.tum.cit.aet.hephaestus.context.commands.emergencystop.EmergencyStopService;
-import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
@@ -34,8 +32,6 @@ public class RestoreBarrier implements RestoreBarrierHistory, RestoreHold {
             "(NOT EXISTS (SELECT 1 FROM restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL))";
 
     private final RestoreBarrierRepository barrier;
-    private final EmergencyStopService emergencyStop;
-    private final SilentModeService silentMode;
     private final ActionKinds kinds;
 
     @Override
@@ -57,13 +53,26 @@ public class RestoreBarrier implements RestoreBarrierHistory, RestoreHold {
         return barrier.findBarrier().map(RestoreBarrierRepository.BarrierRow::getHeldSince);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> reviewStartTime() {
+        return barrier.heldForStart() ? Optional.empty() : Optional.of(barrier.databaseTime());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean allowsSendFor(Instant cause) {
+        var row = barrier.findBarrier().orElse(null);
+        return row == null
+                || row.getHeldSince() == null
+                || (row.getLiftedAt() != null && cause.isAfter(row.getLiftedAt()));
+    }
+
     public record Raised(Instant heldSince, int marked) {}
 
     /**
      * Only an active hold for the same recovery point can keep its check results. Different recoveries can
-     * record the same completion time. The same transaction turns silent mode on
-     * ({@link SilentModeService#turnOnAfterRestore}), also when the active hold stays. Only a new hold turns the emergency
-     * stop on ({@link EmergencyStopService#turnOnAfterRestore}), so a restart does not undo the release of an admin.
+     * record the same completion time.
      *
      * @return the new hold, or empty when the active one stays
      */
@@ -74,10 +83,7 @@ public class RestoreBarrier implements RestoreBarrierHistory, RestoreHold {
                 && row.getHeldSince() != null
                 && row.getLiftedAt() == null
                 && restorePoint.equals(row.getRaisedForRestorePoint());
-        Optional<Raised> raised = stays ? Optional.empty() : Optional.of(raiseAndMark(restorePoint));
-        if (raised.isPresent()) emergencyStop.turnOnAfterRestore();
-        silentMode.turnOnAfterRestore(raised.isPresent());
-        return raised;
+        return stays ? Optional.empty() : Optional.of(raiseAndMark(restorePoint));
     }
 
     /**

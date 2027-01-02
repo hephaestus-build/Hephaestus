@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** Reads the payload before the handler starts its work. */
+@NamedInterface(name = "integrations", propagate = false)
 public abstract class ProviderEventHandling<T> implements EventHandler {
     private @Nullable ObjectMapper eventMapper;
     private @Nullable TransactionTemplate eventTransactions;

@@ -142,7 +142,7 @@ class RuntimeProtocolTest {
         var judgment = json.readTree("""
             {"summary":"No reference","outcome":"NOT_MET","findings":[{"kind":"missing","statement":"No reference",
             "expected":"closes","scope":"closes","quotes":[],"severity":"MINOR","search":{"status":"complete",
-            "scope":"closes","matches":0,"pin":{"work":"7"},"query":{"op":"follow","item":"7","part":"description","relation":"closes"}}}]}
+            "scope":"closes","matches":0,"pin":{"work":"7"},"query":{"op":"follow","item":"7","relation":"closes"}}}]}
             """);
         RuntimeProtocol.judgment(judgment);
         var claim = (ObjectNode) judgment.at("/findings/0");
@@ -153,9 +153,9 @@ class RuntimeProtocolTest {
         query.put("relation", "mentions");
         assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).hasMessage("invalid");
         query.remove("relation");
-        claim.put("scope", "description").put("expected", "issue reference");
-        ((ObjectNode) claim.path("search")).put("scope", "description");
-        query.put("op", "search").put("text", "issue reference");
+        claim.put("scope", "text").put("expected", "issue reference");
+        ((ObjectNode) claim.path("search")).put("scope", "text");
+        query.put("op", "search").put("partType", "text").put("text", "issue reference");
         RuntimeProtocol.judgment(judgment);
         query.put("item", "8");
         assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).hasMessage("invalid");

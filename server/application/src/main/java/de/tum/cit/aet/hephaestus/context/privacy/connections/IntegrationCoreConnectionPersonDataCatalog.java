@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -22,7 +23,10 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"installation_account", "oauth_state_nonce", "connection_audit"})
+@PersonDataStores(
+        value = {"installation_account", "oauth_state_nonce", "connection_member", "connection_audit"},
+        dependents = @PersonDataStores.Dependent(table = "connection", store = "installation_account"))
+@ErasesColumns({"connection.token_account_id", "connection.display_name"})
 public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -39,6 +43,15 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
         return List.of(
                 new InstallationAccountPersonDataStore(
                         mapper, people, providers, workspaces, sources, connections, namespaces),
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "connection_member",
+                        "connection_member",
+                        "t.account_id=:account",
+                        "workspace_id,account_id,connection_id",
+                        "workspace_id,account_id,connection_id",
+                        ""),
                 ActorStore.inOrganizations(
                         places,
                         new JdbcPersonDataStore(

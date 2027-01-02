@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.audit.WorkspaceAuditSnapshots;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
@@ -33,6 +34,7 @@ public class MembershipService {
     private final Clock clock;
     private final MembershipDecisions decisions;
     private final MembershipSearch memberSearch;
+    private final ConnectionPeople connections;
 
     /**
      * The account of a human provider user, created unclaimed if needed. A refusal throws, and does not mark the
@@ -56,7 +58,7 @@ public class MembershipService {
         return switch (MembershipDecisions.answer(accountId, existing, new MembershipRequest.Create(role))) {
             case MembershipRequest.Change change -> {
                 var member = decisions.store(workspace, accountId, existing, change);
-                member.setJoinedDirectly(!workspace.followsRoster());
+                member.setJoinedDirectly(!connections.choice(workspace.getId()).followsRoles());
                 yield member;
             }
             case MembershipRequest.Refused(var reason) ->
@@ -77,7 +79,8 @@ public class MembershipService {
         var before = snapshot(member);
         var previousRole = member.getLeftAt() == null ? member.getRole() : null;
         member.become(change.after(), clock.instant());
-        if (previousRole == null) member.setJoinedDirectly(!workspace.followsRoster());
+        if (previousRole == null)
+            member.setJoinedDirectly(!connections.choice(workspaceId).followsRoles());
         audit.roleChanged(
                 ConfigAuditEntry.updated(
                         ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, before, snapshot(member)),

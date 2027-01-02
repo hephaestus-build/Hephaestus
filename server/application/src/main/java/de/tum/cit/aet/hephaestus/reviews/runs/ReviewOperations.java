@@ -143,7 +143,7 @@ class ReviewOperations {
             case "result" -> {
                 RuntimeProtocol.result(body);
                 var id = held(binding, locked -> result(locked, body));
-                var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), PartNames.read(body))
+                var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), body)
                         .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     result(locked, body);

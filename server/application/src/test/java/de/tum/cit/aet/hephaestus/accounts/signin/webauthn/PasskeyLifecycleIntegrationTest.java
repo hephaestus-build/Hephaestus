@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeAdminController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
@@ -28,7 +27,6 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
@@ -339,53 +337,6 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
-    }
-
-    /** The emergency brake must not wait for a new passkey check. Its release lets Hephaestus write to people again. */
-    @Test
-    void shouldTurnSilentModeOnWithAnEarlierPasskeyCheckAndOffOnlyWithANewOne() {
-        var admin = account();
-        String csrf = csrf();
-        String earlier = token(admin, Instant.now().minus(Duration.ofHours(5)));
-        String recent = token(admin, Instant.now());
-        // Without a row, silent mode counts as on.
-        SilentModeRows.turnOff(fixtureSql);
-        assertPasskeyRequired(token(admin, null), csrf, true, null);
-        assertPasskeyRequired(token(admin, Instant.now().minus(Duration.ofHours(7))), csrf, true, null);
-        assertThat(silentModeEngaged()).isFalse();
-
-        String etag = Objects.requireNonNull(silentMode(earlier, csrf, true, null)
-                .expectStatus()
-                .isOk()
-                .expectBody(SilentModeAdminController.SilentModeDTO.class)
-                .returnResult()
-                .getResponseHeaders()
-                .getETag());
-        assertThat(silentModeEngaged()).isTrue();
-
-        assertPasskeyRequired(earlier, csrf, false, etag);
-        assertThat(silentModeEngaged()).isTrue();
-        silentMode(recent, csrf, false, etag).expectStatus().isOk().expectBody(Void.class);
-        assertThat(silentModeEngaged()).isFalse();
-    }
-
-    private void assertPasskeyRequired(String token, String csrf, boolean engaged, @Nullable String etag) {
-        silentMode(token, csrf, engaged, etag)
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
-    }
-
-    private WebTestClient.ResponseSpec silentMode(String token, String csrf, boolean engaged, @Nullable String etag) {
-        var request = patch("/admin/settings/silent-mode", token, csrf);
-        if (etag != null) request.header(HttpHeaders.IF_MATCH, etag);
-        return request.bodyValue(Map.of("engaged", engaged)).exchange();
-    }
-
-    private boolean silentModeEngaged() {
-        return SilentModeRows.isOn(fixtureSql);
     }
 
     private Account account() {

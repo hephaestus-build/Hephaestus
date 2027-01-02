@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.relations.RelationRows.Pending;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -28,10 +30,13 @@ public class ItemRelations {
     private final RelationRows rows;
     private final ObjectProvider<ItemReaders> readers;
 
-    public record Target(Address address, Optional<String> place, String sourcePlace) {
+    /**
+     * @param from the key of the part of the source that states the relation, or the name of the relation for a fact
+     *     of the item
+     */
+    public record Target(Address address, String from) {
         public Target {
-            if (sourcePlace.isBlank() || place.filter(String::isBlank).isPresent())
-                throw new IllegalArgumentException("Invalid relation place");
+            if (from.isBlank()) throw new IllegalArgumentException("Invalid relation source");
         }
     }
 
@@ -54,13 +59,16 @@ public class ItemRelations {
     }
 
     @Transactional
-    public void clear(long workspace, long connection, long item, String part) {
+    public void clear(long workspace, long connection, long item, PartType type) {
         rows.lockLinks(workspace);
         rows.identify(workspace, connection, item, List.of());
-        rows.clear(workspace, connection, item, part);
+        rows.clear(workspace, connection, item, type.wire());
     }
 
-    /** Parse text under its own origin. Links may resolve on other connections of the same workspace. */
+    /**
+     * Parse text under its own origin. Links may resolve on other connections of the same workspace. The source names
+     * a part type, and the content has its parts.
+     */
     @Transactional
     public void mentions(Authorized reader, Address source, ItemContent content, List<URI> own, boolean imported) {
         if (!source.item().equals(content.item()) || !source.version().equals(Optional.of(content.version())))
@@ -69,12 +77,12 @@ public class ItemRelations {
         long connection = reader.connectionId();
         var links = new LinkedHashMap<URI, Set<String>>();
         for (var part : content.parts()) {
-            if (part.kind() == ItemContent.Kind.UNREADABLE || part.kind() == ItemContent.Kind.CODE) continue;
+            if (part.format() == ItemContent.Format.UNREADABLE || part.format() == ItemContent.Format.CODE) continue;
             var urls = new LinkedHashSet<>(part.links());
             urls.addAll(ItemContent.urls(part.content()));
             if (!own.isEmpty()) urls.addAll(reader.references(own.getFirst(), part.content()));
             for (var url : urls)
-                links.computeIfAbsent(url, ignored -> new LinkedHashSet<>()).add(part.place());
+                links.computeIfAbsent(url, ignored -> new LinkedHashSet<>()).add(part.partKey());
         }
         var keys = own.stream()
                 .flatMap(uri -> reader.destination(uri).stream())
@@ -129,13 +137,17 @@ public class ItemRelations {
         rows.issues(workspace, connection, issue, Inventory.BLOCKED_BY, List.of(blocker), add);
     }
 
-    private record Destination(long connectionId, Address address, Optional<String> place) {}
+    private record Destination(long connectionId, Address address) {}
 
     /** Check the audience on both sides before grouping occurrences and taking a page. */
     public Matches follow(Authorized reader, Follow query) {
         var root = query.root();
         var before = reader.visibility(root);
         if (before.isEmpty()) return refused();
+        // A stored relation has no version of the whole item. So the item says whether its version is still read.
+        if (root.partType().isEmpty()
+                && root.version().isPresent()
+                && reader.open(root).equals(Gap.UNAVAILABLE)) return Matches.gap(Gap.UNAVAILABLE);
         var sources = new LinkedHashMap<Long, Authorized>();
         sources.put(reader.connectionId(), reader);
         // Native relations require one connection that reads both ends. Mentions can cross tools.
@@ -144,7 +156,7 @@ public class ItemRelations {
                 if (linked.workspaceId() == reader.workspaceId()) sources.putIfAbsent(linked.connectionId(), linked);
             }
         }
-        var found = new LinkedHashMap<Destination, LinkedHashSet<String>>();
+        var found = new LinkedHashMap<Destination, LinkedHashSet<ItemContent.PartRef>>();
         var links = new ArrayList<>(rows.links(reader.workspaceId(), reader.connectionId(), query));
         if (query.relation().equals("related")) {
             var reverse = new Follow(root, query.relation(), !query.incoming(), query.page());
@@ -152,8 +164,11 @@ public class ItemRelations {
         }
         for (var edge : links) {
             boolean incoming = root.item().equals(edge.target().item());
-            var other = incoming ? edge.source() : edge.target();
-            var place = incoming ? Optional.of(edge.sourcePlace()) : edge.targetPlace();
+            // The part that states the relation. A fact of the item, such as its parent, has none.
+            var source = edge.source();
+            var stating =
+                    source.part().or(() -> source.partType().map(type -> new ItemContent.PartRef(type, edge.from())));
+            var other = incoming ? stating.map(source::part).orElse(source) : edge.target();
             for (var candidate : sources.values()) {
                 if (incoming && candidate.connectionId() != edge.connectionId()) continue;
                 try {
@@ -161,10 +176,9 @@ public class ItemRelations {
                 } catch (SecurityException denied) {
                     continue;
                 }
-                var key = new Destination(candidate.connectionId(), other, place);
-                var occurrences = found.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
-                if (incoming) edge.targetPlace().ifPresent(occurrences::add);
-                else occurrences.add(edge.sourcePlace());
+                var occurrences = found.computeIfAbsent(
+                        new Destination(candidate.connectionId(), other), ignored -> new LinkedHashSet<>());
+                if (!incoming) stating.ifPresent(occurrences::add);
                 break;
             }
         }
@@ -180,7 +194,7 @@ public class ItemRelations {
                 .limit(page.limit())
                 .map(entry -> {
                     var to = entry.getKey();
-                    return new Located(to.connectionId(), to.address(), to.place(), List.copyOf(entry.getValue()));
+                    return new Located(to.connectionId(), to.address(), List.copyOf(entry.getValue()), Map.of());
                 })
                 .toList();
         // An inaccessible or as yet unimported item can still have a link.
@@ -192,6 +206,6 @@ public class ItemRelations {
     }
 
     private static Matches refused() {
-        return new Matches(List.of(), Optional.of(Gap.REFUSED), Optional.empty(), Optional.empty());
+        return Matches.gap(Gap.REFUSED);
     }
 }

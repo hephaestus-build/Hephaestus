@@ -30,7 +30,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                     .containsExactly(979621L);
             assertThat(
                             jdbc.update(
-                                    "UPDATE gitlab.connected_project SET generated_paths = '[\"generated/\"]' WHERE id = 979622"))
+                                    "UPDATE gitlab.connected_project SET generated_paths = ARRAY['generated/'] WHERE id = 979622"))
                     .isZero();
             assertThat(jdbc.queryForList("""
                     SELECT c.workspace_id FROM gitlab.project p
@@ -62,7 +62,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                 SELECT 979612, server_id, 979620, 'other', 'test/other', 'https://gitlab.com/test/other', false, 'PRIVATE',
                     '2020-01-01', 'main' FROM gitlab.project WHERE id = 979611;
                 INSERT INTO gitlab.connected_project(id, workspace_id, connection_id, server_id, generated_paths, path_with_namespace, native_id)
-                SELECT id + 10, workspace_id, connection_id, server_id, '[]', 'test/other', 979620 FROM gitlab.connected_project
+                SELECT id + 10, workspace_id, connection_id, server_id, '{}', 'test/other', 979620 FROM gitlab.connected_project
                 WHERE id IN (979621, 979622);
                 INSERT INTO provider_user(id, provider_user_key, server_id, login, type)
                 SELECT 979671, 71, server_id, 'member', 'USER' FROM gitlab.project WHERE id = 979611;

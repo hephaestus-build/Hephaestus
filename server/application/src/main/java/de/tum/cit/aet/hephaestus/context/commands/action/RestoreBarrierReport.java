@@ -106,6 +106,16 @@ public class RestoreBarrierReport {
             @Nullable
             Instant liftedAt,
 
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Security notices queued during this hold")
+            long waitingSecurityEmails,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Listed emails that expired during the hold")
+            long expiredEmails,
+
             @NonNull List<RestoreOutcomeCountDTO> counts,
 
             @Schema(description = "The counts when the barrier lifted") @Nullable
@@ -119,20 +129,23 @@ public class RestoreBarrierReport {
             @NonNull CursorPageDTO<RestoreSendDTO> sends) {}
 
     @Transactional(readOnly = true)
-    public RestoreBarrierDTO read(@Nullable String cursor, int size) {
+    public RestoreBarrierDTO read(long actor, @Nullable String cursor, int size) {
         var row = barrier.findBarrier().orElse(null);
         @Nullable Instant heldSince = row == null ? null : row.getHeldSince();
         if (row == null || heldSince == null)
-            return new RestoreBarrierDTO(State.NONE, null, null, List.of(), null, false, CursorPageDTO.empty());
+            return new RestoreBarrierDTO(State.NONE, null, null, 0, 0, List.of(), null, false, CursorPageDTO.empty());
         Map<Outcome, Long> current = new EnumMap<>(Outcome.class);
         for (var count : barrier.countMarked(heldSince, registry.names()))
             current.put(Outcome.valueOf(count.getOutcome()), count.getSends());
         @Nullable String liftJson = row.getLiftCounts();
         @Nullable Map<Outcome, Long> lifted = liftJson == null ? null : liftCounts(liftJson);
+        var emails = barrier.emailCounts(actor, heldSince);
         return new RestoreBarrierDTO(
                 row.getLiftedAt() == null ? State.UP : State.LIFTED,
                 heldSince,
                 row.getLiftedAt(),
+                emails.getWaiting(),
+                emails.getExpired(),
                 counts(current),
                 lifted == null ? null : counts(lifted),
                 lifted != null && someNotListed(current, lifted),

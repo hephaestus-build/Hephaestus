@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.runs.DeliveryTarget;
@@ -65,7 +65,7 @@ class SessionCommentsTest {
     private final ProvenanceSigner signer = mock();
     private final ConnectionClients clients = mock();
     private final SessionDeliveries deliveries = mock();
-    private final SilentModeQuery silentMode = mock();
+    private final RestoreHold restoreHold = mock();
     private final ConversationAddress conversation = mock();
     private final SessionComments comments = new SessionComments(
             actions,
@@ -79,7 +79,7 @@ class SessionCommentsTest {
             Clock.systemUTC(),
             mock(),
             conversation,
-            silentMode);
+            restoreHold);
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen =
             new Integration.State(new ProviderVersion("head"), "readers", "last", "open");
@@ -205,7 +205,7 @@ class SessionCommentsTest {
 
     @BeforeEach
     void prepare() {
-        when(silentMode.allowsSendFor(any())).thenReturn(true);
+        when(restoreHold.allowsSendFor(any())).thenReturn(true);
         var descriptor = mock(ItemDescriptor.class);
         when(items.actionTarget(owner, 4)).thenReturn(Optional.of(descriptor));
         when(descriptor.providerVersion(new ItemVersion("reviewed", null))).thenReturn(new ProviderVersion("head"));

@@ -196,12 +196,12 @@ public class RunHistory {
                 unread.isEmpty() ? null : unread);
     }
 
-    /** The part of the work that the step read, or null for another kind of step. */
+    /** The part type that the step read in the work, or null for another kind of step. */
     private static @Nullable String scope(String step) {
         try {
             var kept = JSON.readTree(step);
             return "read".equals(kept.path("kind").asString(""))
-                    ? kept.at("/input/part").asString(null)
+                    ? kept.at("/input/partType").asString(null)
                     : null;
         } catch (JacksonException text) {
             // The step of a log keeps plain words.

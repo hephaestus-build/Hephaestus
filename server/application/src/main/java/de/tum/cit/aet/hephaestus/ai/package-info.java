@@ -20,7 +20,6 @@
             "organizations::workspaces",
             "platform::audited",
             "platform::auditlog",
-            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::http",

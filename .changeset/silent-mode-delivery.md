@@ -1,5 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-An instance admin can turn off silent mode while another admin changes other instance settings. Silent mode has a revision of its own, and each change gives a new one.
+Hephaestus removed silent mode before release. The separate revision for silent mode no longer exists.

@@ -102,7 +102,7 @@ How a run redelivers:
 - An event gets at most six attempts: the original and five redeliveries.
   The redeliveries are due 0, 10, 20, 40 and 80 minutes after the original.
 - A redelivery keeps its `X-GitHub-Delivery` identifier, so a redelivery of a stored delivery adds no event.
-- Silent mode does not stop redelivery. A redelivery only asks GitHub to send the event to the receiver again.
+- The restore hold does not stop redelivery. A redelivery only asks GitHub to send the event to the receiver again.
 
 The job needs the GitHub App ID and private key.
 `github.webhook.unrecovered` counts an event that failed all six attempts, for 2 hours after its last attempt.

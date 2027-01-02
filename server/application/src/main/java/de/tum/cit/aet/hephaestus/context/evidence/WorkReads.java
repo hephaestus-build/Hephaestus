@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** The caller supplies the authenticated Review, turn or Case and its retention decision. */
 public interface WorkReads {
@@ -28,7 +29,11 @@ public interface WorkReads {
     /** Count only confirmed reads. A gap prevents any conclusion about the rest of the revision. */
     record Capture(long opened, Optional<Gap> gap) {}
 
-    /** Invoke outside the event transaction. Retry with the same cause until the provider confirms the revision. */
+    /**
+     * Invoke outside the event transaction. Retry with the same cause until the provider confirms the revision.
+     *
+     * @param changes the changed files of an item at its head commit
+     */
     Capture captureChanges(long workspaceId, long connectionId, UUID cause, Address changes);
 
     enum Owner {
@@ -68,8 +73,19 @@ public interface WorkReads {
     /** Release the references when the owner ends. */
     void release(long workspaceId, Owner kind, UUID ownerId);
 
+    /** What was read at an address: its content, its picture, or the saved versions of the item. */
+    enum Form {
+        CONTENT,
+        PICTURE,
+        VERSIONS
+    }
+
     /** A reference names the exact projection that was opened, even when the provider has no version history. */
-    record Reference(Address address, UUID object) {}
+    record Reference(Address address, UUID object, Form form) {
+        public Reference(Address address, UUID object) {
+            this(address, object, Form.CONTENT);
+        }
+    }
 
     sealed interface Result permits Opened, Unread {}
 
@@ -111,13 +127,14 @@ public interface WorkReads {
             writers = List.copyOf(writers);
         }
 
-        public boolean verifies(String place, String quote) {
-            return !quote.isBlank()
-                    && content.parts().stream()
-                            .anyMatch(part -> part.place().equals(place)
-                                    && part.kind() != ItemContent.Kind.UNREADABLE
-                                    && (part.kind() != ItemContent.Kind.IMAGE || image.isPresent())
-                                    && part.content().contains(quote));
+        /** True when this part, or the item for no part, has exactly these words in what was opened. */
+        public boolean verifies(ItemContent.@Nullable PartRef part, String quote) {
+            if (quote.isBlank()) return false;
+            if (part == null)
+                return content.fields().entrySet().stream()
+                        .anyMatch(field -> quote.equals(field.getValue())
+                                || quote.equals(field.getKey() + ": " + field.getValue()));
+            return content.part(part).filter(found -> found.says(quote)).isPresent();
         }
     }
 
@@ -132,6 +149,12 @@ public interface WorkReads {
     Matches follow(Read read, Follow query);
 
     Result open(Read read, Address address);
+
+    /** The picture of a node, an attachment or a file. It is a form of the part, so the reference names the part. */
+    Result picture(Read read, Address address);
+
+    /** The item with its saved versions. The answer for an item alone does not list them. */
+    Result versions(Read read, Address item);
 
     Result open(Read read, Reference reference);
 

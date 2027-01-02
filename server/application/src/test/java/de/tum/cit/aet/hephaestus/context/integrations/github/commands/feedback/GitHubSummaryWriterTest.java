@@ -72,7 +72,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldBlockUpdateMutationWhenSilentModeIsEngaged() {
+    void shouldBlockUpdateMutationWhenRestoreHoldIsEngaged() {
         doThrow(new OutboundEgressSuppressedException("test"))
                 .when(egressGuard)
                 .requireDeliveryAllowed("github.update-summary");

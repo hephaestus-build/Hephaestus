@@ -21,6 +21,7 @@ client_session
 client_sign_in_handoff
 comment_placement
 competency_material
+connection_member
 connection_webhook
 connection_webhook_registration
 consent_decision
@@ -188,7 +189,6 @@ send_pass
 session
 session_item_read
 session_person
-silent_mode
 slack.channel
 slack.channel_consent_event
 slack.channel_member

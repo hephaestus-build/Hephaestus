@@ -655,7 +655,10 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     @Query(
-            value = "SELECT e.job_type AS jobType, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
+            value = "SELECT CASE WHEN e.job_type <> 'RUNTIME_SESSION' THEN e.job_type"
+                    + " WHEN e.runtime_attempt->>'role' = 'personal' THEN 'MENTORING'"
+                    + " WHEN e.runtime_attempt->>'role' = 'calibration' THEN 'CALIBRATION'"
+                    + " ELSE e.job_type END AS jobType, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
                     + " e.pricing_state = 'PRICED' AND e.funding_source = 'INSTANCE'), 0) AS"
                     + " pricedTotalCostUsd, COALESCE(SUM(e.cost_usd) FILTER (WHERE"
                     + " e.pricing_state = 'PRICED' AND e.funding_source = 'WORKSPACE'), 0) AS"
@@ -668,7 +671,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + RUNS
                     + " AS events FROM llm_usage_event e WHERE e.workspace_id ="
                     + " :workspaceId AND e.occurred_at >= :from AND e.occurred_at < :to"
-                    + " GROUP BY e.job_type ORDER BY pricedTotalCostUsd DESC",
+                    + " GROUP BY 1 ORDER BY pricedTotalCostUsd DESC",
             nativeQuery = true)
     List<JobTypeAggregate> aggregateByJobType(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);

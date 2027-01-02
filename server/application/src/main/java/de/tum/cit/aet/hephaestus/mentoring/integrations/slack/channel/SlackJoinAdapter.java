@@ -139,7 +139,7 @@ class SlackJoinAdapter implements ActionAdapter {
             client.joinPublicChannel(workspace, join.channelId());
             return new ActionResult.Done(join.channelId());
         } catch (SlackSendException failed) {
-            if ("silent_mode_engaged".equals(failed.slackError()))
+            if ("restore_hold".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             // The workspace stopped during this attempt, before anything left.
             if (failed.isNotConnected() && !active(workspace)) return new ActionResult.NotWritten(UNTIL_RESUME);

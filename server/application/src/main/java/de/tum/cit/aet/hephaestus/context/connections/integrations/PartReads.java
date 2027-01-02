@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Query;
@@ -112,11 +110,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return shared;
     }
 
-    /** Only the provider selects the ordinary part used to verify a shared destination. */
+    /** A shared session writes on the item. Its destination is the item in the version that is there now. */
     public Address destination(String kind, String item) {
         if (accountId() != 0 || !purpose.equals("SHARED") || shared.isPresent()) throw new SecurityException();
-        var part = source.sharedPart(kind).orElseThrow(SecurityException::new);
-        var root = new Address(kind, item, part, Optional.empty(), Optional.empty());
+        var root = Address.item(kind, item);
         if (!declared(root)) throw new SecurityException();
         var current = reads.get(request(root), item)
                 .filter(value -> value.item().equals(item))
@@ -126,8 +123,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     public Address reviewDestination(String kind, String item, String revision) {
         if (accountId() != 0 || !purpose.equals("REVIEW") || shared.isPresent()) throw new SecurityException();
-        var part = source.sharedPart(kind).orElseThrow(SecurityException::new);
-        return checked(new Address(kind, item, part, Optional.empty(), Optional.of(revision)));
+        return checked(Address.item(kind, item).at(revision));
     }
 
     private Address checked(Address destination) {
@@ -145,20 +141,25 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     /** The caller has matched the connection. Check the destination and the exact projection again. */
-    public boolean visibleToItemReaders(Address destination, Address target, String projection) {
+    public boolean visibleToItemReaders(Address destination, Address asked, String projection) {
         if (accountId() != 0
                 || !Set.of("SHARED", "REVIEW").contains(purpose)
                 || !declared(destination)
-                || !declared(target)) return false;
+                || !declared(asked)) return false;
+        var target = provided(asked);
         boolean sameItem =
                 destination.kind().equals(target.kind()) && destination.item().equals(target.item());
         var kind = kinds.get(target.kind());
         if (kind == null
                 || destination.version().isEmpty()
+                // The fields of an item have their own version, as a part that changes on its own has.
                 || (sameItem
-                        && !destination.version().equals(target.version())
-                        && !kind.independentVersions().contains(target.part()))) return false;
-        var fields = Set.copyOf(List.of(destination.part(), target.part()));
+                        && !destination.itemVersion().equals(target.itemVersion())
+                        && target.partType()
+                                .filter(type -> !kind.ownVersion(type))
+                                .isPresent())) return false;
+        var fields = new HashSet<>(request(destination).fields());
+        fields.addAll(request(target).fields());
         return reads.read(
                 new Request(purpose, fields),
                 access -> access.permitted()
@@ -199,17 +200,17 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
-    public Optional<ItemContent.Target> match(URI uri) {
+    public Optional<Address> match(URI uri) {
         return links.match(uri);
     }
 
     @Override
-    public Optional<ItemContent.Target> resolve(URI uri) {
+    public Optional<Address> resolve(URI uri) {
         return links.resolve(uri);
     }
 
     @Override
-    public Optional<URI> link(ItemContent.Target target) {
+    public Optional<URI> link(Address target) {
         return links.link(target);
     }
 
@@ -224,35 +225,17 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (before.isEmpty()) return Optional.empty();
         var kind = kinds.get(address.kind());
         if (kind == null) return Optional.empty();
-        var parts = new HashMap<String, String>();
-        kind.parts().forEach((part, description) -> {
-            boolean independent = kind.independentVersions().contains(part)
-                    || kind.independentVersions().contains(address.part());
-            var root = part.equals(address.part())
-                    ? address
-                    : new Address(
-                            address.kind(),
-                            address.item(),
-                            part,
-                            Optional.empty(),
-                            independent ? Optional.empty() : address.version());
-            if (visibility(root).isPresent()) parts.put(part, description);
+        var root = address.root();
+        var parts = new HashMap<PartType, ItemParts.Declared>();
+        kind.parts().forEach((type, declared) -> {
+            boolean own = declared.ownVersion()
+                    || address.partType().filter(kind::ownVersion).isPresent();
+            var listed = address.is(type) ? address.whole() : (own ? root.now() : root).parts(type);
+            if (visibility(listed).isPresent()) parts.put(type, declared);
         });
         if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
-        var independent = new HashSet<>(kind.independentVersions());
-        independent.retainAll(parts.keySet());
-        var authored = new HashSet<>(kind.authoredParts());
-        authored.retainAll(parts.keySet());
         return Optional.of(new Kind(
-                kind.common(),
-                kind.instructions(),
-                kind.filterHelp(),
-                parts,
-                kind.relations(),
-                independent,
-                authored,
-                kind.localRelations(),
-                kind.notSearched()));
+                kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), kind.notSearched()));
     }
 
     private boolean session() {
@@ -261,16 +244,25 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     private boolean declared(Address address) {
         var kind = kinds.get(address.kind());
-        return kind != null && kind.parts().containsKey(address.part());
+        return kind != null && address.partType().map(kind.parts()::containsKey).orElse(true);
     }
 
+    /** What the integration is asked for. It never sees a location: the framework cuts it out of the part. */
+    private static Address provided(Address address) {
+        return address.whole();
+    }
+
+    /** The access rule sees the part type that is read, and nothing for the item itself. */
     private Request request(Address address) {
-        return new Request(purpose, Set.of(address.part()));
+        return new Request(
+                purpose,
+                provided(address).partType().map(type -> Set.of(type.wire())).orElse(Set.of()));
     }
 
     @Override
-    public Optional<String> visibility(Address address) {
-        if (!declared(address)) return Optional.empty();
+    public Optional<String> visibility(Address asked) {
+        if (!declared(asked)) return Optional.empty();
+        var address = provided(asked);
         return reads.read(request(address), access -> {
             if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
             var projection = source.visibility(access, address).filter(value -> !value.isBlank());
@@ -283,13 +275,12 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
-    public Optional<ItemContent> metadata(Address address) {
+    public Optional<ItemContent> current(Address address) {
         if (!purpose.equals("VIEW")
                 || accountId() <= 0
                 || shared.isPresent()
-                || !address.part().equals("metadata")
+                || address.partType().isPresent()
                 || address.version().isPresent()
-                || address.member().isPresent()
                 || !declared(address)) return Optional.empty();
         var before = visibility(address);
         if (before.isEmpty()) return Optional.empty();
@@ -299,9 +290,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
-    public Answer open(Address address) {
-        var kind = kinds.get(address.kind());
-        if (kind == null || !kind.parts().containsKey(address.part())) return Gap.UNSUPPORTED;
+    public Answer open(Address asked) {
+        var kind = kinds.get(asked.kind());
+        if (kind == null || !declared(asked)) return Gap.UNSUPPORTED;
+        var address = provided(asked);
         var before = visibility(address);
         if (before.isEmpty()) return Gap.REFUSED;
         Answer answer;
@@ -311,14 +303,87 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (!session()) return Gap.UNAVAILABLE;
             throw away;
         }
-        if (answer instanceof Content content) {
-            var value = content.value();
-            if (!address.item().equals(value.item())
-                    || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
-            if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
-            return permitted(content.checked(kind, address));
+        if (!(answer instanceof Content content)) return answer;
+        var value = content.value();
+        if (!address.item().equals(value.item())
+                // The fields of an item have their own version. The integration compares that one.
+                || (address.partType().isPresent()
+                        && address.itemVersion()
+                                .filter(v -> !v.equals(value.version()))
+                                .isPresent())
+                // A part can answer under another key than the one asked for: a renamed file has its new path.
+                || value.parts().stream()
+                        .anyMatch(part -> address.partType()
+                                .filter(type -> !type.equals(part.partType()))
+                                .isPresent())
+                // The part that was asked for is the first. A node brings the nodes inside it.
+                || (address.partKey().isPresent() && value.parts().isEmpty())) return Gap.UNAVAILABLE;
+        if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
+        if (!(permitted(content.checked(kind)) instanceof Content checked)) return Gap.REFUSED;
+        var parts = checked.value().parts();
+        // Without the part that was asked for, what it brings is no answer.
+        if (address.partKey().isPresent()
+                && !parts.getFirst().ref().equals(value.parts().getFirst().ref())) return Gap.REFUSED;
+        var field = asked.field().orElse(null);
+        if (field != null) return field(checked, field, asked.partKey().isPresent());
+        var location = asked.location().orElse(null);
+        if (location == null) return checked;
+        var passage = parts.getFirst().passage(location);
+        if (passage.isEmpty()) return Gap.UNRESOLVED;
+        return new Content(
+                new ItemContent(value.item(), value.version(), List.of(passage.get())),
+                checked.writers(),
+                Set.of(),
+                named(checked, passage.get()),
+                checked.withheld(),
+                checked.gap(),
+                Optional.empty());
+    }
+
+    /** The authors that the provider names for one part of what was opened, so a later read can ask them again. */
+    private static Map<ItemContent.PartRef, Set<PersonIdentity>> named(Content opened, ItemContent.Part part) {
+        var authors = opened.authorsOf(part.ref());
+        return authors.isEmpty() ? Map.of() : Map.of(part.ref(), authors);
+    }
+
+    /** The owner with this field only: the item, or the part without its words. */
+    private static Answer field(Content owner, String name, boolean ofPart) {
+        var value = owner.value();
+        if (!ofPart) {
+            var found = value.fields().get(name);
+            if (found == null) return Gap.UNRESOLVED;
+            return new Content(
+                    new ItemContent(value.item(), value.version(), Map.of(name, found), List.of(), Map.of()),
+                    Set.of(),
+                    owner.fieldAuthors(),
+                    Map.of(),
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
         }
-        return answer;
+        var part = value.parts().getFirst();
+        var found = part.fields().get(name);
+        if (found == null) return Gap.UNRESOLVED;
+        var only = new ItemContent.Part(
+                part.partType(),
+                part.partKey(),
+                part.version(),
+                part.format(),
+                "",
+                Map.of(name, found),
+                part.by(),
+                part.parent(),
+                null,
+                null,
+                List.of());
+        return new Content(
+                new ItemContent(value.item(), value.version(), List.of(only)),
+                Set.of(),
+                Set.of(),
+                named(owner, only),
+                false,
+                Optional.empty(),
+                Optional.empty());
     }
 
     /** Only a page of Hephaestus shows the words of a person who chose No AI. Every other purpose can feed a model. */
@@ -326,22 +391,35 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return purpose.equals("VIEW") || authors.isEmpty() ? Set.of() : choices.refusing(authors);
     }
 
+    /**
+     * The item with its saved versions. They are asked for apart from the item, because a tool can need a call to list
+     * them, and the answer for the item must need none.
+     */
     @Override
-    public Optional<String> discussionPart(String kind) {
-        return source.discussionPart(kind);
+    public Answer versions(Address asked) {
+        var kind = kinds.get(asked.kind());
+        if (kind == null || asked.partType().isPresent() || asked.field().isPresent()) return Gap.UNSUPPORTED;
+        var address = asked.now();
+        var before = visibility(address);
+        if (before.isEmpty()) return Gap.REFUSED;
+        var answer = reads.read(request(address), access -> source.versions(access, address));
+        if (!(answer instanceof Content content)) return answer;
+        var value = content.value();
+        if (!address.item().equals(value.item()) || value.versions().isEmpty()) return Gap.UNAVAILABLE;
+        return before.equals(visibility(address.at(value.version()))) ? permitted(content) : Gap.REFUSED;
     }
 
     /** Only a session asks for this: one that writes for every reader of the item, or that of one person. */
     @Override
-    public Optional<ItemParts.Messages> discussion(Address of) {
+    public Optional<ItemParts.Messages> messages(Address of) {
         if (!session() || !covers(of)) return Optional.empty();
-        var address = source.discussionPart(of.kind())
-                .map(part -> new Address(of.kind(), of.item(), part, Optional.empty(), Optional.empty()))
-                .filter(part -> visibility(part).isPresent());
-        var found = address.flatMap(part -> reads.read(request(part), access -> source.discussion(access, part)));
+        var kind = kinds.get(of.kind());
+        if (kind == null || !kind.parts().containsKey(PartType.COMMENT)) return Optional.empty();
+        var comments = Address.item(of.kind(), of.item()).parts(PartType.COMMENT);
+        if (visibility(comments).isEmpty()) return Optional.empty();
+        var found = reads.read(request(comments), access -> source.messages(access, comments));
         // Access can end while the tool answers.
-        return found.filter(_ -> covers(of) && address.flatMap(this::visibility).isPresent())
-                .map(this::permitted);
+        return found.filter(_ -> covers(of) && visibility(comments).isPresent()).map(this::permitted);
     }
 
     /** A message that is left out was not deleted, so its item is no longer complete. */
@@ -362,23 +440,34 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     @Override
     public Answer permitted(Content stored) {
-        var authors = new HashSet<PersonIdentity>();
-        stored.authors().values().forEach(authors::addAll);
-        return stored.without(refusing(authors));
+        return stored.without(refusing(stored.asked()));
     }
 
     @Override
-    public ItemParts.ImageRead image(Address address, Content opened) {
+    public ItemParts.ImageRead image(Address asked, Content opened) {
+        var address = asked.whole();
         if (!declared(address)
                 || address.version().isEmpty()
-                || address.member().isEmpty()) return Gap.UNSUPPORTED;
-        if (!address.item().equals(opened.value().item())
-                || !address.version().equals(Optional.of(opened.value().version()))) return Gap.UNAVAILABLE;
+                || address.partKey().isEmpty()
+                || address.partType().filter(PICTURED::contains).isEmpty()) return Gap.UNSUPPORTED;
+        if (!address.item().equals(opened.value().item())) return Gap.UNAVAILABLE;
+        // Only a part that this reader opened has an image here.
+        var pictured = opened.value().part(address.part().orElseThrow()).orElse(null);
+        if (pictured == null) return Gap.REFUSED;
+        if (address.version()
+                .filter(v -> v.equals(opened.value().version()) || v.equals(pictured.version()))
+                .isEmpty()) return Gap.UNAVAILABLE;
         var before = visibility(address);
-        if (before.isEmpty() || permitted(opened) instanceof Gap) return Gap.REFUSED;
+        // Nobody gets the image of a part whose author chose No AI.
+        if (before.isEmpty()
+                || !(permitted(opened) instanceof Content allowed)
+                || allowed.value().part(pictured.ref()).isEmpty()) return Gap.REFUSED;
         var answer = reads.read(request(address), access -> source.image(access, address));
         return before.equals(visibility(address)) ? answer : Gap.REFUSED;
     }
+
+    /** A picture is a form of a part, never a part. */
+    public static final Set<PartType> PICTURED = Set.of(PartType.NODE, PartType.ATTACHMENT, PartType.FILE);
 
     @Override
     public Candidates find(Find find) {
@@ -388,21 +477,11 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     @Override
     public Candidates search(Search search) {
-        return from(search.root(), search);
-    }
-
-    @Override
-    public Candidates follow(Follow follow) {
-        var kind = kinds.get(follow.root().kind());
-        if (kind == null || !kind.localRelations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
-        return from(follow.root(), follow);
-    }
-
-    private Candidates from(Address root, Query query) {
+        var root = search.root();
         if (!declared(root)) return gap(Gap.UNSUPPORTED);
         var before = visibility(root);
         if (before.isEmpty()) return gap(Gap.REFUSED);
-        var page = candidates(query, request(root));
+        var page = candidates(search, request(root));
         return before.equals(visibility(root)) ? page : gap(Gap.REFUSED);
     }
 
@@ -414,19 +493,29 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             return gap(Gap.UNAVAILABLE);
         }
         checkPage(query, page.items().size(), page.next(), page.completeAt());
+        var seen = new HashSet<Address>();
         for (var item : page.items()) {
-            if (query instanceof Follow follow
-                    && (!follow.root().item().equals(item.item())
-                            || !follow.root().kind().equals(item.kind()))) return gap(Gap.UNAVAILABLE);
-            if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
-            if (query instanceof Search search
-                    && (!search.root().item().equals(item.item())
-                            || !search.root().kind().equals(item.kind())
-                            || !search.root().part().equals(item.part())
-                            // A member has a version of its own. The source compared the version of the whole part.
-                            || (search.root().version().isPresent()
-                                    && search.root().member().equals(item.member())
-                                    && !search.root().version().equals(item.version())))) return gap(Gap.UNAVAILABLE);
+            if (query instanceof Find find
+                    && (!find.kind().equals(item.kind()) || item.partType().isPresent())) return gap(Gap.UNAVAILABLE);
+            if (query instanceof Search search) {
+                var root = search.root();
+                var kind = kinds.get(root.kind());
+                var type = item.partType().orElse(null);
+                if (kind == null
+                        || type == null
+                        || item.partKey().isEmpty()
+                        || item.version().isEmpty()
+                        || !root.item().equals(item.item())
+                        || !root.kind().equals(item.kind())
+                        || root.partType().filter(asked -> !asked.equals(type)).isPresent()
+                        || root.partKey()
+                                .filter(asked -> !item.partKey().equals(Optional.of(asked)))
+                                .isPresent()
+                        || (root.version().isPresent()
+                                && !kind.ownVersion(type)
+                                && !root.itemVersion().equals(item.itemVersion()))
+                        || (search.text().isEmpty() && !seen.add(item))) return gap(Gap.UNAVAILABLE);
+            }
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
         return page.without(refusing(page.authors()));
@@ -439,10 +528,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             PersonAiChoices choices,
             Find find) {
         var source = integration.read().parts();
-        if (!source.kinds().containsKey(find.kind()))
-            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
-        if (grants.isEmpty())
-            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
+        if (!source.kinds().containsKey(find.kind())) return ItemParts.Matches.gap(Gap.UNSUPPORTED);
+        if (grants.isEmpty()) return ItemParts.Matches.gap(Gap.UNAVAILABLE);
         var readers = grants.stream()
                 .map(grant -> new PartReads<>(integration, grant, purpose, choices))
                 .toList();
@@ -475,7 +562,6 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (completeAt.isEmpty()) return;
         var root = switch (query) {
             case Find ignored -> Optional.<String>empty();
-            case Follow follow -> follow.root().version();
             case Search search -> search.root().version();
         };
         if ((page.offset() != 0 && root.isEmpty()) || (root.isPresent() && !root.equals(completeAt)))
@@ -483,7 +569,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
+        return Candidates.gap(gap);
     }
 
     /** Whether the address is one of the tool at this origin. */
@@ -514,21 +600,19 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                                     .add(to.key())
                                     .hex(),
                             to.part(),
-                            to.member(),
-                            to.place(),
                             to.version()));
         }
 
-        Optional<Target> match(URI url) {
+        Optional<Address> match(URI url) {
             if (!url.isAbsolute() || !matches(url)) return Optional.empty();
             var request = new Request(reader.purpose(), Set.of());
             return reads.read(request, access -> links.parse(access, origin, url))
-                    .filter(target -> reader.covers(target.address()));
+                    .filter(reader::covers);
         }
 
-        Optional<Target> resolve(URI url) {
-            return match(url).flatMap(target -> {
-                var address = target.address();
+        /** The address in the version that is there now. Empty when that version does not have the location. */
+        Optional<Address> resolve(URI url) {
+            return match(url).flatMap(address -> {
                 Answer answer;
                 try {
                     answer = reader.open(address);
@@ -536,29 +620,26 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                     return Optional.empty();
                 }
                 if (!(answer instanceof Content opened)) return Optional.empty();
-                var content = opened.value();
-                var place = target.place()
-                        .flatMap(id -> links.locate(id, content))
-                        .filter(id -> content.parts().stream()
-                                .anyMatch(part -> part.place().equals(id)));
-                if (target.place().isPresent() && place.isEmpty()) return Optional.empty();
-                var exact = address.at(content.version());
-                if (!reader.covers(exact)) return Optional.empty();
-                return Optional.of(new Target(exact, place));
+                var exact = address.at(exactVersion(address, opened.value()));
+                return reader.covers(exact) ? Optional.of(exact) : Optional.empty();
             });
         }
 
-        Optional<URI> link(Target target) {
-            var address = target.address();
+        /** One part is cited with its own version, which can name more than the version of the item. */
+        private static String exactVersion(Address address, ItemContent content) {
+            return address.partKey().isPresent() && content.parts().size() == 1
+                    ? content.parts().getFirst().version()
+                    : content.version();
+        }
+
+        Optional<URI> link(Address address) {
             if (!reader.covers(address)) return Optional.empty();
-            var request = new Request(reader.purpose(), Set.of(address.part()));
-            var uri = reads.read(request, access -> links.link(access, origin, target));
+            var uri = reads.read(reader.request(address), access -> links.link(access, origin, address));
             return resolve(uri)
-                    .filter(found -> address.at(found.address().version().orElseThrow())
-                                    .equals(found.address())
-                            && (address.version().isEmpty()
-                                    || address.version().equals(found.address().version()))
-                            && target.place().equals(found.place()))
+                    .filter(found -> address.at(found.version().orElseThrow()).equals(found)
+                            && address.itemVersion()
+                                    .filter(version -> !found.itemVersion().equals(Optional.of(version)))
+                                    .isEmpty())
                     .map(ignored -> uri);
         }
     }

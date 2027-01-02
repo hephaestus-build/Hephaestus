@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -41,7 +41,7 @@ import org.springframework.util.Assert;
 public class FeedbackSendService {
     private static final Logger log = LoggerFactory.getLogger(FeedbackSendService.class);
 
-    /** How long a send whose write started waits while Silent Mode holds the provider writes that readback makes. */
+    /** How long a send whose write started waits while the restore hold blocks the provider writes that readback makes. */
     static final Duration SILENCED = Duration.ofMinutes(5);
 
     /** How long a send waits before it reads back a copy whose package write may still land. */
@@ -52,7 +52,7 @@ public class FeedbackSendService {
     private final List<InlineCommentWriter> notes;
     private final PostedCopyCorrector corrector;
     private final FeedbackReadbackMeters readbacks;
-    private final SilentModeQuery silentMode;
+    private final RestoreHold restoreHold;
     private final Clock clock;
     private final EarlierCommentReadback earlierComments;
 
@@ -96,11 +96,11 @@ public class FeedbackSendService {
         }
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        // Readback deletes a package's leftover draft, a write that Silent Mode refuses. The send waits without
-        // spending an attempt, so lifting Silent Mode settles it.
+        // Readback deletes a package's leftover draft, a write that the restore hold refuses. The send waits without
+        // spending an attempt, so lifting the restore hold settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+                && restoreHold.isUp()) return new ActionResult.Defer(SILENCED);
         if (action == FeedbackSendAction.RETRACT && !corrector.hasRemoval(attempt, owner))
             return transactions.finish(workspaceId, feedbackId, owner);
         boolean issueCopyUnconfirmed = false;
@@ -160,15 +160,16 @@ public class FeedbackSendService {
 
     /**
      * Reads back a write that may have reached the provider. It returns the attempt's result when it must look again
-     * later, because a write of the package may still land or because Silent Mode holds the provider writes.
+     * later, because a write of the package may still land or because the restore hold blocks the provider writes.
      */
     private @Nullable ActionResult readBack(
             FeedbackSendTransactions.Attempt attempt, CommentTarget target, ActionAttempt owner) {
         long workspaceId = attempt.feedback().getWorkspaceId();
         UUID feedbackId = attempt.feedback().getId();
-        // Silent Mode can engage while the send resolves its target. Readback can delete a leftover draft, a write that
-        // Silent Mode refuses.
-        if (silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+        // The restore hold can engage while the send resolves its target. Readback can delete a leftover draft, a write
+        // that
+        // The restore hold refuses.
+        if (restoreHold.isUp()) return new ActionResult.Defer(SILENCED);
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
         var matching = notes.stream()
                 .filter(writer -> writer.kind().equals(target.integration().kind()))

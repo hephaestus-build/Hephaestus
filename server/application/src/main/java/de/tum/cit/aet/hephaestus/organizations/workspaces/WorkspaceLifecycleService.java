@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceProv
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
@@ -68,6 +69,7 @@ public class WorkspaceLifecycleService {
 
     private final PrivacyJournal journal;
     private final PersonalSpaceErasureScope personalSpaces;
+    private final ConnectionPeople connections;
 
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
@@ -83,9 +85,11 @@ public class WorkspaceLifecycleService {
             AuditLog configAudit,
             PersonalSpaceAuditErasure auditErasure,
             PrivacyJournal journal,
-            PersonalSpaceErasureScope personalSpaces) {
+            PersonalSpaceErasureScope personalSpaces,
+            ConnectionPeople connections) {
         this.journal = journal;
         this.personalSpaces = personalSpaces;
+        this.connections = connections;
         this.configAudit = configAudit;
         this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
@@ -228,7 +232,7 @@ public class WorkspaceLifecycleService {
 
         slugs.forgetEarlier(workspaceId);
         boundPurges.forEach(purge -> purge.deleteBoundRows(workspaceId));
-        workspace.forgetMemberConnections();
+        connections.forget(workspaceId);
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);
 

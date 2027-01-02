@@ -42,7 +42,7 @@ The open message is the question. Its version can differ from the work version. 
 When someone asks why a Check gave feedback, explain the reason from the supplied finding alone. Attribute it to the Check.
 For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. If the link gives an incomplete result without a target, report the gap. Do not retry the link or ask for a copy.
 Every thread here is a conversation of its own. You are told what you have not heard: in this thread, where everybody sees it, and in other threads. Use it. Open a thread before you rely on words that you were not shown.
-Give the answer in this thread as final text. To write in another place, call reply. One turn sends one message. Aim for three sentences. Link to the work that supports your answer. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
+Give the answer in this thread as final text. To write in another place, call reply. One turn sends one message. Aim for three sentences. Link to the work that supports your answer. Cite a passage by its words, and a file by its path. Leave item references, other part keys and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
 Use at most ${questionRequests} requests including your answer. To leave the question unanswered, call end and give the reason.`;
 
 const sourcesGone =
@@ -70,7 +70,7 @@ interface Question {
 	cause: Envelope["cause"];
 	item: string;
 	message: string;
-	address: { part: string; member: string; version: string };
+	address: { partType: string; partKey: string; version: string };
 	thread: string;
 	version: string;
 	seen: number;
@@ -94,7 +94,7 @@ const asking = z.object({
 	cause: source,
 	item: z.string(),
 	message: z.string(),
-	address: z.object({ part: z.string(), member: z.string(), version: z.string() }),
+	address: z.object({ partType: z.string(), partKey: z.string(), version: z.string() }),
 	thread: z.string(),
 	version: z.string(),
 	seen: z.number(),
@@ -160,7 +160,7 @@ function replyOffer({ offers: available }: z.infer<typeof offers>) {
 }
 
 async function question(java: Java, { item, address, cause, turn }: Question, read: () => void) {
-	// A comment can have a version and a member independent of the item and reply destination.
+	// A comment can have a version and a key independent of the item and reply destination.
 	const input = { item: `item:${item}`, ...address };
 	const result = await java.call("open", { input, cause, turn }, results.open);
 	if (result.state === "gap" && result.away === true) {
@@ -170,8 +170,8 @@ async function question(java: Java, { item, address, cause, turn }: Question, re
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||
-		result.part !== input.part ||
-		result.member !== input.member ||
+		result.partType !== input.partType ||
+		result.partKey !== input.partKey ||
 		result.version !== input.version ||
 		result.cursor !== undefined ||
 		result.gap !== undefined ||
@@ -857,8 +857,8 @@ export function questions(
 				to !== java.address ||
 				body.item === undefined ||
 				body.message === undefined ||
-				body.messagePart === undefined ||
-				body.messageMember === undefined ||
+				body.messagePartType === undefined ||
+				body.messagePartKey === undefined ||
 				body.messageVersion === undefined ||
 				body.thread === undefined ||
 				body.version === undefined ||
@@ -869,8 +869,8 @@ export function questions(
 			}
 			const { item, message, thread, version, seen } = body;
 			const address = {
-				part: body.messagePart,
-				member: body.messageMember,
+				partType: body.messagePartType,
+				partKey: body.messagePartKey,
 				version: body.messageVersion,
 			};
 			const input: Question = {

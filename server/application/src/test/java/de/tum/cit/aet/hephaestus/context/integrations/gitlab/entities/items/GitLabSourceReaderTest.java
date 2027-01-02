@@ -130,7 +130,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         null,
                         Set.of(),
                         null,
-                        7L)));
+                        7L,
+                        false)));
         when(work.origin(1, 2, 5, ITEM.kind().value()))
                 .thenReturn(Optional.of(new GitLabWorkRepository.Origin(3, 7, 8, 42, 99, 18, 55, "acme/service")));
         when(providers.findById(8))
@@ -318,7 +319,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job(2, "e2e", "test", "RUNNING", NOW, null, "/acme/service/-/jobs/2")),
                 true,
                 null);
-        when(mergeRequests.findHeadPipeline(3L))
+        when(mergeRequests.findHeadPipeline(ITEM.workspaceId(), 3L))
                 .thenReturn(Optional.of(new HeadPipeline(head, "running", NOW, pipeline)));
         var author = user(55);
         var change = hold(pull, StoredWork.State.MERGED, NOW, author);

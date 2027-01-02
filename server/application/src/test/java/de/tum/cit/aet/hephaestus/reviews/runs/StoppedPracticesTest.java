@@ -81,7 +81,7 @@ class StoppedPracticesTest extends BaseUnitTest {
     @Test
     void reportsOnlyDesignPracticesThatNeitherAFileNorASubmissionCanRun() {
         var board = design(1, "board", "design.work.elements", false);
-        var file = design(2, "file", "design.file.pages", true);
+        var file = design(2, "file", "design.file.node", true);
         var impossible = design(3, "missing", "design.work.elements", true);
         assertThat(stopped.problems(WORKSPACE, List.of(board, file, impossible)))
                 .containsExactly(problem(Code.UNCAPTURABLE_READS, Severity.WARNING, "missing"));

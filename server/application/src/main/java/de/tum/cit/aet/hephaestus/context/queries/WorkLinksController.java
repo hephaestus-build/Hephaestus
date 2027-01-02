@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
@@ -41,14 +42,17 @@ public class WorkLinksController {
     public record WorkLinkTargetDTO(
             @NonNull String itemId,
             @NonNull String kind,
-            @NonNull String part,
-            @Nullable String place,
+            @Nullable String partType,
+            @Nullable String partKey,
             @Nullable String version) {}
 
     /** A link can occur in untrusted text. Only a provider's authorized reader may interpret it. */
     @GetMapping("/work/links/resolve")
     @RateLimited(RateLimit.PROVIDER_CALL)
-    @ApiResponse(responseCode = "200", description = "The accessible item and place", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "200",
+            description = "The accessible item or the part of it that the link names",
+            useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "400",
             description = "The link is invalid",
@@ -75,14 +79,13 @@ public class WorkLinksController {
                 var reader = readers.bind(workspace.id(), connection, account, Purpose.VIEW);
                 var target = reader.resolve(link);
                 if (target.isEmpty()) continue;
-                var found = target.orElseThrow();
-                var address = found.address();
+                var address = target.orElseThrow();
                 if (reader.visibility(address).isEmpty()) continue;
                 var location = new WorkLinkTargetDTO(
                         address.item(),
                         address.kind(),
-                        address.part(),
-                        found.place().orElse(null),
+                        address.partType().map(PartType::wire).orElse(null),
+                        address.partKey().orElse(null),
                         address.version().orElse(null));
                 if (result.isPresent() && !result.orElseThrow().equals(location)) {
                     return ResponseEntity.notFound()

@@ -454,9 +454,7 @@ try {
 		);
 	applyFile("restore-clone-lockdown.sql");
 	if (sql(restoreHolds) !== "t") {
-		throw new Error(
-			"restored instance did not stop its work, engage Silent Mode and hold provider changes",
-		);
+		throw new Error("restored instance did not hold work and provider changes");
 	}
 	if (
 		sql(

@@ -68,9 +68,17 @@ public class ConnectedProject {
     private Long nativeId;
 
     /** Review policy independent of project coverage selection and provider sync state. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "generated_paths", nullable = false, columnDefinition = "jsonb")
-    private List<String> generatedPaths = List.of();
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "generated_paths", nullable = false, columnDefinition = "text[]")
+    private String[] generatedPaths = new String[0];
+
+    public List<String> getGeneratedPaths() {
+        return List.of(generatedPaths);
+    }
+
+    public void setGeneratedPaths(List<String> generatedPaths) {
+        this.generatedPaths = generatedPaths.toArray(String[]::new);
+    }
 
     private Instant repositorySyncedAt;
 

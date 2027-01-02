@@ -306,7 +306,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         } catch (SlackSendException failed) {
             if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
             if (failed.isNotConnected()) return notConnected(attempt, workspace);
-            if ("silent_mode_engaged".equals(failed.slackError()))
+            if ("restore_hold".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             // Slack accepted no post. A transport failure or invalid receipt leaves the outcome unknown.
             if (failed.isRefusedForNow())

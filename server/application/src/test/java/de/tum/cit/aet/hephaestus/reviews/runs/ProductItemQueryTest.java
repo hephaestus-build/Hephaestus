@@ -12,9 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
@@ -77,17 +75,12 @@ class ProductItemQueryTest extends BaseUnitTest {
     void overlappingConnectionsCanReadTheSameItemButDifferentItemsAreAmbiguous() {
         var url = "https://gitlab.example.test/group/project/-/merge_requests/3";
         var link = URI.create(url);
-        PartReads<?> first = mock();
-        PartReads<?> second = mock();
-        when(readers.active(4)).thenReturn(Map.of(8L, "gitlab", 9L, "gitlab"));
-        when(readers.bind(4, 8, 0, ItemReaders.Purpose.WORK)).thenReturn(first);
-        when(readers.bind(4, 9, 0, ItemReaders.Purpose.WORK)).thenReturn(second);
         when(source.supports(any())).thenReturn(true);
         var target = new ItemRef(4, 45, new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), 9L);
-        when(second.match(link)).thenReturn(mergeRequest("45"));
+        when(readers.matches(4, link)).thenReturn(Map.of(9L, mergeRequest("45")));
         assertThat(query.atUrl(4, url)).contains(target);
         assertThat(query.atUrl(4, url, "8")).isEmpty();
-        when(first.match(link)).thenReturn(mergeRequest("45"));
+        when(readers.matches(4, link)).thenReturn(Map.of(8L, mergeRequest("45"), 9L, mergeRequest("45")));
         assertThat(query.atUrl(4, url)).contains(new ItemRef(4, 45, target.kind(), 8L));
         when(source.pin(new ItemRef(4, 45, target.kind(), 8L), null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Not read any more"));
@@ -104,25 +97,20 @@ class ProductItemQueryTest extends BaseUnitTest {
         assertThat(query.atUrl(4, url, "8"))
                 .as("an answer of its own would say that the work exists")
                 .isEmpty();
-        when(first.match(link)).thenReturn(mergeRequest("46"));
+        when(readers.matches(4, link)).thenReturn(Map.of(8L, mergeRequest("46"), 9L, mergeRequest("45")));
         assertThat(query.atUrl(4, url)).isEmpty();
         assertThat(query.atUrl(4, url, "9")).contains(target);
-        when(first.match(link)).thenThrow(new SecurityException());
-        assertThat(query.atUrl(4, url)).contains(target);
         when(source.pin(target, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Withheld"));
-        assertThat(query.atUrl(4, url)).isEmpty();
+        assertThat(query.atUrl(4, url, "9")).isEmpty();
     }
 
     @Test
     void shouldRefuseEachAddressOfAToolThatIsAwayWhetherTheWorkExistsOrNot() {
         var known = "https://gitlab.example.test/group/project/-/merge_requests/3";
         var unknown = "https://gitlab.example.test/group/project/-/merge_requests/4";
-        PartReads<?> reader = mock(PartReads.class);
-        when(readers.active(4)).thenReturn(Map.of(9L, "gitlab"));
-        when(readers.bind(4, 9, 0, ItemReaders.Purpose.WORK)).thenReturn(reader);
-        when(reader.match(URI.create(known))).thenReturn(mergeRequest("45"));
-        when(reader.match(URI.create(unknown))).thenReturn(Optional.empty());
+        when(readers.matches(4, URI.create(known))).thenReturn(Map.of(9L, mergeRequest("45")));
+        when(readers.matches(4, URI.create(unknown))).thenReturn(Map.of());
         when(source.supports(any())).thenReturn(true);
         var target = new ItemRef(4, 45, new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), 9L);
         when(source.pin(target, null))
@@ -143,10 +131,8 @@ class ProductItemQueryTest extends BaseUnitTest {
         }
     }
 
-    private static Optional<ItemContent.Target> mergeRequest(String item) {
-        var address = new ItemParts.Address(
-                ItemKind.GITLAB_MERGE_REQUEST, item, "description", Optional.empty(), Optional.empty());
-        return Optional.of(new ItemContent.Target(address, Optional.empty()));
+    private static ItemParts.Address mergeRequest(String item) {
+        return ItemParts.Address.item(ItemKind.GITLAB_MERGE_REQUEST, item);
     }
 
     @Test

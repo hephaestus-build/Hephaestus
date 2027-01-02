@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiRefusalReason;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
@@ -99,6 +100,9 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private WorkspaceOnboardingLinks links;
+
+    @Autowired
+    private ConnectionPeople connectionPeople;
 
     @Autowired
     private WorkspaceAiAvailability availability;
@@ -455,6 +459,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 directory,
                 memberships,
                 links,
+                connectionPeople,
                 id -> {
                     seen.add(CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> transactions.execute(
                                     status -> members.lockForShareOrSkip(workspaceId, Set.of(accountId)))))

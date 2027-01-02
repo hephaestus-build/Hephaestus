@@ -19,54 +19,19 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
-| Emergency stop, in **Instance administration → Instance settings** | Reviews, model calls, and all writes and email that silent mode stops. Running reviews end and keep the results that they have. | Sync, feedback in the web app, and sign-in. New reviews wait in the queue. |
-| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
 | `server.stopped: true` | The server and the workflow runtime: the API, provider deliveries, reviews, conversations and every write | The web app and PostgreSQL |
 
 An organization admin can turn **Mentoring** or **Reviews** off for the organization with [two switches](./instance-admin#reviews-and-mentoring).
 For one workspace or one connection, a workspace admin can turn off [shared or private conversations](/user/workspace#conversations).
-Silent mode does not stop model calls or spending.
-Silent mode holds back GitLab token rotation and the email that warns of an expiring token. If silent mode stays on until a GitLab token expires, sync of that workspace stops until an admin replaces the token. Replace an expiring token by hand, or turn silent mode off before it expires.
-
-## Stop all work of Hephaestus
-
-Use the emergency stop when reviews must end now, for example after wrong results in many workspaces.
-
-1. Open **Instance administration → Instance settings**.
-2. Select **Stop Hephaestus…**.
-3. Select **Stop Hephaestus**.
-
-   The **Operating mode** card shows **Stopped**.
-   If the card shows **Unknown**, Hephaestus could not read the setting. You can still stop Hephaestus.
-   In a few seconds, the reviews that ran show **Canceled** with the emergency stop as the reason.
-   Conversations with Hephaestus say that it is paused.
-
-The emergency stop also turns on silent mode. While the stop is on, you cannot turn off silent mode.
-A [database restore](./backup-restore#recover-the-live-installation) also turns on the emergency stop.
-
-:::tip
-A script can stop Hephaestus with `PUT /api/admin/settings/emergency-stop`. The request has no body.
-[Call the API](./instance-admin#call-the-api) gives the access token.
-:::
 
 ## Stop external writes
 
-1. Open **Instance administration → Instance settings**.
-2. Select **Turn on silent mode…**.
-3. Enter the incident reference as the reason.
-4. Select **Turn on silent mode**.
-
-   The **Operating mode** card shows **Silent**.
-   If the card shows **Unknown**, Hephaestus could not read the setting. You can still turn silent mode on.
-   If you did not confirm your passkey in the last 6 hours, Hephaestus can ask for it. Then repeat steps 2 to 4, and type the reason again.
-   On-work feedback that a review sends while silent mode is on stays withheld.
-
-:::tip
-A script can turn on silent mode with `PATCH /api/admin/settings/silent-mode` and the body `{"engaged":true,"reason":"<incident reference>"}`.
-[Call the API](./instance-admin#call-the-api) gives the access token.
-:::
+Block access to the affected destinations at the network boundary.
+Revoke a compromised credential at the provider.
+If you cannot isolate the affected destination, [stop the server](#stop-the-server).
+A [restore hold](./reconcile-after-restore) protects recovery. You cannot start one on an installation that has never been restored.
 
 ## Stop model spend
 
@@ -164,8 +129,7 @@ Record the action in your incident record.
 
 ## Check that it worked
 
-1. Open **Instance administration → Instance settings**.
-   The **Operating mode** card shows **Silent**, or **Stopped** if you used the emergency stop.
+1. Check the provider log for writes after the time you blocked access.
 2. If you set a budget of $0, open **Organization administration → Settings → AI budget**.
    The row of the workspace shows **Paused**.
 3. If you turned off providers, open **Instance administration → AI models**.
@@ -177,28 +141,11 @@ Record the action in your incident record.
 
 ## Undo
 
-1. If you used the emergency stop, fix the cause first. Then open **Instance administration → Instance settings**, select **Resume Hephaestus…**, and select **Resume Hephaestus**.
-
-   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat this step.
-   The **Operating mode** card shows **Silent**.
-   Silent mode stays on, so Hephaestus still sends nothing.
-
-   Reviews that waited in the queue start, if they are still allowed. Reviews that the stop ended do not start again, and Hephaestus does not send what the stop held back. To review that work again, ask for a new review.
-
-2. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.
-3. Open **Instance administration → Instance settings**.
-4. Select **Turn off silent mode…**.
-5. Enter `turn off`.
-6. Select **Turn off silent mode**.
-
-   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat steps 3 to 6.
-   Feedback that was withheld while silent mode was on stays withheld. This includes feedback that waited to be sent again.
-
-   Hephaestus also gives no feedback on the work from reviews that were requested before you turned off silent mode. For that feedback, ask for a new review.
-
-7. Restore the budgets, provider caps, connections and review settings that you changed.
-8. In your site values, restore `config.slack.enabled` and `server.stopped`.
-9. Run `helm upgrade` with your site values.
+1. Fix the cause of the incident. Check which writes reached each provider before you retry them.
+2. Replace compromised credentials. Restore access only to the destinations you trust.
+3. Restore the budgets, provider caps, connections and review settings that you changed.
+4. In your site values, restore `config.slack.enabled` and `server.stopped`.
+5. Run `helm upgrade` with your site values.
 
 After you restore the affected workspace's delivery controls, a new eligible review follows its [feedback mode](/user/practice-reviews#feedback-mode).
 

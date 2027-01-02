@@ -680,16 +680,6 @@ class LlmModelServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void deletingAnUnboundModelSucceeds() {
-            when(modelAssignmentRepository.existsByInstanceModelId(7L)).thenReturn(false);
-
-            modelService.delete(7L);
-
-            verify(modelRepository).delete(model);
-            verify(llmModelAudit).adminAction(new AdminAction.ModelDeleted(7L, 3L, "gpt-5"));
-        }
-
-        @Test
         void deletingAModelDoesNotAuditWhenTheGuardRejectsIt() {
             when(modelAssignmentRepository.existsByInstanceModelId(7L)).thenReturn(true);
 

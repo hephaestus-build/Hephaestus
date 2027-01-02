@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.connections;
 
-import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.context.connections.contract.SourceControlContract;
 
 /** The account that a workspace reads with a stored GitHub token. */
 @SourceControlContract
