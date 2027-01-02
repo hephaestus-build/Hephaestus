@@ -18,6 +18,7 @@ export const MODULE_SCOPES = [
 	"notifications",
 	"operations",
 	"organizations",
+	"plans",
 	"platform",
 	"profile",
 	"reviews",

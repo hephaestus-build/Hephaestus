@@ -167,7 +167,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.sessions.ConversationHistoryTest"
+                            "mentoring.privacy.sessions.ConversationHistoryTest"
                                     + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
                             "mentoring.sessions.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
                     "The transaction that removes the rows stores the command to the runtime. The server repeats it"

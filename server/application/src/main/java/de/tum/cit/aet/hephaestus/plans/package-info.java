@@ -15,6 +15,7 @@
             "platform::person-data",
             "platform::runtime",
             "platform::tenancy",
+            "platform::web",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.plans;

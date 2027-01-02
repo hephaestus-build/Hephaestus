@@ -11,8 +11,6 @@
             "context::contract",
             "context::items",
             "evaluation::release",
-            "learning::contract",
-            "mentoring::contract",
             "organizations::context",
             "organizations::contract",
             "organizations::event",
