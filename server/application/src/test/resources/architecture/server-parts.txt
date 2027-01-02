@@ -213,7 +213,6 @@ folder learning/practice | Learning
 folder learning/spi | Learning
 folder learning/version | Learning
 folder mentoring/integrations | Mentoring
-folder reviews/mcp | Reviews
 learning.catalog.BundledPracticeCatalog -> learning.practice.GroupDefinition | Learning
 learning.catalog.BundledPracticeCatalog -> learning.version.CatalogPracticeDocument | Learning
 learning.catalog.BundledPracticeCatalogLoader -> learning.files.ShippedPractices | Learning
@@ -774,14 +773,3 @@ mentoring.integrations.slack.messaging.SlackMessageService -> context.integratio
 mentoring.integrations.slack.retention.SlackDataEraser -> mentoring.conversations.ConversationContextFence | Mentoring
 mentoring.integrations.slack.sync.status.SlackConnectionSyncStateProvider -> context.integrations.slack.connections.SlackCalls | Mentoring
 mentoring.integrations.slack.webhook.SlackMessageEvents -> context.integrations.slack.connections.SlackRequests | Mentoring
-reviews.mcp.GetReviewCallTool -> reviews.checks.spi.ReviewOrigin | Reviews
-reviews.mcp.GetReviewCallTool -> reviews.runs.ReviewSummaryQueryService | Reviews
-reviews.mcp.GetReviewCallTool -> reviews.runs.WorkReadAccess | Reviews
-reviews.mcp.GetReviewCallTool -> reviews.runs.model.Review | Reviews
-reviews.mcp.GetReviewCallTool -> reviews.runs.trace.ReviewStepsService | Reviews
-reviews.mcp.GetReviewCallTool -> reviews.runs.trace.ReviewTraceController | Reviews
-reviews.mcp.ListReviewCallsTool -> reviews.runs.dto.ReviewContentState | Reviews
-reviews.mcp.ListReviewCallsTool -> reviews.runs.trace.ReviewStepsService | Reviews
-reviews.mcp.ListReviewCallsTool -> reviews.runs.trace.ReviewTraceController | Reviews
-reviews.mcp.ListReviewCallsTool -> reviews.runs.trace.dto.ReviewCallDTO | Reviews
-reviews.mcp.ListReviewCallsTool -> reviews.runs.trace.dto.ReviewCallsDTO | Reviews

@@ -1,10 +1,10 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
+import { WITHHELD_CONTENT } from "@/domain/reviews/review-content-state";
 import { listOpenedBy } from "@/test/detail-stack";
 
-import { checkCounts, reviews } from "./fixtures";
+import { checkCounts, reviews } from "@/mocks/fixtures/review-records";
 import { WorkReviewList } from "./WorkReviewList";
 
 const [first] = reviews;

@@ -1,14 +1,10 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import {
-	gitlabMergeRequest,
-	reviewItem,
-	slackConversation,
-} from "@/areas/reviews/runs/trace/fixtures";
 import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { loadArtwork } from "@/domain/integrations/artwork";
 import type { ProviderReference } from "@/domain/items/item-reference";
+import { gitlabMergeRequest, reviewItem, slackConversation } from "@/mocks/fixtures/review-items";
 
 import { EvidenceOrigin, useEvidenceGlyph } from "./evidence-origin";
 

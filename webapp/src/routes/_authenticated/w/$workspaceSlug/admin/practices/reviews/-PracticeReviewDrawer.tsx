@@ -1,33 +1,21 @@
-import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
-import { ReviewLink } from "@/components/patterns/details/ReviewLink";
-import { ItemReference } from "@/domain/items/ItemReference";
-import { currentDefinition } from "@/domain/learning/practice-definition";
-
+import { skipToken, useQuery } from "@tanstack/react-query";
 import {
 	getItemFactsOptions,
-	getItemTraceOptions,
+	getItemEvaluationTraceOptions,
 	getPracticeDefinitionOptionsOptions,
 	getPracticeTrialOptions,
-	getReviewLineageOptions,
-	getReviewOptions,
 	getReviewProblemOptions,
 	listPracticeGroupsOptions,
 	listPracticesOptions,
 	listPracticeVersionsOptions,
-	listReviewChecksOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	ItemEvent,
-	ItemTrace,
-	Practice,
-	ReviewLineage,
-	ReviewRequestOutcome,
-	WorkAction,
-} from "@/api/types.gen";
+import type { ItemTrace, ReviewRequestOutcome, WorkAction } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { ReviewCalls } from "@/areas/evaluation/traces/ReviewCalls";
+import { TraceLevelContainer } from "@/areas/evaluation/traces/TraceLevelContainer";
+import { useReviewCallDetail } from "@/areas/evaluation/traces/use-review-call-detail";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
 import { eventLabel } from "@/areas/learning/material/admin/review-events";
 import { useCheckController } from "@/areas/reviews/hooks/use-check-controller";
 import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
@@ -35,44 +23,36 @@ import {
 	type AcceptedReviewRequest,
 	useRequestPracticeReview,
 } from "@/areas/reviews/hooks/use-request-practice-review";
-import { useReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
-import { useReviewController } from "@/areas/reviews/hooks/use-review-controller";
-import {
-	type ReviewLineageTarget,
-	useReviewLineage,
-} from "@/areas/reviews/hooks/use-review-lineage";
 import { CheckLevel } from "@/areas/reviews/runs/admin/CheckLevel";
 import { FeedbackLevel } from "@/areas/reviews/runs/admin/FeedbackLevel";
+import { levelFoldKey } from "@/areas/reviews/runs/admin/level-folds";
 import { PracticeLevel, type PracticeLevelProps } from "@/areas/reviews/runs/admin/PracticeLevel";
 import { ProblemLevel } from "@/areas/reviews/runs/admin/ProblemLevel";
 import { REQUEST_BLOCKED } from "@/areas/reviews/runs/admin/RequestReviewAction";
-import { levelRecord, type RecordRef } from "@/areas/reviews/runs/admin/review-layers";
+import { levelRecord } from "@/areas/reviews/runs/admin/review-layers";
 import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
 } from "@/areas/reviews/runs/admin/review-levels";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/runs/admin/review-runs";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
-import type { TraceNode } from "@/areas/reviews/runs/admin/review-trace";
 import { ReviewLevel } from "@/areas/reviews/runs/admin/ReviewLevel";
-import { useTraceDisplay } from "@/areas/reviews/runs/admin/trace-display";
-import { ALL_STEPS, type TraceFilter } from "@/areas/reviews/runs/admin/trace-filter";
-import { type TraceChainState, TraceLevel } from "@/areas/reviews/runs/admin/TraceLevel";
 import { WorkLevel } from "@/areas/reviews/runs/admin/WorkLevel";
-import { RefusalFixLink } from "@/areas/reviews/runs/trace/RefusalFixLink";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
-import { TraceRefusalAlert } from "@/areas/reviews/runs/trace/TraceRefusalAlert";
+import { RefusalFixLink } from "@/areas/reviews/runs/RefusalFixLink";
+import { ReviewRefusalAlert } from "@/areas/reviews/runs/ReviewRefusalAlert";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { AlertRegion } from "@/components/ui/alert";
+import { currentDefinition } from "@/domain/learning/practice-definition";
+import { type RecordRef, REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
-import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+import { useReviewController } from "./-use-review-controller";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
@@ -162,7 +142,7 @@ export function RequestOutcome({
 		<>
 			<AlertRegion>
 				{refusal !== undefined && (
-					<TraceRefusalAlert
+					<ReviewRefusalAlert
 						refusal={refusal}
 						fix={
 							refusal.reason !== undefined && (
@@ -193,306 +173,25 @@ function useEventLabel(workspaceSlug: string): (name: string) => string {
 	return (name) => eventLabel(name, events);
 }
 
-function practiceName(practice: Practice): string | undefined {
-	return practice.currentVersion.definition?.name ?? practice.currentVersion.name ?? undefined;
-}
-
 // ------------------------------------------------------------------------------------------------
-// The trace
+// The record sheets
 // ------------------------------------------------------------------------------------------------
 
-/** The check that records a problem, from the edge the lineage draws to it. */
-function recordingResult(
-	lineage: ReviewLineage | undefined,
-	problemId: string,
-): string | undefined {
-	const from = lineage?.edges.find(
-		(edge) => edge.relation === "RECORDS" && edge.to === `problem:${problemId}`,
-	)?.from;
-	return from?.startsWith("check:") === true ? from.slice("check:".length) : undefined;
-}
-
-function hereOf(
-	record: RecordRef,
-	newestResult: string | undefined,
-	lineage: ReviewLineage | undefined,
-): TraceNode | undefined {
-	switch (record.kind) {
-		case "review": {
-			return { kind: "review" };
-		}
-		case "item": {
-			return { kind: "work" };
-		}
-		case "check":
-		case "feedback": {
-			return { kind: record.kind, id: record.id };
-		}
-		case "problem": {
-			// A trace has no step per problem, so it stands on the check that records it.
-			const check = recordingResult(lineage, record.id);
-			return check === undefined ? undefined : { kind: "check", id: check };
-		}
-		case "practice": {
-			return newestResult === undefined ? undefined : { kind: "check", id: newestResult };
-		}
-	}
-}
-
-function lineageTarget(
-	record: RecordRef,
-	newestResult: string | undefined,
-): ReviewLineageTarget | undefined {
-	switch (record.kind) {
-		case "review": {
-			return { kind: "REVIEW", reviewId: record.id };
-		}
-		case "check": {
-			return { kind: "CHECK", checkId: record.id };
-		}
-		case "problem": {
-			return { kind: "PROBLEM", problemId: record.id };
-		}
-		case "feedback": {
-			return { kind: "FEEDBACK", feedbackId: record.id };
-		}
-		case "item": {
-			return { kind: "ITEM", itemId: record.id };
-		}
-		case "practice": {
-			return newestResult === undefined ? undefined : { kind: "CHECK", checkId: newestResult };
-		}
-	}
-}
-
-function traceDescription(record: RecordRef): string | undefined {
-	switch (record.kind) {
-		case "practice": {
-			return "The trace of its newest check, narrowed to the practice.";
-		}
-		case "problem": {
-			return "The trace of the check that records this problem. Feedback shows under that check; open a feedback to see which problem it rests on.";
-		}
-		case "review":
-		case "check":
-		case "feedback":
-		case "item": {
-			return undefined;
-		}
-	}
-}
-
-/** What the trace's head calls what it stands on. */
-function traceTitle(
-	record: RecordRef,
-	lineage: ReviewLineage | undefined,
-	practice: string | undefined,
+function TraceLevelRead(
+	props: LevelReadProps & { record: RecordRef; onOpen: (record: RecordRef) => void },
 ) {
-	const item = lineage?.nodes.find((node) => node.kind === "ITEM")?.item ?? undefined;
-	const work = item ? (
-		<ItemReference to={item.reference} level="short" interactive={false} />
-	) : (
-		"the work"
-	);
-	switch (record.kind) {
-		case "review": {
-			return <>Review of {work}</>;
-		}
-		case "check": {
-			const check = lineage?.nodes.find((node) => node.check?.id === record.id)?.check;
-			return check === undefined || check === null
-				? PRACTICE_REVIEW_LEVEL_LABELS.check
-				: (check.summary ?? check.practiceName);
-		}
-		case "problem": {
-			const problem = lineage?.nodes.find((node) => node.problem?.id === record.id)?.problem;
-			return problem?.summary ?? PRACTICE_REVIEW_LEVEL_LABELS.problem;
-		}
-		case "feedback": {
-			return <>Feedback on {work}</>;
-		}
-		case "item": {
-			return item ? (
-				<ItemReference to={item.reference} level="named" interactive={false} />
-			) : (
-				PRACTICE_REVIEW_LEVEL_LABELS.item
-			);
-		}
-		case "practice": {
-			return practice ?? PRACTICE_REVIEW_LEVEL_LABELS.practice;
-		}
-	}
-}
-
-function latestEvent(trace: ItemTrace): ItemEvent | undefined {
-	let latest: ItemEvent | undefined;
-	for (const event of trace.events) {
-		if (latest === undefined || event.occurredAt > latest.occurredAt) {
-			latest = event;
-		}
-	}
-	return latest;
-}
-
-// Items with no review have no lineage graph; use their latest recorded event instead.
-function useRecordedItem(workspaceSlug: string, record: RecordRef) {
-	const itemId = record.kind === "item" ? record.id : undefined;
-	const traceOptions = getItemTraceOptions({ path: { workspaceSlug, itemId: itemId ?? "" } });
-	const traced = useQuery({
-		...traceOptions,
-		queryFn: itemId === undefined ? skipToken : traceOptions.queryFn,
-	});
-	const withoutReview = traced.isSuccess && traced.data.reviews.length === 0;
-	const askChain = itemId === undefined || !(traced.isPending || withoutReview);
-	return { itemId, traced, askChain };
-}
-
-function useTraceReview(
-	workspaceSlug: string,
-	target: ReviewLineageTarget | undefined,
-	reviewId: string | undefined,
-) {
-	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId: reviewId ?? "" } });
-	const reviewQuery = useQuery({
-		...reviewOptions,
-		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
-		refetchInterval: ({ state }) =>
-			state.data !== undefined && isActiveReview(state.data.status) ? ACTIVE_REVIEW_POLL_MS : false,
-	});
-	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
-	const current = reviewQuery.data;
-	const keepsReview = keepsLastRead(reviewQuery);
-	const review = reviewQuery.isError && !keepsReview ? undefined : current;
-	const queryClient = useQueryClient();
-	const lineageOptions = getReviewLineageOptions({
-		path: { workspaceSlug },
-		query: target ?? { kind: "REVIEW" },
-	});
-	const key = hashKey(lineageOptions.queryKey);
-	// Feedback can settle after execution; refresh the same selected chain once when its review ends.
-	const settled = current !== undefined && !isActiveReview(current.status);
-	const previous = useRef<{ key: string; reviewId: string; settled: boolean } | undefined>(
-		undefined,
-	);
-	useEffect(() => {
-		const before = previous.current;
-		previous.current =
-			reviewId === undefined || current === undefined ? undefined : { key, reviewId, settled };
-		if (before?.key === key && before.reviewId === reviewId && !before.settled && settled) {
-			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
-		}
-	});
-	return { reviewQuery, review, keepsReview };
-}
-
-function TraceLevelRead({
-	workspaceSlug,
-	nested,
-	path,
-	record,
-	onOpen,
-}: LevelReadProps & {
-	record: RecordRef;
-	onOpen: (record: RecordRef) => void;
-}) {
-	const practiceFilter: TraceFilter =
-		record.kind === "practice" ? { kind: "practice", practiceSlug: record.id } : ALL_STEPS;
-	const [display, setDisplay] = useTraceDisplay();
-	const [filter, setFilter] = useState<TraceFilter>(practiceFilter);
-	const labelEvent = useEventLabel(workspaceSlug);
-
-	const newestOptions = listReviewChecksOptions({
-		path: { workspaceSlug },
-		query: { practiceSlug: record.id, size: 1 },
-	});
-	const newestQuery = useQuery({
-		...newestOptions,
-		queryFn: record.kind === "practice" ? newestOptions.queryFn : skipToken,
-	});
-	const newest = newestQuery.data?.content[0];
-	const practicesOptions = listPracticesOptions({ path: { workspaceSlug } });
-	const practices = useQuery({
-		...practicesOptions,
-		queryFn: record.kind === "practice" ? practicesOptions.queryFn : skipToken,
-	}).data;
-
-	const { itemId, traced, askChain } = useRecordedItem(workspaceSlug, record);
-	const target = askChain ? lineageTarget(record, newest?.id) : undefined;
-	const lineage = useReviewLineage(workspaceSlug, target);
+	const labelEvent = useEventLabel(props.workspaceSlug);
+	const { workspaceSlug } = props;
 	const { administrationWorkspace, administrationWorkspaceSlug, workspaces } = useWorkspaceAccess();
 	const practicesEnabled =
 		administrationWorkspaceSlug === workspaceSlug
 			? administrationWorkspace?.practicesEnabled
 			: workspaces.find((workspace) => workspace.workspaceSlug === workspaceSlug)?.practicesEnabled;
 
-	let chain: TraceChainState = { status: "none" };
-	if (lineage !== undefined) {
-		chain = lineage;
-	} else if (record.kind === "practice" && newestQuery.isPending) {
-		chain = { status: "loading" };
-	} else if (itemId !== undefined) {
-		if (traced.isPending) {
-			chain = { status: "loading" };
-		} else if (traced.isSuccess) {
-			const event = latestEvent(traced.data);
-			if (event !== undefined) {
-				chain = {
-					status: "unreviewed",
-					item: traced.data.item,
-					event,
-					eventLabel: labelEvent(event.name),
-				};
-			}
-		}
-	}
-
-	const ready = chain.status === "ready" ? chain.lineage : undefined;
-	const reviewId = ready?.nodes.find((node) => node.kind === "REVIEW")?.review?.id;
-	const { reviewQuery, review, keepsReview } = useTraceReview(workspaceSlug, target, reviewId);
-	let refreshFailure: RefreshFailure | undefined = keepsReview
-		? combineReadFailures([reviewQuery])
-		: undefined;
-	if (lineage?.status === "ready" && lineage.refreshFailure !== undefined) {
-		if (review !== undefined && review.contentState !== "SHOWN") {
-			// The review's content ended after this trace was read.
-			chain = { status: "error", ...lineage.refreshFailure };
-		} else {
-			refreshFailure = lineage.refreshFailure;
-		}
-	}
-	if (chain.status === "ready" && !keepsReview) {
-		chain = combineReadFailures([reviewQuery]) ?? chain;
-	}
-	const practice = practices?.find((candidate) => candidate.slug === record.id);
 	return (
-		<TraceLevel
-			nested={nested}
-			path={path}
-			title={traceTitle(
-				record,
-				ready,
-				(practice && practiceName(practice)) ?? newest?.practiceName,
-			)}
-			description={traceDescription(record)}
-			chain={chain}
-			refreshFailure={chain.status === "ready" ? refreshFailure : undefined}
-			here={hereOf(record, newest?.id, ready)}
-			onOpen={onOpen}
-			display={display}
-			onDisplayChange={setDisplay}
-			filter={filter}
-			onFilterChange={setFilter}
-			workRecord={record.kind === "item" ? record : undefined}
-			practicesEnabled={practicesEnabled}
-			review={review}
-			origin={review?.origin}
-		/>
+		<TraceLevelContainer practicesEnabled={practicesEnabled} {...props} labelEvent={labelEvent} />
 	);
 }
-
-// ------------------------------------------------------------------------------------------------
-// The record sheets
-// ------------------------------------------------------------------------------------------------
 
 export function ReviewLevelRead({
 	workspaceSlug,
@@ -540,15 +239,33 @@ export function ReviewLevelRead({
 		queryFn: requestable ? activeOptions.queryFn : skipToken,
 		// Another review of the work ends with no signal to this sheet, so ask again while one is active.
 		refetchInterval: ({ state }) =>
-			(state.data?.content.length ?? 0) > 0 ? ACTIVE_REVIEW_POLL_MS : false,
+			(state.data?.content.length ?? 0) > 0 ? ACTIVE_POLL_MS : false,
 	});
 	const otherActive = (activeQuery.data?.content.length ?? 0) > 0;
 	return (
 		<ReviewLevel
 			trial={checked}
-			callDetail={callDetail}
+
 			{...props}
 			{...controller}
+			calls={
+				review !== undefined && (
+					<ReviewCalls
+						state={controller.calls}
+						foldKey={levelFoldKey("review", "calls")}
+						detail={callDetail}
+						names={{
+							people: {},
+							practices: Object.fromEntries(
+								review.practices.map(({ practiceSlug, practiceName }) => [
+									practiceSlug,
+									practiceName,
+								]),
+							),
+						}}
+					/>
+				)
+			}
 			workspaceSlug={workspaceSlug}
 			eventLabel={labelEvent}
 			onRequestReview={requestable ? () => request.ask(item.id) : undefined}
@@ -613,9 +330,9 @@ export function WorkReviewRead({
 }) {
 	const labelEvent = useEventLabel(workspaceSlug);
 	const traceQuery = useQuery({
-		...getItemTraceOptions({ path: { workspaceSlug, itemId } }),
+		...getItemEvaluationTraceOptions({ path: { workspaceSlug, itemId } }),
 		retry: false,
-		refetchInterval: (check) => (reviewing(check.state.data) ? ACTIVE_REVIEW_POLL_MS : false),
+		refetchInterval: (check) => (reviewing(check.state.data) ? ACTIVE_POLL_MS : false),
 	});
 	const factsQuery = useQuery({
 		...getItemFactsOptions({ path: { workspaceSlug, itemId } }),
@@ -628,7 +345,7 @@ export function WorkReviewRead({
 		// The two reads poll on their own, so the end of a review can reach the trace first.
 		refetchInterval: (check) =>
 			running || check.state.data?.content.some(({ status }) => isActiveReview(status)) === true
-				? ACTIVE_REVIEW_POLL_MS
+				? ACTIVE_POLL_MS
 				: false,
 	});
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });

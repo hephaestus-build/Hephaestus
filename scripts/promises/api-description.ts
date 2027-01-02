@@ -119,7 +119,7 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
 	...Object.fromEntries(
 		["feedback", "problem", "result", "review"].map((kind) => [
-			`GET /workspaces/{workspaceSlug}/practices/reviews/lineage query ${kind}Id`,
+			`GET /workspaces/{workspaceSlug}/evaluation/traces/lineage query ${kind}Id`,
 			{ kind: kind.toUpperCase() },
 		]),
 	),

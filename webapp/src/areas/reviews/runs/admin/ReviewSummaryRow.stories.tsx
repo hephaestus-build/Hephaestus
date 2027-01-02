@@ -3,13 +3,13 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
-import { ReviewDayTable } from "@/areas/reviews/runs/trace/ReviewDayTable";
+import { ReviewDayTable } from "@/areas/reviews/runs/ReviewDayTable";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
+import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/domain/reviews/review-content-state";
 import { formatCalendarDate, formatUtcShortDay } from "@/lib/dates";
 
-import { reviews, utcDayOf, withheldReview } from "./fixtures";
+import { reviews, utcDayOf, withheldReview } from "@/mocks/fixtures/review-records";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import {
 	REVIEW_SUMMARY_COLUMNS,

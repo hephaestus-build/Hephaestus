@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 
-import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
+import { feedbackMarkdownLoader } from "@/stories/feedback-markdown-loader";
 import { FeedbackBody } from "./FeedbackBody";
 
 const body =

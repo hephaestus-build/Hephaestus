@@ -2,7 +2,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { formatWeekdayDay } from "@/lib/dates";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
@@ -15,10 +15,10 @@ import { StatefulPatch } from "@/stories/stateful";
 import { STORY_NOW } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import { reviews } from "./fixtures";
+import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
+import { reviews } from "@/mocks/fixtures/review-records";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
-import { REVIEWABLE_ON_DEMAND } from "./review-runs";
 import { REVIEW_PAGE_SIZE, type ReviewsSearch, reviewsQuery } from "./review-search";
 import { type ReviewRequestActions, ReviewsPage } from "./ReviewsPage";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";

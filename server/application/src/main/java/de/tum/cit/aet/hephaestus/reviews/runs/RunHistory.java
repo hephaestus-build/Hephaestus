@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDetailDTO;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -91,7 +89,7 @@ public class RunHistory {
         });
     }
 
-    public List<ReviewCallDTO> calls(Reader reader, UUID review) {
+    public List<RunCall.Read> calls(Reader reader, UUID review) {
         var rows = transactions.writeOfWorkspace(
                 reader.workspace(), () -> history.calls(reader.workspace(), review, null));
         if (rows.isEmpty()) return List.of();
@@ -105,35 +103,24 @@ public class RunHistory {
                                 row.run(),
                                 run -> readers.availability(reader, run, readers.require(reader, run))
                                         .equals("available"));
-                        return row.row(content(row, open && kept));
+                        return row.read(open && kept);
                     })
                     .toList();
         });
     }
 
-    private static ReviewCallDTO.ContentState content(RunCall row, boolean available) {
-        if (!available) return ReviewCallDTO.ContentState.HIDDEN;
-        return row.detail() == null ? ReviewCallDTO.ContentState.DELETED : ReviewCallDTO.ContentState.KEPT;
-    }
-
     /** The step can span many attempts. Open its trace separately, under the step's own access check. */
-    public Optional<ReviewCallDetailDTO> call(Reader reader, UUID review, UUID id) {
+    public Optional<RunCall.Read> call(Reader reader, UUID review, UUID id) {
         var found = transactions.writeOfWorkspace(
                 reader.workspace(),
                 () -> history.calls(reader.workspace(), review, id).stream().findFirst());
         return found.map(row -> {
             boolean open = readers.opens(reader, row.run());
-            var state = transactions.writeOfWorkspace(reader.workspace(), () -> {
+            return transactions.writeOfWorkspace(reader.workspace(), () -> {
                 var owner = readers.require(reader, row.run());
-                return content(
-                        row,
+                return row.read(
                         open && readers.availability(reader, row.run(), owner).equals("available"));
             });
-            var link = state == ReviewCallDTO.ContentState.KEPT
-                    ? RuntimeProtocol.object().put("run", row.run().toString()).put("detailId", row.detail())
-                    : null;
-            return new ReviewCallDetailDTO(
-                    row.row(state), null, List.of(), link, List.of(), List.of(), null, List.of(), null);
         });
     }
 

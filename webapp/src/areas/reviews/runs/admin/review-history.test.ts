@@ -2,7 +2,11 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewDetail } from "@/api/types.gen";
 
-import { personalReview, reviewDetailCompleted, reviewTraceOf } from "./fixtures";
+import {
+	personalReview,
+	reviewDetailCompleted,
+	reviewTraceOf,
+} from "@/mocks/fixtures/review-records";
 import { reviewHistory, reviewNow } from "./ReviewLevel";
 
 const ASKED = new Date("2026-07-28T09:00:00Z");

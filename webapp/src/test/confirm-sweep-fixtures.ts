@@ -75,25 +75,27 @@ import {
 	mockTeams,
 } from "@/areas/organizations/membership/admin/members/fixtures";
 import {
+	practiceReviewTiming,
 	deliveredByLocationCounts,
+	practiceReviewOverview,
+	withheldByReasonCounts,
+} from "@/areas/reviews/runs/admin/overview-fixtures";
+import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
+import type { Wire } from "@/lib/dates";
+import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
+import {
 	feedbackDetail,
 	idleReviewQueue,
 	monitoredRepository,
 	practiceGroups,
-	practiceReviewOverview,
-	practiceReviewTiming,
 	reviewFeedback,
 	reviewProblems,
 	reviewChecks,
 	checkDetail,
 	reviewDetail,
 	reviews,
-	withheldByReasonCounts,
 	workspacePractices,
-} from "@/areas/reviews/runs/admin/fixtures";
-import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
-import type { Wire } from "@/lib/dates";
-import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
+} from "@/mocks/fixtures/review-records";
 import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
@@ -810,7 +812,7 @@ function runtimeHandlers() {
 		http.get(`${run}/events`, () => HttpResponse.json({ content: runEvents })),
 		http.get(`${run}/steps/:path`, () => HttpResponse.json(stepDetail)),
 		http.get(`${run}/evidence/:id`, () => HttpResponse.json({ state: "unavailable" })),
-		http.get(`*/workspaces/${WORKSPACE}/my-reviews/:reviewId`, ({ params }) =>
+		http.get(`*/workspaces/${WORKSPACE}/evaluation/traces/mine/:reviewId`, ({ params }) =>
 			params.reviewId === RUN_ADDRESS.review
 				? HttpResponse.json(ownTrace)
 				: new HttpResponse(null, { status: 404 }),
@@ -891,7 +893,7 @@ function runtimeHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/conversations/search`, () =>
 			HttpResponse.json({ content: [] }),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/practices/items/:itemId/own-trace`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/evaluation/traces/items/:itemId/mine`, () =>
 			HttpResponse.json(ownTrace),
 		),
 	];

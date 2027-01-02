@@ -7,19 +7,12 @@ import { isAvailableReference, isVisibleReference } from "@/domain/items/item-re
 import type {
 	ReviewDetail,
 	ReviewCheckCounts,
-	ReviewCalls as CallJournal,
 	Trial,
 	ReviewTrace,
 	ReviewUsage,
 	RunSummary,
 } from "@/api/types.gen";
-import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/areas/reviews/runs/trace/trace-format";
-import {
-	PERSONAL_OUTCOMES,
-	PERSONAL_CALLS,
-	showsTimes,
-	withheldContentWords,
-} from "@/areas/reviews/vocabulary/review-content-state";
+import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/areas/reviews/runs/review-format";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
@@ -34,6 +27,12 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
 import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
+import {
+	PERSONAL_OUTCOMES,
+	PERSONAL_CALLS,
+	showsTimes,
+	withheldContentWords,
+} from "@/domain/reviews/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	isActiveReview,
@@ -51,11 +50,18 @@ import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
-import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
+import {
+	attemptCostText,
+	attemptUsageText,
+	costText,
+	inputFromCacheText,
+	reviewCacheUsage,
+} from "@/domain/reviews/review-usage";
+import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { levelFoldKey } from "./level-folds";
-import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
 	type SheetEvent,
 	ReviewActor,
@@ -70,16 +76,9 @@ import { itemLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
-import {
-	attemptCostText,
-	attemptUsageText,
-	costText,
-	inputFromCacheText,
-	reviewCacheUsage,
-} from "./review-usage";
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
-import { ReviewCalls, type ReviewCallsProps } from "./ReviewCalls";
+
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
 import { ReviewPracticeList } from "./ReviewPracticeList";
@@ -109,8 +108,7 @@ export interface ReviewLevelProps {
 	trace?: PanelState<{ trace: ReviewTrace }>;
 	trial?: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
 	/** The calls that the review recorded. */
-	calls?: PanelState<{ journal: CallJournal }>;
-	callDetail?: ReviewCallsProps["detail"];
+	calls?: ReactNode;
 }
 
 function kindLabel(review: ReviewDetail): string {
@@ -176,7 +174,6 @@ export function ReviewLevel({
 	trial,
 	trace,
 	calls,
-	callDetail,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
 	const Body = path === undefined ? "div" : DrawerBody;
@@ -295,22 +292,7 @@ export function ReviewLevel({
 					{review.audience === "PERSONAL" ? (
 						<Section level={3} size="lg" title="Review calls" description={PERSONAL_CALLS} />
 					) : (
-						calls !== undefined && (
-							<ReviewCalls
-								state={calls}
-								foldKey={levelFoldKey("review", "calls")}
-								detail={callDetail}
-								names={{
-									people: {},
-									practices: Object.fromEntries(
-										review.practices.map(({ practiceSlug, practiceName }) => [
-											practiceSlug,
-											practiceName,
-										]),
-									),
-								}}
-							/>
-						)
+						calls
 					)}
 					<SheetTechnical
 						facts={technicalFacts(workspaceSlug, review)}

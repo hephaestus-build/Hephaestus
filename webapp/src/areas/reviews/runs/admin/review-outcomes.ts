@@ -9,12 +9,12 @@ import {
 	DELIVERY_FAMILY_STATES,
 	type DeliveryFamily,
 } from "@/areas/reviews/vocabulary/delivery-family-defs";
+import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
 import {
 	DELIVERY_STATE_DEFS,
 	type CountedDeliveryState,
 	type KnownDeliveryState,
-} from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
+} from "@/domain/feedback/delivery-state-defs";
 import { OUTCOME_DEFS, outcomeCountNoun } from "@/domain/reviews/outcome-defs";
 import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { toUtcDayParam } from "@/lib/date-range-search";

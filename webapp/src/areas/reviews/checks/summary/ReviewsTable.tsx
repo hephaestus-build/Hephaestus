@@ -1,20 +1,20 @@
 import { ActivityIcon, CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
-import type { RecordTableColumn } from "@/areas/reviews/runs/trace/RecordTable";
+import type { RecordTableColumn } from "@/areas/reviews/runs/RecordTable";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { isAvailableReference } from "@/domain/items/item-reference";
 
 import { cn } from "cn";
 
 import type { ItemRef, ProfileReview, ReviewCheckCounts } from "@/api/types.gen";
-import { OUTCOME_COUNT_KEYS, type ReviewSaw } from "@/areas/reviews/runs/trace/review-saw";
-import { ReviewOriginTag } from "@/areas/reviews/runs/trace/review-tags";
+import { OUTCOME_COUNT_KEYS, type ReviewSaw } from "@/areas/reviews/runs/review-saw";
+import { ReviewOriginTag } from "@/areas/reviews/runs/review-tags";
 import {
 	ReviewDayTable,
 	ReviewDayTableSkeleton,
 	ReviewItemCell,
 	ReviewSawCell,
-} from "@/areas/reviews/runs/trace/ReviewDayTable";
+} from "@/areas/reviews/runs/ReviewDayTable";
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";

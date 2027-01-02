@@ -66,7 +66,7 @@ FeedbackRepository#restoreCandidateAccounts ALL_ROWS AGGREGATE_NO_TEXT restore d
 FeedbackRepository#stillExpired ALL_ROWS NEVER_SERVED retention selects expired ids under the lock
 FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention finds workspaces with expired pieces; ids only
 FeedbackRepository#writtenByDeleteOf ALL_ROWS NEVER_SERVED retention and erasure select the ids that deletion changes
-ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
+ItemReviewRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
 PracticesPersonDataCatalog$3#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only

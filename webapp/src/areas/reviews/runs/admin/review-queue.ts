@@ -1,6 +1,6 @@
 import type { ListReviewsData, ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
 
-import { QUEUE_WAIT_THRESHOLDS } from "./review-attention-thresholds";
+import { QUEUE_WAIT_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
 
 /**
  * How often the queue is re-read while something in it waits or runs. Slower than a single

@@ -169,7 +169,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		workspaceSlug: workspace.slug,
 	};
 
-	const lineage = `${place}/practices/reviews/lineage`;
+	const lineage = `${place}/evaluation/traces/lineage`;
 	const more = [
 		`${lineage}?kind=ITEM&itemId=${mergeRequest.itemId}`,
 		...ids.feedbackId.map((id) => `${lineage}?kind=FEEDBACK&feedbackId=${id}`),

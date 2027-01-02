@@ -1,12 +1,12 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { practiceReviewTiming } from "./overview-fixtures";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { practiceReviewTiming } from "./fixtures";
 import { ReviewTimeCard } from "./ReviewTimeCard";
 
 type Canvas = StoryContext["canvas"];

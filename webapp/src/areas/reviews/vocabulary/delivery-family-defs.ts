@@ -4,7 +4,10 @@ import {
 	type StatusDefs,
 } from "@/components/patterns/status/status-def";
 
-import { type CountedDeliveryState, DELIVERY_STATE_DEFS } from "./delivery-state-defs";
+import {
+	type CountedDeliveryState,
+	DELIVERY_STATE_DEFS,
+} from "@/domain/feedback/delivery-state-defs";
 
 /**
  * The delivery families a count of feedback uses in place of the stored delivery states. What each

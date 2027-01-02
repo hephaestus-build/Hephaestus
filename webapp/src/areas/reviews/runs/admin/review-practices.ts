@@ -5,8 +5,8 @@ import type {
 	ReviewTraceFeedbackOnWork,
 	ReviewTraceCheck,
 } from "@/api/types.gen";
-import type { PlannedPractice } from "@/areas/reviews/runs/trace/PlannedPracticeList";
-import { outcomeCounts } from "@/areas/reviews/runs/trace/review-saw";
+import type { PlannedPractice } from "@/areas/reviews/runs/PlannedPracticeList";
+import { outcomeCounts } from "@/areas/reviews/runs/review-saw";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	isActiveReview,

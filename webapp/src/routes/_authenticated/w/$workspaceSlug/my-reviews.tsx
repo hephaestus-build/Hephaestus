@@ -2,7 +2,10 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { getOwnItemTraceOptions, listMyReviewsOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getOwnItemEvaluationTraceOptions,
+	listMyReviewsOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
@@ -62,7 +65,7 @@ function MyReviewsRoute() {
 	});
 	useQueryReadRefusal(listOptions.queryKey, list.isError, list.error);
 	const [reviewId, itemId] = review?.split("/") ?? [];
-	const options = getOwnItemTraceOptions({
+	const options = getOwnItemEvaluationTraceOptions({
 		path: { workspaceSlug, itemId: itemId ?? "" },
 		query: { reviewId: reviewId ?? "" },
 	});

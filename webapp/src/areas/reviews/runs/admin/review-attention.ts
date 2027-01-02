@@ -1,7 +1,7 @@
 import type { ReviewOverviewCheckCounts } from "@/api/types.gen";
 import type { BadgeVariant } from "@/components/patterns/status/status-def";
 
-import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
+import { PRACTICE_MARKER_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
 
 export type AttentionTone = Extract<BadgeVariant, "secondary" | "destructive">;
 

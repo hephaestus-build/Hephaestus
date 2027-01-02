@@ -2,7 +2,7 @@ import { expect, fn, type screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewDetail, ReviewPractice, ReviewTrace } from "@/api/types.gen";
-import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
+import { WITHHELD_CONTENT } from "@/domain/reviews/review-content-state";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -13,7 +13,7 @@ import {
 	reviewDetailTimed,
 	reviewTraceOf,
 	withheldReview,
-} from "./fixtures";
+} from "@/mocks/fixtures/review-records";
 import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 const { createdAt } = reviewDetailCompleted;

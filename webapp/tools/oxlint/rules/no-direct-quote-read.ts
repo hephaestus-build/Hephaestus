@@ -1,8 +1,4 @@
-import path from "node:path";
-
 import { defineRule, type ESTree } from "@oxlint/plugins";
-
-import { WEBAPP_ROOT } from "./owned-interaction.ts";
 
 /**
  * The reads whose answer holds text from a person's work. The generated types show a `quote` in
@@ -11,6 +7,7 @@ import { WEBAPP_ROOT } from "./owned-interaction.ts";
  */
 export const QUOTE_READS = [
 	"getBoardEvidence",
+	"getEvaluationTraceCall",
 	"getEvidence",
 	"getMyRunStep",
 	"getOwnCheck",
@@ -18,29 +15,16 @@ export const QUOTE_READS = [
 	"getPracticeComparison",
 	"getPracticeTrial",
 	"getReviewAnswers",
-	"getReviewCall",
 	"getReviewCheck",
 	"getReviewProblem",
 	"getStep",
 ];
 
-/**
- * The files that still read directly, each with its reads. An entry leaves in the commit that
- * changes its read, and the rule reports an entry that is no longer true. Add none.
- */
-export const NOT_YET: Record<string, readonly string[]> = {
-	"src/areas/reviews/hooks/use-review-call-detail.ts": ["getReviewCall", "getStep"],
-};
-
 const EVIDENCE_READS = new Set(["useEvidenceRead", "useEvidenceReads"]);
 
 /** The generated names that start each read: its call and its query options. */
-const READ_OF_NAME = new Map(
-	QUOTE_READS.flatMap((read) => [
-		[read, read],
-		[`${read}Options`, read],
-		[`${read}InfiniteOptions`, read],
-	]),
+const READ_NAMES = new Set(
+	QUOTE_READS.flatMap((read) => [read, `${read}Options`, `${read}InfiniteOptions`]),
 );
 
 function isArgumentOfAnEvidenceRead(options: ESTree.Node): boolean {
@@ -69,35 +53,18 @@ export const noDirectQuoteRead = defineRule({
 		messages: {
 			direct:
 				"Pass `{{options}}(…)` to `useEvidenceRead` or `useEvidenceReads` as its argument. This answer holds a quote from a person's work, so a page shows it only from a read that it made itself (DESIGN.md § An answer with quotes).",
-			converted:
-				"This file no longer reads `{{read}}` directly. Remove the read from this file's entry in `NOT_YET` of the rule `no-direct-quote-read`.",
 		},
 	},
 	create(context) {
-		const file = path.relative(WEBAPP_ROOT, context.filename).split(path.sep).join("/");
-		const notYet = new Set(NOT_YET[file]);
-		const direct = new Set<string>();
 		return {
 			CallExpression(node) {
 				if (node.callee.type !== "Identifier") {
 					return;
 				}
-				const read = READ_OF_NAME.get(node.callee.name);
-				if (read === undefined || isArgumentOfAnEvidenceRead(node)) {
-					return;
-				}
-				if (notYet.has(read)) {
-					direct.add(read);
+				if (!READ_NAMES.has(node.callee.name) || isArgumentOfAnEvidenceRead(node)) {
 					return;
 				}
 				context.report({ node, messageId: "direct", data: { options: node.callee.name } });
-			},
-			"Program:exit"(node) {
-				for (const read of notYet) {
-					if (!direct.has(read)) {
-						context.report({ node, messageId: "converted", data: { read } });
-					}
-				}
 			},
 		};
 	},

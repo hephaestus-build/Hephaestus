@@ -475,7 +475,10 @@ it("reads the personal reviews again each time, and opens one over the current w
 			});
 		}),
 		http.get("*/workspaces/acme/teams", () => new HttpResponse(null, { status: 503 })),
-		http.get("*/workspaces/acme/my-reviews/:id", () => new HttpResponse(null, { status: 404 })),
+		http.get(
+			"*/workspaces/acme/evaluation/traces/mine/:id",
+			() => new HttpResponse(null, { status: 404 }),
+		),
 		http.get("*/workspaces/acme/practice-profile/*", () => new HttpResponse(null, { status: 404 })),
 	);
 	const user = userEvent.setup();

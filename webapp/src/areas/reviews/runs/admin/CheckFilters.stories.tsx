@@ -4,8 +4,8 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { StatefulPatch } from "@/stories/stateful";
 
+import { practiceGroups, workspacePractices } from "@/mocks/fixtures/review-records";
 import { clearedResultFacets, CheckFilters } from "./CheckFilters";
-import { practiceGroups, workspacePractices } from "./fixtures";
 import { clearedScope } from "./review-scope";
 import type { ChecksSearch } from "./review-search";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";

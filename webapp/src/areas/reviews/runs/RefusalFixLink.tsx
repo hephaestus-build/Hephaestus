@@ -1,0 +1,37 @@
+import { Link } from "@tanstack/react-router";
+
+import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/practice-setup-address";
+
+import { REFUSAL_FIXES, type RefusalReason } from "./review-format";
+
+export interface RefusalFixLinkProps {
+	workspaceSlug: string;
+	reason: RefusalReason;
+	className?: string;
+}
+
+export function RefusalFixLink({ workspaceSlug, reason, className }: RefusalFixLinkProps) {
+	const fix = REFUSAL_FIXES[reason];
+	if (!fix) {
+		return null;
+	}
+	const linkClass = className ?? "font-medium underline underline-offset-4 hover:no-underline";
+
+	if (fix.section) {
+		return (
+			<Link
+				to="/w/$workspaceSlug/admin/practices/review"
+				params={{ workspaceSlug }}
+				search={{ section: fix.section === DEFAULT_REVIEW_SECTION ? undefined : fix.section }}
+				className={linkClass}
+			>
+				{fix.label}
+			</Link>
+		);
+	}
+	return (
+		<Link to={fix.to} params={{ workspaceSlug }} className={linkClass}>
+			{fix.label}
+		</Link>
+	);
+}

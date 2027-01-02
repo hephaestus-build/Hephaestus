@@ -3,11 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it } from "vitest";
 
-import {
-	awaitingApprovalFeedbackDetail,
-	feedbackDetail,
-} from "@/areas/reviews/runs/admin/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { awaitingApprovalFeedbackDetail, feedbackDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import {
 	reviewHandlers,

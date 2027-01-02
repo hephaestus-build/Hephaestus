@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { startOfDay, subDays } from "date-fns";
-import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/trace/trace-format";
+import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/review-format";
 import {
 	DEFAULT_PRACTICE_GROUP_SORT,
 	type SortDirection,

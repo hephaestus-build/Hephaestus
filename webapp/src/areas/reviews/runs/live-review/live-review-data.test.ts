@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Problem } from "@/api/types.gen";
-import { reviewDetail } from "@/areas/reviews/runs/admin/fixtures";
+import { reviewDetail } from "@/mocks/fixtures/review-records";
 import {
 	firstFailure,
 	longestWait,

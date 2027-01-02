@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.runs.OwnItemReviews;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Optional;
@@ -28,10 +28,10 @@ public class OwnWorkInWorkspace {
     private static final Logger log = LoggerFactory.getLogger(OwnWorkInWorkspace.class);
 
     private final ReviewContextService contexts;
-    private final OwnItemTraceQueryService traces;
+    private final OwnItemReviews traces;
     private final Counter traceFailures;
 
-    OwnWorkInWorkspace(ReviewContextService contexts, OwnItemTraceQueryService traces, MeterRegistry meters) {
+    OwnWorkInWorkspace(ReviewContextService contexts, OwnItemReviews traces, MeterRegistry meters) {
         this.contexts = contexts;
         this.traces = traces;
         // Registered at start, so that the first failure is an increase and not a new series.

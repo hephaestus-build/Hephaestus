@@ -1,9 +1,9 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
-import { ownItemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { InlineLink } from "@/components/ui/inline-link";
+import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { MyReviewsPage } from "./MyReviewsPage";
 

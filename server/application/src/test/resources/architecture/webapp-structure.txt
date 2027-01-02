@@ -63,11 +63,6 @@ areas/reviews/hooks/use-practice-review-overview.ts has no area part | Move this
 areas/reviews/hooks/use-practice-standings.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-practice-standings.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-request-practice-review.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-call-detail.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-controller.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-lineage.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-lineage.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-review-scope-sources.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-review-selection.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-review-tab-counts.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
@@ -86,7 +81,6 @@ areas/reviews/vocabulary/PracticeTable.stories.tsx has no area part | Move this 
 areas/reviews/vocabulary/PracticeTable.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/PracticeTrendChip.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/PracticeTrendChip.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/ReviewDayTime.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/StandingBadge.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/StandingBadge.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/StandingBasisNote.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
@@ -99,11 +93,8 @@ areas/reviews/vocabulary/check-mark-defs.ts has no area part | Move this file in
 areas/reviews/vocabulary/citation-place.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/delivery-family-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/delivery-family-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/delivery-state-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/delivery-state-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/evidence-origin.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/evidence-origin.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/feedback-decision-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/feedback-send-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/feedback-send-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/practice-group-list-order.test.ts has no area part | Move this file into its feature when the area takes its route logic.
@@ -112,10 +103,6 @@ areas/reviews/vocabulary/practice-group-standing-defs.ts has no area part | Move
 areas/reviews/vocabulary/practice-trend-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/practice-trend-presentation.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/practice-trend-presentation.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/review-call-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/review-call-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/review-content-state.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/review-content-state.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/standing-basis-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/standing-counts.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.

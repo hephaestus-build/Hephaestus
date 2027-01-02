@@ -5,13 +5,7 @@ import { hasText } from "@/lib/text";
 import type { PracticeReviewLevel } from "./review-levels";
 import type { ReviewSelection } from "./review-selection";
 
-export type RecordKind = "review" | "check" | "problem" | "feedback" | "item" | "practice";
-
-export interface RecordRef {
-	kind: RecordKind;
-	id: string;
-}
-
+import type { RecordRef, RecordKind } from "@/domain/reviews/review-runs";
 const uuid = z.guid();
 const itemId = z.string().regex(/^[1-9]\d{0,18}$/u);
 

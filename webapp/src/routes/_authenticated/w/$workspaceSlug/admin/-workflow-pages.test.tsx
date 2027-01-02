@@ -4,10 +4,10 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { FeedbackPlanEntry, RunEvent, RunSummary } from "@/api/types.gen";
-import { reviewDetail } from "@/areas/reviews/runs/admin/fixtures";
 import closed from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
 import graph from "@/areas/reviews/workflows/admin/default.fixture.json";
 import { problemType } from "@/lib/problem-detail";
+import { reviewDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -923,9 +923,13 @@ it("reads personal steps from the member route without an admin request", async 
 		}),
 
 		...personalHandlers(),
-		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace())),
+		http.get(`*/workspaces/acme/evaluation/traces/mine/${review.id}`, () =>
+			HttpResponse.json(trace()),
+		),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace())),
+		http.get("*/workspaces/acme/evaluation/traces/items/:item/mine", () =>
+			HttpResponse.json(trace()),
+		),
 		http.get(`${personalRun}/events`, ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
@@ -1501,7 +1505,7 @@ const recordedStep = {
 function openPersonalRun(page: () => Response, content: RunEvent[]) {
 	server.use(
 		...personalHandlers(),
-		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () =>
+		http.get(`*/workspaces/acme/evaluation/traces/mine/${review.id}`, () =>
 			HttpResponse.json({
 				review,
 				item: review.item,

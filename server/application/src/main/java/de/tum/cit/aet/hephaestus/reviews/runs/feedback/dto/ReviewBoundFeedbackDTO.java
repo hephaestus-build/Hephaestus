@@ -7,8 +7,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "run-records", propagate = false)
 public record ReviewBoundFeedbackDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackDestination destination,

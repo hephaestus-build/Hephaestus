@@ -1,15 +1,12 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
-import { CHECK_WORDS_UNAVAILABLE } from "./check-words";
+import { CHECK_WORDS_UNAVAILABLE } from "@/domain/reviews/check-words";
+import { gitlabMergeRequest } from "@/mocks/fixtures/review-items";
 
 import type { AccountRef, CheckMark, ReviewCheckDetail } from "@/api/types.gen";
-import {
-	DELIVERY_STATE_DEFS,
-	deliveryOutcome,
-} from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { FEEDBACK_DECISION_DEFS } from "@/areas/reviews/vocabulary/feedback-decision-defs";
 import { first as recordedDiff } from "@/domain/evidence/reviewed-fixtures";
+import { DELIVERY_STATE_DEFS, deliveryOutcome } from "@/domain/feedback/delivery-state-defs";
+import { FEEDBACK_DECISION_DEFS } from "@/domain/feedback/feedback-decision-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { formatDate, formatTime } from "@/lib/dates";
@@ -28,8 +25,8 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
+import { checkDetail, reviewCheckDetail } from "@/mocks/fixtures/review-records";
 import { CheckLevel, type CheckLevelProps } from "./CheckLevel";
-import { checkDetail, reviewCheckDetail } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { checkLevel } from "./review-levels";

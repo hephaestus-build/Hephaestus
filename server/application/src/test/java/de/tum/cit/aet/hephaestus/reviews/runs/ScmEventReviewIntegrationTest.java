@@ -181,7 +181,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.ReviewEventHistory;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ItemEventReviewListener;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewDue;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewOccasionAttempts;

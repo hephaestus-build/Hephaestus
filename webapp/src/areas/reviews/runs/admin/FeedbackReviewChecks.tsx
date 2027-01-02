@@ -8,9 +8,8 @@ import {
 	RecordDayTable,
 	type RecordTableColumn,
 	RecordTimeCell,
-} from "@/areas/reviews/runs/trace/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/trace/ReviewDayTable";
-import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
+} from "@/areas/reviews/runs/RecordTable";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import {
 	WITHHOLDING_FAMILY_DEFS,
@@ -20,6 +19,7 @@ import {
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { TableCell } from "@/components/ui/table";
+import { deliveryOutcome, withdrawalMark } from "@/domain/feedback/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { formatDayTime } from "@/lib/dates";

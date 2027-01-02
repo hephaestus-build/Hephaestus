@@ -7,7 +7,7 @@ import {
 	RecordTable,
 	type RecordTableColumn,
 	RecordTableSkeleton,
-} from "@/areas/reviews/runs/trace/RecordTable";
+} from "@/areas/reviews/runs/RecordTable";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
@@ -26,6 +26,7 @@ import {
 	sumText,
 } from "@/lib/small-counts";
 
+import { PRACTICE_MARKER_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import {
 	feedbackComposed,
@@ -34,7 +35,6 @@ import {
 	practiceTotalsNotes,
 } from "./practice-totals";
 import { needsALookFirst, PRACTICE_MARKER_DEFS, practiceMarker } from "./review-attention";
-import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
 import { practiceLevel } from "./review-levels";
 import { resultSlots, slotsTotal } from "./review-outcomes";
 import type { OverviewRegionState } from "./review-states";

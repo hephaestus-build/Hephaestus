@@ -5,8 +5,8 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { practiceReviewOverview, reviewOverviewScope } from "./fixtures";
 import { OutcomeMix } from "./OutcomeMix";
+import { practiceReviewOverview, reviewOverviewScope } from "./overview-fixtures";
 import { feedbackSlots, markedIncorrectSlot, resultSlots, slotsTotal } from "./review-outcomes";
 import { ReviewListLink } from "./ReviewListLink";
 

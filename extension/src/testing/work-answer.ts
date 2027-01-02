@@ -1,5 +1,5 @@
 import type {
-	OwnItemTrace,
+	OwnItemReview,
 	ReviewContext,
 	WorkAcrossWorkspaces,
 	WorkInWorkspace,
@@ -8,7 +8,7 @@ import type {
 /** One workspace's answer about a piece of work, as the server composes it from the workspace's own reads. */
 export function inWorkspace(
 	context: ReviewContext,
-	parts: { displayName?: string; trace?: OwnItemTrace; traceUnavailable?: boolean } = {},
+	parts: { displayName?: string; trace?: OwnItemReview; traceUnavailable?: boolean } = {},
 ): WorkInWorkspace {
 	return {
 		workspace: {

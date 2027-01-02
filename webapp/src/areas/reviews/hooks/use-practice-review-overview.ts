@@ -21,7 +21,6 @@ import {
 	type ReviewRange,
 	UTC_DAY_MS,
 } from "@/areas/reviews/runs/admin/review-range";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import type {
 	PreviousReviewPeriodState,
 	ReviewOverviewState,
@@ -32,6 +31,7 @@ import { utcDayWindow } from "@/lib/date-range-search";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 /**
  * What the reviews did from `from` until now, in whole UTC days, or since the workspace's first
@@ -49,7 +49,7 @@ export function usePracticeReviewOverview(
 		}),
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval: ({ state: { data } }) =>
-			data !== undefined && reviewsActive(data) ? ACTIVE_REVIEW_POLL_MS : false,
+			data !== undefined && reviewsActive(data) ? ACTIVE_POLL_MS : false,
 	});
 	return panelState(query, (overview) => ({
 		status: "ready" as const,
@@ -76,9 +76,7 @@ export function usePracticeReviewTiming(
 		...getReviewTimingOptions({ path: { workspaceSlug }, query: rangeQuery(from) }),
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval:
-			overview.status === "ready" && reviewsActive(overview.overview)
-				? ACTIVE_REVIEW_POLL_MS
-				: false,
+			overview.status === "ready" && reviewsActive(overview.overview) ? ACTIVE_POLL_MS : false,
 	});
 	return panelState(query, (timing) => ({
 		status: "ready" as const,
@@ -154,9 +152,7 @@ export function useDeliveryBreakdown(
 	const live = {
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval:
-			overview.status === "ready" && reviewsActive(overview.overview)
-				? ACTIVE_REVIEW_POLL_MS
-				: false,
+			overview.status === "ready" && reviewsActive(overview.overview) ? ACTIVE_POLL_MS : false,
 	} as const;
 	const deliveredQuery = useQuery({
 		...countReviewFeedbackByLocationOptions({

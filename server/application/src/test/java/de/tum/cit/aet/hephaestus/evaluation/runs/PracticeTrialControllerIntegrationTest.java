@@ -595,20 +595,23 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "/trace"})
+    @ValueSource(strings = {"/practices/reviews/", "/evaluation/traces/reviews/"})
     void shouldAnswerATrialAsAnUnknownReviewToAnAdminWithoutAccessToTheRepository(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
                 .review()
                 .getId();
-        get(reviews() + "/" + trial + path, ReviewIntegrationData.memberToken(scenario))
+        get(
+                        "/workspaces/" + scenario.workspace().getWorkspaceSlug() + path + trial,
+                        ReviewIntegrationData.memberToken(scenario))
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
 
         String otherAdmin = "mock-jwt-member-" + admin();
-        var unknown = notFound(reviews() + "/" + UUID.randomUUID() + path, otherAdmin);
-        assertThat(notFound(reviews() + "/" + trial + path, otherAdmin))
+        var unknown = notFound(
+                "/workspaces/" + scenario.workspace().getWorkspaceSlug() + path + UUID.randomUUID(), otherAdmin);
+        assertThat(notFound("/workspaces/" + scenario.workspace().getWorkspaceSlug() + path + trial, otherAdmin))
                 .usingRecursiveComparison()
                 // Spring sets the instance to the request path, which contains the queried id; each request
                 // has its id.
@@ -622,7 +625,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
                 .review()
                 .getId();
-        String item = reviews() + "/lineage?kind=ITEM&itemId=" + scenario.item().getId();
+        String item = "/workspaces/" + scenario.workspace().getWorkspaceSlug()
+                + "/evaluation/traces/lineage?kind=ITEM&itemId="
+                + scenario.item().getId();
         var started = getJson(item, ReviewIntegrationData.memberToken(scenario));
         assertThat(started.get("nodes").valueStream().map(node -> node.get("id").asString()))
                 .contains("review:" + trial);
@@ -638,8 +643,14 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         withoutTrial.putArray("edges");
         assertThat(getJson(item, otherAdmin)).isEqualTo(withoutTrial);
 
-        var unknown = notFound(reviews() + "/lineage?kind=REVIEW&reviewId=" + UUID.randomUUID(), otherAdmin);
-        assertThat(notFound(reviews() + "/lineage?kind=REVIEW&reviewId=" + trial, otherAdmin))
+        var unknown = notFound(
+                "/workspaces/" + scenario.workspace().getWorkspaceSlug()
+                        + "/evaluation/traces/lineage?kind=REVIEW&reviewId=" + UUID.randomUUID(),
+                otherAdmin);
+        assertThat(notFound(
+                        "/workspaces/" + scenario.workspace().getWorkspaceSlug()
+                                + "/evaluation/traces/lineage?kind=REVIEW&reviewId=" + trial,
+                        otherAdmin))
                 .usingRecursiveComparison()
                 .ignoringFields("instance", "properties.requestId")
                 .isEqualTo(unknown);
@@ -697,8 +708,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .getId();
 
         var trace = getJson(
-                "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/items/"
-                        + scenario.item().getId() + "/trace",
+                "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/evaluation/traces/items/"
+                        + scenario.item().getId(),
                 "mock-jwt-member-" + admin());
 
         assertThat(trace.get("reviews")

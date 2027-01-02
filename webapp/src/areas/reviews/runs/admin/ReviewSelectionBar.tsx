@@ -8,7 +8,8 @@ import type { ProviderReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 
-import { type RecordRef, traceLevel } from "./review-layers";
+import { type RecordRef } from "@/domain/reviews/review-runs";
+import { traceLevel } from "./review-layers";
 import type { ReviewSelectionKind } from "./review-selection";
 
 /** The selection's name, read from its record: never its id, which no reader knows it by. */

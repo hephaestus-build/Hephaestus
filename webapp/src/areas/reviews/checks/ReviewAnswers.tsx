@@ -11,11 +11,11 @@ import type {
 	ReviewAnswers as Answers,
 	WorkFinding,
 } from "@/api/types.gen";
-import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
+import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { formatNumber } from "@/lib/numbers";
 
 import { AnswerCounts } from "./AnswerCounts";

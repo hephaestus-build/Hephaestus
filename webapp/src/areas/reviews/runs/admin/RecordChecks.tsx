@@ -1,9 +1,6 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
-import {
-	type RecordTableColumn,
-	RecordTableSkeleton,
-} from "@/areas/reviews/runs/trace/RecordTable";
+import { type RecordTableColumn, RecordTableSkeleton } from "@/areas/reviews/runs/RecordTable";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";

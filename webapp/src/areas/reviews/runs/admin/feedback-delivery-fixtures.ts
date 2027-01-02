@@ -4,7 +4,7 @@ import {
 	longFeedbackDetail,
 	uncertainWriteFeedbackDetail,
 	withdrawnFeedbackDetail,
-} from "./fixtures";
+} from "@/mocks/fixtures/review-records";
 
 const WITHDRAWN_AT = new Date("2026-07-28T16:10:00Z");
 

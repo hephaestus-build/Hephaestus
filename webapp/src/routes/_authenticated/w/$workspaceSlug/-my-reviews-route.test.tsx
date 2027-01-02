@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
-import { ownItemTrace, metOwnCheck } from "@/areas/reviews/runs/trace/fixtures";
+import { ownItemTrace, metOwnCheck } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
@@ -55,7 +55,7 @@ async function follow(linked = false) {
 						],
 			}),
 		),
-		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => {
+		http.get("*/workspaces/acme/evaluation/traces/items/:item/mine", () => {
 			reads += 1;
 			return state === "lost"
 				? HttpResponse.json({ status: 404 }, { status: 404 })
@@ -104,38 +104,38 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	const { finish } = await follow();
 	focusManager.setFocused(false);
 	const hidden = reads;
-	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+	await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
 	expect(reads).toBe(hidden);
 
 	finish();
 	focusManager.setFocused(true);
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 	await screen.findByText("Met");
 	expect(screen.getAllByText(metOwnCheck.practiceName)).toHaveLength(1);
 	const ended = reads;
-	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+	await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
 	expect(reads).toBe(ended);
 });
 
 it("removes the practice and stops when the read refuses access", async () => {
 	const { revoke } = await follow(true);
 	revoke();
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 	await screen.findByText(/This review is unavailable/u);
 	expect(screen.queryByText("Waiting practice")).toBeNull();
 	const refused = reads;
-	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+	await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
 	expect(reads).toBe(refused);
 });
 
 it("keeps a linked review outside the current page through a temporary failure", async () => {
 	await follow(true);
 	server.use(
-		http.get("*/workspaces/acme/practices/items/:item/own-trace", () =>
+		http.get("*/workspaces/acme/evaluation/traces/items/:item/mine", () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		),
 	);
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 	await screen.findByText(/Reviews are not updating/u, {}, ROUTE_RENDER_WAIT);
 	expect(screen.getByText("Waiting practice")).not.toBeNull();
 });

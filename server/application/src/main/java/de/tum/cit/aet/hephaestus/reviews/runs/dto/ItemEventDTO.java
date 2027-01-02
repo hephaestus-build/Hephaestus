@@ -8,8 +8,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "run-records", propagate = false)
 public record ItemEventDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
 

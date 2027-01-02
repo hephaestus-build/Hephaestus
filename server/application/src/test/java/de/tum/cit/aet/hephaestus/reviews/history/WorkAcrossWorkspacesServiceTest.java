@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.runs.OwnItemReviews;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -38,7 +38,7 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
     ReviewContextService contexts;
 
     @Mock
-    OwnItemTraceQueryService traces;
+    OwnItemReviews traces;
 
     private static WorkspaceContext workspace(long id, String slug) {
         return new WorkspaceContext(id, slug, slug, null, null, Set.of(WorkspaceRole.MEMBER));

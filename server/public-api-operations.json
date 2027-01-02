@@ -691,6 +691,34 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}/mine",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/lineage",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/mine/{reviewId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls/{callId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/failed-events",
 		"access": "public",
 		"callers": [
@@ -803,10 +831,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/model-assignments",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}",
 		"access": "internal"
 	},
 	{
@@ -1043,19 +1067,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/reviews",
 		"access": "public",
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/trace",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/releases",
@@ -1129,10 +1145,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/lineage",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/overview",
 		"access": "internal"
 	},
@@ -1170,18 +1182,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
 		"access": "internal"
 	},
 	{

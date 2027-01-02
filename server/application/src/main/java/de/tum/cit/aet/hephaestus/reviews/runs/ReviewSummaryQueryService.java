@@ -38,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -309,6 +310,30 @@ public class ReviewSummaryQueryService {
     public ItemRefDTO item(Review r) {
         return Objects.requireNonNull(
                 pageReferences.items(r.getWorkspaceId(), List.of(r.getItemId())).get(r.getItemId()));
+    }
+
+    @NamedInterface(name = "run-records", propagate = false)
+    public record Assignment(
+            @Nullable Long versionId,
+            @Nullable String reason,
+            @Nullable ReviewCheckCountsDTO checks) {
+        public static Assignment of(ReviewPractice row, @Nullable String refusal, @Nullable List<ReviewCheck> checks) {
+            return new Assignment(
+                    row.getPracticeVersionId(), row.shownReason(refusal), checks == null ? null : counts(checks));
+        }
+    }
+
+    @NamedInterface(name = "run-records", propagate = false)
+    public record ItemReview(ReviewRefDTO review, Map<Long, Assignment> assignments) {}
+
+    public List<ItemReview> forItem(
+            long workspace, List<Review> history, Map<UUID, Map<Long, Assignment>> assignments) {
+        var refs = refs(workspace, history, false);
+        return history.stream()
+                .map(row -> new ItemReview(
+                        Objects.requireNonNull(refs.get(row.getId())),
+                        Map.copyOf(assignments.getOrDefault(row.getId(), Map.of()))))
+                .toList();
     }
 
     public static ReviewCheckCountsDTO counts(Collection<ReviewCheck> rows) {

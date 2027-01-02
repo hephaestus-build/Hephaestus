@@ -7,7 +7,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 
-import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "./fixtures";
+import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "@/mocks/fixtures/review-records";
 import { ReviewQueueNow } from "./ReviewQueueNow";
 
 /**

@@ -14,6 +14,7 @@ import {
 	cancelReview,
 } from "@/api/sdk.gen";
 import type { ComparisonPlan, ComparisonStarted, ComparisonTest } from "@/api/types.gen";
+import { CalibrationCallsContainer } from "@/areas/evaluation/traces/CalibrationCallsContainer";
 import type { VersionTest } from "@/areas/learning/catalog/adoption/admin/calibration";
 import {
 	WorkspaceCalibrationLevel,
@@ -27,7 +28,6 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { CalibrationCallRead } from "./-CalibrationCallRead";
 
 type State = WorkspaceCalibrationLevelProps["state"];
 interface Chosen {
@@ -71,7 +71,9 @@ function testView(
 		name,
 		reason: reason === undefined ? undefined : reasonText(reason),
 		calls:
-			state === "queued" ? undefined : <CalibrationCallRead path={{ workspaceSlug, reviewId }} />,
+			state === "queued" ? undefined : (
+				<CalibrationCallsContainer path={{ workspaceSlug, reviewId }} />
+			),
 		onCancel: open ? () => cancel(reviewId) : undefined,
 		cancelling: cancelling === reviewId,
 	};

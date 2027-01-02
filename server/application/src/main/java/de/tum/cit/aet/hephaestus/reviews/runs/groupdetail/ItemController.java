@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.OwnReviewFilter;
+import de.tum.cit.aet.hephaestus.reviews.runs.ItemReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.dto.ProfileReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemFactDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemFactsDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.ItemTraceQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ItemController {
     private final ProductItemDirectoryQuery directory;
     private final ProductItemQuery items;
-    private final ItemTraceQueryService trace;
+    private final ItemReviews trace;
     private final PracticeProfileReviewService reviews;
 
     @RateLimited(RateLimit.WORK_READ)

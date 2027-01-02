@@ -6,9 +6,9 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import { resultSummary } from "./check-words";
+import { resultSummary } from "@/domain/reviews/check-words";
+import { feedbackCounts, reviewChecks } from "@/mocks/fixtures/review-records";
 import { CheckRows } from "./CheckRows";
-import { feedbackCounts, reviewChecks } from "./fixtures";
 
 const [firstResult] = reviewChecks;
 if (!firstResult) {

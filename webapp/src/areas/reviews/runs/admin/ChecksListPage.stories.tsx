@@ -11,8 +11,8 @@ import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
+import { manyResults, reviewChecks, selects } from "@/mocks/fixtures/review-records";
 import { ChecksListPage } from "./ChecksListPage";
-import { manyResults, reviewChecks, selects } from "./fixtures";
 import { type ChecksSearch, checksQuery, REVIEW_PAGE_SIZE } from "./review-search";
 
 const loadMoreResults = fn();

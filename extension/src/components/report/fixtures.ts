@@ -1,4 +1,4 @@
-import type { ItemRef, OwnItemTrace } from "~/api/types.gen";
+import type { ItemRef, OwnItemReview } from "~/api/types.gen";
 import type { ReadyContext, CheckPage, CheckRow, WorkFeedback } from "~/shared/review-context";
 import { minutesBefore } from "~/stories/story-clock";
 import { codeReference } from "~/testing/references";
@@ -21,7 +21,7 @@ export const GITLAB_ITEM = {
 	}),
 } satisfies ItemRef;
 
-export const OWN_TRACE: OwnItemTrace = {
+export const OWN_TRACE: OwnItemReview = {
 	item: GITLAB_ITEM,
 	review: {
 		id: "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c",
@@ -83,7 +83,7 @@ const GITHUB_ITEM = {
 	}),
 } satisfies ItemRef;
 
-export const GITHUB_TRACE: OwnItemTrace = {
+export const GITHUB_TRACE: OwnItemReview = {
 	...OWN_TRACE,
 	events: OWN_TRACE.events.map((event) => ({ ...event, name: "github.pull_request.ready" })),
 	item: GITHUB_ITEM,

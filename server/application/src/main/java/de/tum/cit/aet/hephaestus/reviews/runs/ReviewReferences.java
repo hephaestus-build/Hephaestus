@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.ReviewEventHistory;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

@@ -6,7 +6,7 @@ import {
 	callDetails,
 	callJournal,
 	reviewCall,
-} from "@/areas/reviews/runs/admin/review-call-fixtures";
+} from "@/areas/evaluation/traces/review-call-fixtures";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { stringifySearch } from "@/lib/router-search";
@@ -687,7 +687,7 @@ function runningTest() {
 		failureReason: "NO_ACCESS",
 		contentState: "HIDDEN",
 	});
-	const calls = "*/workspaces/acme/practices/reviews/review-1/calls";
+	const calls = "*/workspaces/acme/evaluation/traces/reviews/review-1/calls";
 	server.use(
 		http.get(calls, () => HttpResponse.json(callJournal("review-1", [call, denied]))),
 		http.get(`${calls}/c1`, () =>

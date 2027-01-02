@@ -131,3 +131,9 @@ it("tells only the person of a review where their personal feedback went", () =>
 	]);
 	expect(feedbackSentences(undefined, true)).toStrictEqual([]);
 });
+
+it("says why feedback stopped once an admin marked a check behind it incorrect", () => {
+	expect(withholdingReasonSentence("CHECK_MARKED_INCORRECT")).toBe(
+		"A workspace admin marked a check behind it as incorrect, so nothing more of it was sent.",
+	);
+});

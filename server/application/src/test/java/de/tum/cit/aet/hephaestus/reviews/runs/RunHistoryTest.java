@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -291,10 +290,10 @@ class RunHistoryTest {
         verifyNothingRead();
         assertThat(history.calls(reader, review))
                 .singleElement()
-                .satisfies(row -> assertThat(row.contentState()).isEqualTo(ReviewCallDTO.ContentState.HIDDEN));
+                .satisfies(row -> assertThat(row.contentState()).isEqualTo(RunCall.Content.HIDDEN));
         var hidden = history.call(reader, review, call).orElseThrow();
-        assertThat(hidden.call().contentState()).isEqualTo(ReviewCallDTO.ContentState.HIDDEN);
-        assertThat(hidden.answer()).isNull();
+        assertThat(hidden.contentState()).isEqualTo(RunCall.Content.HIDDEN);
+        assertThat(hidden.call().detail()).isNull();
     }
 
     @Test
@@ -364,17 +363,17 @@ class RunHistoryTest {
         var attempt = attempt(id);
         when(repository.calls(9, review, id)).thenReturn(List.of(attempt));
         when(repository.calls(9, review, null)).thenReturn(List.of(attempt));
-        var row = history.calls(reader, review).getFirst();
+        var row = history.calls(reader, review).getFirst().call();
         assertThat(row.id()).isEqualTo(id);
         assertThat(row.attempt()).isEqualTo(2);
         var detail = history.call(reader, review, id).orElseThrow();
         assertThat(detail.call()).isEqualTo(row);
-        assertThat(detail.answer())
-                .isEqualTo(RuntimeProtocol.object().put("run", run.toString()).put("detailId", STEP));
+        assertThat(detail.call().run()).isEqualTo(run);
+        assertThat(detail.call().detail()).isEqualTo(STEP);
         when(evidence.availability(any(), eq(review), eq(run), any(), eq(8L))).thenReturn("expired");
         var hidden = history.call(reader, review, id).orElseThrow();
-        assertThat(hidden.call().contentState()).isEqualTo(ReviewCallDTO.ContentState.HIDDEN);
-        assertThat(hidden.answer()).isNull();
+        assertThat(hidden.contentState()).isEqualTo(RunCall.Content.HIDDEN);
+        assertThat(hidden.call().detail()).isNull();
         verifyNothingRead();
     }
 

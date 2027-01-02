@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-	getMyReviewOptions,
+	getMyEvaluationTraceOptions,
 	getOwnCheckOptions,
 	getReviewCheckOptions,
 	getReviewOptions,
@@ -23,7 +23,7 @@ export type LiveReviewRead = ReturnType<typeof useLiveReview>;
 export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewAddress) {
 	const path = { workspaceSlug, reviewId };
 	const fresh = { gcTime: 0, staleTime: 0, retry: false };
-	const personal = useQuery({ ...getMyReviewOptions({ path }), ...fresh, enabled: own });
+	const personal = useQuery({ ...getMyEvaluationTraceOptions({ path }), ...fresh, enabled: own });
 	const operational = useQuery({ ...getReviewOptions({ path }), ...fresh, enabled: !own });
 	const query = own ? personal : operational;
 	const review = query.data;

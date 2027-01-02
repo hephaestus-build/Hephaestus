@@ -1,5 +1,5 @@
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
-import { questionText, type readCoverage } from "./run-evidence";
+import { questionText, type readCoverage } from "@/domain/reviews/run-evidence";
 
 export interface RunEvidenceProps {
 	/** Absent when the record of reads is not kept, or cannot be read. */

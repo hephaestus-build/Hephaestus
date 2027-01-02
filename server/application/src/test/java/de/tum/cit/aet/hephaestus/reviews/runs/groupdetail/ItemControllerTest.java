@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.runs.ItemReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.PracticeProfileReviewService;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.ItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ import org.springframework.data.domain.PageRequest;
 
 class ItemControllerTest extends BaseUnitTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final ItemTraceQueryService trace = mock(ItemTraceQueryService.class);
+    private final ItemReviews trace = mock(ItemReviews.class);
     private final ProductItemDirectoryQuery directory = mock(ProductItemDirectoryQuery.class);
     private final ItemController controller =
             new ItemController(directory, items, trace, mock(PracticeProfileReviewService.class));

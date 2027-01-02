@@ -7,12 +7,12 @@ import {
 } from "@/areas/reviews/runs/admin/review-outcomes";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 
-import { DELIVERY_FAMILY_DEFS, DELIVERY_FAMILY_STATES } from "./delivery-family-defs";
 import {
 	type CountedDeliveryState,
 	DELIVERY_STATE_DEFS,
 	type DeliveryState,
-} from "./delivery-state-defs";
+} from "@/domain/feedback/delivery-state-defs";
+import { DELIVERY_FAMILY_DEFS, DELIVERY_FAMILY_STATES } from "./delivery-family-defs";
 
 /** The delivery states a count's link filters the Feedback list to. */
 function linkedStates(target: ReviewListTarget | undefined): readonly DeliveryState[] {

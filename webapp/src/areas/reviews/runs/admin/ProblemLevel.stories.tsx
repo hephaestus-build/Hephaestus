@@ -1,6 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
+import { gitlabMergeRequest } from "@/mocks/fixtures/review-items";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { withPageBehind } from "@/stories/decorators";
@@ -13,7 +13,7 @@ import {
 } from "@/stories/section-lines";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import { evidenceHiddenProblemDetail, reviewProblemDetail } from "./fixtures";
+import { evidenceHiddenProblemDetail, reviewProblemDetail } from "@/mocks/fixtures/review-records";
 import { forgetLevelFolds } from "./level-folds";
 import { ProblemLevel } from "./ProblemLevel";
 import { problemLevel } from "./review-levels";

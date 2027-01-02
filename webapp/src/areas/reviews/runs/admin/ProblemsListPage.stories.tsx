@@ -7,7 +7,7 @@ import { expectPlaceholderRows } from "@/stories/loading-more";
 import { loadedList } from "@/stories/paged-list";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { reviewProblems } from "./fixtures";
+import { reviewProblems } from "@/mocks/fixtures/review-records";
 import { ProblemsListPage } from "./ProblemsListPage";
 
 const meta = preview.meta({

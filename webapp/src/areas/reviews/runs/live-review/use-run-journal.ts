@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import {
 	listMyRunEventsQueryKey,
 	listRunEventsQueryKey,
-	getMyReviewQueryKey,
+	getMyEvaluationTraceQueryKey,
 	getReviewQueryKey,
 	getOwnReviewQueryKey,
 	getMyRunPageQueryKey,
@@ -72,7 +72,7 @@ function follow(
 	const read = async () => {
 		const keys = own
 			? [
-					getMyReviewQueryKey({ path }),
+					getMyEvaluationTraceQueryKey({ path }),
 					getOwnReviewQueryKey({ path }),
 					getMyRunPageQueryKey({ path: { workspaceSlug, review: reviewId, run } }),
 				]

@@ -6,13 +6,13 @@ import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+import { feedbackCounts } from "@/mocks/fixtures/review-records";
 import {
-	feedbackCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	withheldReviewOverview,
 	reviewOverviewScope,
-} from "./fixtures";
+} from "./overview-fixtures";
 import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
 import { ReviewPipeline } from "./ReviewPipeline";
 

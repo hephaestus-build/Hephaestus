@@ -10,8 +10,8 @@ import {
 	listOwnChecksQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { CheckMark, ReviewCheckDetail } from "@/api/types.gen";
-import { reviewCheckDetail } from "@/areas/reviews/runs/admin/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { reviewCheckDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { ObserverStub } from "@/test/observers";

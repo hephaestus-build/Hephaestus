@@ -5,8 +5,8 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
+import { PRACTICE_PAGE_TEXT, reviewFeedback } from "@/mocks/fixtures/review-records";
 import { FeedbackReviewChecks } from "./FeedbackReviewChecks";
-import { PRACTICE_PAGE_TEXT, reviewFeedback } from "./fixtures";
 
 const [firstFeedback] = reviewFeedback;
 if (!firstFeedback) {

@@ -98,7 +98,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         var routes = List.of(
                 "/practices/reviews/feedback",
                 "/practices/reviews/feedback/" + id,
-                "/practices/reviews/" + check.getReviewId() + "/trace",
+                "/evaluation/traces/reviews/" + check.getReviewId(),
                 "/practices/feedback/practice-page");
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
         closeTheRepository();

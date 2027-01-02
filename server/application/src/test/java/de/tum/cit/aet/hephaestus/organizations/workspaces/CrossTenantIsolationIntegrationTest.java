@@ -266,9 +266,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             UUID reviewB = workB.review().getId();
             UUID callA = call(workA);
             UUID callB = call(workB);
-            String calls = "/practices/reviews/{key}/calls";
-            String foreign = "/practices/reviews/" + reviewB + "/calls/{key}";
-            String own = "/practices/reviews/" + reviewA + "/calls/{key}";
+            String calls = "/evaluation/traces/reviews/{key}/calls";
+            String foreign = "/evaluation/traces/reviews/" + reviewB + "/calls/{key}";
+            String own = "/evaluation/traces/reviews/" + reviewA + "/calls/{key}";
 
             expectDetailStatus(calls, reviewA).isOk().expectBody(Void.class);
             expectDetailStatus(own, callA).isOk().expectBody(Void.class);

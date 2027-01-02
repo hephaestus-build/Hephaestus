@@ -6,13 +6,9 @@ import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vite
 
 import { getReviewQueueQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ReviewQueue as ReviewQueueAnswer } from "@/api/types.gen";
-import {
-	busyReviewQueue,
-	idleReviewQueue,
-	practiceReviewOverview,
-	reviews,
-} from "@/areas/reviews/runs/admin/fixtures";
+import { practiceReviewOverview } from "@/areas/reviews/runs/admin/overview-fixtures";
 import { QUEUE_POLL_MS, type QueueState } from "@/areas/reviews/runs/admin/review-queue";
+import { busyReviewQueue, idleReviewQueue, reviews } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { ObserverStub } from "@/test/observers";

@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewCostDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepView.State;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDTO;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** A provider attempt. Only the recorded parent step can open a trace. */
-record RunCall(
+@NamedInterface(name = "run-records", propagate = false)
+public record RunCall(
         UUID id,
         UUID run,
         String key,
@@ -28,31 +25,35 @@ record RunCall(
         @Nullable String node,
         @Nullable String detail) {
 
-    ReviewCallDTO row(ReviewCallDTO.ContentState content) {
-        State state = ended == null ? State.RUNNING : "usable".equals(end) ? State.SUCCEEDED : State.FAILED;
-        return new ReviewCallDTO(
-                id,
-                key,
-                null,
-                attempt,
-                ReviewStepKind.AGENT,
-                List.of(),
-                node,
-                node,
-                state,
-                null,
-                model,
-                null,
-                asked,
-                dispatched,
-                ended,
-                dispatched == null ? 0L : 1L,
-                input,
-                cached,
-                output,
-                new ReviewCostDTO(cost == null ? null : cost.toPlainString(), cost != null, false),
-                null,
-                null,
-                content);
+    @NamedInterface(name = "run-records", propagate = false)
+    public enum Content {
+        KEPT,
+        DELETED,
+        HIDDEN
+    }
+
+    @NamedInterface(name = "run-records", propagate = false)
+    public record Read(RunCall call, Content contentState) {}
+
+    Read read(boolean available) {
+        if (available) return new Read(this, detail == null ? Content.DELETED : Content.KEPT);
+        return new Read(
+                new RunCall(
+                        id,
+                        run,
+                        key,
+                        attempt,
+                        asked,
+                        dispatched,
+                        ended,
+                        end,
+                        model,
+                        cost,
+                        input,
+                        cached,
+                        output,
+                        node,
+                        null),
+                Content.HIDDEN);
     }
 }

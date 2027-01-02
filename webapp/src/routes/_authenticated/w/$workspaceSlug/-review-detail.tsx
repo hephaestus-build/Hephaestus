@@ -12,7 +12,7 @@ import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { ProfileReviewLevel } from "@/areas/reviews/checks/summary/ProfileReviewLevel";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
 import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
-import type { ReviewPracticeFilters } from "@/areas/reviews/runs/trace/ReviewPracticeTable";
+import type { ReviewPracticeFilters } from "@/areas/reviews/runs/ReviewPracticeTable";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/detail-link";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";

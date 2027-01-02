@@ -13,7 +13,7 @@ import {
 import {
 	deliveredFeedbackDetail,
 	uncertainWriteFeedbackDetail,
-} from "@/areas/reviews/runs/admin/fixtures";
+} from "@/mocks/fixtures/review-records";
 
 import {
 	anotherAccountLine,

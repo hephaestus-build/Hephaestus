@@ -5,20 +5,17 @@ import type {
 	ReviewTraceFeedbackOnWork,
 	ReviewTraceContent,
 } from "@/api/types.gen";
-import { PlannedPracticeList } from "@/areas/reviews/runs/trace/PlannedPracticeList";
-import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import {
-	WITHHELD_CONTENT,
-	withheldContentWords,
-} from "@/areas/reviews/vocabulary/review-content-state";
+import { PlannedPracticeList } from "@/areas/reviews/runs/PlannedPracticeList";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
+import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 import {
 	isPartialDelivery,
 	OWN_DELIVERY_STATE_DEFS,
 } from "@/domain/feedback/own-delivery-state-defs";
 import { ProviderLink } from "@/domain/items/ProviderLink";
+import { WITHHELD_CONTENT, withheldContentWords } from "@/domain/reviews/review-content-state";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";

@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import type { RunDetail, RunEvent, RunFailure } from "@/api/types.gen";
-import { blockedBy, questionText, readCoverage, sourceName, stepRecord } from "./run-evidence";
-import { runHistory, runReason } from "./run-history";
+import {
+	blockedBy,
+	questionText,
+	readCoverage,
+	sourceName,
+	stepRecord,
+} from "@/domain/reviews/run-evidence";
+import { runReason } from "@/domain/reviews/run-evidence";
+import { runHistory } from "./run-history";
 import { practiceState, workflowGraph } from "./workflow-graph";
 
 it("reads coverage when the request path identifies the run and practice", () => {

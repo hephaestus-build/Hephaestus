@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { practiceCounts } from "./fixtures";
+import { practiceCounts } from "./overview-fixtures";
 import { PracticeChecksSummary } from "./PracticeChecksSummary";
 
 function countsOf(practiceSlug: string) {

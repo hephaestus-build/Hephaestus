@@ -10,16 +10,7 @@ import type {
 	FeedbackSend,
 	ReviewFeedbackDetail,
 } from "@/api/types.gen";
-import { FeedbackChecks } from "@/areas/reviews/runs/trace/FeedbackChecks";
-import {
-	DELIVERY_STATE_DEFS,
-	deliveryOutcome,
-	withdrawalMark,
-} from "@/areas/reviews/vocabulary/delivery-state-defs";
-import {
-	FEEDBACK_DECISION_DEFS,
-	feedbackDecisionReasonLabel,
-} from "@/areas/reviews/vocabulary/feedback-decision-defs";
+import { FeedbackChecks } from "@/areas/reviews/runs/FeedbackChecks";
 import {
 	anotherAccountLine,
 	FEEDBACK_SEND_STATE_DEFS,
@@ -46,11 +37,20 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { DotSeparator } from "@/components/ui/separator";
 import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import {
+	DELIVERY_STATE_DEFS,
+	deliveryOutcome,
+	withdrawalMark,
+} from "@/domain/feedback/delivery-state-defs";
+import {
 	copyCountsSentence,
 	FEEDBACK_COPY_KIND_DEFS,
 	copyStateDef,
 	isPartialPackage,
 } from "@/domain/feedback/feedback-copy-defs";
+import {
+	FEEDBACK_DECISION_DEFS,
+	feedbackDecisionReasonLabel,
+} from "@/domain/feedback/feedback-decision-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
 import { isEmptyFeedbackResponse } from "@/domain/feedback/feedback-response";
@@ -62,14 +62,14 @@ import { ProviderLink } from "@/domain/items/ProviderLink";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
-import { resultSummary } from "./check-words";
+import { resultSummary } from "@/domain/reviews/check-words";
+import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
-import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
 	type SheetEvent,
 	SheetHistory,

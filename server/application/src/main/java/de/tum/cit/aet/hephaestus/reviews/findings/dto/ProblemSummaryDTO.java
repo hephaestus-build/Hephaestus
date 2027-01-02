@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "run-records", propagate = false)
 public record ProblemSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Severity severity,

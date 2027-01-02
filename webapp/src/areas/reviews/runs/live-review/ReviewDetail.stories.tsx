@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { StepRecord } from "@/areas/reviews/workflows/admin/StepRecord";
+import { StepRecord } from "@/domain/reviews/StepRecord";
 import { exampleReview } from "./live-review-fixtures";
 import { ReviewDetail } from "./ReviewDetail";
 

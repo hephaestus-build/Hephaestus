@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { reviewItem } from "@/areas/reviews/runs/trace/fixtures";
+import { reviewItem } from "@/mocks/fixtures/review-items";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";

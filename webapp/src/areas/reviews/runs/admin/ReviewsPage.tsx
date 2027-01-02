@@ -6,7 +6,7 @@ import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
-import { ReviewDayTable, ReviewDayTableSkeleton } from "@/areas/reviews/runs/trace/ReviewDayTable";
+import { ReviewDayTable, ReviewDayTableSkeleton } from "@/areas/reviews/runs/ReviewDayTable";
 import { ReviewIcon } from "@/components/icons/concept-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

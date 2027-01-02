@@ -7,7 +7,6 @@ import {
 	settleFeedbackSendMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackPlan } from "@/api/types.gen";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { readRetry } from "@/lib/panel-state";
 import {
 	problemDetailOf,
@@ -16,6 +15,7 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { workComments, type CheckedProblems } from "./work-comments";
 
 /**
@@ -32,7 +32,7 @@ export function useWorkComments(
 	const query = useQuery({
 		...getFeedbackPlanOptions({ path }),
 		// The Work session decides after the review, so the plan has no end that this page could wait for.
-		refetchInterval: ({ state }) => (state.status === "error" ? false : ACTIVE_REVIEW_POLL_MS),
+		refetchInterval: ({ state }) => (state.status === "error" ? false : ACTIVE_POLL_MS),
 	});
 	// The passkey check of an admin who answers for somebody else's work.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();

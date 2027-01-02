@@ -1,4 +1,4 @@
-import type { CitationSide, ItemRef, OwnItemTrace, CheckList } from "~/api/types.gen";
+import type { CitationSide, ItemRef, OwnItemReview, CheckList } from "~/api/types.gen";
 import { isolatedList } from "~/lib/isolate-text";
 import type { ExtensionTooOld } from "~/shared/server-version";
 import type { WorkPageView } from "~/shared/work-url";
@@ -37,7 +37,7 @@ export interface ReadyContext {
 	/** A workspace admin may open the review of every developer in the web app. */
 	canInspectReviewDetails: boolean;
 	/** The reader's latest own review's trace: null when they have none to read, absent when it could not be read. */
-	trace?: OwnItemTrace | null;
+	trace?: OwnItemReview | null;
 	links: { trace: string; reviewDetails?: string };
 	/** The page this answers for, canonical: a view shows it only while its tab shows the same. */
 	pageUrl: string;

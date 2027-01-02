@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { practiceReviewOverview } from "./fixtures";
+import { practiceReviewOverview } from "./overview-fixtures";
 import { feedbackComposed, practiceTotals, practiceTotalsNotes } from "./practice-totals";
 import { resultSlots, overviewFeedbackSlots, slotsTotal } from "./review-outcomes";
 

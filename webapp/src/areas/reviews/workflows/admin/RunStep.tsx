@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { RunDetail, RunEvent, RunUnread } from "@/api/types.gen";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
+import { blockedBy } from "@/domain/reviews/run-evidence";
+import { refusalReason, runReason } from "@/domain/reviews/run-evidence";
+import { StepRecord } from "@/domain/reviews/StepRecord";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import { hasText } from "@/lib/text";
-import { blockedBy } from "./run-evidence";
-import { refusalReason, runReason, runState } from "./run-history";
-import { StepRecord } from "./StepRecord";
+import { runState } from "./run-history";
 import { findStep, namedStep, type RunNode } from "./workflow-graph";
 
 function round(event: RunEvent) {

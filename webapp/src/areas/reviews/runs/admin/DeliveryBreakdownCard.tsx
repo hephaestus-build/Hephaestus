@@ -21,6 +21,7 @@ import {
 	sumText,
 } from "@/lib/small-counts";
 
+import { PROBLEM_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
 import { CardTitleLink } from "./CardTitleLink";
 import {
 	type BreakdownRow,
@@ -30,7 +31,6 @@ import {
 } from "./delivery-breakdown";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import { type AttentionTone, percentText, shareOf } from "./review-attention";
-import { PROBLEM_THRESHOLDS } from "./review-attention-thresholds";
 import {
 	type AttentionGroup,
 	type AttentionRange,

@@ -3,16 +3,16 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { refText } from "@/domain/items/ladder";
 
-import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/runs/trace/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/trace/ReviewDayTable";
+import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/runs/RecordTable";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { TableCell } from "@/components/ui/table";
 import {
 	localDateOfUtcDay,
 	showsTimes,
 	withheldContentWords,
-} from "@/areas/reviews/vocabulary/review-content-state";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { TableCell } from "@/components/ui/table";
+} from "@/domain/reviews/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	COMPLETED_WITHOUT_TEXT,

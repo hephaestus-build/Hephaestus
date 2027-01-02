@@ -1,6 +1,6 @@
 import type { ReviewTimeShares, ReviewTiming, ReviewTimingStage } from "@/api/types.gen";
 
-import { TRACE_SPAN_LABELS, type TraceSpanKind } from "./trace-bottleneck";
+import { TRACE_SPAN_LABELS, type TraceSpanKind } from "@/domain/reviews/review-runs";
 
 /**
  * A stage of a whole review on the overview, in the order it ran, named as a review's trace and its

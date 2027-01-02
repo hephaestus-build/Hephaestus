@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { RunEvent, RunSummary } from "@/api/types.gen";
-import { reviewDetail } from "@/areas/reviews/runs/admin/fixtures";
+import { reviewDetail } from "@/mocks/fixtures/review-records";
 import { findStep, type Selection, type WorkflowRun } from "./live-review";
 import { runTrace, selectedEvents, type RunFeed } from "./run-trace";
 

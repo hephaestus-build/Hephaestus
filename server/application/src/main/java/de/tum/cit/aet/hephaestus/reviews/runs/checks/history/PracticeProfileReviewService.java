@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.findings.dto.CheckListDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.OwnItemReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.SourceFreshness;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.dto.ProfileReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.dto.ProfileReviewDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.OwnItemTraceQueryService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -54,7 +54,7 @@ public class PracticeProfileReviewService {
     private final CheckViewQuery views;
     private final CheckPresentation presentation;
     private final ReviewSummaryQueryService reviews;
-    private final OwnItemTraceQueryService traces;
+    private final OwnItemReviews traces;
     private final EvidenceAuthorization authorization;
     private final WorkItems items;
 

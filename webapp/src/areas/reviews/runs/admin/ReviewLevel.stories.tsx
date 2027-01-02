@@ -3,18 +3,18 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
 import type { ReviewDetail } from "@/api/types.gen";
-import { eventLabel } from "@/areas/reviews/runs/trace/fixtures";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
+import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import {
 	PERSONAL_OUTCOMES,
 	PERSONAL_CALLS,
 	UTC_DAY_TITLE,
 	WITHHELD_CONTENT,
-} from "@/areas/reviews/vocabulary/review-content-state";
-import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+} from "@/domain/reviews/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { formatCalendarDate } from "@/lib/dates";
+import { eventLabel } from "@/mocks/fixtures/review-items";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -46,13 +46,13 @@ import {
 	reviewUsageTwoAttempts,
 	utcDayOf,
 	withheldReview,
-} from "./fixtures";
+} from "@/mocks/fixtures/review-records";
+import { reviewCallsExample, retryCalls } from "@/stories/review-calls-example";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
-import { callJournal } from "./review-call-fixtures";
 import { reviewLevel } from "./review-levels";
-import { CALLS_DESCRIPTION } from "./ReviewCalls";
+
 import { ReviewLevel, type ReviewLevelProps, NO_RUNS } from "./ReviewLevel";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
@@ -846,10 +846,10 @@ export const CostPerAttempt = meta.story({
 
 /** Checks appear before the review calls. */
 export const WithCalls = meta.story({
-	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id) } },
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "ready") },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(await panel.findByText(CALLS_DESCRIPTION)).toBeVisible();
+		await expect(await panel.findByText("What the review recorded about its calls.")).toBeVisible();
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
@@ -860,7 +860,7 @@ export const WithCalls = meta.story({
 
 /** A review with no recorded calls has no call section. */
 export const WithoutCalls = meta.story({
-	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id, []) } },
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "empty") },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
@@ -868,7 +868,7 @@ export const WithoutCalls = meta.story({
 });
 
 export const CallsLoading = meta.story({
-	args: { calls: { status: "loading" } },
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "loading") },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
@@ -876,12 +876,12 @@ export const CallsLoading = meta.story({
 });
 
 export const CallsFailed = meta.story({
-	args: { calls: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
-	play: async ({ args, userEvent }) => {
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "error") },
+	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("We could not load the review calls")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
-		await expect(args.calls?.status === "error" && args.calls.onRetry).toHaveBeenCalledOnce();
+		await expect(retryCalls).toHaveBeenCalledOnce();
 	},
 });
 

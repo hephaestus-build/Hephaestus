@@ -148,12 +148,12 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	// The calls of a personal review stay with its person.
-	[/^\/practices\/reviews\/\{reviewId\}\/calls\/\{/u, { reviewId: "workReview" }],
+	[/^\/evaluation\/traces\/reviews\/\{reviewId\}\/calls\/\{/u, { reviewId: "workReview" }],
 	[/^\/my-reviews\/\{reviewId\}\/calls\/\{callId\}$/u, { callId: "privateCall" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a review says of the work, and never what one person was told.
 	[
-		/^\/practices\/reviews\/(?:checks|problems|lineage|tab-counts)/u,
+		/^\/(?:practices\/reviews\/(?:checks|problems|tab-counts)|evaluation\/traces\/lineage)/u,
 		{
 			problemId: "workProblem",
 			checkId: "workResult",

@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "run-records", propagate = false)
 public record EvidenceCitationDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String sourceKind,
 

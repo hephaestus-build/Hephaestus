@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { reviewDevelopers } from "./fixtures";
+import { reviewDevelopers } from "@/mocks/fixtures/review-records";
 import { ReviewPerson } from "./ReviewPerson";
 
 const meta = preview.meta({

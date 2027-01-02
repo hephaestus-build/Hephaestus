@@ -9,13 +9,18 @@ import type {
 	ReviewCheck,
 	ReviewSummary,
 } from "@/api/types.gen";
-import { itemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { isPartialDelivery } from "@/domain/feedback/own-delivery-state-defs";
 import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { itemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { reviewCallsHandler } from "@/mocks/handlers";
 
+import { type LineageKind, reviewLineage } from "@/areas/evaluation/traces/lineage-fixtures";
+import {
+	practiceReviewTiming,
+	practiceReviewOverview,
+} from "@/areas/reviews/runs/admin/overview-fixtures";
 import {
 	busyReviewQueue,
 	feedbackDetail,
@@ -27,8 +32,6 @@ import {
 	openIssueFacts,
 	practiceGroups,
 	practiceGroupSlug,
-	practiceReviewOverview,
-	practiceReviewTiming,
 	practiceVersions,
 	problemDetail,
 	reasonCounts,
@@ -44,8 +47,7 @@ import {
 	reviewTraceOf,
 	workspaceMembers,
 	workspacePractices,
-} from "@/areas/reviews/runs/admin/fixtures";
-import { type LineageKind, reviewLineage } from "@/areas/reviews/runs/admin/lineage-fixtures";
+} from "@/mocks/fixtures/review-records";
 
 const PAGE_SIZE = 25;
 
@@ -334,7 +336,7 @@ export function reviewHandlers({
 			HttpResponse.json(problemDetail(String(params.problemId))),
 		),
 		...feedbackHandlers(feedbackRows),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", ({ request }) => {
+		http.get("*/workspaces/:workspaceSlug/evaluation/traces/lineage", ({ request }) => {
 			const url = new URL(request.url);
 			const kind = lineageKindSchema.safeParse(single(url, "kind"));
 			if (!kind.success) {
@@ -466,7 +468,7 @@ function reviewDetailHandlers() {
 		),
 		reviewCallsHandler,
 		// A test that serves a review of its own gets a trace without checks for it.
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace", ({ params }) => {
+		http.get("*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId", ({ params }) => {
 			const id = String(params.reviewId);
 			const known = reviews.some((review) => review.id === id);
 			return HttpResponse.json(
@@ -499,7 +501,7 @@ function itemHandlers() {
 				url,
 			);
 		}),
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", ({ params }) => {
+		http.get("*/workspaces/:workspaceSlug/evaluation/traces/items/:itemId", ({ params }) => {
 			const itemId = String(params.itemId);
 			const review = reviewOfItem(itemId);
 			return HttpResponse.json(

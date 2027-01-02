@@ -453,7 +453,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     private String ownPath(Review of) {
-        return root() + "/practices/items/" + of.getItemId() + "/own-trace?reviewId=" + of.getId();
+        return root() + "/evaluation/traces/items/" + of.getItemId() + "/mine?reviewId=" + of.getId();
     }
 
     private JsonNode readLive(String path, long account) {

@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 /** The runs of one review and what each check of it closed with, for the pages of a review. */
@@ -31,6 +32,7 @@ public class RunSummaries {
     private final WorkReadAccess work;
     private final ReviewPracticeQueries practices;
 
+    @NamedInterface(name = "run-records", propagate = false)
     public record Summary(List<RunOutcomeDTO> outcomes, List<RunSummaryDTO> runs) {}
 
     /** The review already passed the page's audience check. Never expose a person's checks here. */

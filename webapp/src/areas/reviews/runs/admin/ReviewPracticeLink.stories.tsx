@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import { currentDefinition } from "@/domain/learning/practice-definition";
 import { listOpenedBy } from "@/test/detail-stack";
 
-import { workspacePractices } from "./fixtures";
+import { workspacePractices } from "@/mocks/fixtures/review-records";
 import { ReviewPracticeLink } from "./ReviewPracticeLink";
 
 const thinControllers = workspacePractices.find((p) => p.slug === "thin-controllers");

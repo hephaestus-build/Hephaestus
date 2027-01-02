@@ -13,7 +13,7 @@ import {
 } from "@/stories/section-lines";
 
 import { removedPackage } from "@/domain/learning/practice-package-fixtures";
-import { practiceVersions, workspacePractices } from "./fixtures";
+import { practiceVersions, workspacePractices } from "@/mocks/fixtures/review-records";
 import { forgetLevelFolds } from "./level-folds";
 import { PracticeLevel } from "./PracticeLevel";
 import { SHEET_SECTIONS } from "./RecordSheet";

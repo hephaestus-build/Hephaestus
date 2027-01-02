@@ -1,14 +1,13 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
 import { ruleTester } from "../rule-tester.ts";
-import { noDirectQuoteRead, NOT_YET, QUOTE_READS } from "./no-direct-quote-read.ts";
+import { noDirectQuoteRead, QUOTE_READS } from "./no-direct-quote-read.ts";
 import { WEBAPP_ROOT } from "./owned-interaction.ts";
 
 const at = (file: string) => path.join(WEBAPP_ROOT, file);
 const page = at("src/areas/reviews/checks/history/OwnCheckContainer.tsx");
-const [waiting] = Object.keys(NOT_YET);
 
 ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 	valid: [
@@ -27,20 +26,13 @@ ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 			code: "void queryClient.invalidateQueries({ queryKey: getOwnCheckQueryKey({ path }) });",
 		},
 		{ filename: page, code: "const list = useQuery(listOwnChecksOptions({ path }));" },
-		...(waiting === undefined
-			? []
-			: [
-					{
-						filename: at(waiting),
-						code: (NOT_YET[waiting] ?? [])
-							.map(
-								(read, index) => `const read${String(index)} = useQuery(${read}Options({ path }));`,
-							)
-							.join("\n"),
-					},
-				]),
 	],
 	invalid: [
+		{
+			filename: page,
+			code: "const call = useQuery(getEvaluationTraceCallOptions({ path }));",
+			errors: [{ messageId: "direct" }],
+		},
 		{
 			filename: page,
 			code: "const check = useQuery(getOwnCheckOptions({ path }));",
@@ -79,15 +71,6 @@ ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 			code: "const read = getOwnCheckOptions(useEvidenceRead)({ path });",
 			errors: [{ messageId: "direct" }],
 		},
-		...(waiting === undefined
-			? []
-			: [
-					{
-						filename: at(waiting),
-						code: "const read = useEvidenceRead(getOwnCheckOptions({ path }));",
-						errors: (NOT_YET[waiting] ?? []).map(() => ({ messageId: "converted" })),
-					},
-				]),
 	],
 });
 
@@ -131,8 +114,4 @@ it("names each read whose answer the generated types give a quote", () => {
 	const reads = readsWithAQuote();
 	expect(reads).toContain("getOwnCheck");
 	expect(reads.filter((read) => !QUOTE_READS.includes(read))).toStrictEqual([]);
-});
-
-it("waits only for files that exist", () => {
-	expect(Object.keys(NOT_YET).filter((file) => !existsSync(at(file)))).toStrictEqual([]);
 });

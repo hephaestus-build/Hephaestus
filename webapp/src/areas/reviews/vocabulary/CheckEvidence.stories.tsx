@@ -2,9 +2,9 @@ import { expect, spyOn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidenceCitation } from "@/api/types.gen";
-import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { knownEvidenceSourceKinds } from "@/domain/evidence/evidence-source-defs";
+import { gitlabMergeRequest } from "@/mocks/fixtures/review-items";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckEvidence } from "./CheckEvidence";

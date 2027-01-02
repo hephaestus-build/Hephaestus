@@ -1,17 +1,13 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { practiceReviewTiming } from "./overview-fixtures";
 
 import { withWidePage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
-import {
-	busyReviewQueue,
-	idleReviewQueue,
-	practiceReviewTiming,
-	reviewQueueHead,
-} from "./fixtures";
+import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "@/mocks/fixtures/review-records";
 import type { ReviewListTarget } from "./review-outcomes";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 

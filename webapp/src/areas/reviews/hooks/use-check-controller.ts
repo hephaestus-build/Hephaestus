@@ -26,7 +26,7 @@ const READS_OF_CHECK_MARKS: ReadonlySet<string> = new Set([
 	"getOwnReview",
 	"listOwnReviews",
 	"listOwnItemReviews",
-	"getOwnItemTrace",
+	"getOwnItemEvaluationTrace",
 	"listMyReviews",
 	"getOwnPracticePageFeedback",
 ]);

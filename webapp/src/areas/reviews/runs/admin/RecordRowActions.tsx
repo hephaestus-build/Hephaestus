@@ -3,7 +3,7 @@ import { CrosshairIcon, EllipsisIcon, RouteIcon } from "lucide-react";
 import { useId } from "react";
 
 import { cn } from "cn";
-import type { RecordTableColumn } from "@/areas/reviews/runs/trace/RecordTable";
+import type { RecordTableColumn } from "@/areas/reviews/runs/RecordTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,13 +16,14 @@ import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
 import { useSearchState } from "@/lib/search-params";
 import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
+import { type RecordRef } from "@/domain/reviews/review-runs";
 import {
 	REQUEST_BLOCKED,
 	REQUESTING,
 	RequestReviewIcon,
 	type RowReviewRequest,
 } from "./RequestReviewAction";
-import { type RecordRef, recordSelection, traceLevel } from "./review-layers";
+import { recordSelection, traceLevel } from "./review-layers";
 import {
 	isSameSelection,
 	parseSelectionSearch,

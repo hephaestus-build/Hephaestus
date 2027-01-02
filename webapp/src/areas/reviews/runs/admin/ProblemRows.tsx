@@ -10,8 +10,8 @@ import {
 	type RecordTableColumn,
 	RecordTimeCell,
 	WORK_COLUMN,
-} from "@/areas/reviews/runs/trace/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/trace/ReviewDayTable";
+} from "@/areas/reviews/runs/RecordTable";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { TableCell } from "@/components/ui/table";

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
+import { REVIEW_RECORD_LABELS } from "@/domain/reviews/review-runs";
 
 import { REVIEW_RANGES } from "@/areas/reviews/runs/admin/review-range";
 import {
@@ -23,12 +24,7 @@ export type PracticeReviewLevelKind = (typeof LEVEL_KINDS)[number];
 export type PracticeReviewLevel = DetailStackEntry<PracticeReviewLevelKind>;
 
 export const PRACTICE_REVIEW_LEVEL_LABELS = {
-	review: "Review",
-	check: "Check",
-	problem: "Problem",
-	feedback: "Feedback",
-	item: "Work",
-	practice: "Practice",
+	...REVIEW_RECORD_LABELS,
 	trace: "Trace",
 } as const satisfies Record<PracticeReviewLevelKind, string>;
 

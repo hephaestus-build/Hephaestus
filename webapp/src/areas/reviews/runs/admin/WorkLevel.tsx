@@ -5,7 +5,7 @@ import { isAvailableReference, isVisibleReference } from "@/domain/items/item-re
 import { address } from "@/lib/external-address";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
-import { RefusalFixLink } from "@/areas/reviews/runs/trace/RefusalFixLink";
+import { RefusalFixLink } from "@/areas/reviews/runs/RefusalFixLink";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
@@ -25,10 +25,10 @@ import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
 
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
-import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
 	type SheetEvent,
 	SheetHistory,

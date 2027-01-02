@@ -27,6 +27,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -135,6 +136,7 @@ public class ReviewLiveQueryService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    @NamedInterface(name = "run-records", propagate = false)
     public record OwnState(ReviewLiveDTO live, Set<Long> practices) {}
 
     /** Use the same grant for progress and for checks, scoped to this review. */

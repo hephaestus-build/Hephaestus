@@ -10,8 +10,8 @@ import { RefGroup } from "@/domain/items/RefGroup";
 import { accountName } from "@/domain/people/account-name";
 import { hasText } from "@/lib/text";
 
-import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 
 /**
  * The parts of a record sheet in Practice reviews. A check puts its details before the

@@ -1,5 +1,6 @@
 import type { FollowedItemTrace, ReviewDetail, RunEvent, RunSummary } from "@/api/types.gen";
-import { runHistory, runReason, stepHistory } from "@/areas/reviews/workflows/admin/run-history";
+import { runReason } from "@/domain/reviews/run-evidence";
+import { runHistory, stepHistory } from "@/areas/reviews/workflows/admin/run-history";
 import {
 	stepName,
 	type PracticeRun,

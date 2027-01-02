@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckDetails;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -181,7 +180,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     private ReviewDetailQueryService details;
 
     @Autowired
-    private OwnItemTraceQueryService own;
+    private OwnItemReviews own;
 
     @Autowired
     private OpenWork openWork;
@@ -434,13 +433,15 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             SecurityContextHolder.setContext(actor);
             try {
                 var mine = own.followed(workspace, review);
-                assertThat(mine.runs()).extracting(RunSummaryDTO::run).containsExactly(run);
-                assertThat(mine.outcomes())
+                assertThat(mine.execution().runs())
+                        .extracting(RunSummaryDTO::run)
+                        .containsExactly(run);
+                assertThat(mine.execution().outcomes())
                         .extracting(RunOutcomeDTO::state)
                         .containsExactlyInAnyOrder("check", "unchecked");
-                assertThat(mine.outcomes())
+                assertThat(mine.execution().outcomes())
                         .allSatisfy(row -> assertThat(row.practiceName()).isNotBlank());
-                assertThat(mine.checks()).hasSize(1);
+                assertThat(mine.item().checks()).hasSize(1);
                 var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), review, () -> false);
                 var step = history.events(reader, run, null, 100).content().stream()
                         .map(RunEventDTO::detailId)

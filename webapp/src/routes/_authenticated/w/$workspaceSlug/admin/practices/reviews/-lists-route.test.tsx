@@ -5,7 +5,8 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { refText } from "@/domain/items/ladder";
 
 import type { ReviewCheck, ReviewSummary } from "@/api/types.gen";
-import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
+import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
+import { resultSummary } from "@/domain/reviews/check-words";
 import {
 	checkDetail,
 	reviewDetailCompleted,
@@ -13,10 +14,9 @@ import {
 	reviewProblems,
 	reviewChecks,
 	reviews,
-} from "@/areas/reviews/runs/admin/fixtures";
-import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
+} from "@/mocks/fixtures/review-records";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -595,7 +595,7 @@ describe("practice review list routes", () => {
 			renderRouteAtWithRouter('/w/acme/admin/practices/reviews?status=["RUNNING","FAILED"]');
 			await screen.findByRole("link", { name: reviewLinkName(FIRST_PAGE) }, ROUTE_RENDER_WAIT);
 			const table = screen.getByRole("table", { name: "Practice reviews, newest first" });
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			// The interval is faked, so the waits poll on vitest's own timer rather than on setInterval.
 			await vi.waitFor(() => expect(polls.length).toBeGreaterThan(0));
 			expect(values(polls.at(-1), "status")).toStrictEqual(["RUNNING", "FAILED"]);
@@ -603,12 +603,12 @@ describe("practice review list routes", () => {
 
 			review = { ...review, status: "FAILED" };
 			const listReads = polls.length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await vi.waitFor(() => expect(polls.length).toBeGreaterThan(listReads));
 			await within(table).findAllByText("Failed", undefined, ROUTE_RENDER_WAIT);
 
 			const settled = polls.length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS * 2);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS * 2);
 			expect(polls).toHaveLength(settled);
 
 			review = { ...review, status: "RUNNING" };

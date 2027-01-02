@@ -6,10 +6,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @Schema(
         description = "What a page shows of a review while it runs, for this reader only. Repeat the read to follow the"
                 + " review.")
+@NamedInterface(name = "run-records", propagate = false)
 public record ReviewLiveDTO(
         @NonNull ReviewStatus status,
 

@@ -6,7 +6,7 @@ import { kinds } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ProfileReview } from "@/api/types.gen";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";

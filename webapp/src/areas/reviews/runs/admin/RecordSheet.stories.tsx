@@ -1,6 +1,6 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { reviewAccounts } from "./fixtures";
+import { reviewAccounts } from "@/mocks/fixtures/review-records";
 
 import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { minutesBefore } from "@/stories/story-clock";

@@ -1,9 +1,9 @@
 import preview from "#.storybook/preview";
 
+import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 import { StatusGallery } from "@/stories/status-gallery";
-import { DELIVERY_STATE_DEFS } from "./delivery-state-defs";
-import { REVIEW_CALL_STATE_DEFS, WAITING_CALL } from "./review-call-defs";
-import { WITHHOLDING_FAMILY_DEFS } from "./withholding-defs";
+
+import { WITHHOLDING_FAMILY_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 
 /**
  * The status registries of reviews, each value as the badge that it renders. A new entry that
@@ -18,10 +18,6 @@ export const EveryRegistry = meta.story({
 		<div className="space-y-6">
 			<StatusGallery heading="Delivery" defs={DELIVERY_STATE_DEFS} />
 			<StatusGallery heading="Why withheld" defs={WITHHOLDING_FAMILY_DEFS} />
-			<StatusGallery
-				heading="Review calls"
-				defs={{ WAITING: WAITING_CALL, ...REVIEW_CALL_STATE_DEFS }}
-			/>
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -31,7 +27,5 @@ export const EveryRegistry = meta.story({
 		canvas.getByText("Withheld");
 		canvas.getByText("The work moved on");
 		canvas.getByText("Check out of date");
-		canvas.getByText("Waiting");
-		canvas.getByText("Stopped");
 	},
 });

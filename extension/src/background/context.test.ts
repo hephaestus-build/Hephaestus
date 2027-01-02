@@ -6,7 +6,7 @@ import type {
 	DeliveredWorkFeedbackItem,
 	ItemRef,
 	OffsetPageDtoCheckList,
-	OwnItemTrace,
+	OwnItemReview,
 	CheckList,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
@@ -62,7 +62,7 @@ function dto(
 	};
 }
 
-function ownTrace(itemId: string): OwnItemTrace {
+function ownTrace(itemId: string): OwnItemReview {
 	const item = itemRef(itemId);
 	return {
 		item,

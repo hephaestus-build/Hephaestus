@@ -1,16 +1,15 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
 import {
-	getItemTraceOptions,
+	getItemEvaluationTraceOptions,
 	getReviewFeedbackOptions,
 	getReviewOptions,
 	getReviewCheckOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 
-import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
 import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
-import { type RecordRef, selectionRecord } from "@/areas/reviews/runs/admin/review-layers";
+import { selectionRecord } from "@/areas/reviews/runs/admin/review-layers";
 import type { ReviewScope } from "@/areas/reviews/runs/admin/review-scope";
 import {
 	type ReviewSelection,
@@ -18,6 +17,8 @@ import {
 } from "@/areas/reviews/runs/admin/review-selection";
 import type { ReviewSelectionName } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
 import { refText } from "@/domain/items/ladder";
+import { resultSummary } from "@/domain/reviews/check-words";
+import { type RecordRef } from "@/domain/reviews/review-runs";
 import { formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { panelState } from "@/lib/panel-state";
@@ -94,7 +95,7 @@ function useRecordRead(
 	});
 
 	const itemId = selection?.kind === "item" ? selection.itemId : undefined;
-	const itemOptions = getItemTraceOptions({ path: { ...path, itemId: itemId ?? "" } });
+	const itemOptions = getItemEvaluationTraceOptions({ path: { ...path, itemId: itemId ?? "" } });
 	const itemQuery = useQuery({
 		...itemOptions,
 		queryFn: itemId === undefined ? skipToken : itemOptions.queryFn,

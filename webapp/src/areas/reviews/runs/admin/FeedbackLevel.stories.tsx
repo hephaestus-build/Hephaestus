@@ -17,10 +17,7 @@ import { hoursBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
-import { resultSummary } from "./check-words";
-import { notFoundOnWork } from "./feedback-delivery-fixtures";
-import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
-import { FeedbackLevel } from "./FeedbackLevel";
+import { resultSummary } from "@/domain/reviews/check-words";
 import {
 	awaitingApprovalFeedbackDetail,
 	deliveredFeedbackDetail,
@@ -36,7 +33,10 @@ import {
 	reviewFeedbackDetail,
 	uncertainWriteFeedbackDetail,
 	withdrawnFeedbackDetail,
-} from "./fixtures";
+} from "@/mocks/fixtures/review-records";
+import { feedbackMarkdownLoader } from "@/stories/feedback-markdown-loader";
+import { notFoundOnWork } from "./feedback-delivery-fixtures";
+import { FeedbackLevel } from "./FeedbackLevel";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { developerLabel } from "./review-format";

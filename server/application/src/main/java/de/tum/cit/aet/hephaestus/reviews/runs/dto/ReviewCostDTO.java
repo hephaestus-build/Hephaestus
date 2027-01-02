@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** What a whole review cost. */
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "run-records", propagate = false)
 public record ReviewCostDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String costUsd,

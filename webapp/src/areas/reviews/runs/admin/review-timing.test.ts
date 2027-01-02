@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { practiceReviewTiming } from "./overview-fixtures";
 
-import { practiceReviewTiming } from "./fixtures";
 import { typicalReview } from "./review-timing";
 
 const parts = (typical: ReturnType<typeof typicalReview>) =>

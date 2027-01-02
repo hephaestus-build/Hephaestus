@@ -18,8 +18,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "run-records", propagate = false)
 public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewContentState contentState,

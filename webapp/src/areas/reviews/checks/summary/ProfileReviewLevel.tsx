@@ -5,12 +5,12 @@ import {
 } from "@/areas/reviews/vocabulary/withholding-defs";
 
 import type { GroupRef, ProfileReviewDetail, CheckList } from "@/api/types.gen";
-import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/runs/trace/review-tags";
+import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/runs/review-tags";
 import {
 	type ReviewPracticeFilters,
 	ReviewPracticeTable,
 	ReviewPracticeTableSkeleton,
-} from "@/areas/reviews/runs/trace/ReviewPracticeTable";
+} from "@/areas/reviews/runs/ReviewPracticeTable";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

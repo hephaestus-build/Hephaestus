@@ -102,7 +102,9 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
 
         long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
         for (var path : new String[] {
-            "/practices/items/%d/facts", "/practices/items/%d/trace", "/practices/items/%d/own-trace?reviewId=" + review
+            "/practices/items/%d/facts",
+            "/evaluation/traces/items/%d",
+            "/evaluation/traces/items/%d/mine?reviewId=" + review
         }) {
             var ofBoard = exchange(path.formatted(boardItem), boardItem);
             var ofNothing = exchange(path.formatted(unknown), unknown);
@@ -111,7 +113,7 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
         // The board's review is not the reader's own; the reader's own review shows, so the empty page is not vacuous.
         ownReviews(boardItem).isEqualTo(0);
         ownReviews(scm.item().getId()).isEqualTo(1);
-        get("/practices/items/" + scm.item().getId() + "/trace")
+        get("/evaluation/traces/items/" + scm.item().getId())
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);

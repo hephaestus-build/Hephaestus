@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.history.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.OwnItemTraceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -11,7 +10,7 @@ public record WorkInWorkspaceDTO(
         @NonNull ReviewContextDTO context,
 
         @Schema(description = "The trace of the caller's latest own review, if one exists and could be read") @Nullable
-        OwnItemTraceDTO trace,
+        OwnItemReviewDTO trace,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,

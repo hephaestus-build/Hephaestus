@@ -1,15 +1,15 @@
 import type { ReviewSummary } from "@/api/types.gen";
-import { outcomeCounts } from "@/areas/reviews/runs/trace/review-saw";
-import {
-	PERSONAL_OUTCOMES,
-	showsTimes,
-	withheldContentWords,
-} from "@/areas/reviews/vocabulary/review-content-state";
+import { outcomeCounts } from "@/areas/reviews/runs/review-saw";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
+import {
+	PERSONAL_OUTCOMES,
+	showsTimes,
+	withheldContentWords,
+} from "@/domain/reviews/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	isActiveReview,
@@ -21,8 +21,8 @@ import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 import { formatCalendarDate, formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 
-import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
-import { LevelBodySkeleton } from "./LevelBodySkeleton";
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
+import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { ReviewListLink } from "./ReviewListLink";
 
 export interface WorkReviewListProps {

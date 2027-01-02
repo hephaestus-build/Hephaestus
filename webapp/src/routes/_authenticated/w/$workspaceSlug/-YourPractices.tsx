@@ -75,7 +75,7 @@ import {
 	usePracticeReviewHistory,
 } from "@/areas/reviews/hooks/use-practice-review-history";
 import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standings";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";

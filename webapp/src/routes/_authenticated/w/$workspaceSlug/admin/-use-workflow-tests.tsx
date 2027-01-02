@@ -30,7 +30,6 @@ import type {
 import { WorkflowTests } from "@/areas/evaluation/runs/calibration/WorkflowTests";
 import { aboutRoleLabel } from "@/areas/learning/vocabulary/about-role-labels";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
-import { outcome } from "@/areas/reviews/workflows/admin/run-history";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
@@ -42,6 +41,7 @@ import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { refText } from "@/domain/items/ladder";
+import { outcome } from "@/domain/reviews/run-evidence";
 import { formatDate } from "@/lib/dates";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 

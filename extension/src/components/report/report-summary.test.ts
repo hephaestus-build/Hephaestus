@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { OwnItemTrace } from "~/api/types.gen";
+import type { OwnItemReview } from "~/api/types.gen";
 import { reviewedAt, reviewedVersion, summarizeReport } from "~/components/report/report-summary";
 import type { ReadyContext, WorkFeedback } from "~/shared/review-context";
 import { codeReference } from "~/testing/references";
@@ -21,7 +21,7 @@ const ITEM = {
 	}),
 } as const;
 
-function trace(review: Partial<OwnItemTrace["review"]>): OwnItemTrace {
+function trace(review: Partial<OwnItemReview["review"]>): OwnItemReview {
 	return {
 		item: ITEM,
 		review: {

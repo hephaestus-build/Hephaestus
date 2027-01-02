@@ -1,7 +1,7 @@
 import type { Query } from "@tanstack/react-query";
 
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 /**
@@ -18,6 +18,6 @@ export function reviewRefetchInterval<TData>(
 		if (error !== null && !problemIsRetryable(error)) {
 			return false;
 		}
-		return data !== undefined && isActive(data) ? ACTIVE_REVIEW_POLL_MS : idle;
+		return data !== undefined && isActive(data) ? ACTIVE_POLL_MS : idle;
 	};
 }

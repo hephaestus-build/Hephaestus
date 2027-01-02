@@ -57,7 +57,7 @@ function notFound() {
 
 /** A trace without content, so a test that does not ask for one shows the review's own list alone. */
 const reviewTraceHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace",
+	"*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId",
 	({ params }) =>
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
@@ -71,7 +71,7 @@ const reviewTraceHandler = http.get(
 
 /** The review sheet reads the call journal. By default it is empty. */
 export const reviewCallsHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/calls",
+	"*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId/calls",
 	({ params }) =>
 		HttpResponse.json({
 			reviewId: String(params.reviewId),

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import {
 	cancelReviewMutation,
-	getMyReviewQueryKey,
+	getMyEvaluationTraceQueryKey,
 	getReviewQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { repeatMyCheck, stopMyReview } from "@/api/sdk.gen";
@@ -94,7 +94,7 @@ export function LiveReviewContainer({
 	const path = { workspaceSlug, reviewId };
 	const refresh = async () =>
 		client.invalidateQueries({
-			queryKey: own ? getMyReviewQueryKey({ path }) : getReviewQueryKey({ path }),
+			queryKey: own ? getMyEvaluationTraceQueryKey({ path }) : getReviewQueryKey({ path }),
 		});
 	const stop = useMutation({
 		mutationFn: async (run: string) =>

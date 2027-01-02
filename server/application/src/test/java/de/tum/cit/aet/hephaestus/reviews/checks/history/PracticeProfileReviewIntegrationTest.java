@@ -221,7 +221,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 jsonb_build_object('id',gen_random_uuid(),'about_account_id',?::bigint))).*
             FROM review_check r WHERE id=?
             """, other.getId(), check.getId());
-        var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + check.getReviewId();
+        var path = "/evaluation/traces/items/" + scenario.item().getId() + "/mine?reviewId=" + check.getReviewId();
         get(path)
                 .expectStatus()
                 .isOk()
@@ -307,7 +307,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.content.length()")
                 .isEqualTo(0);
         for (var review : List.of(trial, boardReview)) {
-            get("/practices/items/" + review.getItemId() + "/own-trace?reviewId=" + review.getId())
+            get("/evaluation/traces/items/" + review.getItemId() + "/mine?reviewId=" + review.getId())
                     .expectStatus()
                     .isNotFound();
         }
@@ -496,11 +496,11 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 ReviewStatus.QUEUED,
                 Objects.requireNonNull(scenario.account().getId()));
         var other = historyItem(scenario.account(), "github.pull_request", scenario.item());
-        get("/practices/items/" + other.item().getId() + "/own-trace?reviewId=" + review.getId())
+        get("/evaluation/traces/items/" + other.item().getId() + "/mine?reviewId=" + review.getId())
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        get("/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + review.getId())
+        get("/evaluation/traces/items/" + scenario.item().getId() + "/mine?reviewId=" + review.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -596,7 +596,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         review.setOrigin(ReviewOrigin.EVENT);
         review.setRequestedById(null);
         reviews.saveAndFlush(review);
-        var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + review.getId();
+        var path = "/evaluation/traces/items/" + scenario.item().getId() + "/mine?reviewId=" + review.getId();
         get("/my-reviews?size=1")
                 .expectStatus()
                 .isOk()

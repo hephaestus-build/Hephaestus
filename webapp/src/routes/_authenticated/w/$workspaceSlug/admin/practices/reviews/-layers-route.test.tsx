@@ -2,27 +2,27 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
+import { resultSummary } from "@/domain/reviews/check-words";
 
+import {
+	LINEAGE_RESULT,
+	LINEAGE_REVIEW_ID,
+	wholeReview,
+} from "@/areas/evaluation/traces/lineage-fixtures";
+import { forgetTraceDisplay } from "@/areas/evaluation/traces/trace-display";
+import { practiceCounts } from "@/areas/reviews/runs/admin/overview-fixtures";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { currentUser } from "@/mocks/fixtures/auth";
+import { reviewItem } from "@/mocks/fixtures/review-items";
 import {
 	feedbackDetail,
 	itemTraceOf,
-	practiceCounts,
 	checkDetail,
 	reviewDetail,
 	reviewFeedback,
 	reviewChecks,
 	reviews,
-} from "@/areas/reviews/runs/admin/fixtures";
-import {
-	LINEAGE_RESULT,
-	LINEAGE_REVIEW_ID,
-	wholeReview,
-} from "@/areas/reviews/runs/admin/lineage-fixtures";
-import { forgetTraceDisplay } from "@/areas/reviews/runs/admin/trace-display";
-import { reviewItem } from "@/areas/reviews/runs/trace/fixtures";
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { currentUser } from "@/mocks/fixtures/auth";
+} from "@/mocks/fixtures/review-records";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { reviewDetail as resolveReview } from "@/routes/_authenticated/w/$workspaceSlug/-workspace-details";
@@ -117,7 +117,7 @@ beforeEach(() => {
 	server.events.on("request:start", record);
 	server.use(
 		// Every trace tells the whole review the fixture's records sit in.
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", () =>
+		http.get("*/workspaces/:workspaceSlug/evaluation/traces/lineage", () =>
 			HttpResponse.json(wholeReview),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
@@ -546,7 +546,7 @@ describe("the trace and a record over it", () => {
 			http.get(`*${OTHER}/practices/reviews`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews/checks`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews/feedback`, heldWorkspaceRead(held.promise)),
-			http.get(`*${OTHER}/practices/reviews/lineage`, heldWorkspaceRead(held.promise)),
+			http.get(`*${OTHER}/evaluation/traces/lineage`, heldWorkspaceRead(held.promise)),
 		);
 		try {
 			const { router } = renderRouteAtWithRouter(REVIEWS);
@@ -668,7 +668,7 @@ describe("a trace without a chain", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 			),
-			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", () =>
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/items/:itemId", () =>
 				HttpResponse.json(waiting),
 			),
 		);
@@ -682,10 +682,10 @@ describe("a trace without a chain", () => {
 			),
 		);
 		expect(sheet.textContent).not.toMatch(/turned off/u);
-		expect(requestsTo("/practices/reviews/lineage")).toHaveLength(0);
+		expect(requestsTo("/evaluation/traces/lineage")).toHaveLength(0);
 
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", () =>
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/lineage", () =>
 				HttpResponse.json({ status: 404 }, { status: 404 }),
 			),
 		);
@@ -787,7 +787,7 @@ describe("the reviews of a piece of work", () => {
 	it("lists the reviews of work whose item routes answer 404", async () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])),
-			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", unknownItem),
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/items/:itemId", unknownItem),
 			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/facts", unknownItem),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
@@ -801,7 +801,7 @@ describe("the reviews of a piece of work", () => {
 		const trace = itemTraceOf(itemReview);
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([])),
-			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", () =>
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/items/:itemId", () =>
 				HttpResponse.json({
 					...trace,
 					reviews: trace.reviews.map((review) => ({
@@ -819,7 +819,7 @@ describe("the reviews of a piece of work", () => {
 	it("does not list the reviews when the work fails to load for another reason", async () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])),
-			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", () =>
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/items/:itemId", () =>
 				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
 			),
 		);
@@ -831,7 +831,7 @@ describe("the reviews of a piece of work", () => {
 	it("says that work which does not exist did not load", async () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([])),
-			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/trace", unknownItem),
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/items/:itemId", unknownItem),
 			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/facts", unknownItem),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);

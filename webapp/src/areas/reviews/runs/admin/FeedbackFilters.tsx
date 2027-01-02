@@ -1,8 +1,8 @@
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
-import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { WITHHOLDING_FAMILY_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
+import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 import { nonEmpty } from "@/lib/search-params";

@@ -98,7 +98,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void itemReferenceUsesTheCanonicalId() {
-        get("/practices/items/" + scenario.item().getId() + "/trace")
+        get("/evaluation/traces/items/" + scenario.item().getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()

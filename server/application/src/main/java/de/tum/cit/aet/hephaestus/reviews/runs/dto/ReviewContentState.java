@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * What a read shows of a review's content (ADR 0167 decision 3). Only SHOWN carries practices and outcome counts. A
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
                 + " state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day."
                 + " Its practices is empty and its checks is null.")
 @OpenWireCode
+@NamedInterface(name = "run-records", propagate = false)
 public enum ReviewContentState {
     SHOWN,
     HIDDEN

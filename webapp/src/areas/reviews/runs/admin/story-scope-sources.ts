@@ -1,7 +1,7 @@
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 
+import { practiceGroups, workspacePractices } from "@/mocks/fixtures/review-records";
 import { groupFacetOptions, type PracticeFacetOption, practiceFacetOptions } from "./CheckFilters";
-import { practiceGroups, workspacePractices } from "./fixtures";
 
 /** The options of the shared scope's facets, loaded, for the stories of every review list. */
 export const STORY_GROUPS: FacetSource = {

@@ -15,13 +15,13 @@ import {
 } from "@/areas/reviews/checks/summary/practice-profile-search";
 import type { ProfileReviewListState } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { feedbackPending, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { useNow } from "@/lib/hooks/use-now";
 import { type PanelState, panelState } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 
 const CLOSED_REVIEW_LIST = {
@@ -92,7 +92,7 @@ export function usePracticeProfileReviews({
 		retry: retryQuery,
 		refetchInterval: ({ state: { data } }) => {
 			if (isActive(data?.review)) {
-				return ACTIVE_REVIEW_POLL_MS;
+				return ACTIVE_POLL_MS;
 			}
 			return feedbackPending(data?.review.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
 		},

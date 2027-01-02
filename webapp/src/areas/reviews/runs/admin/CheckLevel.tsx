@@ -19,7 +19,6 @@ import {
 	CHECK_MARK_DEFS,
 	type CheckMarkKind,
 } from "@/areas/reviews/vocabulary/check-mark-defs";
-import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
@@ -33,6 +32,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
+import { deliveryOutcome, withdrawalMark } from "@/domain/feedback/delivery-state-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { checkSummaryText } from "@/domain/learning/check-summary";
 import { currentnessCopy } from "@/domain/learning/claim-currentness";
@@ -44,13 +44,14 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { additionalEvidence, CitationEvidence } from "@/domain/evidence/CitationEvidence";
 import { ItemReference } from "@/domain/items/ItemReference";
-import { CHECK_WORDS_UNAVAILABLE } from "./check-words";
+import { CHECK_WORDS_UNAVAILABLE } from "@/domain/reviews/check-words";
+import { WorkflowFacts } from "@/domain/reviews/WorkflowFacts";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
-import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
 	ReviewActor,
 	type SheetEvent,
@@ -62,7 +63,6 @@ import {
 import { feedbackLevel, practiceLevel, problemLevel } from "./review-levels";
 import { CheckOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
-import { WorkflowFacts } from "./WorkflowFacts";
 
 const HIDDEN_EVIDENCE = "The evidence of this check is hidden.";
 const WITHHELD_EVIDENCE = "The evidence of this check was withheld.";

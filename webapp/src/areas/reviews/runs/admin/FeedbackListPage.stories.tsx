@@ -10,8 +10,8 @@ import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
+import { manyFeedback, reviewFeedback, selects } from "@/mocks/fixtures/review-records";
 import { FeedbackListPage } from "./FeedbackListPage";
-import { manyFeedback, reviewFeedback, selects } from "./fixtures";
 import { type FeedbackSearch, feedbackQuery, REVIEW_PAGE_SIZE } from "./review-search";
 
 const loadMoreFeedback = fn();

@@ -3,9 +3,9 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { outlineDocument, slackConversation } from "@/areas/reviews/runs/trace/fixtures";
 import { Timeline } from "@/components/ui/timeline";
 import { articleRef } from "@/domain/items/token-fixtures";
+import { outlineDocument, slackConversation } from "@/mocks/fixtures/review-items";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
 import {

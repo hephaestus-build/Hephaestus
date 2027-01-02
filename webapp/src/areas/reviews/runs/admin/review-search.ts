@@ -7,8 +7,8 @@ import type {
 	ListReviewChecksData,
 	ListReviewsData,
 } from "@/api/types.gen";
-import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/trace/trace-format";
-import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/review-format";
+import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 
 import {
 	reasonsInFamilies,
@@ -43,12 +43,6 @@ const feedbackLocations = [
 	"PRACTICE_PAGES",
 ] as const satisfies readonly FeedbackLocation[];
 
-/**
- * How often a queued or running review is re-asked for, on every screen that watches one. Applied
- * through TanStack Query's `refetchInterval`, which stops on its own at a terminal status.
- */
-export const ACTIVE_REVIEW_POLL_MS = 3000;
-
 export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewOverview",
 	"getReviewTabCounts",
@@ -64,15 +58,15 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewProblem",
 	"listReviewFeedback",
 	"getReviewFeedback",
-	"listReviewCalls",
-	"getReviewCall",
-	"getReviewLineage",
+	"listEvaluationTraceCalls",
+	"getEvaluationTraceCall",
+	"getEvaluationTraceLineage",
 	"getReviewQueue",
 	"getReviewTiming",
 	"countReviewFeedbackByLocation",
 	"countReviewFeedbackByReason",
 	"listReviewItems",
-	"getItemTrace",
+	"getItemEvaluationTrace",
 ]);
 
 /** The checks list's orderings: the shared time order, then "Most actionable first", which is its own. */

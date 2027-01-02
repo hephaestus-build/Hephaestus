@@ -455,8 +455,10 @@ Detail that occurs only with some of these reasons is left out: the checks, the 
 
 ### The trace of a review
 
-`getReviewTrace` answers for one review: the event, each planned practice, the Checks, the feedback and the comments on the work.
-`ReviewTraceService` reads the stored rows and stores nothing.
+`getReviewEvaluationTrace` shows the event, each planned practice, the Checks, the feedback and the comments on the work.
+Reviews stores the run records and checks who can read them.
+Evaluation reads those records through `reviews :: run-records` and assembles the trace in `evaluation/traces`.
+`ReviewTraces` stores nothing.
 
 - For a personal review, staff read only the audience, the state and the UTC day.
   For a board review, the shared pages show only the status, the cost and the UTC day.

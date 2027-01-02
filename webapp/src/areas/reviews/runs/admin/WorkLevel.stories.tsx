@@ -2,9 +2,9 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { ItemEvent, ReviewRef } from "@/api/types.gen";
 
-import { eventLabel, reviewItem, trackerIssue } from "@/areas/reviews/runs/trace/fixtures";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { eventLabel, reviewItem, trackerIssue } from "@/mocks/fixtures/review-items";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -14,7 +14,6 @@ import {
 	expectSectionsFold,
 } from "@/stories/section-lines";
 
-import { levelsOpenedBy } from "@/test/detail-stack";
 import {
 	itemEventsOf,
 	mergedPullRequestFacts,
@@ -23,7 +22,8 @@ import {
 	checkCounts,
 	reviewDetailCompleted,
 	reviews,
-} from "./fixtures";
+} from "@/mocks/fixtures/review-records";
+import { levelsOpenedBy } from "@/test/detail-stack";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { itemLevel, reviewLevel } from "./review-levels";

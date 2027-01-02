@@ -1048,4 +1048,20 @@ public class ReviewIntegrationData {
     public void freeze(long workspaceId, UUID reviewId, long person, AboutRole role) {
         ReviewPeopleFixtures.name(jdbcTemplate, workspaceId, reviewId, person, role);
     }
+    /** A finished run of the check's review whose practice script called one model. */
+    public UUID scriptCall(ReviewCheck check) {
+        var at = check.getRecordedAt();
+        var run = run(check.getWorkspaceId(), check.getReviewId(), at, at, at);
+        jdbc.sql("""
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,model_kind,
+                practice_id,total_calls,pricing_state,usage_provenance,measurement_verification,started_at,occurred_at)
+            VALUES(gen_random_uuid(),:ws,'PRACTICE_REVIEW','PRACTICE_SCRIPT_DECISION',:run,1,'DECISION',:practice,1,
+                'UNPRICED','PROXY','VERIFIED',now(),now())
+            """)
+                .param("run", run)
+                .param("practice", check.getPracticeId())
+                .param("ws", check.getWorkspaceId())
+                .update();
+        return run;
+    }
 }

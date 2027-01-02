@@ -9,8 +9,8 @@ import {
 	type RecordTableColumn,
 	RecordTimeCell,
 	WORK_COLUMN,
-} from "@/areas/reviews/runs/trace/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/trace/ReviewDayTable";
+} from "@/areas/reviews/runs/RecordTable";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { ClaimCurrentnessBadge } from "@/areas/reviews/vocabulary/ClaimCurrentness";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";

@@ -1,5 +1,4 @@
 import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
-import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {
 	WITHHOLDING_FAMILY_DEFS,
 	WITHHOLDING_REASON_DEFS,
@@ -7,6 +6,7 @@ import {
 	withholdingFamily,
 } from "@/areas/reviews/vocabulary/withholding-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
+import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 
 import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-outcomes";

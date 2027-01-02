@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.disputes.reviewoutput.dto.CheckMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.disputes.reviewoutput.dto.CreateCheckMarkRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.disputes.reviewoutput.dto.RemoveCheckMarkRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.ReviewLineageFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.ReviewProblemFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.dto.ReviewProblemDetailDTO;
@@ -27,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.dto.ReviewCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.dto.ReviewCheckDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.dto.ReviewLineageDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -64,7 +62,6 @@ public class PracticeReviewOutputController {
     private final ReviewCheckDetails details;
     private final CheckMarkService marks;
     private final CheckPresentation presentation;
-    private final ReviewLineageService lineage;
     private final ChangeReviews changes;
 
     @RateLimited(RateLimit.WORK_READ)
@@ -187,21 +184,5 @@ public class PracticeReviewOutputController {
                         markId,
                         SecurityUtils.getCurrentAccountId().orElseThrow(),
                         request.reason()));
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/lineage")
-    @ApiResponse(responseCode = "200", description = "The lineage")
-    @ApiResponse(
-            responseCode = "410",
-            description = "Evidence no longer available",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "getReviewLineage", summary = "Trace an item, review, check, problem or feedback")
-    public ReviewLineageDTO lineage(WorkspaceContext ws, @Valid @ParameterObject ReviewLineageFilterParams filter) {
-        return lineage.graph(
-                ws.id(), filter, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

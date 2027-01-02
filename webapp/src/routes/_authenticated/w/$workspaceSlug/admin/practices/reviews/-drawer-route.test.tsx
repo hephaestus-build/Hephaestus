@@ -9,7 +9,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getPracticeTrialQueryKey,
-	getReviewCallQueryKey,
+	getEvaluationTraceCallQueryKey,
 	getReviewQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -19,8 +19,21 @@ import type {
 	ReviewCheck,
 	WorkAction,
 } from "@/api/types.gen";
+import { LINEAGE_REVIEW_ID, storyLineage } from "@/areas/evaluation/traces/lineage-fixtures";
 import {
-	practiceCounts,
+	agentCall,
+	failedCall,
+	workflowCall,
+	threadCall,
+	answeredCall,
+	callJournal,
+	reviewCalls,
+} from "@/areas/evaluation/traces/review-call-fixtures";
+import { practiceCounts } from "@/areas/reviews/runs/admin/overview-fixtures";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
+import { itemTrace } from "@/mocks/fixtures/review-items";
+import {
 	problemDetail,
 	reviewDetail,
 	reviewDetailCompleted,
@@ -30,23 +43,10 @@ import {
 	reviews,
 	withheldReview,
 	workspacePractices,
-} from "@/areas/reviews/runs/admin/fixtures";
-import { LINEAGE_REVIEW_ID, storyLineage } from "@/areas/reviews/runs/admin/lineage-fixtures";
-import {
-	agentCall,
-	failedCall,
-	workflowCall,
-	threadCall,
-	answeredCall,
-	callJournal,
-	reviewCalls,
-} from "@/areas/reviews/runs/admin/review-call-fixtures";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
-import { itemTrace } from "@/areas/reviews/runs/trace/fixtures";
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
+} from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred, pending } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
@@ -61,7 +61,7 @@ beforeAll(async () => {
 		"/w/acme/admin/practices/reviews/overview",
 	);
 	// The list of calls loads this when a reader opens a call, outside the route chunks.
-	await import("@/areas/reviews/runs/admin/ReviewCallDetail");
+	await import("@/areas/evaluation/traces/ReviewCallDetail");
 }, ROUTE_RENDER_WAIT.timeout);
 
 const REVIEWS = "/w/acme/admin/practices/reviews";
@@ -436,7 +436,7 @@ describe("a review's trace while the review runs", () => {
 
 	function serveTrace(getLineage: () => Response, getReview: () => Response) {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", () => getLineage()),
+			http.get("*/workspaces/:workspaceSlug/evaluation/traces/lineage", () => getLineage()),
 			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${RUNNING_ID}`, () => getReview()),
 		);
 	}
@@ -454,7 +454,7 @@ describe("a review's trace while the review runs", () => {
 				() => served.lineage(),
 				() => served.review(),
 			);
-			const lineageReads = () => requestsTo("/practices/reviews/lineage").length;
+			const lineageReads = () => requestsTo("/evaluation/traces/lineage").length;
 			const reviewReads = () => requestsTo(`/practices/reviews/${RUNNING_ID}`).length;
 			const { queryClient } = renderRouteAtWithRouter(
 				`${REVIEWS}?detail=trace:review:${RUNNING_ID}`,
@@ -468,7 +468,7 @@ describe("a review's trace while the review runs", () => {
 				["lineage", lineageReads],
 			] as const) {
 				served[failing] = () => unavailable("Temporarily unavailable");
-				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+				await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 				await screen.findByText(
 					/^We could not refresh this trace\./u,
 					undefined,
@@ -478,14 +478,14 @@ describe("a review's trace while the review runs", () => {
 
 				// It recovers without a press: the read goes on while the review runs.
 				Object.assign(served, answers);
-				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+				await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 				await waitFor(
 					() => expect(screen.queryByText(/^We could not refresh this trace\./u)).toBeNull(),
 					ROUTE_RENDER_WAIT,
 				);
 				await traceStory();
 				const recovered = reads();
-				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+				await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 				await vi.waitFor(() => expect(reads()).toBeGreaterThan(recovered));
 			}
 
@@ -493,17 +493,17 @@ describe("a review's trace while the review runs", () => {
 			const complete = reviewAs(RUNNING_ID, "COMPLETE");
 			served.lineage = () => HttpResponse.json(lineageOf(complete));
 			let read = lineageReads();
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await vi.waitFor(() => expect(lineageReads()).toBeGreaterThan(read));
 			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
 			read = lineageReads();
 			review = complete;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await vi.waitFor(() => expect(lineageReads()).toBe(read + 1));
 			await screen.findByText("Review complete", undefined, ROUTE_RENDER_WAIT);
 			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
 			const settled = [lineageReads(), reviewReads()];
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(2 * ACTIVE_POLL_MS);
 			expect([lineageReads(), reviewReads()]).toStrictEqual(settled);
 		} finally {
 			vi.useRealTimers();
@@ -528,7 +528,7 @@ describe("a review's trace while the review runs", () => {
 				expect(requestsTo(`/practices/reviews/${RUNNING_ID}`).length).toBeGreaterThan(0),
 			);
 			answer = refuse;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await waitFor(
 				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
 				ROUTE_RENDER_WAIT,
@@ -551,7 +551,7 @@ describe("a review's trace while the review runs", () => {
 			await traceStory();
 			lineage = () => HttpResponse.error();
 			review = withheldReview(review, "UNAVAILABLE");
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await waitFor(
 				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
 				ROUTE_RENDER_WAIT,
@@ -582,7 +582,7 @@ describe("a review's trace while the review runs", () => {
 				[secondId, async () => HttpResponse.json(lineageOf(second, secondItem))],
 			]);
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", async ({ request }) => {
+				http.get("*/workspaces/:workspaceSlug/evaluation/traces/lineage", async ({ request }) => {
 					const id = new URL(request.url).searchParams.get("reviewId");
 					assert(id !== null);
 					const reply = lineages.get(id);
@@ -601,20 +601,20 @@ describe("a review's trace while the review runs", () => {
 				await release.promise;
 				return HttpResponse.json(lineageOf(first));
 			});
-			const firstReads = requestsTo("/practices/reviews/lineage").length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			const firstReads = requestsTo("/evaluation/traces/lineage").length;
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await vi.waitFor(() =>
-				expect(requestsTo("/practices/reviews/lineage").length).toBeGreaterThan(firstReads),
+				expect(requestsTo("/evaluation/traces/lineage").length).toBeGreaterThan(firstReads),
 			);
 			router.history.push(`${REVIEWS}?detail=trace:review:${secondId}`);
 			await screen.findByRole("dialog", { name: /Second selected work/u }, ROUTE_RENDER_WAIT);
 			const secondReads = () =>
-				requestsTo("/practices/reviews/lineage").filter(
+				requestsTo("/evaluation/traces/lineage").filter(
 					(url) => url.searchParams.get("reviewId") === secondId,
 				).length;
 			const settled = secondReads();
 			release.resolve();
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(2 * ACTIVE_POLL_MS);
 			expect(secondReads()).toBe(settled);
 			screen.getByRole("dialog", { name: /Second selected work/u });
 			expect(router.state.location.search.detail).toBe(`trace:review:${secondId}`);
@@ -694,9 +694,9 @@ describe("another review of the work from a review's sheet", () => {
 			review = reviewAs(OWN_ID, "COMPLETE");
 			active = [sibling];
 			const reads = activeReads().length;
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await screen.findByRole("button", { name: "Request another review" }, ROUTE_RENDER_WAIT);
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(2 * ACTIVE_POLL_MS);
 			// The work was asked about again, and the queued review still blocks another.
 			expect(requestButton().getAttribute("aria-disabled")).toBe("true");
 			expect(activeReads().length).toBeGreaterThan(reads);
@@ -704,12 +704,12 @@ describe("another review of the work from a review's sheet", () => {
 			expect(requestsTo("/practices/review-requests")).toHaveLength(0);
 
 			active = [];
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await vi.waitFor(() => expect(requestButton().getAttribute("aria-disabled")).toBeNull());
 			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
 			// Nothing is active any more, so the read of it is not repeated.
 			const settled = activeReads().length;
-			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(2 * ACTIVE_POLL_MS);
 			expect(activeReads()).toHaveLength(settled);
 
 			await userEvent.click(requestButton());
@@ -742,7 +742,7 @@ describe("another review of the work from a review's sheet", () => {
 			expect(states()).toStrictEqual(["Running"]);
 
 			active = [reviewAs(OWN_ID, "COMPLETE")];
-			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 			await vi.waitFor(() => expect(states()).toStrictEqual(["Complete"]));
 		} finally {
 			vi.useRealTimers();
@@ -855,7 +855,7 @@ it("shows the answer of this practice test only while the trial read allows it",
 
 async function openCall(detail: typeof agentCall) {
 	const reviewId = reviewDetailCompleted.id;
-	const base = `*/workspaces/acme/practices/reviews/${reviewId}/calls`;
+	const base = `*/workspaces/acme/evaluation/traces/reviews/${reviewId}/calls`;
 	const call = { ...detail, id: "inspection", parentId: null, label: "Inspect the work" };
 	server.use(
 		http.get(base, () => HttpResponse.json(callJournal(reviewId, [call]))),
@@ -924,9 +924,9 @@ describe("the calls of a review", () => {
 		const reviewId = reviewDetailCompleted.id;
 		const path = { workspaceSlug: "acme", reviewId, callId: answeredCall.id };
 
-		const detailPath = `*/workspaces/acme/practices/reviews/${reviewId}/calls/${path.callId}`;
+		const detailPath = `*/workspaces/acme/evaluation/traces/reviews/${reviewId}/calls/${path.callId}`;
 		server.use(
-			http.get(`*/workspaces/acme/practices/reviews/${reviewId}/calls`, () =>
+			http.get(`*/workspaces/acme/evaluation/traces/reviews/${reviewId}/calls`, () =>
 				HttpResponse.json(callJournal(reviewId, reviewCalls)),
 			),
 			http.get(detailPath, () => HttpResponse.json(answeredCall)),
@@ -951,7 +951,7 @@ describe("the calls of a review", () => {
 			),
 		);
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: getReviewCallQueryKey({ path }) });
+			await queryClient.invalidateQueries({ queryKey: getEvaluationTraceCallQueryKey({ path }) });
 		});
 		await screen.findByText("The details of this call are no longer available.");
 		expect(screen.queryByText(/The change links issue 42/u)).toBeNull();
@@ -1179,7 +1179,7 @@ describe("the way to a review an accepted ask created", () => {
 		serveReviews({
 			[NEW_ID]: () => HttpResponse.json({ ...reviewAs(NEW_ID, "QUEUED"), runs: [] }),
 		});
-		const trace = `*/workspaces/:workspaceSlug/practices/items/${base.item.id}/trace`;
+		const trace = `*/workspaces/:workspaceSlug/evaluation/traces/items/${base.item.id}`;
 		server.use(
 			http.get(
 				`*/workspaces/:workspaceSlug/practices/reviews/${NEW_ID}`,

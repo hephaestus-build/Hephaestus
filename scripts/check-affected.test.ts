@@ -142,7 +142,7 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 	}
 	for (const file of [
 		"webapp/src/components/ui/button.tsx",
-		"webapp/src/areas/reviews/runs/trace/PracticeTraceTable.tsx",
+		"webapp/src/areas/evaluation/traces/TraceCheckTable.tsx",
 		"webapp/src/lib/utils.ts",
 	]) {
 		assert.deepEqual(scopesFor([file]), ["webapp"], file);

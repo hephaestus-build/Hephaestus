@@ -14,17 +14,19 @@ import { precedes } from "@/test/dom";
 
 import {
 	busyReviewQueue,
-	deliveredCounts,
 	feedbackCounts,
 	idleReviewQueue,
-	practiceReviewOverview,
+	workspacePractices,
+} from "@/mocks/fixtures/review-records";
+import {
 	practiceReviewTiming,
+	deliveredCounts,
+	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	readyReviewOverview,
 	reviewOverviewScope,
 	withheldByReasonCounts,
-	workspacePractices,
-} from "./fixtures";
+} from "./overview-fixtures";
 import {
 	PracticeReviewOverviewPage,
 	type PracticeReviewOverviewPageProps,

@@ -10,15 +10,14 @@ import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 } from "@/areas/reviews/runs/admin/review-levels";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/runs/admin/review-runs";
 import {
-	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
 	type ReviewsSearch,
 	reviewsQuery,
 	reviewsSearchSchema,
 } from "@/areas/reviews/runs/admin/review-search";
 import { ReviewsPage } from "@/areas/reviews/runs/admin/ReviewsPage";
+import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import {
@@ -27,6 +26,7 @@ import {
 	usePausedNextPage,
 } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -60,7 +60,7 @@ function ReviewsRoute() {
 			loadedPages(query.state.data).some((page) =>
 				page.content.some((review) => isActiveReview(review.status)),
 			)
-				? ACTIVE_REVIEW_POLL_MS
+				? ACTIVE_POLL_MS
 				: BACKGROUND_POLL_MS,
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsResult.fetchStatus);

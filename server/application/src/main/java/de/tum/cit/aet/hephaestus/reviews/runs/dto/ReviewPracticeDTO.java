@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewCheckCountsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
+@NamedInterface(name = "run-records", propagate = false)
 public record ReviewPracticeDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceSlug,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceName,

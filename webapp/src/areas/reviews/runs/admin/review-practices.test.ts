@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ReviewDetail, ReviewPractice } from "@/api/types.gen";
 
-import { checkCounts, reviewDetailCompleted, reviewTraceOf } from "./fixtures";
+import { checkCounts, reviewDetailCompleted, reviewTraceOf } from "@/mocks/fixtures/review-records";
 import { NO_RECORD_OF_ITS_RUN, onlyCheck, plannedPractice } from "./review-practices";
 
 function firstPractice(): ReviewPractice {

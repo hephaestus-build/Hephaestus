@@ -22,10 +22,10 @@ import { hasText } from "@/lib/text";
 
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { citationLocation } from "@/areas/reviews/vocabulary/citation-place";
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
-import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";
 import { checkLevel } from "./review-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";

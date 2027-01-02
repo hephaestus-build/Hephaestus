@@ -1,13 +1,13 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
+import { gitlabMergeRequest } from "@/mocks/fixtures/review-items";
 
 import type { ReviewProblem } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 
-import { reviewProblems } from "./fixtures";
+import { reviewProblems } from "@/mocks/fixtures/review-records";
 import { ProblemRows } from "./ProblemRows";
 
 const [first] = reviewProblems;

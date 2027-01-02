@@ -6,14 +6,13 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
+import { feedbackCounts, workspacePractices } from "@/mocks/fixtures/review-records";
 import {
-	feedbackCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	readyReviewOverview,
 	withheldReviewOverview,
-	workspacePractices,
-} from "./fixtures";
+} from "./overview-fixtures";
 import { PracticeCountsTable } from "./PracticeCountsTable";
 
 /**

@@ -203,7 +203,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     /** The workspace's own trace without the progress, which only a read with a stream beside it has. */
     JsonNode ownTrace(String token, String workspaceSlug, String itemId, String reviewId) {
         var trace = (ObjectNode)
-                route(token, workspaceSlug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
+                route(token, workspaceSlug, "/evaluation/traces/items/" + itemId + "/mine", "reviewId", reviewId);
         for (var progress : List.of("live", "runs", "outcomes"))
             assertThat(trace.remove(progress)).as(progress).isNotNull();
         return trace;
@@ -525,7 +525,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 .asString();
         int reviewContext = cost(token, base + "/practices/review-context", "url", url);
         int ownTrace = cost(token, base + "/practices/items/" + itemId + "/reviews", "size", "1")
-                + cost(token, base + "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
+                + cost(token, base + "/evaluation/traces/items/" + itemId + "/mine", "reviewId", reviewId);
         int withOne = cost(token, "/user/work", "url", url);
 
         // The account's memberships and their connections are read once, whatever the number of workspaces.

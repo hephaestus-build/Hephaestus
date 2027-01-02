@@ -12,7 +12,7 @@ import {
 	readyReviewOverview,
 	reviewOverviewScope,
 	withheldByReasonCounts,
-} from "./fixtures";
+} from "./overview-fixtures";
 import type { ReviewListTarget } from "./review-outcomes";
 import type { ReviewCountState } from "./review-states";
 

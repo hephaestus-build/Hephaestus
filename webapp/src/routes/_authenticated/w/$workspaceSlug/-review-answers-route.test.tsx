@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
-import { getMyReviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getMyEvaluationTraceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { Dispute, DisputeRequest, FollowedItemTrace } from "@/api/types.gen";
-import { ownItemTrace } from "@/areas/reviews/runs/trace/fixtures";
+import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -36,7 +36,7 @@ function reviewWithAnAnswer(
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
 		http.get("*/workspaces/acme/conversation", missing),
 		// The steps of the review and its older results are not what this page is tested for.
-		http.get("*/workspaces/acme/my-reviews/:review", () =>
+		http.get("*/workspaces/acme/evaluation/traces/mine/:review", () =>
 			review === undefined ? missing() : HttpResponse.json(review),
 		),
 		http.get("*/workspaces/acme/my-reviews/:review/runs/*", missing),
@@ -205,7 +205,7 @@ it("reads the answers again when the review ends", async () => {
 
 	act(() => {
 		client.setQueryData(
-			getMyReviewQueryKey({ path: { workspaceSlug: "acme", reviewId: REVIEW } }),
+			getMyEvaluationTraceQueryKey({ path: { workspaceSlug: "acme", reviewId: REVIEW } }),
 			{
 				...running,
 				live: { ...running.live, status: "COMPLETE" },

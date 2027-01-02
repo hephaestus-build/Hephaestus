@@ -448,7 +448,7 @@ test.describe("a developer who is not an admin", () => {
 			GITLAB_MR6,
 		);
 		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/reviews`)).toStrictEqual([]);
-		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/own-trace`)).toStrictEqual([]);
+		expect(readsOf(reads, `/evaluation/traces/items/${MR6_ITEM_ID}/mine`)).toStrictEqual([]);
 		expect(
 			readsOf(reads, "/practices/checks").map((url) => url.searchParams.get("itemId")),
 		).toContain(MR6_ITEM_ID);

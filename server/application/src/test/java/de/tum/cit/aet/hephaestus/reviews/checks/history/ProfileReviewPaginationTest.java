@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.findings.dto.CheckListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.runs.OwnItemReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckQueries;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,7 +63,7 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
             views,
             presentation,
             reviews,
-            mock(OwnItemTraceQueryService.class),
+            mock(OwnItemReviews.class),
             authorization,
             mock(WorkItems.class));
 

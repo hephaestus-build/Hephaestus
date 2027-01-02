@@ -1,8 +1,8 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
+import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { daysBefore } from "@/stories/story-clock";
 
 import { DisputeRecord } from "./DisputeRecord";
