@@ -3143,6 +3143,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 PrivacyJournalKind.CONNECTION_ALERTS_CHANGED,
                 Map.of("accountId", ownerAccount, "enabled", false, "decidedAt", Instant.now())));
         String manifest = manifestAfter(mark);
+        restoreJournal(mark);
         recover(manifest);
         recover(manifest);
         tx.executeWithoutResult(status -> {

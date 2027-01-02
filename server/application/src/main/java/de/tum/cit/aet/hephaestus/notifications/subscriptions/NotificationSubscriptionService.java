@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +93,7 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
         if (!contacts.lockForNotification(accountId, false)) return;
         var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
         var row = subscriptions.findByAccountIdAndKind(accountId, kind).orElseGet(() -> initialChoice(accountId, kind));
-        if (!decidedAt.isAfter(row.getDecidedAt())) return;
+        if (!decidedAt.truncatedTo(ChronoUnit.MICROS).isAfter(row.getDecidedAt())) return;
         applyChoice(row, enabled, decidedAt);
         subscriptions.saveAndFlush(row);
     }

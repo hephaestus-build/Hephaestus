@@ -330,7 +330,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @Test
     void laterOptInSurvivesOlderAndRepeatedRecoveryFacts() {
         long account = account();
-        Instant optedOut = Instant.now().minusSeconds(10);
+        Instant optedOut = Instant.parse("2026-11-02T09:00:00.123456789Z");
         Instant optedIn = optedOut.plusSeconds(5);
         subscriptions.restoreConnectionAlerts(account, false, optedOut);
         assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
