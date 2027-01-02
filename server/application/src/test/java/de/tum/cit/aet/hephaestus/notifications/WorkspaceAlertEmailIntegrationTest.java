@@ -153,9 +153,10 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         refuse();
 
+        // Delivery clears the payload. The receipt keeps the kind in the idempotency key.
         assertThat(jdbc.queryForList("""
                 SELECT subject_account_id FROM agent_action
-                WHERE kind = 'EMAIL' AND payload ->> 'kind' = 'WORKSPACE_ALERT'
+                WHERE kind = 'EMAIL' AND starts_with(idempotency_key, 'email:workspace_alert:')
                   AND subject_account_id IN (?, ?)
                 """, Long.class, admin, owner)).containsExactly(owner);
         assertThat(emailsTo(admin)).isEmpty();
