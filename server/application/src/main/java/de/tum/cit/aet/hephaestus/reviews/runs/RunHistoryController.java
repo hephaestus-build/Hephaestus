@@ -39,7 +39,7 @@ public class RunHistoryController {
 
     @GetMapping("/runs")
     @RequireWorkspaceAdminMembership
-    @Operation(operationId = "listRuns", summary = "List workflow runs and session activity")
+    @Operation(operationId = "listRuns", summary = "List workflow runs for reviews and tests")
     public OffsetPageDTO<RunSummaryDTO> list(
             WorkspaceContext ws,
             @RequestParam(required = false) @Nullable UUID reviewId,

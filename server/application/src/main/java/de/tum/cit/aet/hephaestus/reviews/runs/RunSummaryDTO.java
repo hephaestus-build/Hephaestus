@@ -8,7 +8,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
-/** Operational metadata only. Session calls do not identify a person or a conversation. */
+/** A Workflow run for a review or a test. */
 @NamedInterface(name = "run-records", propagate = false)
 public record RunSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
@@ -17,7 +17,9 @@ public record RunSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
         String kind,
 
-        @Nullable UUID reviewId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        UUID reviewId,
+
         @Nullable String workflow,
         @Nullable String version,
 

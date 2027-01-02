@@ -100,17 +100,8 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         AND (r.kind<>'TRIAL' OR r.requested_by_id=:account)
         AND (cast(:review as uuid) IS NULL OR r.id=:review)
         """;
-    String SESSIONS = """
-        FROM public.run_usage u WHERE u.workspace_id=:workspaceId AND cast(:review as uuid) IS NULL
-        AND u.job_type='RUNTIME_SESSION' AND u.source_type='CONVERSATION_TURN'
-        AND u.session_role IN ('personal','calibration') AND u.source_id IS NOT NULL
-        GROUP BY u.source_id,u.session_role
-        """;
 
-    @Query(
-            value = "SELECT count(*) FROM (SELECT a.run_id " + VISIBLE + " UNION ALL SELECT u.source_id " + SESSIONS
-                    + ") v",
-            nativeQuery = true)
+    @Query(value = "SELECT count(*) " + VISIBLE, nativeQuery = true)
     long countVisible(long workspaceId, long account, @Nullable UUID review);
 
     // Page first. Read only the last event and the totals of the attempts for the selected runs.
@@ -118,16 +109,9 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         WITH page AS (
           SELECT a.run_id,a.review_id,CASE WHEN r.kind='TRIAL' THEN 'test' ELSE 'review' END AS kind,
             a.queued_at,a.start_ack_at,a.ended_at,a.last_position,a.workflow_version,
-            (r.audience='OPERATIONAL' OR a.run_id=ANY(cast(:owned as uuid[]))) AS details, r.status AS review_status,
-            NULL::bigint AS attempts, NULL::numeric AS cost
+            (r.audience='OPERATIONAL' OR a.run_id=ANY(cast(:owned as uuid[]))) AS details, r.status AS review_status
         """ + VISIBLE + """
-        UNION ALL
-        SELECT u.source_id,NULL::uuid,u.session_role,min(u.started_at),min(u.dispatched_at),
-          CASE WHEN bool_and(u.call_state<>'OPEN') THEN max(u.ended_at) END,
-          NULL::bigint,NULL::jsonb,false,NULL::text,count(*),
-          CASE WHEN count(u.cost_usd)=count(*) AND bool_and(u.pricing_state<>'UNPRICED') THEN sum(u.cost_usd) END
-        """ + SESSIONS + """
-          ORDER BY queued_at DESC,run_id LIMIT :limit OFFSET :offset
+          ORDER BY a.queued_at DESC,a.run_id LIMIT :limit OFFSET :offset
         )
         SELECT p.run_id,p.kind,p.review_id,
           CASE WHEN p.details THEN p.workflow_version->>'workflow' END,
@@ -144,7 +128,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
           p.queued_at,p.start_ack_at,
           coalesce(p.ended_at,CASE WHEN p.details THEN cast(e.event->'progress'->>'at' as timestamptz) END,
             p.start_ack_at,p.queued_at),p.ended_at,CASE WHEN p.details THEN p.last_position END,
-          coalesce(p.attempts,bill.attempts),coalesce(p.cost,bill.cost)
+          bill.attempts,bill.cost
         FROM page p LEFT JOIN run_event e ON e.workspace_id=:workspaceId AND e.run_id=p.run_id
           AND e.position=p.last_position AND p.details
         LEFT JOIN LATERAL (

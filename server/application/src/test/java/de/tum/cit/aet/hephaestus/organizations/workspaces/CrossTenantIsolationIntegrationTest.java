@@ -306,18 +306,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isOk()
                     .expectBody()
                     .jsonPath("$.totalElements")
-                    .isEqualTo(2)
+                    .isEqualTo(1)
                     .jsonPath("$.content.length()")
-                    .isEqualTo(2)
+                    .isEqualTo(1)
                     .jsonPath("$.content[0].kind")
-                    .isEqualTo("personal")
-                    .jsonPath("$.content[0].run")
-                    .isEqualTo(tenantA.turnId().toString())
+                    .isEqualTo("review")
                     .jsonPath("$.content[0].accountId")
                     .doesNotExist()
-                    .jsonPath("$.content[0].reason")
-                    .doesNotExist()
-                    .jsonPath("$.content[1].run")
+                    .jsonPath("$.content[0].run")
                     .isEqualTo(a.id().toString());
 
             // The run has steps, but its copy of the work is gone. Only a reader of the run can learn that, and the
@@ -371,8 +367,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 scope.update("""
                     INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
                         started_at,occurred_at,runtime_attempt)
-                    VALUES (?,?,'RUNTIME_SESSION','CONVERSATION_TURN',?,'CHAT',now(),now(),'{"role":"personal"}')
-                    """, UUID.randomUUID(), ws, tenant.turnId());
+                    VALUES (?,?,'RUNTIME_SESSION','CONVERSATION_TURN',?,'CHAT',now(),now(),'{"role":"personal"}'),
+                           (?,?,'RUNTIME_SESSION','CONVERSATION_TURN',?,'CHAT',now(),now(),'{"role":"calibration"}')
+                    """, UUID.randomUUID(), ws, tenant.turnId(), UUID.randomUUID(), ws, UUID.randomUUID());
             });
             return run;
         }

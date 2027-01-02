@@ -190,6 +190,7 @@ it("reads the answers again when the review ends", async () => {
 			{
 				run: "run-1",
 				kind: "review",
+				reviewId: REVIEW,
 				state: "running",
 				queuedAt: new Date("2026-12-01T10:00:00Z"),
 				lastProgressAt: new Date("2026-12-01T10:00:00Z"),

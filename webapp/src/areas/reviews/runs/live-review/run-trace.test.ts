@@ -69,6 +69,7 @@ const graph = {
 const summary: RunSummary = {
 	run: "run",
 	kind: "review",
+	reviewId: "review",
 	state: "running",
 	queuedAt: at(0),
 	startedAt: at(0),

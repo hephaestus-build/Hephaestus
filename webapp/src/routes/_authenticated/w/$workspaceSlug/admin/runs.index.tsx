@@ -1,26 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { listRunsOptions } from "@/api/@tanstack/react-query.gen";
-import { ReviewLink } from "@/components/patterns/details/ReviewLink";
-import { runState } from "@/domain/reviews/run-state";
-
+import { WorkflowRuns } from "@/areas/reviews/runs/admin/WorkflowRuns";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
-import { formatDateTime, durationText } from "@/lib/dates";
-import { formatCostUsd } from "@/lib/money";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/runs/")({
@@ -54,74 +41,7 @@ function Runs() {
 	return (
 		<PageLayout>
 			<PageHeader title={entryLabel("runs")} />
-			{data.content.length === 0 ? (
-				<p>{data.totalElements === 0 ? "No runs yet." : "No runs on this page."}</p>
-			) : (
-				<Table bordered stacked aria-label="Latest runs">
-					<TableHeader>
-						<TableRow>
-							{["Activity", "Requested", "State", "Time", "Cost", "Details"].map((text) => (
-								<TableHead scope="col" key={text}>
-									{text}
-								</TableHead>
-							))}
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{data.content.map((item) => {
-							const { reviewId } = item;
-							const review = item.kind === "review" || item.kind === "test";
-							let label = item.kind === "test" ? "Test" : "Review";
-							if (!review) {
-								label = item.kind === "personal" ? "Hephaestus activity" : "Calibration";
-							}
-							return (
-								<TableRow key={item.run}>
-									<TableHead scope="row">
-										{review && reviewId !== undefined ? (
-											<InlineLink
-												render={
-													<ReviewLink
-														workspaceSlug={workspaceSlug}
-														reviewId={reviewId}
-														view="workspace"
-													/>
-												}
-											>
-												{label}
-											</InlineLink>
-										) : (
-											label
-										)}
-									</TableHead>
-									<TableCell label="Requested">{formatDateTime(item.queuedAt)}</TableCell>
-									<TableCell label="State">{runState(item.state)}</TableCell>
-									<TableCell label="Time">
-										{item.endedAt === undefined
-											? "—"
-											: durationText((item.endedAt.getTime() - item.queuedAt.getTime()) / 1000)}
-									</TableCell>
-									<TableCell label="Cost">{formatCostUsd(item.costUsd ?? undefined)}</TableCell>
-									<TableCell label="Details">
-										{review && reviewId !== undefined && item.workflow !== undefined && (
-											<InlineLink
-												render={
-													<Link
-														to="/w/$workspaceSlug/admin/runs/$reviewId/$run"
-														params={{ workspaceSlug, reviewId, run: item.run }}
-													/>
-												}
-											>
-												Open Run
-											</InlineLink>
-										)}
-									</TableCell>
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
-			)}
+			<WorkflowRuns workspaceSlug={workspaceSlug} rows={data.content} total={data.totalElements} />
 			{data.totalElements > 0 && (
 				<div className="flex gap-2">
 					<Button variant="outline" disabled={page === 0} onClick={() => go(page - 1)}>

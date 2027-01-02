@@ -120,6 +120,7 @@ it("does not explain a result with the failure of one part or name steps by thei
 	const run = {
 		run: "run",
 		kind: "review",
+		reviewId: "review",
 		state: "finished",
 		queuedAt: at,
 		lastProgressAt: at,

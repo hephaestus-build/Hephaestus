@@ -45,15 +45,16 @@ beforeAll(async () => {
 	await import("@/areas/reviews/runs/live-review/LiveReviewRecordContainer");
 	await import("@/areas/reviews/runs/live-review/RepeatQuestionDialog");
 }, ROUTE_RENDER_WAIT.timeout);
-it("shows only operational facts for Hephaestus activity, even when a response contains more", async () => {
+it("omits private turns even if the response contains them", async () => {
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
 			HttpResponse.json({
 				page: 0,
 				totalPages: 1,
-				totalElements: 2,
+				totalElements: 3,
 				content: [
 					summary,
+					{ ...summary, run: "calibration", kind: "calibration" },
 					{
 						...summary,
 						kind: "personal",
@@ -71,15 +72,22 @@ it("shows only operational facts for Hephaestus activity, even when a response c
 	const table = within(
 		await screen.findByRole("table", { name: "Latest runs" }, ROUTE_RENDER_WAIT),
 	);
-	table.getByText("Hephaestus activity");
+	expect(table.getAllByRole("row")).toHaveLength(2);
+	expect(table.queryByText(/Hephaestus activity|Calibration/u)).toBeNull();
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
 it("names each kind of run, and shows no end, no price and no link that a run does not have", async () => {
 	const rows = [
 		{ ...summary, run: "test", kind: "test" },
-		{ ...summary, run: "calibration", kind: "calibration" },
-		{ ...summary, run: "open", state: "running", endedAt: undefined, costUsd: undefined },
+		{
+			...summary,
+			run: "open",
+			workflow: undefined,
+			state: "running",
+			endedAt: undefined,
+			costUsd: undefined,
+		},
 	];
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
@@ -95,10 +103,11 @@ it("names each kind of run, and shows no end, no price and no link that a run do
 	expect(test.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(
 		`${root}/${review.id}/test`,
 	);
-	expect(within(table.getByRole("row", { name: /^Calibration/u })).queryByRole("link")).toBeNull();
+
 	const open = within(table.getByRole("row", { name: /^Review/u }));
 	expect(open.getAllByRole("cell").map((cell) => cell.textContent)).toContain("—");
 	open.getByText("Running");
+	expect(open.queryByRole("link", { name: "Open Run" })).toBeNull();
 });
 it("says that the runs did not load, and loads them on request", async () => {
 	server.use(

@@ -84,6 +84,7 @@ function run(fields: Partial<RunSummary>): RunSummary {
 	return {
 		run: "run",
 		kind: "review",
+		reviewId: "review",
 		state: "finished",
 		queuedAt: at("13:35:00"),
 		startedAt: at("13:36:00"),
