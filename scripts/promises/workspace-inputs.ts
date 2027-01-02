@@ -216,6 +216,8 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/gitlab/merge-requests milestone",
 	],
 	"A choice from a list, or a type of work.": [
+		"PUT /action-settings/{tool}/{action} action",
+		"DELETE /action-settings/{tool}/{action} action",
 		"answered",
 		"role",
 		"sort",

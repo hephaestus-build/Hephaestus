@@ -315,7 +315,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 ws);
         if (waiting.isEmpty()) return false;
         assertThat(waiting).hasSize(1);
-        ActionTestSupport.claim(context, executor, waiting.getFirst())
+        var _ = ActionTestSupport.claim(context, executor, waiting.getFirst())
                 .orElseThrow()
                 .apply(tool);
         return true;
