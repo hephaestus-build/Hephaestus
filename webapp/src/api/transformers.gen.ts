@@ -41,7 +41,6 @@ import type {
 	CancelReviewResponse,
 	ChangeOrganizationResponse,
 	CheckConnectionResponse,
-	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CloseFailedEventResponse,
@@ -58,7 +57,7 @@ import type {
 	CreateWorkspaceResponse,
 	DeadlinePassedCard,
 	DismissRestoreNoticeResponse,
-	EditPracticeCaseNoteResponse,
+	EditTestCaseNoteResponse,
 	EndEmergencyAccessResponse,
 	EvidenceComment,
 	EvidenceDiff,
@@ -208,12 +207,10 @@ import type {
 	ListOwnReviewsResponse,
 	ListPeopleResponse,
 	ListPersonDataDeliveriesResponse,
-	ListPracticeCasesResponse,
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
 	ListReadableSlackChannelsResponse,
-	ListResearchReservedDaysResponse,
 	ListReviewBatchesResponse,
 	ListReviewChecksResponse,
 	ListReviewFeedbackResponse,
@@ -272,7 +269,6 @@ import type {
 	RunWorkflowTestsResponse,
 	SaveLearningDraftResponse,
 	SaveMentoringPlanDraftResponse,
-	SavePracticeCaseResponse,
 	SaveTestCaseResponse,
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
@@ -797,47 +793,6 @@ export const adminCheckReleaseResponseTransformer = async (
 	data: any,
 ): Promise<AdminCheckReleaseResponse> => {
 	data = releaseStatusSchemaResponseTransformer(data);
-	return data;
-};
-
-const researchRemovalObligationSchemaResponseTransformer = (data: any) => {
-	data.requiredAt = new Date(data.requiredAt);
-	return data;
-};
-
-const researchRemovalDisclosureSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	data.removals = data.removals.map((item: any) =>
-		researchRemovalObligationSchemaResponseTransformer(item),
-	);
-	data.useUntil = new Date(data.useUntil);
-	return data;
-};
-
-export const checkResearchRemovalsResponseTransformer = async (
-	data: any,
-): Promise<CheckResearchRemovalsResponse> => {
-	data = data.map((item: any) => researchRemovalDisclosureSchemaResponseTransformer(item));
-	return data;
-};
-
-const researchDaysSchemaResponseTransformer = (data: any) => {
-	if (data.firstDay) {
-		data.firstDay = new Date(data.firstDay);
-	}
-	data.lastDay = new Date(data.lastDay);
-	return data;
-};
-
-const researchReservedDaysSchemaResponseTransformer = (data: any) => {
-	data.days = researchDaysSchemaResponseTransformer(data.days);
-	return data;
-};
-
-export const listResearchReservedDaysResponseTransformer = async (
-	data: any,
-): Promise<ListResearchReservedDaysResponse> => {
-	data = data.map((item: any) => researchReservedDaysSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1464,6 +1419,9 @@ const testCaseSchemaResponseTransformer = (data: any) => {
 		expectationSchemaResponseTransformer(item),
 	);
 	data.expiresAt = new Date(data.expiresAt);
+	if (data.noteEditedAt) {
+		data.noteEditedAt = new Date(data.noteEditedAt);
+	}
 	return data;
 };
 
@@ -1495,6 +1453,22 @@ export const setTestCaseExpectationResponseTransformer = async (
 	data: any,
 ): Promise<SetTestCaseExpectationResponse> => {
 	data = expectationSavedSchemaResponseTransformer(data);
+	return data;
+};
+
+const savedCaseSchemaResponseTransformer = (data: any) => {
+	data.capturedAt = new Date(data.capturedAt);
+	data.expiresAt = new Date(data.expiresAt);
+	if (data.noteEditedAt) {
+		data.noteEditedAt = new Date(data.noteEditedAt);
+	}
+	return data;
+};
+
+export const editTestCaseNoteResponseTransformer = async (
+	data: any,
+): Promise<EditTestCaseNoteResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -4168,41 +4142,6 @@ export const startPracticeTrialResponseTransformer = async (
 	data: any,
 ): Promise<StartPracticeTrialResponse> => {
 	data = trialSchemaResponseTransformer(data);
-	return data;
-};
-
-const savedCaseSchemaResponseTransformer = (data: any) => {
-	data.capturedAt = new Date(data.capturedAt);
-	data.expiresAt = new Date(data.expiresAt);
-	if (data.noteEditedAt) {
-		data.noteEditedAt = new Date(data.noteEditedAt);
-	}
-	return data;
-};
-
-const cursorPageDtoSavedCaseSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => savedCaseSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listPracticeCasesResponseTransformer = async (
-	data: any,
-): Promise<ListPracticeCasesResponse> => {
-	data = cursorPageDtoSavedCaseSchemaResponseTransformer(data);
-	return data;
-};
-
-export const savePracticeCaseResponseTransformer = async (
-	data: any,
-): Promise<SavePracticeCaseResponse> => {
-	data = savedCaseSchemaResponseTransformer(data);
-	return data;
-};
-
-export const editPracticeCaseNoteResponseTransformer = async (
-	data: any,
-): Promise<EditPracticeCaseNoteResponse> => {
-	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };
 

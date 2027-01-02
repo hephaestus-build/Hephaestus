@@ -7,7 +7,7 @@ import { saveTestCase } from "../../sdk/saveTestCase.gen";
 import type { SaveTestCaseData, SaveTestCaseError, SaveTestCaseResponse } from "../../types.gen";
 
 /**
- * Save work as a test case without running a test
+ * Save work for a test without running the check
  */
 export const saveTestCaseMutation = (
 	options?: Partial<Options<SaveTestCaseData>>,

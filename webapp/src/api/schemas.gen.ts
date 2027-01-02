@@ -1105,9 +1105,6 @@ export const AuthEventEventTypeSchema = {
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_USAGE_CHANGED",
-		"RESEARCH_DATASET_RELEASED",
-		"RESEARCH_REMOVAL_RECORDED",
-		"RESEARCH_RESERVED_DAYS_CHANGED",
 		"MCP_CLIENT_APPROVED",
 		"MCP_CLIENT_REFUSED",
 		"MCP_CLIENT_REVOKED",
@@ -3038,16 +3035,6 @@ export const CloseFailedEventSchema = {
 		},
 	},
 	required: ["reason"],
-} as const;
-
-export const CloseResearchDisclosureSchema = {
-	type: "object",
-	properties: {
-		closure: {
-			$ref: "#/components/schemas/ResearchDisclosureClosure",
-		},
-	},
-	required: ["closure"],
 } as const;
 
 export const CollectionEndingSchema = {
@@ -6427,24 +6414,6 @@ export const CursorPageDTORunEventSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOSavedCaseSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SavedCase",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
 export const CursorPageDTOSlackMessageSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -6984,7 +6953,7 @@ export const EditSchema = {
 	required: ["draftRevision", "op", "practices", "workflow"],
 } as const;
 
-export const EmailDeliveryResultOutcomeSchema = {
+export const EmailOutcomeSchema = {
 	type: "string",
 	enum: [
 		"SENT",
@@ -7045,7 +7014,7 @@ export const EmailTestResponseSchema = {
 				"the accepted <code>Message-ID</code>, only for <code>SENT</code>; search for it in the relay's log",
 		},
 		outcome: {
-			$ref: "#/components/schemas/EmailDeliveryResultOutcome",
+			$ref: "#/components/schemas/EmailOutcome",
 			description: "what became of the test email; <code>SENT</code> is the only success",
 		},
 		to: {
@@ -7055,6 +7024,17 @@ export const EmailTestResponseSchema = {
 		},
 	},
 	required: ["outcome"],
+} as const;
+
+export const EmailUnsubscribeResultSchema = {
+	type: "object",
+	description:
+		"Only an active link changes a choice. Expired, unknown and used links have the same result.",
+	properties: {
+		disabled: {
+			type: "boolean",
+		},
+	},
 } as const;
 
 export const EmergencyGrantSchema = {
@@ -7875,6 +7855,10 @@ export const ExternalDeliverySchema = {
 	description:
 		"A copy outside Hephaestus that may hold the person's words. <code>handler</code> says who acts on it: the administrator,\n Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.",
 	properties: {
+		addedAfterConfirmation: {
+			type: "boolean",
+			description: "The copy appeared after an admin confirmed the erasure",
+		},
 		handler: {
 			$ref: "#/components/schemas/PersonDataCopyHandler",
 		},
@@ -7886,7 +7870,7 @@ export const ExternalDeliverySchema = {
 			format: "int64",
 		},
 	},
-	required: ["handler", "locator", "workspaceId"],
+	required: ["addedAfterConfirmation", "handler", "locator", "workspaceId"],
 } as const;
 
 export const FactsSchema = {
@@ -14620,31 +14604,6 @@ export const NamedPracticeSchema = {
 	required: ["name", "slug"],
 } as const;
 
-export const NarrowResearchReservedDaysSchema = {
-	type: "object",
-	properties: {
-		keep: {
-			type: "array",
-			description:
-				"The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.",
-			items: {
-				$ref: "#/components/schemas/ResearchDays",
-			},
-			maxItems: 100,
-			minItems: 0,
-		},
-		reserved: {
-			$ref: "#/components/schemas/ResearchDays",
-		},
-		workspaceId: {
-			type: "string",
-			minLength: 1,
-			pattern: "[1-9][0-9]{0,18}",
-		},
-	},
-	required: ["keep", "reserved", "workspaceId"],
-} as const;
-
 export const NewWorkspaceBudgetSchema = {
 	type: "object",
 	description:
@@ -19573,8 +19532,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#board-reviews-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
-		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
-		"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
 		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-refused",
@@ -20447,21 +20404,6 @@ export const ReconnectGitLabRequestSchema = {
 	required: ["accessToken", "kind"],
 } as const;
 
-export const RecordResearchRemovalsSchema = {
-	type: "object",
-	properties: {
-		participantKeys: {
-			type: "array",
-			items: {
-				type: "string",
-				minLength: 1,
-			},
-			minItems: 1,
-		},
-	},
-	required: ["participantKeys"],
-} as const;
-
 export const RecordedCheckSchema = {
 	type: "object",
 	description:
@@ -20685,30 +20627,6 @@ export const ReleaseProviderResourceCleanupRequestSchema = {
 	required: ["confirmedGone", "identityHash"],
 } as const;
 
-export const ReleaseResearchDatasetSchema = {
-	type: "object",
-	properties: {
-		firstDay: {
-			type: "string",
-			format: "date",
-		},
-		lastDay: {
-			type: "string",
-			format: "date",
-		},
-		useUntil: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "string",
-			minLength: 1,
-			pattern: "[1-9][0-9]{0,18}",
-		},
-	},
-	required: ["firstDay", "lastDay", "useUntil", "workspaceId"],
-} as const;
-
 export const ReleaseStatusSchema = {
 	type: "object",
 	description:
@@ -20910,125 +20828,6 @@ export const ResearchConsentSchema = {
 		},
 	},
 	required: ["granted", "noticeVersion"],
-} as const;
-
-export const ResearchDaysSchema = {
-	type: "object",
-	description: "UTC days, the last one included.",
-	properties: {
-		firstDay: {
-			type: "string",
-			format: "date",
-			description: "Absent when every day through the last day is meant",
-		},
-		lastDay: {
-			type: "string",
-			format: "date",
-		},
-	},
-	required: ["lastDay"],
-} as const;
-
-export const ResearchDisclosureClosureSchema = {
-	type: "string",
-	enum: ["DESTROYED", "ANONYMIZED"],
-} as const;
-
-export const ResearchDisclosureSubjectRemovalReasonSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["CONSENT_WITHDRAWN", "CONSENT_SUPERSEDED", "QUESTION_CHANGED", "ACCOUNT_ERASED"],
-} as const;
-
-export const ResearchRemovalDisclosureSchema = {
-	type: "object",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		datasetId: {
-			type: "string",
-		},
-		removals: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResearchRemovalObligation",
-			},
-		},
-		useExpired: {
-			type: "boolean",
-		},
-		useUntil: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "string",
-		},
-	},
-	required: ["createdAt", "datasetId", "removals", "useExpired", "useUntil", "workspaceId"],
-} as const;
-
-export const ResearchRemovalObligationSchema = {
-	type: "object",
-	properties: {
-		participantKey: {
-			type: "string",
-		},
-		reason: {
-			$ref: "#/components/schemas/ResearchDisclosureSubjectRemovalReason",
-		},
-		requiredAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["participantKey", "reason", "requiredAt"],
-} as const;
-
-export const ResearchRemovalReceiptSchema = {
-	type: "object",
-	properties: {
-		recorded: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["recorded"],
-} as const;
-
-export const ResearchReservedDaysSchema = {
-	type: "object",
-	properties: {
-		datasetId: {
-			type: "string",
-			description:
-				"The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.",
-		},
-		days: {
-			$ref: "#/components/schemas/ResearchDays",
-		},
-		workspaceId: {
-			type: "string",
-		},
-	},
-	required: ["days", "workspaceId"],
-} as const;
-
-export const ReserveResearchDaysSchema = {
-	type: "object",
-	properties: {
-		days: {
-			$ref: "#/components/schemas/ResearchDays",
-		},
-		workspaceId: {
-			type: "string",
-			minLength: 1,
-			pattern: "[1-9][0-9]{0,18}",
-		},
-	},
-	required: ["days", "workspaceId"],
 } as const;
 
 export const ResetPracticeRequestSchema = {
@@ -27494,6 +27293,16 @@ export const TestCaseSchema = {
 				type: "string",
 			},
 		},
+		note: {
+			type: "string",
+		},
+		noteEditedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		noteWithheldReason: {
+			type: "string",
+		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
@@ -27954,6 +27763,9 @@ export const TrialOutcomeSchema = {
 				$ref: "#/components/schemas/TrialCitation",
 			},
 		},
+		detailWithheldReason: {
+			$ref: "#/components/schemas/TrialReviewsDetailWithheldReason",
+		},
 		explanation: {
 			type: "string",
 		},
@@ -28001,6 +27813,11 @@ export const TrialProblemSchema = {
 		},
 	},
 	required: ["citations", "explanation", "severity", "summary"],
+} as const;
+
+export const TrialReviewsDetailWithheldReasonSchema = {
+	type: "string",
+	enum: ["SOURCE_REMOVED", "ACCESS_REQUIRED"],
 } as const;
 
 export const TrialViewSchema = {

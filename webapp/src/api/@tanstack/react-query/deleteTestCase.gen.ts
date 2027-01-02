@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen";
 
 /**
- * Delete the saved work and its expected answers
+ * Delete a test case, its note and its expected answers
  */
 export const deleteTestCaseMutation = (
 	options?: Partial<Options<DeleteTestCaseData>>,

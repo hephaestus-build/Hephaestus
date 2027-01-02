@@ -168,7 +168,7 @@ erDiagram
         TIMESTAMPTZ occurred_at "NOT NULL"
         VARCHAR(16) usage_provenance
         VARCHAR(16) measurement_verification "NOT NULL"
-        UUID review_id FK
+        UUID review_id
         BIGINT search_units "NOT NULL"
         INTEGER unreported_calls "NOT NULL"
         INTEGER lease_epoch
@@ -260,7 +260,6 @@ erDiagram
 
     Account["Account · Accounts"]
     Organization["Organization · Organizations"]
-    Review["Review · Reviews"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
@@ -276,7 +275,6 @@ erDiagram
     LlmModel ||--o{ LlmModelPrice : has
     Organization ||--o{ LlmUsageEvent : has
     Account ||--o{ LlmUsageEvent : organization_id
-    Review ||--o{ LlmUsageEvent : has
     Account ||--o{ LlmUsageEvent : organization_id
     Workspace ||--o{ LlmUsageEvent : references
     Workspace ||--o{ WorkspaceLlmConnection : has
@@ -302,5 +300,4 @@ erDiagram
 
     class Account referenceEntity
     class Organization referenceEntity
-    class Review referenceEntity
     class Workspace referenceEntity

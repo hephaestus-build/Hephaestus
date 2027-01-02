@@ -314,9 +314,6 @@ import type {
 	CheckPracticeFilesData,
 	CheckPracticeFilesErrors,
 	CheckPracticeFilesResponses,
-	CheckResearchRemovalsData,
-	CheckResearchRemovalsErrors,
-	CheckResearchRemovalsResponses,
 	CheckUnconfirmedActionData,
 	CheckUnconfirmedActionErrors,
 	CheckUnconfirmedActionResponses,
@@ -332,12 +329,11 @@ import type {
 	CloseFailedEventData,
 	CloseFailedEventErrors,
 	CloseFailedEventResponses,
-	CloseResearchDisclosureData,
-	CloseResearchDisclosureErrors,
-	CloseResearchDisclosureResponses,
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentErrors,
 	CompleteFirstLoginConsentResponses,
+	ConfirmEmailUnsubscribeData,
+	ConfirmEmailUnsubscribeErrors,
 	ConfirmFigmaFileData,
 	ConfirmFigmaFileErrors,
 	ConfirmFigmaFileResponses,
@@ -422,9 +418,6 @@ import type {
 	DeleteMentoringPlanData,
 	DeleteMentoringPlanErrors,
 	DeleteMentoringPlanResponses,
-	DeletePracticeCaseData,
-	DeletePracticeCaseErrors,
-	DeletePracticeCaseResponses,
 	DeletePracticeData,
 	DeletePracticeDraftData,
 	DeletePracticeDraftErrors,
@@ -470,9 +463,9 @@ import type {
 	DownloadPracticeFilesData,
 	DownloadPracticeFilesErrors,
 	DownloadPracticeFilesResponses,
-	EditPracticeCaseNoteData,
-	EditPracticeCaseNoteErrors,
-	EditPracticeCaseNoteResponses,
+	EditTestCaseNoteData,
+	EditTestCaseNoteErrors,
+	EditTestCaseNoteResponses,
 	EndConnectionChannelData,
 	EndConnectionChannelErrors,
 	EndConnectionChannelResponses,
@@ -1172,9 +1165,6 @@ import type {
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
-	ListPracticeCasesData,
-	ListPracticeCasesErrors,
-	ListPracticeCasesResponses,
 	ListPracticeGroupsData,
 	ListPracticeGroupsErrors,
 	ListPracticeGroupsResponses,
@@ -1193,9 +1183,6 @@ import type {
 	ListReadableSlackChannelsData,
 	ListReadableSlackChannelsErrors,
 	ListReadableSlackChannelsResponses,
-	ListResearchReservedDaysData,
-	ListResearchReservedDaysErrors,
-	ListResearchReservedDaysResponses,
 	ListReviewBatchesData,
 	ListReviewBatchesErrors,
 	ListReviewBatchesResponses,
@@ -1301,9 +1288,6 @@ import type {
 	MovePracticeData,
 	MovePracticeErrors,
 	MovePracticeResponses,
-	NarrowResearchReservedDaysData,
-	NarrowResearchReservedDaysErrors,
-	NarrowResearchReservedDaysResponses,
 	OpenConversationData,
 	OpenConversationErrors,
 	OpenConversationResponses,
@@ -1355,9 +1339,6 @@ import type {
 	ReadData,
 	ReadErrors,
 	ReadResponses,
-	RecordResearchRemovalsData,
-	RecordResearchRemovalsErrors,
-	RecordResearchRemovalsResponses,
 	RecoverPasskeysData,
 	RecoverPasskeysErrors,
 	RecoverPasskeysResponses,
@@ -1397,9 +1378,6 @@ import type {
 	ReleaseOrphanProviderResourceCleanupData,
 	ReleaseOrphanProviderResourceCleanupErrors,
 	ReleaseOrphanProviderResourceCleanupResponses,
-	ReleaseResearchDatasetData,
-	ReleaseResearchDatasetErrors,
-	ReleaseResearchDatasetResponses,
 	RemoveCheckMarkData,
 	RemoveCheckMarkErrors,
 	RemoveCheckMarkResponses,
@@ -1481,9 +1459,6 @@ import type {
 	RequestReviewData,
 	RequestReviewErrors,
 	RequestReviewResponses,
-	ReserveResearchDaysData,
-	ReserveResearchDaysErrors,
-	ReserveResearchDaysResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -1559,9 +1534,6 @@ import type {
 	SaveOwnNoteData,
 	SaveOwnNoteErrors,
 	SaveOwnNoteResponses,
-	SavePracticeCaseData,
-	SavePracticeCaseErrors,
-	SavePracticeCaseResponses,
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
@@ -4419,198 +4391,6 @@ export const adminCheckRelease = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Release and download one consented research dataset
- *
- * Records a disclosure and returns its JSON file once. The file is pseudonymous personal data. It is not stored for redownload. The configured research question and fixed dataset purpose apply; the request cannot override them.
- */
-export const releaseResearchDataset = <ThrowOnError extends boolean = false>(
-	options: Options<ReleaseResearchDatasetData, ThrowOnError>,
-): RequestResult<ReleaseResearchDatasetResponses, ReleaseResearchDatasetErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ReleaseResearchDatasetResponses,
-		ReleaseResearchDatasetErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Check and record research removal obligations
- *
- * Records newly detected obligations and returns every open disclosure, including those with no removals owed. Closed disclosures are excluded.
- */
-export const checkResearchRemovals = <ThrowOnError extends boolean = false>(
-	options?: Options<CheckResearchRemovalsData, ThrowOnError>,
-): RequestResult<CheckResearchRemovalsResponses, CheckResearchRemovalsErrors, ThrowOnError> =>
-	(options?.client ?? client).post<
-		CheckResearchRemovalsResponses,
-		CheckResearchRemovalsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures/removal-checks",
-		...options,
-	});
-
-/**
- * List the days that no new research export may include
- *
- * Covers every workspace. Days with a dataset ID come from an export. The other days were reserved by a restore or by an instance admin.
- */
-export const listResearchReservedDays = <ThrowOnError extends boolean = false>(
-	options?: Options<ListResearchReservedDaysData, ThrowOnError>,
-): RequestResult<ListResearchReservedDaysResponses, ListResearchReservedDaysErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListResearchReservedDaysResponses,
-		ListResearchReservedDaysErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures/reserved-days",
-		...options,
-	});
-
-/**
- * Reserve days of an export that has no record here
- *
- * A new export of the workspace cannot include these days.
- */
-export const reserveResearchDays = <ThrowOnError extends boolean = false>(
-	options: Options<ReserveResearchDaysData, ThrowOnError>,
-): RequestResult<ReserveResearchDaysResponses, ReserveResearchDaysErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ReserveResearchDaysResponses,
-		ReserveResearchDaysErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures/reserved-days",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Make days available that are reserved without an export record
- *
- * Records the operator's statement that no export without a record here includes the days that become available. The days of a recorded export stay reserved.
- */
-export const narrowResearchReservedDays = <ThrowOnError extends boolean = false>(
-	options: Options<NarrowResearchReservedDaysData, ThrowOnError>,
-): RequestResult<
-	NarrowResearchReservedDaysResponses,
-	NarrowResearchReservedDaysErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		NarrowResearchReservedDaysResponses,
-		NarrowResearchReservedDaysErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures/reserved-days/narrowing",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Attest destruction or anonymization of every retained research copy
- *
- * Closes the disclosure and deletes its protected subject mapping. This is an operator attestation, not a check of the research team's storage.
- */
-export const closeResearchDisclosure = <ThrowOnError extends boolean = false>(
-	options: Options<CloseResearchDisclosureData, ThrowOnError>,
-): RequestResult<CloseResearchDisclosureResponses, CloseResearchDisclosureErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CloseResearchDisclosureResponses,
-		CloseResearchDisclosureErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures/{datasetId}/closure",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Attest removal of participant keys from retained research copies
- *
- * Records the operator's statement. Hephaestus cannot inspect or revoke downloaded copies.
- */
-export const recordResearchRemovals = <ThrowOnError extends boolean = false>(
-	options: Options<RecordResearchRemovalsData, ThrowOnError>,
-): RequestResult<RecordResearchRemovalsResponses, RecordResearchRemovalsErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		RecordResearchRemovalsResponses,
-		RecordResearchRemovalsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/research-disclosures/{datasetId}/removal-receipts",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Get the restore barrier and the sends it marked
  */
 export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
@@ -5743,6 +5523,17 @@ export const exchangeMcpToken = <ThrowOnError extends boolean = false>(
 			},
 		},
 	);
+
+/**
+ * Open the unsubscribe confirmation page
+ */
+export const confirmEmailUnsubscribe = <ThrowOnError extends boolean = false>(
+	options: Options<ConfirmEmailUnsubscribeData, ThrowOnError>,
+): RequestResult<unknown, ConfirmEmailUnsubscribeErrors, ThrowOnError> =>
+	(options.client ?? client).get<unknown, ConfirmEmailUnsubscribeErrors, ThrowOnError>({
+		url: "/notifications/unsubscribe/{token}",
+		...options,
+	});
 
 /**
  * Unsubscribe from one optional email subscription
@@ -7796,7 +7587,7 @@ export const calibrationStop = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the test cases that you saved in this workspace
+ * List your saved cases
  */
 export const listTestCases = <ThrowOnError extends boolean = false>(
 	options: Options<ListTestCasesData, ThrowOnError>,
@@ -7814,7 +7605,7 @@ export const listTestCases = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Save work as a test case without running a test
+ * Save work for a test without running the check
  */
 export const saveTestCase = <ThrowOnError extends boolean = false>(
 	options: Options<SaveTestCaseData, ThrowOnError>,
@@ -7836,7 +7627,7 @@ export const saveTestCase = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Delete the saved work and its expected answers
+ * Delete a test case, its note and its expected answers
  */
 export const deleteTestCase = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteTestCaseData, ThrowOnError>,
@@ -7874,6 +7665,28 @@ export const setTestCaseExpectation = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Change your note on a saved case
+ */
+export const editTestCaseNote = <ThrowOnError extends boolean = false>(
+	options: Options<EditTestCaseNoteData, ThrowOnError>,
+): RequestResult<EditTestCaseNoteResponses, EditTestCaseNoteErrors, ThrowOnError> =>
+	(options.client ?? client).put<EditTestCaseNoteResponses, EditTestCaseNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -12819,96 +12632,6 @@ export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-trials",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List your saved cases
- */
-export const listPracticeCases = <ThrowOnError extends boolean = false>(
-	options: Options<ListPracticeCasesData, ThrowOnError>,
-): RequestResult<ListPracticeCasesResponses, ListPracticeCasesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListPracticeCasesResponses, ListPracticeCasesErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/practice-trials/cases",
-			...options,
-		},
-	);
-
-/**
- * Save work for a test without running the check
- */
-export const savePracticeCase = <ThrowOnError extends boolean = false>(
-	options: Options<SavePracticeCaseData, ThrowOnError>,
-): RequestResult<SavePracticeCaseResponses, SavePracticeCaseErrors, ThrowOnError> =>
-	(options.client ?? client).post<SavePracticeCaseResponses, SavePracticeCaseErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/cases",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Delete the saved work and its note
- */
-export const deletePracticeCase = <ThrowOnError extends boolean = false>(
-	options: Options<DeletePracticeCaseData, ThrowOnError>,
-): RequestResult<DeletePracticeCaseResponses, DeletePracticeCaseErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeletePracticeCaseResponses,
-		DeletePracticeCaseErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
-		...options,
-	});
-
-/**
- * Change your note on a saved case
- */
-export const editPracticeCaseNote = <ThrowOnError extends boolean = false>(
-	options: Options<EditPracticeCaseNoteData, ThrowOnError>,
-): RequestResult<EditPracticeCaseNoteResponses, EditPracticeCaseNoteErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		EditPracticeCaseNoteResponses,
-		EditPracticeCaseNoteErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

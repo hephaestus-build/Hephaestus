@@ -7,7 +7,7 @@ import { saveTestCaseResponseTransformer } from "../transformers.gen";
 import type { SaveTestCaseData, SaveTestCaseErrors, SaveTestCaseResponses } from "../types.gen";
 
 /**
- * Save work as a test case without running a test
+ * Save work for a test without running the check
  */
 export const saveTestCase = <ThrowOnError extends boolean = false>(
 	options: Options<SaveTestCaseData, ThrowOnError>,

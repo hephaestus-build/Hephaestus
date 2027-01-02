@@ -120,8 +120,6 @@ tags:
   name: Practice reviews
 - description: Public keys that verify the provenance records of generated text
   name: Provenance
-- description: Instance-admin research disclosures and downstream removal receipts
-  name: Research
 - description: "The sends that a database restore held, and their checks"
   name: Restore Barrier
 - description: Workspace-scoped review settings
@@ -4200,255 +4198,6 @@ paths:
       summary: Check GitHub for a newer release now
       tags:
       - Instance Release
-  /admin/research-disclosures:
-    post:
-      description: Records a disclosure and returns its JSON file once. The file is
-        pseudonymous personal data. It is not stored for redownload. The configured
-        research question and fixed dataset purpose apply; the request cannot override
-        them.
-      operationId: releaseResearchDataset
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReleaseResearchDataset"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: string
-                format: binary
-          description: Research dataset JSON attachment
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "research-window-overlap: an earlier export of this workspace\
-            \ includes at least one requested UTC day, or the day is reserved. Or\
-            \ consent changed or a restore lost a release record. Nothing was exported."
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "research-too-few-participants: the dataset would have fewer\
-            \ participants than hephaestus.research.min-people. Or the window holds\
-            \ too many records. Nothing was recorded."
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Release and download one consented research dataset
-      tags:
-      - Research
-  /admin/research-disclosures/removal-checks:
-    post:
-      description: "Records newly detected obligations and returns every open disclosure,\
-        \ including those with no removals owed. Closed disclosures are excluded."
-      operationId: checkResearchRemovals
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ResearchRemovalDisclosure"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Check and record research removal obligations
-      tags:
-      - Research
-  /admin/research-disclosures/reserved-days:
-    get:
-      description: Covers every workspace. Days with a dataset ID come from an export.
-        The other days were reserved by a restore or by an instance admin.
-      operationId: listResearchReservedDays
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ResearchReservedDays"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the days that no new research export may include
-      tags:
-      - Research
-    post:
-      description: A new export of the workspace cannot include these days.
-      operationId: reserveResearchDays
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReserveResearchDays"
-        required: true
-      responses:
-        "204":
-          description: Reserved
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Reserve days of an export that has no record here
-      tags:
-      - Research
-  /admin/research-disclosures/reserved-days/narrowing:
-    post:
-      description: Records the operator's statement that no export without a record
-        here includes the days that become available. The days of a recorded export
-        stay reserved.
-      operationId: narrowResearchReservedDays
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/NarrowResearchReservedDays"
-        required: true
-      responses:
-        "204":
-          description: Changed
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The named days are no longer reserved. Nothing changed.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Make days available that are reserved without an export record
-      tags:
-      - Research
-  /admin/research-disclosures/{datasetId}/closure:
-    post:
-      description: "Closes the disclosure and deletes its protected subject mapping.\
-        \ This is an operator attestation, not a check of the research team's storage."
-      operationId: closeResearchDisclosure
-      parameters:
-      - in: path
-        name: datasetId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CloseResearchDisclosure"
-        required: true
-      responses:
-        "200":
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Attest destruction or anonymization of every retained research copy
-      tags:
-      - Research
-  /admin/research-disclosures/{datasetId}/removal-receipts:
-    post:
-      description: Records the operator's statement. Hephaestus cannot inspect or
-        revoke downloaded copies.
-      operationId: recordResearchRemovals
-      parameters:
-      - in: path
-        name: datasetId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RecordResearchRemovals"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResearchRemovalReceipt"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Attest removal of participant keys from retained research copies
-      tags:
-      - Research
   /admin/restore-barrier:
     get:
       operationId: adminGetRestoreBarrier
@@ -6390,6 +6139,33 @@ paths:
       tags:
       - MCP authorization
   /notifications/unsubscribe/{token}:
+    get:
+      operationId: confirmEmailUnsubscribe
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "303":
+          description: Open the confirmation page without changing preferences
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security: []
+      summary: Open the unsubscribe confirmation page
+      tags:
+      - Notification preferences
     post:
       operationId: unsubscribeEmail
       parameters:
@@ -6417,8 +6193,12 @@ paths:
               required:
               - List-Unsubscribe
       responses:
-        "204":
-          description: "Subscription disabled, or token no longer applicable"
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailUnsubscribeResult"
+          description: OK
         "4XX":
           content:
             application/problem+json:
@@ -10037,7 +9817,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List the test cases that you saved in this workspace
+      summary: List your saved cases
       tags:
       - Calibration
     post:
@@ -10056,7 +9836,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/StartTrialRequest"
+              $ref: "#/components/schemas/SaveCaseRequest"
         required: true
       responses:
         "201":
@@ -10077,7 +9857,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Save work as a test case without running a test
+      summary: Save work for a test without running the check
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}:
@@ -10114,7 +9894,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Delete the saved work and its expected answers
+      summary: "Delete a test case, its note and its expected answers"
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation:
@@ -10164,6 +9944,53 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: "Set what a practice must find on a test case, and why"
+      tags:
+      - Calibration
+  /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note:
+    put:
+      operationId: editTestCaseNote
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseNote"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change your note on a saved case
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/tests:
@@ -21741,179 +21568,6 @@ paths:
       summary: Try a practice on one item
       tags:
       - Practice reviews
-  /workspaces/{workspaceSlug}/practice-trials/cases:
-    get:
-      operationId: listPracticeCases
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 20
-          maximum: 50
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOSavedCase"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your saved cases
-      tags:
-      - Practice reviews
-    post:
-      operationId: savePracticeCase
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveCaseRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SavedCase"
-          description: Created
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save work for a test without running the check
-      tags:
-      - Practice reviews
-  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}:
-    delete:
-      operationId: deletePracticeCase
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: caseRef
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: No Content
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Delete the saved work and its note
-      tags:
-      - Practice reviews
-  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note:
-    put:
-      operationId: editPracticeCaseNote
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: caseRef
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CaseNote"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SavedCase"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Change your note on a saved case
-      tags:
-      - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/comparisons:
     post:
       operationId: startPracticeComparison
@@ -32200,9 +31854,6 @@ components:
       - OPERATOR_STATEMENT_CHANGED
       - PERSON_DATA_NAMESPACE_REMEDIED
       - PUBLIC_USAGE_CHANGED
-      - RESEARCH_DATASET_RELEASED
-      - RESEARCH_REMOVAL_RECORDED
-      - RESEARCH_RESERVED_DAYS_CHANGED
       - MCP_CLIENT_APPROVED
       - MCP_CLIENT_REFUSED
       - MCP_CLIENT_REVOKED
@@ -33754,13 +33405,6 @@ components:
           $ref: "#/components/schemas/FailedEventCloseReason"
       required:
       - reason
-    CloseResearchDisclosure:
-      type: object
-      properties:
-        closure:
-          $ref: "#/components/schemas/ResearchDisclosureClosure"
-      required:
-      - closure
     CollectionEnding:
       type: object
       description: What the end of a collection removes and keeps
@@ -36608,19 +36252,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOSavedCase:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/SavedCase"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOSlackMessage:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -37056,7 +36687,7 @@ components:
       - op
       - practices
       - workflow
-    EmailDeliveryResultOutcome:
+    EmailOutcome:
       type: string
       enum:
       - SENT
@@ -37106,7 +36737,7 @@ components:
           description: "the accepted <code>Message-ID</code>, only for <code>SENT</code>;\
             \ search for it in the relay's log"
         outcome:
-          $ref: "#/components/schemas/EmailDeliveryResultOutcome"
+          $ref: "#/components/schemas/EmailOutcome"
           description: what became of the test email; <code>SENT</code> is the only
             success
         to:
@@ -37115,6 +36746,13 @@ components:
             \ no recipient to resolve"
       required:
       - outcome
+    EmailUnsubscribeResult:
+      type: object
+      description: "Only an active link changes a choice. Expired, unknown and used\
+        \ links have the same result."
+      properties:
+        disabled:
+          type: boolean
     EmergencyGrant:
       type: object
       properties:
@@ -37747,6 +37385,9 @@ components:
         A copy outside Hephaestus that may hold the person's words. <code>handler</code> says who acts on it: the administrator,
          Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
       properties:
+        addedAfterConfirmation:
+          type: boolean
+          description: The copy appeared after an admin confirmed the erasure
         handler:
           $ref: "#/components/schemas/PersonDataCopyHandler"
         locator:
@@ -37755,6 +37396,7 @@ components:
           type: integer
           format: int64
       required:
+      - addedAfterConfirmation
       - handler
       - locator
       - workspaceId
@@ -43417,27 +43059,6 @@ components:
       required:
       - name
       - slug
-    NarrowResearchReservedDays:
-      type: object
-      properties:
-        keep:
-          type: array
-          description: "The parts that stay reserved, one for each export without\
-            \ a record. Empty to make every one of these days available."
-          items:
-            $ref: "#/components/schemas/ResearchDays"
-          maxItems: 100
-          minItems: 0
-        reserved:
-          $ref: "#/components/schemas/ResearchDays"
-        workspaceId:
-          type: string
-          minLength: 1
-          pattern: "[1-9][0-9]{0,18}"
-      required:
-      - keep
-      - reserved
-      - workspaceId
     NewWorkspaceBudget:
       type: object
       description: The shared-model budget that a new workspace starts with. It applies
@@ -47441,8 +47062,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#board-reviews-off
       - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
-      - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
-      - https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap
       - https://docs.hephaestus.build/contributor/api-error-handling#session-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#review-refused
@@ -48151,17 +47770,6 @@ components:
       required:
       - accessToken
       - kind
-    RecordResearchRemovals:
-      type: object
-      properties:
-        participantKeys:
-          type: array
-          items:
-            type: string
-            minLength: 1
-          minItems: 1
-      required:
-      - participantKeys
     RecordedCheck:
       type: object
       description: One answer about one piece of work. Exactly one of option and value
@@ -48367,27 +47975,6 @@ components:
       required:
       - confirmedGone
       - identityHash
-    ReleaseResearchDataset:
-      type: object
-      properties:
-        firstDay:
-          type: string
-          format: date
-        lastDay:
-          type: string
-          format: date
-        useUntil:
-          type: string
-          format: date-time
-        workspaceId:
-          type: string
-          minLength: 1
-          pattern: "[1-9][0-9]{0,18}"
-      required:
-      - firstDay
-      - lastDay
-      - useUntil
-      - workspaceId
     ReleaseStatus:
       type: object
       description: |-
@@ -48557,108 +48144,6 @@ components:
       required:
       - granted
       - noticeVersion
-    ResearchDays:
-      type: object
-      description: "UTC days, the last one included."
-      properties:
-        firstDay:
-          type: string
-          format: date
-          description: Absent when every day through the last day is meant
-        lastDay:
-          type: string
-          format: date
-      required:
-      - lastDay
-    ResearchDisclosureClosure:
-      type: string
-      enum:
-      - DESTROYED
-      - ANONYMIZED
-    ResearchDisclosureSubjectRemovalReason:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - CONSENT_WITHDRAWN
-      - CONSENT_SUPERSEDED
-      - QUESTION_CHANGED
-      - ACCOUNT_ERASED
-    ResearchRemovalDisclosure:
-      type: object
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        datasetId:
-          type: string
-        removals:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResearchRemovalObligation"
-        useExpired:
-          type: boolean
-        useUntil:
-          type: string
-          format: date-time
-        workspaceId:
-          type: string
-      required:
-      - createdAt
-      - datasetId
-      - removals
-      - useExpired
-      - useUntil
-      - workspaceId
-    ResearchRemovalObligation:
-      type: object
-      properties:
-        participantKey:
-          type: string
-        reason:
-          $ref: "#/components/schemas/ResearchDisclosureSubjectRemovalReason"
-        requiredAt:
-          type: string
-          format: date-time
-      required:
-      - participantKey
-      - reason
-      - requiredAt
-    ResearchRemovalReceipt:
-      type: object
-      properties:
-        recorded:
-          type: integer
-          format: int32
-      required:
-      - recorded
-    ResearchReservedDays:
-      type: object
-      properties:
-        datasetId:
-          type: string
-          description: "The export that includes these days. They stay reserved. Absent\
-            \ for days that are reserved without an export record, which an instance\
-            \ admin can change."
-        days:
-          $ref: "#/components/schemas/ResearchDays"
-        workspaceId:
-          type: string
-      required:
-      - days
-      - workspaceId
-    ReserveResearchDays:
-      type: object
-      properties:
-        days:
-          $ref: "#/components/schemas/ResearchDays"
-        workspaceId:
-          type: string
-          minLength: 1
-          pattern: "[1-9][0-9]{0,18}"
-      required:
-      - days
-      - workspaceId
     ResetPracticeRequest:
       type: object
       properties:
@@ -53982,6 +53467,13 @@ components:
           type: array
           items:
             type: string
+        note:
+          type: string
+        noteEditedAt:
+          type: string
+          format: date-time
+        noteWithheldReason:
+          type: string
         reference:
           $ref: "#/components/schemas/ProviderReference"
       required:
@@ -54372,6 +53864,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TrialCitation"
+        detailWithheldReason:
+          $ref: "#/components/schemas/TrialReviewsDetailWithheldReason"
         explanation:
           type: string
         notRead:
@@ -54413,6 +53907,11 @@ components:
       - explanation
       - severity
       - summary
+    TrialReviewsDetailWithheldReason:
+      type: string
+      enum:
+      - SOURCE_REMOVED
+      - ACCESS_REQUIRED
     TrialView:
       type: object
       properties:

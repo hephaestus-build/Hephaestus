@@ -570,9 +570,6 @@ export type AuthEventEventType =
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_USAGE_CHANGED"
-	| "RESEARCH_DATASET_RELEASED"
-	| "RESEARCH_REMOVAL_RECORDED"
-	| "RESEARCH_RESERVED_DAYS_CHANGED"
 	| "MCP_CLIENT_APPROVED"
 	| "MCP_CLIENT_REFUSED"
 	| "MCP_CLIENT_REVOKED";
@@ -1345,10 +1342,6 @@ export type ClientTokenRequest = {
  */
 export type CloseFailedEvent = {
 	reason: FailedEventCloseReason;
-};
-
-export type CloseResearchDisclosure = {
-	closure: ResearchDisclosureClosure;
 };
 
 /**
@@ -3409,17 +3402,6 @@ export type CursorPageDtoRunEvent = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoSavedCase = {
-	content: Array<SavedCase>;
-	/**
-	 * Pass as cursor to read the next page; absent on the last page
-	 */
-	nextCursor?: string;
-};
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
 export type CursorPageDtoSlackMessage = {
 	content: Array<SlackMessage>;
 	/**
@@ -3663,7 +3645,7 @@ export type Edit = {
 	workflow: string;
 };
 
-export type EmailDeliveryResultOutcome =
+export type EmailOutcome =
 	| "SENT"
 	| "EXPIRED"
 	| "NOT_CONFIGURED"
@@ -3706,11 +3688,18 @@ export type EmailTestResponse = {
 	/**
 	 * what became of the test email; <code>SENT</code> is the only success
 	 */
-	outcome: EmailDeliveryResultOutcome;
+	outcome: EmailOutcome;
 	/**
 	 * the address it went to, or <code>null</code> when there was no recipient to resolve
 	 */
 	to?: string;
+};
+
+/**
+ * Only an active link changes a choice. Expired, unknown and used links have the same result.
+ */
+export type EmailUnsubscribeResult = {
+	disabled?: boolean;
 };
 
 export type EmergencyGrant = {
@@ -3997,6 +3986,10 @@ export type ExportStatus = {
  * Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
  */
 export type ExternalDelivery = {
+	/**
+	 * The copy appeared after an admin confirmed the erasure
+	 */
+	addedAfterConfirmation: boolean;
 	handler: PersonDataCopyHandler;
 	locator: string;
 	workspaceId: number;
@@ -7509,15 +7502,6 @@ export type NamedPractice = {
 	slug: string;
 };
 
-export type NarrowResearchReservedDays = {
-	/**
-	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
-	 */
-	keep: Array<ResearchDays>;
-	reserved: ResearchDays;
-	workspaceId: string;
-};
-
 /**
  * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
  */
@@ -10097,10 +10081,6 @@ export type ReconnectGitLabRequest = {
 	serverUrl?: string;
 };
 
-export type RecordResearchRemovals = {
-	participantKeys: Array<string>;
-};
-
 /**
  * One answer about one piece of work. Exactly one of option and value is set when it is answered.
  */
@@ -10194,13 +10174,6 @@ export type ReleaseCheckStatus = string;
 export type ReleaseProviderResourceCleanupRequest = {
 	confirmedGone: boolean;
 	identityHash: string;
-};
-
-export type ReleaseResearchDataset = {
-	firstDay: Date;
-	lastDay: Date;
-	useUntil: Date;
-	workspaceId: string;
 };
 
 /**
@@ -10322,57 +10295,6 @@ export type ResearchConsent = {
 	 * The organization this control named on screen
 	 */
 	researchOrganization?: string;
-};
-
-/**
- * UTC days, the last one included.
- */
-export type ResearchDays = {
-	/**
-	 * Absent when every day through the last day is meant
-	 */
-	firstDay?: Date;
-	lastDay: Date;
-};
-
-export type ResearchDisclosureClosure = "DESTROYED" | "ANONYMIZED";
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ResearchDisclosureSubjectRemovalReason = string;
-
-export type ResearchRemovalDisclosure = {
-	createdAt: Date;
-	datasetId: string;
-	removals: Array<ResearchRemovalObligation>;
-	useExpired: boolean;
-	useUntil: Date;
-	workspaceId: string;
-};
-
-export type ResearchRemovalObligation = {
-	participantKey: string;
-	reason: ResearchDisclosureSubjectRemovalReason;
-	requiredAt: Date;
-};
-
-export type ResearchRemovalReceipt = {
-	recorded: number;
-};
-
-export type ResearchReservedDays = {
-	/**
-	 * The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.
-	 */
-	datasetId?: string;
-	days: ResearchDays;
-	workspaceId: string;
-};
-
-export type ReserveResearchDays = {
-	days: ResearchDays;
-	workspaceId: string;
 };
 
 export type ResetPracticeRequest = {
@@ -12851,6 +12773,9 @@ export type TestCase = {
 	itemId: string;
 	itemVersion: string;
 	limitations: Array<string>;
+	note?: string;
+	noteEditedAt?: Date;
+	noteWithheldReason?: string;
 	reference: ProviderReference;
 };
 
@@ -13045,6 +12970,7 @@ export type TrialCitation = {
  */
 export type TrialOutcome = {
 	citations: Array<TrialCitation>;
+	detailWithheldReason?: TrialReviewsDetailWithheldReason;
 	explanation: string;
 	/**
 	 * What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.
@@ -13062,6 +12988,8 @@ export type TrialProblem = {
 	severity: Severity;
 	summary: string;
 };
+
+export type TrialReviewsDetailWithheldReason = "SOURCE_REMOVED" | "ACCESS_REQUIRED";
 
 export type TrialView = {
 	caseId: string;
@@ -19463,235 +19391,6 @@ export type AdminCheckReleaseResponses = {
 export type AdminCheckReleaseResponse =
 	AdminCheckReleaseResponses[keyof AdminCheckReleaseResponses];
 
-export type ReleaseResearchDatasetData = {
-	body: ReleaseResearchDataset;
-	path?: never;
-	query?: never;
-	url: "/admin/research-disclosures";
-};
-
-export type ReleaseResearchDatasetErrors = {
-	/**
-	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day, or the day is reserved. Or consent changed or a restore lost a release record. Nothing was exported.
-	 */
-	409: ProblemDetail;
-	/**
-	 * research-too-few-participants: the dataset would have fewer participants than hephaestus.research.min-people. Or the window holds too many records. Nothing was recorded.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReleaseResearchDatasetError =
-	ReleaseResearchDatasetErrors[keyof ReleaseResearchDatasetErrors];
-
-export type ReleaseResearchDatasetResponses = {
-	/**
-	 * Research dataset JSON attachment
-	 */
-	200: Blob | File;
-};
-
-export type ReleaseResearchDatasetResponse =
-	ReleaseResearchDatasetResponses[keyof ReleaseResearchDatasetResponses];
-
-export type CheckResearchRemovalsData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/research-disclosures/removal-checks";
-};
-
-export type CheckResearchRemovalsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CheckResearchRemovalsError =
-	CheckResearchRemovalsErrors[keyof CheckResearchRemovalsErrors];
-
-export type CheckResearchRemovalsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<ResearchRemovalDisclosure>;
-};
-
-export type CheckResearchRemovalsResponse =
-	CheckResearchRemovalsResponses[keyof CheckResearchRemovalsResponses];
-
-export type ListResearchReservedDaysData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/research-disclosures/reserved-days";
-};
-
-export type ListResearchReservedDaysErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListResearchReservedDaysError =
-	ListResearchReservedDaysErrors[keyof ListResearchReservedDaysErrors];
-
-export type ListResearchReservedDaysResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<ResearchReservedDays>;
-};
-
-export type ListResearchReservedDaysResponse =
-	ListResearchReservedDaysResponses[keyof ListResearchReservedDaysResponses];
-
-export type ReserveResearchDaysData = {
-	body: ReserveResearchDays;
-	path?: never;
-	query?: never;
-	url: "/admin/research-disclosures/reserved-days";
-};
-
-export type ReserveResearchDaysErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReserveResearchDaysError = ReserveResearchDaysErrors[keyof ReserveResearchDaysErrors];
-
-export type ReserveResearchDaysResponses = {
-	/**
-	 * Reserved
-	 */
-	204: void;
-};
-
-export type ReserveResearchDaysResponse =
-	ReserveResearchDaysResponses[keyof ReserveResearchDaysResponses];
-
-export type NarrowResearchReservedDaysData = {
-	body: NarrowResearchReservedDays;
-	path?: never;
-	query?: never;
-	url: "/admin/research-disclosures/reserved-days/narrowing";
-};
-
-export type NarrowResearchReservedDaysErrors = {
-	/**
-	 * The named days are no longer reserved. Nothing changed.
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type NarrowResearchReservedDaysError =
-	NarrowResearchReservedDaysErrors[keyof NarrowResearchReservedDaysErrors];
-
-export type NarrowResearchReservedDaysResponses = {
-	/**
-	 * Changed
-	 */
-	204: void;
-};
-
-export type NarrowResearchReservedDaysResponse =
-	NarrowResearchReservedDaysResponses[keyof NarrowResearchReservedDaysResponses];
-
-export type CloseResearchDisclosureData = {
-	body: CloseResearchDisclosure;
-	path: {
-		datasetId: string;
-	};
-	query?: never;
-	url: "/admin/research-disclosures/{datasetId}/closure";
-};
-
-export type CloseResearchDisclosureErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CloseResearchDisclosureError =
-	CloseResearchDisclosureErrors[keyof CloseResearchDisclosureErrors];
-
-export type CloseResearchDisclosureResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
-export type RecordResearchRemovalsData = {
-	body: RecordResearchRemovals;
-	path: {
-		datasetId: string;
-	};
-	query?: never;
-	url: "/admin/research-disclosures/{datasetId}/removal-receipts";
-};
-
-export type RecordResearchRemovalsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RecordResearchRemovalsError =
-	RecordResearchRemovalsErrors[keyof RecordResearchRemovalsErrors];
-
-export type RecordResearchRemovalsResponses = {
-	/**
-	 * OK
-	 */
-	200: ResearchRemovalReceipt;
-};
-
-export type RecordResearchRemovalsResponse =
-	RecordResearchRemovalsResponses[keyof RecordResearchRemovalsResponses];
-
 export type AdminGetRestoreBarrierData = {
 	body?: never;
 	path?: never;
@@ -21433,6 +21132,29 @@ export type ExchangeMcpTokenResponses = {
 
 export type ExchangeMcpTokenResponse = ExchangeMcpTokenResponses[keyof ExchangeMcpTokenResponses];
 
+export type ConfirmEmailUnsubscribeData = {
+	body?: never;
+	path: {
+		token: string;
+	};
+	query?: never;
+	url: "/notifications/unsubscribe/{token}";
+};
+
+export type ConfirmEmailUnsubscribeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ConfirmEmailUnsubscribeError =
+	ConfirmEmailUnsubscribeErrors[keyof ConfirmEmailUnsubscribeErrors];
+
 export type UnsubscribeEmailData = {
 	body?: {
 		"List-Unsubscribe": string;
@@ -21459,9 +21181,9 @@ export type UnsubscribeEmailError = UnsubscribeEmailErrors[keyof UnsubscribeEmai
 
 export type UnsubscribeEmailResponses = {
 	/**
-	 * Subscription disabled, or token no longer applicable
+	 * OK
 	 */
-	204: void;
+	200: EmailUnsubscribeResult;
 };
 
 export type UnsubscribeEmailResponse = UnsubscribeEmailResponses[keyof UnsubscribeEmailResponses];
@@ -24694,7 +24416,7 @@ export type ListTestCasesResponses = {
 export type ListTestCasesResponse = ListTestCasesResponses[keyof ListTestCasesResponses];
 
 export type SaveTestCaseData = {
-	body: StartTrialRequest;
+	body: SaveCaseRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -24798,6 +24520,41 @@ export type SetTestCaseExpectationResponses = {
 
 export type SetTestCaseExpectationResponse =
 	SetTestCaseExpectationResponses[keyof SetTestCaseExpectationResponses];
+
+export type EditTestCaseNoteData = {
+	body: CaseNote;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note";
+};
+
+export type EditTestCaseNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EditTestCaseNoteError = EditTestCaseNoteErrors[keyof EditTestCaseNoteErrors];
+
+export type EditTestCaseNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: SavedCase;
+};
+
+export type EditTestCaseNoteResponse = EditTestCaseNoteResponses[keyof EditTestCaseNoteResponses];
 
 export type GetWorkflowTestReportData = {
 	body?: never;
@@ -33949,151 +33706,6 @@ export type StartPracticeTrialResponses = {
 
 export type StartPracticeTrialResponse =
 	StartPracticeTrialResponses[keyof StartPracticeTrialResponses];
-
-export type ListPracticeCasesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practice-trials/cases";
-};
-
-export type ListPracticeCasesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPracticeCasesError = ListPracticeCasesErrors[keyof ListPracticeCasesErrors];
-
-export type ListPracticeCasesResponses = {
-	/**
-	 * OK
-	 */
-	200: CursorPageDtoSavedCase;
-};
-
-export type ListPracticeCasesResponse =
-	ListPracticeCasesResponses[keyof ListPracticeCasesResponses];
-
-export type SavePracticeCaseData = {
-	body: SaveCaseRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/cases";
-};
-
-export type SavePracticeCaseErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SavePracticeCaseError = SavePracticeCaseErrors[keyof SavePracticeCaseErrors];
-
-export type SavePracticeCaseResponses = {
-	/**
-	 * Created
-	 */
-	201: SavedCase;
-};
-
-export type SavePracticeCaseResponse = SavePracticeCaseResponses[keyof SavePracticeCaseResponses];
-
-export type DeletePracticeCaseData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		caseRef: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}";
-};
-
-export type DeletePracticeCaseErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeletePracticeCaseError = DeletePracticeCaseErrors[keyof DeletePracticeCaseErrors];
-
-export type DeletePracticeCaseResponses = {
-	/**
-	 * No Content
-	 */
-	204: void;
-};
-
-export type DeletePracticeCaseResponse =
-	DeletePracticeCaseResponses[keyof DeletePracticeCaseResponses];
-
-export type EditPracticeCaseNoteData = {
-	body: CaseNote;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		caseRef: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note";
-};
-
-export type EditPracticeCaseNoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type EditPracticeCaseNoteError =
-	EditPracticeCaseNoteErrors[keyof EditPracticeCaseNoteErrors];
-
-export type EditPracticeCaseNoteResponses = {
-	/**
-	 * OK
-	 */
-	200: SavedCase;
-};
-
-export type EditPracticeCaseNoteResponse =
-	EditPracticeCaseNoteResponses[keyof EditPracticeCaseNoteResponses];
 
 export type StartPracticeComparisonData = {
 	body: ComparisonRequest;

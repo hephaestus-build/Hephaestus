@@ -238,9 +238,6 @@ export const zAuthEventEventType = z.enum([
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_USAGE_CHANGED",
-	"RESEARCH_DATASET_RELEASED",
-	"RESEARCH_REMOVAL_RECORDED",
-	"RESEARCH_RESERVED_DAYS_CHANGED",
 	"MCP_CLIENT_APPROVED",
 	"MCP_CLIENT_REFUSED",
 	"MCP_CLIENT_REVOKED",
@@ -1269,7 +1266,7 @@ export const zEdit = z.object({
 	workflow: z.string().regex(/[a-z0-9][a-z0-9-]{0,63}/),
 });
 
-export const zEmailDeliveryResultOutcome = z.enum([
+export const zEmailOutcome = z.enum([
 	"SENT",
 	"EXPIRED",
 	"NOT_CONFIGURED",
@@ -1289,8 +1286,15 @@ export const zEmailTestRequest = z.object({
 
 export const zEmailTestResponse = z.object({
 	messageId: z.string().optional(),
-	outcome: zEmailDeliveryResultOutcome,
+	outcome: zEmailOutcome,
 	to: z.string().optional(),
+});
+
+/**
+ * Only an active link changes a choice. Expired, unknown and used links have the same result.
+ */
+export const zEmailUnsubscribeResult = z.object({
+	disabled: z.boolean().optional(),
 });
 
 export const zEmergencyGrant = z.object({
@@ -4095,6 +4099,7 @@ export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DE
  * Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
  */
 export const zExternalDelivery = z.object({
+	addedAfterConfirmation: z.boolean(),
 	handler: zPersonDataCopyHandler,
 	locator: z.string(),
 	workspaceId: z.int(),
@@ -5070,10 +5075,6 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	upstreamModelId: z.string().min(0).max(256),
 });
 
-export const zRecordResearchRemovals = z.object({
-	participantKeys: z.array(z.string().min(1)).min(1),
-});
-
 export const zRecoverPasskeyRequest = z.object({
 	code: z.string().min(0).max(256),
 });
@@ -5135,16 +5136,6 @@ export const zReleaseCheckStatus = z.string();
 export const zReleaseProviderResourceCleanupRequest = z.object({
 	confirmedGone: z.boolean(),
 	identityHash: z.string().regex(/[a-f0-9]{64}/),
-});
-
-export const zReleaseResearchDataset = z.object({
-	firstDay: z.iso.date().pipe(z.coerce.date()),
-	lastDay: z.iso.date().pipe(z.coerce.date()),
-	useUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	workspaceId: z
-		.string()
-		.min(1)
-		.regex(/[1-9][0-9]{0,18}/),
 });
 
 export const zRemoveCheckMarkRequest = z.object({
@@ -5235,70 +5226,6 @@ export const zResearchConsent = z.object({
 	granted: z.boolean(),
 	noticeVersion: z.string(),
 	researchOrganization: z.string().optional(),
-});
-
-/**
- * UTC days, the last one included.
- */
-export const zResearchDays = z.object({
-	firstDay: z.iso.date().pipe(z.coerce.date()).optional(),
-	lastDay: z.iso.date().pipe(z.coerce.date()),
-});
-
-export const zNarrowResearchReservedDays = z.object({
-	keep: z.array(zResearchDays).min(0).max(100),
-	reserved: zResearchDays,
-	workspaceId: z
-		.string()
-		.min(1)
-		.regex(/[1-9][0-9]{0,18}/),
-});
-
-export const zResearchDisclosureClosure = z.enum(["DESTROYED", "ANONYMIZED"]);
-
-export const zCloseResearchDisclosure = z.object({
-	closure: zResearchDisclosureClosure,
-});
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zResearchDisclosureSubjectRemovalReason = z.string();
-
-export const zResearchRemovalObligation = z.object({
-	participantKey: z.string(),
-	reason: zResearchDisclosureSubjectRemovalReason,
-	requiredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zResearchRemovalDisclosure = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	datasetId: z.string(),
-	removals: z.array(zResearchRemovalObligation),
-	useExpired: z.boolean(),
-	useUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	workspaceId: z.string(),
-});
-
-export const zResearchRemovalReceipt = z.object({
-	recorded: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zResearchReservedDays = z.object({
-	datasetId: z.string().optional(),
-	days: zResearchDays,
-	workspaceId: z.string(),
-});
-
-export const zReserveResearchDays = z.object({
-	days: zResearchDays,
-	workspaceId: z
-		.string()
-		.min(1)
-		.regex(/[1-9][0-9]{0,18}/),
 });
 
 export const zResetPracticeRequest = z.object({
@@ -7482,11 +7409,14 @@ export const zTrialProblem = z.object({
 	summary: z.string(),
 });
 
+export const zTrialReviewsDetailWithheldReason = z.enum(["SOURCE_REMOVED", "ACCESS_REQUIRED"]);
+
 /**
  * What a trial's practice found, as admission accepted it. No check records it.
  */
 export const zTrialOutcome = z.object({
 	citations: z.array(zTrialCitation),
+	detailWithheldReason: zTrialReviewsDetailWithheldReason.optional(),
 	explanation: z.string(),
 	notRead: z.string().optional(),
 	outcome: zCheckOutcome,
@@ -9799,14 +9729,6 @@ export const zSavedCase = z.object({
 });
 
 /**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoSavedCase = z.object({
-	content: z.array(zSavedCase),
-	nextCursor: z.string().optional(),
-});
-
-/**
  * One test of each version on the same saved work, in the order of the request.
  */
 export const zPracticeComparison = z.object({
@@ -9963,6 +9885,9 @@ export const zTestCase = z.object({
 	itemId: z.string(),
 	itemVersion: z.string(),
 	limitations: z.array(z.string()),
+	note: z.string().optional(),
+	noteEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	noteWithheldReason: z.string().optional(),
 	reference: zProviderReference,
 });
 

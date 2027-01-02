@@ -7,7 +7,7 @@ import { listTestCasesResponseTransformer } from "../transformers.gen";
 import type { ListTestCasesData, ListTestCasesErrors, ListTestCasesResponses } from "../types.gen";
 
 /**
- * List the test cases that you saved in this workspace
+ * List your saved cases
  */
 export const listTestCases = <ThrowOnError extends boolean = false>(
 	options: Options<ListTestCasesData, ThrowOnError>,
