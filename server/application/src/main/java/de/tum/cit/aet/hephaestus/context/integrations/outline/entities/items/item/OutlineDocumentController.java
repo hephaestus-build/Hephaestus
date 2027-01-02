@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.it
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineInsightsDTO.OutlineDocumentRowDTO;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;

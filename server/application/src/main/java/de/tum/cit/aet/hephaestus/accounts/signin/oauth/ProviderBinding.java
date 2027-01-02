@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderClientRegistrationRepository;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.function.Supplier;

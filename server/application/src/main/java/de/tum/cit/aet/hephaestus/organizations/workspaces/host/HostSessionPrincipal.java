@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 

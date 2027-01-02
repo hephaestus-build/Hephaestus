@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.account.access;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;

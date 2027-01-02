@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

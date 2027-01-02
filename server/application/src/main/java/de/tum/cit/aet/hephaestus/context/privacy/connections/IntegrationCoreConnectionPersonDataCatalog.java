@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccoun
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasedNamespaces;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -24,6 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ActorPlaces places;
     private final List<ProviderPersonLookup> people;
     private final IdentityProviderLookup providers;
     private final WorkspaceNamespaceErasure workspaces;
@@ -36,23 +39,27 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
         return List.of(
                 new InstallationAccountPersonDataStore(
                         mapper, people, providers, workspaces, sources, connections, namespaces),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "oauth_state_nonce",
-                        "oauth_state_nonce",
-                        "t.actor_account_id=:account",
-                        "workspace_id,kind,issued_at,consumed_at,actor_account_id",
-                        "nonce",
-                        ""),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "connection_audit",
-                        "connection_audit",
-                        "t.actor_account_id = :account",
-                        "id,connection_id,event_type,from_state,to_state,actor_kind,actor_ref,actor_account_id,correlation_id,detail,occurred_at",
-                        "id",
-                        "actor_account_id=NULL,actor_ref=NULL,detail=NULL"));
+                ActorStore.inOrganizations(
+                        places,
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "oauth_state_nonce",
+                                "oauth_state_nonce",
+                                "t.actor_account_id=:account",
+                                "workspace_id,kind,issued_at,consumed_at,actor_account_id",
+                                "nonce",
+                                "")),
+                ActorStore.inOrganizations(
+                        places,
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "connection_audit",
+                                "connection_audit",
+                                "t.actor_account_id = :account",
+                                "id,connection_id,event_type,from_state,to_state,actor_kind,actor_ref,actor_account_id,correlation_id,detail,occurred_at",
+                                "id",
+                                "actor_account_id=NULL,actor_ref=NULL,detail=NULL")));
     }
 }

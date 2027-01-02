@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWord
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -70,6 +71,7 @@ class ReviewOperationPrivacyDatabaseTest {
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class),
+                new InPlaceActorPlaces(jdbc),
                 mock(ErasedPlanWords.class));
         var stores = catalog.contributors().stream()
                 .filter(store ->

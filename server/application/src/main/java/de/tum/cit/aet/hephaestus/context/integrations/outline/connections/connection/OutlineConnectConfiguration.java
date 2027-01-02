@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistration;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider;

@@ -128,7 +128,7 @@ A passkey policy or personal protection can still require separate confirmation.
 
 An *installed client* — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
 so it signs in to a session of its own. [ADR 0048](decisions/0048-installed-clients-sign-in-with-a-pkce-handoff.md)
-records the decision and the options it rejected; `accounts.sessions.clientsession` implements it.
+records the decision and the options it rejected; `accounts.signin.clientsession` implements it.
 
 ```mermaid
 sequenceDiagram

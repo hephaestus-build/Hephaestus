@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningState;
 import de.tum.cit.aet.hephaestus.learning.material.dto.CompetencyDTO;

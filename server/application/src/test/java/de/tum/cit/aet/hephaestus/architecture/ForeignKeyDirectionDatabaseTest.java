@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,15 +24,21 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A new foreign key points to a table of the same module or a lower one, in the order of {@link ServerParts}. A
- * reference to a higher module is a plain id with no foreign key. Every table has an owner module, so a table without an
+ * tenancy key identifies the organization or workspace of the row and does not permit access to its table. Every table has an owner module, so a table without an
  * entity is registered in {@link TableOwners#NATIVE_TABLES}.
  */
 @Tag("database")
 class ForeignKeyDirectionDatabaseTest {
     private static final String FOREIGN_KEYS =
             """
-            SELECT c.conname,""" + OwnSchemas.name("src") + """
+            SELECT""" + OwnSchemas.name("src") + """
             ,""" + OwnSchemas.name("dst") + """
+            , ARRAY(
+                SELECT quote_ident(s.attname) || '=' || quote_ident(d.attname)
+                FROM unnest(c.conkey, c.confkey) WITH ORDINALITY AS pair(src_col, dst_col, position)
+                JOIN pg_attribute s ON s.attrelid=c.conrelid AND s.attnum=pair.src_col
+                JOIN pg_attribute d ON d.attrelid=c.confrelid AND d.attnum=pair.dst_col
+                ORDER BY pair.position)
             FROM pg_constraint c
             JOIN pg_class src ON src.oid = c.conrelid JOIN pg_class dst ON dst.oid = c.confrelid
             WHERE c.contype = 'f' AND c.connamespace IN""" + OwnSchemas.OIDS + """
@@ -92,9 +99,7 @@ class ForeignKeyDirectionDatabaseTest {
                     triggers.computeIfAbsent(rows.getString(1), table -> new TreeSet<>())
                             .add(rows.getString(2));
             }
-            try (var rows = statement.executeQuery(FOREIGN_KEYS)) {
-                while (rows.next()) keys.add(new ServerParts.Use(rows.getString(2), rows.getString(3)));
-            }
+            keys.addAll(moduleKeys(statement));
         }
         var modules = ServerParts.read();
         var uses = new TreeMap<String, Set<ServerParts.Use>>(TableUses.inFunctions(
@@ -127,6 +132,55 @@ class ForeignKeyDirectionDatabaseTest {
             all.check(() -> LegacyBoundaryBaseline.assertMatches(
                     "server-database", TableUses.violations(TableUses.refused(uses, modules, schema))));
         });
+    }
+
+    /** Compare both ordered column lists. A second key on the same pair of tables can still cross a border. */
+    private static Set<ServerParts.Use> moduleKeys(Statement statement) throws SQLException {
+        var keys = new HashSet<ServerParts.Use>();
+        try (var rows = statement.executeQuery(FOREIGN_KEYS)) {
+            while (rows.next()) {
+                String target = rows.getString(2);
+                var columns = List.of((String[]) rows.getArray(3).getArray());
+                boolean tenancy = switch (target) {
+                    case "organization" -> columns.equals(List.of("organization_id=id"));
+                    case "workspace" ->
+                        columns.equals(List.of("workspace_id=id"))
+                                || columns.equals(List.of("organization_id=organization_id", "workspace_id=id"));
+                    default -> false;
+                };
+                if (!tenancy) keys.add(new ServerParts.Use(rows.getString(1), target));
+            }
+        }
+        return keys;
+    }
+
+    @Test
+    void shouldRecognizeOnlyTheKeysThatIdentifyTheTenant() throws SQLException {
+        var database = PostgreSQLTestContainer.createDatabase("tenancy_key_fixture");
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE organization (id bigint PRIMARY KEY, code bigint UNIQUE);
+                    CREATE TABLE workspace (id bigint PRIMARY KEY, organization_id bigint, UNIQUE (organization_id, id));
+                    CREATE TABLE history (
+                        organization_id bigint REFERENCES organization(id),
+                        workspace_id bigint REFERENCES workspace(id),
+                        FOREIGN KEY (organization_id, workspace_id) REFERENCES workspace(organization_id, id));
+                    """);
+            assertThat(moduleKeys(statement)).isEmpty();
+            statement.execute("""
+                    ALTER TABLE history ADD COLUMN other_workspace_id bigint REFERENCES workspace(id);
+                    ALTER TABLE history ADD FOREIGN KEY (organization_id) REFERENCES organization(code);
+                    CREATE TABLE wrong_pair (organization_id bigint, owner_id bigint,
+                        FOREIGN KEY (organization_id, owner_id) REFERENCES workspace(organization_id, id));
+                    """);
+            assertThat(moduleKeys(statement))
+                    .containsExactlyInAnyOrder(
+                            new ServerParts.Use("history", "organization"),
+                            new ServerParts.Use("history", "workspace"),
+                            new ServerParts.Use("wrong_pair", "workspace"));
+        }
     }
 
     @Test

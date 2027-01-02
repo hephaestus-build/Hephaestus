@@ -8,10 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -57,6 +58,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** A sign-in gets the account of a stored identity only if the provider's account is not newer than that identity. */
 @ExtendWith(OutputCaptureExtension.class)
 class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     private static final String SUBJECT = "17";
     private static final Instant STORED = Instant.parse("2026-03-01T10:00:00Z");
     private static final String OLDER = "2024-01-05T08:00:00Z";
@@ -432,6 +436,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
                 events,
                 removals,
                 people,
+                absorption,
                 AuthPropertiesFixture.defaults(),
                 firstAdministrator);
         ReflectionTestUtils.setField(bootstrapping, "entityManager", entityManager);

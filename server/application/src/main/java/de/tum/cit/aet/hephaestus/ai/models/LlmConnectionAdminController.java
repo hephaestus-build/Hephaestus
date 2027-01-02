@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

@@ -50,7 +50,6 @@ public class PersonDataService implements AccountErasure {
     private final AccountDeletion accounts;
     private final PlatformTransactionManager transactions;
     private final ObjectMapper mapper;
-    private final JdbcTemplate jdbc;
     private final MeterRegistry meters;
     private final PrivacyJournal journal;
     private final ErasureJournal shipping;
@@ -79,7 +78,6 @@ public class PersonDataService implements AccountErasure {
         this.accounts = accounts;
         this.transactions = transactions;
         this.mapper = mapper;
-        this.jdbc = jdbc;
         this.meters = meters;
         this.journal = journal;
         this.shipping = shipping;
@@ -124,7 +122,7 @@ public class PersonDataService implements AccountErasure {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Snapshot preview(Long administratorId, @Nullable Long accountId, List<PersonIdentity> identities) {
         PersonScope scope = scopes.resolve(accountId, identities);
-        PersonDataRequest request = new PersonDataRequest();
+        PersonDataRequest request = requests.create();
         request.setAdministratorAccountId(administratorId);
         request.setScopeJson(mapper.writeValueAsString(scope));
         requests.saveAndFlush(request);
@@ -177,12 +175,7 @@ public class PersonDataService implements AccountErasure {
         boolean resolved = externalCopiesRemoved || externalCopiesUnconfirmed;
         // Acquire global admission, native keys and accounts before the request row.
         // The unlocked snapshot holds the scope that the request had when it was read; revalidate after locking.
-        var admission = jdbc.query(
-                "SELECT state,scope_json FROM person_data_request WHERE id=?",
-                (rs, row) -> new ErasureAdmission(Objects.requireNonNull(rs.getString(1)), rs.getString(2)),
-                id);
-        if (admission.isEmpty()) throw notFound();
-        var initial = admission.getFirst();
+        var initial = requests.admission(id).orElseThrow(() -> notFound());
         if (initial.state().equals("COMPLETE") || initial.state().equals("ERASING")) {
             shipping.pendingErasureReply(id);
             return;
@@ -238,7 +231,7 @@ public class PersonDataService implements AccountErasure {
             if (resolved || reviewedCopies != null) replies.resolve(id, Set.copyOf(proofs));
             if (resolved)
                 ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
-                        .run(() -> IdentityRestrictionService.recordErasure(
+                        .run(() -> ErasureJournal.recordErasure(
                                 journal,
                                 UUID.randomUUID(),
                                 person,
@@ -269,14 +262,7 @@ public class PersonDataService implements AccountErasure {
             unresolved = refusal;
         }
         if (person.accountId() != null) {
-            Boolean busy = jdbc.queryForObject(
-                    "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE id<>? AND state"
-                            + " IN ('ERASING','FAILED') AND scope_json IS NOT NULL AND"
-                            + " (scope_json::jsonb)->>'accountId'=?)",
-                    Boolean.class,
-                    id,
-                    person.accountId().toString());
-            if (Boolean.TRUE.equals(busy))
+            if (requests.hasOtherErasure(id, person.accountId()))
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
@@ -288,8 +274,6 @@ public class PersonDataService implements AccountErasure {
         if (unresolved != null) ListedCopies.stopped(meters, id, unresolved);
     }
 
-    private record ErasureAdmission(String state, @Nullable String scopeJson) {}
-
     @Transactional(propagation = Propagation.MANDATORY)
     @Nullable
     public PersonRequest admitAccountErasure(long accountId) {
@@ -300,12 +284,7 @@ public class PersonDataService implements AccountErasure {
         PersonScope held = scopes.resolve(accountId, List.of());
         hold.acquire(held.identities());
         var accountStatus = hold.locks().lockStatus(accountId);
-        var active = jdbc.query(
-                """
-                SELECT id FROM person_data_request WHERE state IN ('ERASING','FAILED')
-                AND scope_json IS NOT NULL AND (scope_json::jsonb)->>'accountId'=?
-                ORDER BY created_at FOR UPDATE
-                """, (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)), Long.toString(accountId));
+        var active = requests.lockActive(accountId);
         if (!active.isEmpty()) {
             var id = active.getFirst();
             shipping.pendingErasureReply(id);
@@ -321,7 +300,7 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The connected accounts changed. Try again.");
         }
 
-        var request = new PersonDataRequest();
+        var request = requests.create();
         request.setScopeJson(mapper.writeValueAsString(person));
         var selected = registry.select(scopes.forErasure(person));
         request.setSelectionsJson(mapper.writeValueAsString(selected));
@@ -407,9 +386,7 @@ public class PersonDataService implements AccountErasure {
 
     @Transactional
     public void expirePreviews() {
-        jdbc.update("UPDATE person_data_request SET"
-                + " state='EXPIRED',scope_json=NULL,selections_json=NULL WHERE state='PREVIEW'"
-                + " AND expires_at<CURRENT_TIMESTAMP");
+        requests.expirePreviews();
     }
 
     /**

@@ -9,6 +9,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.util.List;
 import java.util.Set;
@@ -57,7 +58,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldDetectCallsAndMethodReferencesFromAnUnmarkedCaller() {
         var fixture = new ClassFileImporter().importClasses(UnmarkedCaller.class, ControllerCaller.class);
-        assertThat(unauthorizedBindings(fixture)).hasSize(4);
+        assertThat(unauthorizedBindings(fixture)).hasSize(5);
         var violations = noOwnerBinding(getClass().getPackageName())
                 .evaluate(fixture)
                 .getFailureReport()
@@ -72,9 +73,10 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
                 .filter(type -> !type.isAnnotatedWith(OwnerScope.StoredOwnerOperation.class)
                         || type.isMetaAnnotatedWith(Controller.class))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
-                .filter(access -> access.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && Set.of("ofJob", "ofPerson", "ofWorkspaceJob", "inWorkspaceJob", "ofBoardJob")
-                                .contains(access.getName()))
+                .filter(access -> access.getTargetOwner().isAssignableTo(ActorPlaces.class)
+                        || (access.getTargetOwner().isAssignableTo(OwnerScope.class)
+                                && Set.of("ofJob", "ofPerson", "ofWorkspaceJob", "inWorkspaceJob", "ofBoardJob")
+                                        .contains(access.getName())))
                 .map(access -> access.getDescription())
                 .toList();
     }
@@ -84,6 +86,10 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
         void changeOwner(OwnerScope owners, long id) {
             owners.ofJob(id);
             owners.ofWorkspaceJob(id);
+        }
+
+        void visitOtherOrganizations(ActorPlaces places) {
+            places.inOrganizations(organization -> {});
         }
 
         LongConsumer changeOwnerLater(OwnerScope owners) {

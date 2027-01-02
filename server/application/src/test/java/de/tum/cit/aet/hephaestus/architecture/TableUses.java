@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import jakarta.persistence.Entity;
@@ -140,18 +139,16 @@ final class TableUses {
     static final Map<String, String> CONTRACTS = Map.of(
             "scm_credential_is_active", "context",
             "release_artifacts", "context",
-            "audit_silent_stop", "platform",
-            "audit_restore_stop", "platform",
+            "audit_silent_stop", "accounts",
+            "audit_restore_stop", "accounts",
             "withdraw_item_actions", "context",
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
             "delete_owned_moment", "reviews");
 
     /**
-     * Each class that uses a table across the border of the platform, and the table, by kind. Modules can read the tables of
-     * Platform. Only Platform can write them.
+     * A module can read platform tables. Only Platform writes them.
      */
-    static final Map<String, Set<Use>> PLATFORM_USES =
-            Map.of(WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
+    static final Map<String, Set<Use>> PLATFORM_USES = Map.of();
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",

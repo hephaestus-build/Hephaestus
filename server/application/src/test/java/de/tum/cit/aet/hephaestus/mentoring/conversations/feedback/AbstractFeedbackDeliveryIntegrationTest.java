@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
@@ -100,6 +101,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFeedbackIntegrationTest {
+    @Autowired
+    protected VerifiedAccountAbsorption absorption;
+
     @Autowired
     protected FeedbackStoreService store;
 
@@ -381,7 +385,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected void claimAuthor(long claimed, PersonIdentity identity) {
-        people.absorbUnclaimed(verifiedClaim(claimed, developerId, identity));
+        absorption.absorbUnclaimed(verifiedClaim(claimed, developerId, identity));
         developerId = claimed;
         assertThat(current().getDeveloperId()).isEqualTo(claimed);
     }
@@ -396,7 +400,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.org")));
         var identity = new PersonIdentity(
                 Objects.requireNonNull(otherServer.getId()), UUID.randomUUID().toString(), null);
-        people.absorbUnclaimed(verifiedClaim(claimed, unclaimedMember(identity), identity));
+        absorption.absorbUnclaimed(verifiedClaim(claimed, unclaimedMember(identity), identity));
     }
 
     private long unclaimedMember(PersonIdentity identity) {

@@ -131,7 +131,7 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID request(PersonDataRequest.State state, String selections) {
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         request.setSelectionsJson(selections);
         switch (state) {
             case PREVIEW, EXPIRED -> {}

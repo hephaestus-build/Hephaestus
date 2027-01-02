@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.ite
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepositoryRepository;

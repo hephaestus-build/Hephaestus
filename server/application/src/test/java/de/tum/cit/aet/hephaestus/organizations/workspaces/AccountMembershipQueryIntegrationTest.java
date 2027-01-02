@@ -14,7 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.StoredPersonDataRequest;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
@@ -27,8 +29,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
@@ -170,7 +170,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
             identities.saveAndFlush(identity);
         }
         // Erasing through the alias must also restrict the provider row that the account identity names.
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         entityManager.persist(request);
         entityManager.flush();
         var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);

@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -32,6 +32,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Whether somebody among the people of a copy refuses AI, by the account that their identity is linked to. */
 class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     /** The servers and the person of this test alone: the rows of other tests stay. */
     private final String unique = UUID.randomUUID().toString();
 
@@ -156,7 +159,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         account.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
         accounts.saveAndFlush(account);
         assertThat(choices.anyRefusesAi(List.of(gitLab(gitLabUrl)))).isFalse();
-        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, writer));
+        absorption.absorbUnclaimed(verifiedClaim(claimed, unclaimed, writer));
     }
 
     private void status(Identity link, Account.Status status) {

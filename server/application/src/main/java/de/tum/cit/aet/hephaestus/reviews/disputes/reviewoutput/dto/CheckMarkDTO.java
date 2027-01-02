@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.disputes.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

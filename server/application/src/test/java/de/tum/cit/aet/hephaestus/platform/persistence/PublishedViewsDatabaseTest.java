@@ -28,6 +28,11 @@ class PublishedViewsDatabaseTest {
         assertThat(column(first, "SELECT id FROM workspace_directory ORDER BY id"))
                 .containsExactly("978001", "978002");
         assertThat(column(second, "SELECT id FROM workspace_directory")).containsExactly("978101");
+        assertReadOnly(first, "organization_authority");
+        assertThat(column(first, """
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='organization_authority' ORDER BY ordinal_position
+                """)).containsExactly("id", "first_organization");
         assertReadOnly(first, "workspace_directory");
 
         execute(first, """

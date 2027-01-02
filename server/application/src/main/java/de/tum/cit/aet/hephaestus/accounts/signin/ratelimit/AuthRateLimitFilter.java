@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthMetrics;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
-import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;

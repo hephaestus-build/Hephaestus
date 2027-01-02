@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;

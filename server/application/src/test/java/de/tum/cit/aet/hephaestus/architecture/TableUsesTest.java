@@ -183,6 +183,34 @@ class TableUsesTest {
     }
 
     @Test
+    void shouldGiveNoTableOrClassAccessThroughATenancyKey() throws IOException {
+        var modules = ServerParts.read();
+        var schema = new Schema(
+                Map.of(
+                        "organization",
+                        name("organizations.organization"),
+                        "workspace",
+                        name("organizations.workspaces")),
+                Map.of());
+        String caller = name("accounts.audit.History");
+        var statements = TableUses.inSource(
+                Map.of(
+                        caller,
+                        List.of(
+                                "SELECT id FROM organization WHERE id = :organization_id",
+                                "DELETE FROM workspace WHERE id = :workspace_id")),
+                schema);
+        assertThat(sizes(TableUses.refused(statements, modules, schema)))
+                .isEqualTo(Map.of(
+                        "accounts",
+                        Map.of("organizations organization reads", 1, "organizations workspace writes", 1)));
+        assertThat(modules.refuses(new ServerParts.Use(caller, name("organizations.organization.Organization"))))
+                .isTrue();
+        assertThat(modules.refuses(new ServerParts.Use(caller, name("organizations.workspaces.Workspace"))))
+                .isTrue();
+    }
+
+    @Test
     void shouldRefuseDirectAndIndirectReadsOfALowerModule() {
         var modules = MODULES;
         var reader = new ServerParts.Use(name("mentoring.A"), "account");

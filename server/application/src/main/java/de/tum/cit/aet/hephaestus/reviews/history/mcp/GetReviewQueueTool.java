@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.history.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

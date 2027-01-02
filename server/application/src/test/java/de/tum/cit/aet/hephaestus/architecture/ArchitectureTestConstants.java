@@ -40,7 +40,10 @@ public final class ArchitectureTestConstants {
     /** The provider code, and the neutral code that connects, reads and syncs for every provider. */
     static final String[] INTEGRATION_CODE = concat(
             PROVIDER_CODE,
+            BASE_PACKAGE + ".accounts.account.people..",
             BASE_PACKAGE + ".accounts.identities..",
+            BASE_PACKAGE + ".accounts.signin.auth..",
+            BASE_PACKAGE + ".accounts.signin.web..",
             BASE_PACKAGE + ".context.connections..",
             BASE_PACKAGE + ".reviews.triggers.events..",
             BASE_PACKAGE + ".context.queries..",

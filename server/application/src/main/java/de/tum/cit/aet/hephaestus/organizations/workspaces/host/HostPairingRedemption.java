@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountIssuanceHolds.IssuanceHold;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;

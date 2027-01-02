@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataAdminController.Reso
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest.State;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
-import de.tum.cit.aet.hephaestus.platform.privacy.PlatformPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
@@ -33,7 +32,8 @@ class PersonDataAnswers {
         var open = r.getState() == State.FAILED ? PersonDataStoreState.NOT_CONFIRMED : PersonDataStoreState.NOT_DONE;
         var counts = mapper.readValue(r.getCountsJson(), new TypeReference<Map<String, Long>>() {});
         boolean dataFound = counts.entrySet().stream()
-                .anyMatch(store -> store.getValue() > 0 && !store.getKey().equals(PlatformPersonDataCatalog.REQUEST));
+                .anyMatch(
+                        store -> store.getValue() > 0 && !store.getKey().equals(CorePrivacyPersonDataCatalog.REQUEST));
         var stores = counts.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .map(store -> new PersonDataStoreDTO(

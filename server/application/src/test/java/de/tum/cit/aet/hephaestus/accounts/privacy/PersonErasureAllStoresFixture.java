@@ -69,6 +69,7 @@ final class PersonErasureAllStoresFixture {
             "board_feedback",
             "workflow_decision",
             "learning_entry_version",
+            "emergency_access",
             "item_news_head",
             "feedback_plan_problem",
             "feedback_plan",
@@ -297,6 +298,19 @@ final class PersonErasureAllStoresFixture {
                 "UTARGET");
         UUID place = UUID.randomUUID();
         long organization = organizationOf(workspace);
+        row("first_admin", "organization_id", organization, "server_id", person.provider(), "subject", "42");
+        row(
+                "emergency_access",
+                "workspace_id",
+                workspace,
+                "instance_admin_id",
+                account,
+                "reason",
+                CANARY,
+                "started_at",
+                now,
+                "expires_at",
+                Timestamp.from(now.toInstant().plusSeconds(3600)));
         row(
                 "personal_message_place",
                 "organization_id",

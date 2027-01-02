@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
@@ -60,6 +61,9 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     @Autowired
     private PeopleRegistryService people;
 
@@ -176,7 +180,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         rosterMember.setHidden(true);
         rosterMember.setReviewSelected(true);
         memberships.saveAndFlush(rosterMember);
-        people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+        absorption.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
         assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
         var merged = memberships
                 .findById(new Membership.Id(workspace.getId(), targetId))
@@ -248,7 +252,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 Future<?> claim =
                         executor.submit(OrganizationJobs.capture(() -> template.executeWithoutResult(status -> {
                             claimBackend.set(backend());
-                            people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+                            absorption.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
                         })));
                 awaitBlockedBy(claimBackend, holderBackend.get(), claim);
                 assertThat(jdbc.queryForList(
@@ -308,7 +312,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 finding.requireProblemId(),
                 finding.getId(),
                 "retained-copy");
-        people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+        absorption.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
 
         assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
 
@@ -356,7 +360,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var joined = answered(ws, connection, sourceId);
         var foreign = answered(ws, connection, strangerId);
 
-        people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+        absorption.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
 
         assertThat(places.find(ws, targetId, own)).isPresent();
         assertThat(places.find(ws, targetId, joined)).isPresent();
@@ -422,7 +426,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             for (long targetId : new long[] {firstId, secondId}) {
                 attempts.add(executor.submit(OrganizationJobs.captureCall(() -> {
                     start.await();
-                    people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+                    absorption.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
                     return targetId;
                 })));
             }
@@ -455,7 +459,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         long secondId = people.ensureHuman(second, "Second").requireAccountId();
         people.claim(first);
         people.claim(second);
-        assertThatThrownBy(() -> people.absorbUnclaimed(verifiedClaim(firstId, secondId, second)))
+        assertThatThrownBy(() -> absorption.absorbUnclaimed(verifiedClaim(firstId, secondId, second)))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(identities.findByAccount_Id(firstId)).hasSize(1);
         assertThat(identities.findByAccount_Id(secondId)).hasSize(1);

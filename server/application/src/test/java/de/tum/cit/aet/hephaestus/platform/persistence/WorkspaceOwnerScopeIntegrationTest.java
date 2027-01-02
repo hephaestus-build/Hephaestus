@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -26,14 +29,19 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
+    private ActorPlaces places;
+
+    @Autowired
     private PlatformTransactionManager transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
 
-    private long account() {
-        return fixtureSql.read(
-                rows -> Objects.requireNonNull(rows.queryForObject("SELECT min(id) FROM account", Long.class)));
+    private static long account() {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                        INSERT INTO account(organization_id,display_name)
+                        SELECT id,'Sam' FROM organization WHERE first_organization RETURNING id
+                        """, Long.class));
     }
 
     @Test
@@ -79,6 +87,48 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             owners.ofBoardJob(11, 15);
             assertThatThrownBy(() -> owners.inWorkspaceJob(12, () -> {})).isInstanceOf(IllegalStateException.class);
         });
+    }
+
+    @Test
+    void shouldVisitEveryOrganizationOnlyForAnAccountOfTheFirst() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long first = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM organization WHERE first_organization", Long.class));
+        long second = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO organization(host,name) VALUES ('visits.example.test','Course') RETURNING id",
+                Long.class));
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            long account = account();
+            owners.ofPerson(account, List.of());
+            String bound = "SELECT current_organization() || ':' || current_owner_account() || ':'"
+                    + " || current_setting('hephaestus.owner_person')";
+            var before = jdbc.queryForObject(bound, String.class);
+            var visited = new ArrayList<Long>();
+            places.inOrganizations(organization -> {
+                visited.add(organization);
+                assertThat(jdbc.queryForObject("SELECT current_organization()", Long.class))
+                        .isEqualTo(organization);
+                assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class))
+                        .isNull();
+            });
+            assertThat(visited).containsExactly(first, second);
+            assertThat(jdbc.queryForObject(bound, String.class)).isEqualTo(before);
+        });
+        // Under the binding of the person this query finds no rows, and the erasure would take that for success.
+        assertThatThrownBy(() -> transaction.executeWithoutResult(
+                        status -> places.inOrganizations(organization -> jdbc.queryForObject(
+                                "SELECT count(*) FROM emergency_access WHERE workspace_id > 0", Long.class))))
+                .hasStackTraceContaining("no workspace is bound");
+        new OrganizationContext(second, "visits.example.test", false)
+                .fromFirstHost()
+                .call(() -> transaction.execute(status -> {
+                    var visited = new ArrayList<Long>();
+                    places.inOrganizations(visited::add);
+                    assertThat(visited).containsExactly(second);
+                    return true;
+                }));
     }
 
     @Test

@@ -1,17 +1,22 @@
 package de.tum.cit.aet.hephaestus.context.privacy.sync;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PersonInDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -22,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ActorPlaces places;
     private final List<PersonInDelivery> deliveries;
 
     @Override
@@ -44,21 +50,40 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
                         "id,workspace_id,provider,state,error_class,unanswered,received_at,ended_at",
                         ""),
                 // The account that replayed a failed event. The event stays; only the attribution goes.
-                eventStore(
-                        "provider_event_replay",
-                        "t.replayed_by = :account",
-                        "id,workspace_id,provider,state,replayed_at,replayed_by",
-                        "replayed_by=NULL"),
+                ActorStore.inOrganizations(
+                        places,
+                        eventStore(
+                                "provider_event_replay",
+                                "t.replayed_by = :account",
+                                "id,workspace_id,provider,state,replayed_at,replayed_by",
+                                "replayed_by=NULL")),
                 // The account that closed a failed event. The reason and the time stay.
-                eventStore(
-                        "provider_event_closure",
-                        "t.closed_by = :account",
-                        "id,workspace_id,provider,state,closed_at,close_reason,closed_by",
-                        "closed_by=NULL"));
+                ActorStore.inOrganizations(
+                        places,
+                        eventStore(
+                                "provider_event_closure",
+                                "t.closed_by = :account",
+                                "id,workspace_id,provider,state,closed_at,close_reason,closed_by",
+                                "closed_by=NULL")));
     }
 
-    private PersonDataContributor eventStore(String store, String predicate, String columns, String redaction) {
+    private PersonDataCatalog.Store eventStore(String store, String predicate, String columns, String redaction) {
         return new LiveJdbcPersonDataStore(jdbc, mapper, store, "provider_event", predicate, columns, "id", redaction) {
+            // Another admin can replay or close the event after the selection.
+            @Override
+            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                return redaction.isEmpty()
+                        ? super.export(selection, frozenScope)
+                        : exportMatchingScope(selection, frozenScope);
+            }
+
+            @Override
+            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                return redaction.isEmpty()
+                        ? super.erase(selection, frozenScope)
+                        : eraseSelectedStillMatching(selection, frozenScope);
+            }
+
             @Override
             protected String eraseStatement(String where) {
                 // A disconnect can hold the same events. Both erasures take them in id order.

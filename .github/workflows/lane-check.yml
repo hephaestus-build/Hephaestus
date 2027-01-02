@@ -1,0 +1,113 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (land)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  strict:
+    name: Strict compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      - name: Compile with Error Prone and NullAway
+        working-directory: server
+        run: ./gradlew :application:compileTestJava -x :application:processResources --continue
+  tests:
+    name: The whole server starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Start it in one integration test
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:integrationTest --tests de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn
+  generate:
+    name: Generated files
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Specification, clients and configuration reference
+        run: |
+          (cd server && ./gradlew :application:bootJar -PcompileAnalysis=false)
+          jars=(server/application/build/libs/hephaestus-application-*.jar)
+          for jar in "${jars[@]}"; do [[ $jar =~ -(sources|javadoc)\.jar$ ]] || export HEPHAESTUS_APPLICATION_JAR="$PWD/$jar"; done
+          vp run generate:api
+          vp run generate:configuration-reference
+      - name: Migration chain, schema drift and table diagrams
+        run: |
+          for name in POSTGRES_PASSWORD SPRING_LIQUIBASE_PASSWORD SPRING_DATASOURCE_PASSWORD; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            export "$name=$value"
+          done
+          docker run -d --name postgres-db -e POSTGRES_DB=hephaestus -e POSTGRES_PASSWORD -e POSTGRES_USER=root -p 5432:5432 hephaestus-postgres:ci
+          node scripts/wait-for-postgres.ts postgres-db
+          node scripts/setup-database-roles.ts postgres-db hephaestus
+          vp run db:check-drift
+          vp run db:generate-erd-docs
+      - name: Patch of the generated files
+        run: |
+          git add -A -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api docs/admin/configuration-reference.mdx docs/admin/_configuration-reference docs/contributor/erd
+          git diff --cached --binary --full-index HEAD > generated.patch
+          git diff --cached --stat HEAD
+      - uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: generated-reports
+          path: generated.patch
+          retention-days: 3
+          if-no-files-found: error

@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthSessionService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.AccessTokenAdmission;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthSessionService;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.AccessTokenAdmission;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;

@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class PersonDataErasureHold {
 
-    private final IdentityRestrictionService suppression;
+    private final IdentitySuppression suppression;
     private final ErasureLocks locks;
     private final PersonDataCopyFence copies;
     private final AdministratorWorkspaceHold administratorWorkspaces;

@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailab
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.CommandPublication;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
@@ -351,6 +352,12 @@ class ConnectionsStartsAloneIntegrationTest {
         @Bean
         Erasures erasures() {
             return new Erasures(new CopyOnWriteArrayList<>());
+        }
+
+        /** Reviews names the event of its stored commands, and it does not start here. */
+        @Bean
+        CommandPublication reviewCommand() {
+            return new CommandPublication(Object.class);
         }
 
         /** The folder of the inbox registers these stores as rows of Connections, and it does not start here. */

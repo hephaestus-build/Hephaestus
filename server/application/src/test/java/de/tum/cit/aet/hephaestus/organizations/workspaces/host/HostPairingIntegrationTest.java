@@ -10,9 +10,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.SessionRevocation;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.Pkce;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.SessionRevocation;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.Pkce;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostSessionDTO;

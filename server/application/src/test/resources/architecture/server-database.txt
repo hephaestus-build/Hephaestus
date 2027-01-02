@@ -1,5 +1,4 @@
 # debt: shrink-only
 llm_usage_event -> reviews review key | ai
-mcp_client_grant -> organizations workspace key | accounts
 membership -> accounts account database-writes | Organizations
 membership -> plans mentoring_plan_person database-writes | Organizations
