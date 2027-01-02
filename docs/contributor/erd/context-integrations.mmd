@@ -83,6 +83,7 @@ erDiagram
     GitActorAccount {
         BIGINT id PK
         BIGINT actor_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BIGINT user_id FK
         VARCHAR(16) source "NOT NULL"
         TIMESTAMPTZ since "NOT NULL"
@@ -153,7 +154,7 @@ erDiagram
         BIGINT native_id UK "NOT NULL"
         VARCHAR(2048) historical_backfill_sync_error
         VARCHAR(2048) recent_sync_error
-        JSONB generated_paths "NOT NULL"
+        ARRAY generated_paths "NOT NULL"
         TIMESTAMPTZ unavailable_retry_at
         TIMESTAMPTZ unavailable_since
         INTEGER backfill_repair_provider_count
@@ -550,7 +551,7 @@ erDiagram
         BIGINT native_id UK "NOT NULL"
         VARCHAR(2048) historical_backfill_sync_error
         VARCHAR(2048) recent_sync_error
-        JSONB generated_paths "NOT NULL"
+        ARRAY generated_paths "NOT NULL"
         TIMESTAMPTZ unavailable_retry_at
         TIMESTAMPTZ unavailable_since
         INTEGER backfill_repair_provider_count

@@ -304,7 +304,7 @@ erDiagram
 
     ReviewScopeRepository {
         BIGINT workspace_id PK,FK
-        JSONB base_branches "NOT NULL"
+        ARRAY base_branches "NOT NULL"
         BIGINT item_id PK,FK
     }
 

@@ -230,8 +230,6 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_DELETED",
 	"MENTORING_CHANGED",
 	"REVIEWS_CHANGED",
-	"SILENT_MODE_CHANGED",
-	"EMERGENCY_STOP_CHANGED",
 	"RESTORE_CHECKS_STOPPED",
 	"RESTORE_HOLD_RAISED",
 	"RESTORE_HOLD_CONFIRMED",
@@ -1275,7 +1273,7 @@ export const zEmailDeliveryResultOutcome = z.enum([
 	"SENT",
 	"EXPIRED",
 	"NOT_CONFIGURED",
-	"SILENT_MODE",
+	"RESTORE_HOLD",
 	"NO_RECIPIENT",
 	"UNSUBSCRIBED",
 	"INVALID_ADDRESS",
@@ -1304,12 +1302,6 @@ export const zEmergencyGrant = z.object({
 	reason: z.string().optional(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	workspaceId: z.int(),
-});
-
-export const zEmergencyStop = z.object({
-	engaged: z.boolean(),
-	etag: z.string(),
-	stoppedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 export const zEmergencyVisit = z.object({
@@ -5417,12 +5409,14 @@ export const zCursorPageDtoRestoreSend = z.object({
 
 export const zRestoreBarrier = z.object({
 	counts: z.array(zRestoreOutcomeCount),
+	expiredEmails: z.int(),
 	heldSince: z.string().optional(),
 	liftCounts: z.array(zRestoreOutcomeCount).optional(),
 	liftedAt: z.string().optional(),
 	sends: zCursorPageDtoRestoreSend,
 	someNotListed: z.boolean(),
 	state: zRestoreBarrierState,
+	waitingSecurityEmails: z.int(),
 });
 
 export const zReviewAudience = z.enum(["OPERATIONAL", "BOARD", "PERSONAL"]);
@@ -6693,17 +6687,6 @@ export const zOfferedLearning = z.object({
 });
 
 /**
- * Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.
- */
-export const zSilentMode = z.object({
-	changedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	changedByAccountId: z.int().optional(),
-	engaged: z.boolean(),
-	etag: z.string(),
-	reason: z.string().optional(),
-});
-
-/**
  * A channel that Hephaestus reads and in which you can read threads
  */
 export const zSlackChannel = z.object({
@@ -7836,11 +7819,6 @@ export const zUpdatePublicUsagePolicy = z.object({
 
 export const zUpdateReviewBatchStatusRequest = z.object({
 	status: zReviewBatchStatus,
-});
-
-export const zUpdateSilentModeRequest = z.object({
-	engaged: z.boolean(),
-	reason: z.string().min(0).max(500).optional(),
 });
 
 export const zUpdateSlackUserPreferencesRequest = z.object({

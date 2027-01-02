@@ -10,13 +10,11 @@ import type {
 	AdminCreateLoginProviderResponse,
 	AdminDeliverPersonDataResponse,
 	AdminErasePersonDataResponse,
-	AdminGetEmergencyStopResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
 	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
 	AdminGetRestoreBarrierResponse,
-	AdminGetSilentModeResponse,
 	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
@@ -27,14 +25,11 @@ import type {
 	AdminListLoginProvidersResponse,
 	AdminListWorkspacesResponse,
 	AdminPreviewPersonDataResponse,
-	AdminReleaseEmergencyStopResponse,
-	AdminTurnOnEmergencyStopResponse,
 	AdminUpdateLlmConnectionResponse,
 	AdminUpdateLlmModelPriceResponse,
 	AdminUpdateLlmModelResponse,
 	AdminUpdateLlmModelSharingResponse,
 	AdminUpdateLoginProviderResponse,
-	AdminUpdateSilentModeResponse,
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	BindPracticeGroupResponse,
@@ -868,34 +863,6 @@ export const adminGetRestoreBarrierResponseTransformer = async (
 	return data;
 };
 
-const emergencyStopSchemaResponseTransformer = (data: any) => {
-	if (data.stoppedAt) {
-		data.stoppedAt = new Date(data.stoppedAt);
-	}
-	return data;
-};
-
-export const adminReleaseEmergencyStopResponseTransformer = async (
-	data: any,
-): Promise<AdminReleaseEmergencyStopResponse> => {
-	data = emergencyStopSchemaResponseTransformer(data);
-	return data;
-};
-
-export const adminGetEmergencyStopResponseTransformer = async (
-	data: any,
-): Promise<AdminGetEmergencyStopResponse> => {
-	data = emergencyStopSchemaResponseTransformer(data);
-	return data;
-};
-
-export const adminTurnOnEmergencyStopResponseTransformer = async (
-	data: any,
-): Promise<AdminTurnOnEmergencyStopResponse> => {
-	data = emergencyStopSchemaResponseTransformer(data);
-	return data;
-};
-
 const publicAddressSchemaResponseTransformer = (data: any) => {
 	if (data.confirmedAt) {
 		data.confirmedAt = new Date(data.confirmedAt);
@@ -921,27 +888,6 @@ export const adminHoldProviderChangesResponseTransformer = async (
 	data: any,
 ): Promise<AdminHoldProviderChangesResponse> => {
 	data = publicAddressSchemaResponseTransformer(data);
-	return data;
-};
-
-const silentModeSchemaResponseTransformer = (data: any) => {
-	if (data.changedAt) {
-		data.changedAt = new Date(data.changedAt);
-	}
-	return data;
-};
-
-export const adminGetSilentModeResponseTransformer = async (
-	data: any,
-): Promise<AdminGetSilentModeResponse> => {
-	data = silentModeSchemaResponseTransformer(data);
-	return data;
-};
-
-export const adminUpdateSilentModeResponseTransformer = async (
-	data: any,
-): Promise<AdminUpdateSilentModeResponse> => {
-	data = silentModeSchemaResponseTransformer(data);
 	return data;
 };
 

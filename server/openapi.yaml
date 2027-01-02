@@ -68,8 +68,7 @@ tags:
   name: Instance Email
 - description: Running release identity and update checks
   name: Instance Release
-- description: Instance-wide operator settings
-  name: Instance Settings
+- name: Instance Settings
 - name: Integration apps
 - description: Per-workspace LLM spend rollup and budget status
   name: LLM Usage
@@ -84,8 +83,7 @@ tags:
   name: Operator
 - description: Personal models and budgets for this organization
   name: Organization AI
-- description: Settings for this organization
-  name: Organization Settings
+- name: Organization Settings
 - name: Organizations
 - description: Collections and groups of Outline
   name: Outline
@@ -4508,7 +4506,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The hold changed or checks are pending
+          description: "The hold changed, a check is pending or an attempt is still\
+            \ active"
         "4XX":
           content:
             application/problem+json:
@@ -4623,102 +4622,6 @@ paths:
       summary: End the pending restore checks as unproven
       tags:
       - Restore Barrier
-  /admin/settings/emergency-stop:
-    delete:
-      description: Reviews that wait can start. Nothing that the stop ended or held
-        back comes back. Silent mode stays on.
-      operationId: adminReleaseEmergencyStop
-      parameters:
-      - description: ETag of the last read
-        in: header
-        name: If-Match
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EmergencyStop"
-          description: The emergency stop is off
-        "412":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The supplied ETag is stale
-        "428":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: If-Match is required
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Release the emergency stop
-      tags:
-      - Instance Settings
-    get:
-      operationId: adminGetEmergencyStop
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EmergencyStop"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the emergency stop of the instance
-      tags:
-      - Instance Settings
-    put:
-      description: Running reviews end and keep the results that they have. Hephaestus
-        never starts them again by itself. Silent mode goes on too.
-      operationId: adminTurnOnEmergencyStop
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EmergencyStop"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Stop reviews, model calls and sends in every workspace"
-      tags:
-      - Instance Settings
   /admin/settings/mentoring:
     get:
       operationId: adminGetMentoring
@@ -5148,87 +5051,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Turn Reviews on or off for this organization
-      tags:
-      - Organization Settings
-  /admin/settings/silent-mode:
-    get:
-      operationId: adminGetSilentMode
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SilentMode"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the silent mode of this organization
-      tags:
-      - Organization Settings
-    patch:
-      operationId: adminUpdateSilentMode
-      parameters:
-      - description: ETag of the last read; required when releasing Silent Mode
-        in: header
-        name: If-Match
-        required: false
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateSilentModeRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SilentMode"
-          description: Silent Mode updated
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The emergency stop is on, so silent mode cannot be turned\
-            \ off"
-        "412":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The supplied ETag is stale
-        "428":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: If-Match is required when releasing Silent Mode
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Engage or release the silent mode of this organization
       tags:
       - Organization Settings
   /admin/users:
@@ -32370,8 +32192,6 @@ components:
       - LOGIN_PROVIDER_DELETED
       - MENTORING_CHANGED
       - REVIEWS_CHANGED
-      - SILENT_MODE_CHANGED
-      - EMERGENCY_STOP_CHANGED
       - RESTORE_CHECKS_STOPPED
       - RESTORE_HOLD_RAISED
       - RESTORE_HOLD_CONFIRMED
@@ -35354,9 +35174,9 @@ components:
           $ref: "#/components/schemas/ConversationEntrySlackDelivery"
           description: "Only on a question asked in Slack: whether Hephaestus's reply\
             \ reached Slack. FAILED means Slack does not show the whole reply: it\
-            \ is not there, or a stream showed only part of it before Slack or Silent\
-            \ Mode refused the rest; the full reply is in the app. UNCERTAIN means\
-            \ Slack cannot tell."
+            \ is not there, or a stream showed only part of it before Slack or the\
+            \ restore hold refused the rest; the full reply is in the app. UNCERTAIN\
+            \ means Slack cannot tell."
         surface:
           $ref: "#/components/schemas/ConversationEntrySurface"
           description: Where the message was written
@@ -37242,7 +37062,7 @@ components:
       - SENT
       - EXPIRED
       - NOT_CONFIGURED
-      - SILENT_MODE
+      - RESTORE_HOLD
       - NO_RECIPIENT
       - UNSUBSCRIBED
       - INVALID_ADDRESS
@@ -37330,21 +37150,6 @@ components:
       - id
       - startedAt
       - workspaceId
-    EmergencyStop:
-      type: object
-      properties:
-        engaged:
-          type: boolean
-        etag:
-          type: string
-          description: The value that a release names in If-Match
-        stoppedAt:
-          type: string
-          format: date-time
-          description: "When an admin stopped the instance last, also after the release"
-      required:
-      - engaged
-      - etag
     EmergencyVisit:
       type: object
       properties:
@@ -48917,6 +48722,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RestoreOutcomeCount"
+        expiredEmails:
+          type: integer
+          format: int64
+          description: Listed emails that expired during the hold
         heldSince:
           type: string
           description: "When the barrier was raised, to the microsecond. It names\
@@ -48939,11 +48748,17 @@ components:
             listed
         state:
           $ref: "#/components/schemas/RestoreBarrierState"
+        waitingSecurityEmails:
+          type: integer
+          format: int64
+          description: Security notices queued during this hold
       required:
       - counts
+      - expiredEmails
       - sends
       - someNotListed
       - state
+      - waitingSecurityEmails
     RestoreBarrierState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -51625,7 +51440,7 @@ components:
       - BUDGET
       - DEADLINE
       - CANCELLED
-      - EMERGENCY_STOP
+      - RESTORE_HOLD
       - ENGINE_CHANGED
       - MODEL_UNAVAILABLE
       - CONTRACT_CHANGED
@@ -53210,26 +53025,6 @@ components:
       - page
       - pictures
       - summary
-    SilentMode:
-      type: object
-      description: Silent mode with the tag that a request to turn it off must name
-        in <code>If-Match</code>.
-      properties:
-        changedAt:
-          type: string
-          format: date-time
-        changedByAccountId:
-          type: integer
-          format: int64
-        engaged:
-          type: boolean
-        etag:
-          type: string
-        reason:
-          type: string
-      required:
-      - engaged
-      - etag
     SlackChannel:
       type: object
       description: A channel that Hephaestus reads and in which you can read threads
@@ -55292,17 +55087,6 @@ components:
           $ref: "#/components/schemas/WorkspaceReviewScope"
           description: Replaces repository and person coverage wholesale. Null leaves
             it unchanged.
-    UpdateSilentModeRequest:
-      type: object
-      properties:
-        engaged:
-          type: boolean
-        reason:
-          type: string
-          maxLength: 500
-          minLength: 0
-      required:
-      - engaged
     UpdateSlackUserPreferencesRequest:
       type: object
       properties:

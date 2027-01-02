@@ -216,6 +216,7 @@ erDiagram
     GitActor {
         BIGINT id PK,UK
         BIGINT repository_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         TEXT name
         TEXT email
         BOOLEAN erased "NOT NULL"

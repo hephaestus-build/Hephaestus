@@ -13,6 +13,10 @@ erDiagram
         BIGINT repository_selection_generation "NOT NULL"
         UUID app_id FK
         BIGINT server_id FK,UK
+        BOOLEAN people_can_join "NOT NULL"
+        BOOLEAN sets_roles "NOT NULL"
+        BOOLEAN link_required "NOT NULL"
+        TEXT token_account_id
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(48) kind UK "NOT NULL"
@@ -69,6 +73,12 @@ erDiagram
         TIMESTAMPTZ occurred_at "NOT NULL"
         BIGINT actor_account_id FK
         BIGINT workspace_id FK "NOT NULL"
+    }
+
+    ConnectionMember {
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        BIGINT connection_id PK,FK
     }
 
     ConnectionPublicAddress {
@@ -156,6 +166,7 @@ erDiagram
     Account["Account · Accounts"]
     IntegrationApp["IntegrationApp · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
+    Membership["Membership · Organizations"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
@@ -177,6 +188,10 @@ erDiagram
     Workspace ||--o{ ProviderResourceOperationOwner : has
     Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
 
+    %% Many-to-Many relationships
+    Connection }o--o{ ConnectionMember : belongs_to
+    Membership }o--o{ ConnectionMember : belongs_to
+
     %% Styling
     classDef primaryEntity stroke-width:2px
     classDef associationEntity stroke-width:1px
@@ -186,4 +201,5 @@ erDiagram
     class Account referenceEntity
     class IntegrationApp referenceEntity
     class IntegrationServer referenceEntity
+    class Membership referenceEntity
     class Workspace referenceEntity

@@ -75,27 +75,11 @@ erDiagram
         TIMESTAMPTZ posted_at
     }
 
-    EmergencyStop {
-        BIGINT id PK
-        BOOLEAN engaged "NOT NULL"
-        TIMESTAMPTZ stopped_at
-        UUID revision "NOT NULL"
-    }
-
     RestoreTargetRead {
         BIGINT workspace_id PK
         TEXT provider_target PK
         TIMESTAMPTZ barrier_held_since PK
         TIMESTAMPTZ read_at "NOT NULL"
-    }
-
-    SilentMode {
-        BIGINT organization_id PK,FK
-        BOOLEAN engaged "NOT NULL"
-        VARCHAR(500) reason
-        TIMESTAMPTZ changed_at
-        BIGINT changed_by_account_id FK
-        UUID revision "NOT NULL"
     }
 
     Account["Account · Accounts"]
@@ -104,10 +88,6 @@ erDiagram
     Workspace["Workspace · Organizations"]
 
     %% Relationships
-    %% One-to-One relationships
-    Organization ||--|| SilentMode : has
-    Account ||--|| SilentMode : references
-
     %% One-to-Many relationships
     Connection ||--o{ AgentAction : has
     Organization ||--o{ AgentAction : has
