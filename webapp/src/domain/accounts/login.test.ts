@@ -3,10 +3,12 @@ import { LoginProviderProviderTypeSchema } from "@/api/schemas.gen";
 import { loginProvider, loginProviderChoices, initialLoginProvider } from "./login";
 
 it("offers the supported registrations and keeps managed accounts identifiable on edit", () => {
-	expect(loginProviderChoices.map(({ value }) => value).sort()).toStrictEqual(
-		[...LoginProviderProviderTypeSchema.enum].sort(),
-	);
-	expect(initialLoginProvider).toBe("GITLAB");
+	expect(
+		loginProviderChoices()
+			.map(({ value }) => value)
+			.sort(),
+	).toStrictEqual([...LoginProviderProviderTypeSchema.enum].sort());
+	expect(initialLoginProvider()).toBe("GITLAB");
 	expect(loginProvider("figma")).toMatchObject({ managed: true, pairingPriority: 1 });
 });
 

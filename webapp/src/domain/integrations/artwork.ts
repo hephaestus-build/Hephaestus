@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type { EvidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
-import { isAvailableReference, type ProviderReference } from "@/domain/items/item-reference";
+import type { ProviderReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 import type { Artwork, Glyph, Tool } from "./contract/define-integration";
 import { toolByProvider } from "./tools";

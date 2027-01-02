@@ -1,5 +1,4 @@
-import type { WorkspaceMembership } from "@/api/types.gen";
-import type { ProviderReference } from "@/domain/items/item-reference";
+import type { ProviderReference, WorkspaceMembership } from "@/api/types.gen";
 import { accountName } from "@/domain/people/account-name";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 

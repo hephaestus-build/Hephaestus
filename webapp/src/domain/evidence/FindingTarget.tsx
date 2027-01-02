@@ -7,7 +7,7 @@ import {
 	type SetStateAction,
 } from "react";
 import type { EvidencePiece, VisibleReference } from "@/api/types.gen";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { hasText } from "@/lib/text";
 
 /** One section of a board, with the elements that a review can cite. */

@@ -1,7 +1,7 @@
 import type { Setup } from "@/domain/integrations/setup";
 import { TOKEN, selectForReview } from "@/domain/integrations/setup-words";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { address } from "@/lib/external-address";
 import { capitalise } from "@/lib/text";
 import { repository, pullRequest, team } from "./declaration/vocabulary";

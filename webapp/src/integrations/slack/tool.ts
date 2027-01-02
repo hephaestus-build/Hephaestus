@@ -7,4 +7,5 @@ export const tool = {
 	mark: Mark,
 	order: 2,
 	publicHost: "slack.com",
+	settings: { slack: { label: "Slack messages", keywords: ["channels"] } },
 } satisfies Tool;

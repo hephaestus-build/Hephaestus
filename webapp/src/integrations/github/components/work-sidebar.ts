@@ -1,5 +1,5 @@
 import type { GitHubDetail, UserInfo } from "@/api/types.gen";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import type { GitHubReviewer } from "@/integrations/github/items/pull-request/MergeBox";
 import { address } from "@/lib/external-address";
 import { firstNonBlank, hasText } from "@/lib/text";

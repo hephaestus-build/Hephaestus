@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { loginProvider } from "@/domain/integrations/login";
+import { loginProvider } from "@/domain/accounts/login";
 
 import {
 	getSlackUserPreferencesOptions,
@@ -54,7 +54,7 @@ function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 }
 
 /** What Hephaestus may read and when it may send a direct message in each workspace. */
-export function useSlackPreferences(returnTo: string): SlackPreferencesSectionProps {
+export function useSlackPreferences(returnTo: string): Omit<SlackPreferencesSectionProps, "title"> {
 	const queryClient = useQueryClient();
 	const { linkAccount } = useAuth();
 	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();

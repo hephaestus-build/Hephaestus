@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import type { SlackThread } from "@/api/types.gen";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { messageState } from "@/integrations/slack/components/states";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";

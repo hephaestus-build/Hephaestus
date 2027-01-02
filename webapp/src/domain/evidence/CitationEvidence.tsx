@@ -1,8 +1,8 @@
 import { use, type ReactNode } from "react";
 import type { EvidenceCitation, ProviderReference } from "@/api/types.gen";
 import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { hasText } from "@/lib/text";
 import { CheckEvidence } from "./CheckEvidence";
 import { LazyEvidenceExcerpt, ReviewedItem, sameItem } from "./evidence-scope";

@@ -14,16 +14,15 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { FindingTarget } from "@/domain/evidence/FindingTarget";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
 import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
+import { type PlaceReference, refKey } from "@/domain/items/item-reference";
+import { ProviderLink } from "@/domain/items/ProviderLink";
+import { WorkComparison, type ComparisonState } from "@/domain/items/WorkComparison";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
 import {
 	isAvailableReference,
 	isRemovedReference,
 	isVisibleReference,
-	type PlaceReference,
-	refKey,
-} from "@/domain/items/item-reference";
-import { ProviderLink } from "@/domain/items/ProviderLink";
-import { WorkComparison, type ComparisonState } from "@/domain/items/WorkComparison";
-import { WorkWorkspace } from "@/domain/items/WorkLink";
+} from "@/domain/navigation/reference-visibility";
 import { Done, History, Comment } from "@/integrations/outline/foundations/glyphs";
 import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
 import { asDate } from "@/lib/dates";

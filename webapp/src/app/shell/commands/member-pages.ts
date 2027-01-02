@@ -1,11 +1,12 @@
 import { linkOptions } from "@tanstack/react-router";
-import { teamNames } from "@/domain/integrations/tool-navigation";
+import { searchableSettings } from "@/app/settings/searchable-settings";
+import { teamNames } from "@/domain/items/team-noun";
 import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 
 import type { NavigationEntry, NavigationPage } from "@/domain/navigation/navigation-entry";
-import { SETTINGS, settingsLink } from "@/domain/navigation/settings-pages";
+import { settingsLink } from "@/domain/navigation/settings-pages";
 
 export interface MemberNavigation {
 	workspaceSlug: string;
@@ -233,7 +234,7 @@ export function accountPages(workspaceSlug?: string) {
 			id: "user-settings",
 			link: settingsLink("menu"),
 			keywords: [
-				...Object.values(SETTINGS).flatMap(({ label, keywords }) => [label, ...keywords]),
+				...searchableSettings.flatMap(({ label, keywords }) => [label, ...keywords]),
 				"user settings",
 				"account",
 				"profile",

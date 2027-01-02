@@ -18,6 +18,7 @@ import {
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/lib/hooks/use-mobile";
 
+import type { SearchableSetting } from "./find-settings";
 import { SECTION_ICONS } from "./section-icons";
 import { SettingsSearch } from "./SettingsSearch";
 
@@ -26,7 +27,7 @@ export interface SettingsDialogProps {
 	/** A section, or `menu`: the list of sections, which a wide window shows beside the first one. */
 	view: SettingsView;
 	/** The settings that this account has. Search finds no others. */
-	available: readonly SettingId[];
+	available: readonly SearchableSetting[];
 	/** Where a section opens, or one setting in it. */
 	linkTo: (section: SettingsSectionId, setting?: SettingId) => LinkOptions;
 	/** From a section to the list, on a phone. */

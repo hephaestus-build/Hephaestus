@@ -8,7 +8,7 @@ import {
 } from "../../scripts/lib/e2e-llm.ts";
 import { completeTransparencyNotice } from "../../scripts/lib/research-consent.ts";
 
-import { AI_CHOICE_WORDING_VERSION } from "@/domain/learning/data-handling-defs";
+import { AI_CHOICE_WORDING_VERSION } from "@/domain/accounts/member-ai-choice";
 
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_BASE_URL } from "./urls.ts";

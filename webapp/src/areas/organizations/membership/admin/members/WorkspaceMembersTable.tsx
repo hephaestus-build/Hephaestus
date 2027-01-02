@@ -8,8 +8,7 @@ import {
 import { ChevronDown, EyeIcon, EyeOffIcon, Filter, Users } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
 import { type ReactElement, useId, useMemo, useState } from "react";
-import { isVisibleReference, refKey } from "@/domain/items/item-reference";
-import { refText } from "@/domain/items/ladder";
+import type { IdentityLabels } from "@/domain/people/identity-labels";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import {
@@ -43,7 +42,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { formatDate } from "@/lib/dates";
 
 import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
@@ -75,7 +73,8 @@ const SKELETON_WIDTHS: Record<string, string> = {
 	actions: "w-6",
 };
 
-interface WorkspaceMembersTableProps extends MemberControls {
+export interface WorkspaceMembersTableProps extends MemberControls {
+	identityLabels: Pick<IdentityLabels, "Scope" | "usernames" | "member">;
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	/** GitHub teams to narrow the list by. Without one, the filter is not shown. */
@@ -124,6 +123,7 @@ function AccountStatus({ row }: { row: WorkspaceMemberRow }) {
 }
 
 export function WorkspaceMembersTable({
+	identityLabels,
 	members,
 	rowCount,
 	teams,
@@ -165,22 +165,11 @@ export function WorkspaceMembersTable({
 				header: "Name",
 				cell: ({ row }) => <div className="font-medium">{row.original.name}</div>,
 			}),
-			columnHelper.accessor(
-				(row) => row.identities.map((identity) => refText(identity)).join(" "),
-				{
-					id: "username",
-					header: "Username",
-					cell: ({ row }) => (
-						<ul className="min-w-52 space-y-0.5 whitespace-normal">
-							{row.original.identities.map((identity, index) => (
-								<li key={isVisibleReference(identity) ? refKey(identity) : index}>
-									<ItemReference to={identity} level="placed" />
-								</li>
-							))}
-						</ul>
-					),
-				},
-			),
+			columnHelper.accessor((row) => identityLabels.usernames(row.identities), {
+				id: "username",
+				header: "Username",
+				cell: ({ row }) => identityLabels.member(row.original.identities),
+			}),
 			columnHelper.display({
 				id: "account",
 				header: () => "Account",
@@ -273,6 +262,7 @@ export function WorkspaceMembersTable({
 				: []),
 		]);
 	}, [
+		identityLabels,
 		onToggleHidden,
 		onRoleChange,
 		assignableRoles,
@@ -426,7 +416,7 @@ export function WorkspaceMembersTable({
 				</div>
 			</div>
 
-			<ItemScope items={members.flatMap((member) => member.identities)}>
+			<identityLabels.Scope items={members.flatMap((member) => member.identities)}>
 				<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
 					<DataTableHeader table={table} />
 					{loading ? (
@@ -443,7 +433,7 @@ export function WorkspaceMembersTable({
 						</PendingMembers>
 					)}
 				</Table>
-			</ItemScope>
+			</identityLabels.Scope>
 
 			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
 				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">

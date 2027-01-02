@@ -41,14 +41,15 @@ import {
 	invalidateWorkspaceReads,
 	resetWorkspaceReads,
 } from "@/runtime/tanstack-query/invalidate-workspace-reads";
-import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 export function useMemberActions({
+	visibilityReads,
 	workspaceSlug,
 	readerRole,
 	hasRoster,
 	members,
 }: {
+	visibilityReads: ReadonlySet<string>;
 	workspaceSlug?: string;
 	readerRole?: string;
 	hasRoster?: boolean;
@@ -83,7 +84,7 @@ export function useMemberActions({
 		onSuccess: (_data, { path: { workspaceSlug: submitted, personKey } }) => {
 			refreshMembership(submitted, accountIdOfMemberKey(personKey));
 			// A hidden member is data that a reader may no longer see, so no cached copy waits on the refresh.
-			void resetWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
+			void resetWorkspaceReads(queryClient, submitted, visibilityReads);
 		},
 		onError: (error) => {
 			toast.error("We could not update visibility in workspace activity", {
@@ -113,7 +114,7 @@ export function useMemberActions({
 			);
 			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 			if (rejoins) {
-				void resetWorkspaceReads(queryClient, path.workspaceSlug, MEMBER_VISIBILITY_READS);
+				void resetWorkspaceReads(queryClient, path.workspaceSlug, visibilityReads);
 			} else {
 				void invalidateWorkspaceReads(
 					queryClient,
@@ -152,7 +153,7 @@ export function useMemberActions({
 					: undefined,
 			});
 			void queryClient.resetQueries({ queryKey: link.queryKey });
-			void resetWorkspaceReads(queryClient, path.workspaceSlug, MEMBER_VISIBILITY_READS);
+			void resetWorkspaceReads(queryClient, path.workspaceSlug, visibilityReads);
 			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 			// The list says whether the reader is a workspace's only owner.
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });

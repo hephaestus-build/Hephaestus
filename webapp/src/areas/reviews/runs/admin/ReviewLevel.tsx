@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import type {
 	ReviewDetail,

@@ -2,10 +2,11 @@ import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-r
 import { useState } from "react";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { searchableSettings } from "@/app/settings/searchable-settings";
 import { SettingsDialog } from "@/areas/accounts/account/settings/SettingsDialog";
 import {
 	FIRST_SETTINGS_SECTION,
-	settingOf,
+	settingPlace,
 	settingsIn,
 	settingsAddress,
 	settingsLink,
@@ -45,7 +46,8 @@ export default function SettingsContainer({
 	const narrow = useIsMobile();
 	const location = useLocation();
 	const { chromeWorkspaceSlug } = useActiveWorkspaceSlug();
-	const { available, hasSlack, hasResearch, setupOwed } = useAvailableSettings();
+	const { available, hasResearch, setupOwed } = useAvailableSettings();
+	const settings = searchableSettings.filter(({ id }) => available.includes(id));
 	// The last view stays while the dialog fades out.
 	const [view, setView] = useState<SettingsView>(requested ?? "menu");
 	if (requested !== undefined && requested !== view) {
@@ -56,7 +58,7 @@ export default function SettingsContainer({
 
 	const asked = settingsIn(location.search);
 	const shown = location.maskedLocation ?? location;
-	const target = settingOf(shown.hash);
+	const target = settingPlace(shown.hash)?.id;
 	const returnTo = location.href;
 	const section = view === "menu" ? FIRST_SETTINGS_SECTION : view;
 
@@ -125,7 +127,7 @@ export default function SettingsContainer({
 			<SettingsDialog
 				open={open}
 				view={view}
-				available={available}
+				available={settings}
 				linkTo={linkTo}
 				onBack={back}
 				onClose={close}
@@ -145,7 +147,11 @@ export default function SettingsContainer({
 					{section === "notifications" && <EmailPreferencesContainer />}
 					{section === "ai" && <AiSettings returnTo={returnTo} />}
 					{section === "privacy" && (
-						<PrivacySettings returnTo={returnTo} hasSlack={hasSlack} hasResearch={hasResearch} />
+						<PrivacySettings
+							returnTo={returnTo}
+							slackTitle={settings.find(({ id }) => id === "slack")?.label}
+							hasResearch={hasResearch}
+						/>
 					)}
 				</SettingsTargetContext>
 			</SettingsDialog>

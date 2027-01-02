@@ -1,14 +1,16 @@
 import { displayHost } from "@/domain/integrations/tools";
 import {
-	isAvailableReference,
-	isRemovedReference,
-	isVisibleReference,
 	refKey,
 	type Fact,
 	type PlaceReference,
 	type ProviderReference,
 	type Visible,
 } from "@/domain/items/item-reference";
+import {
+	isAvailableReference,
+	isRemovedReference,
+	isVisibleReference,
+} from "@/domain/navigation/reference-visibility";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";

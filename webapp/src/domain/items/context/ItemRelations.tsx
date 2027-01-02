@@ -1,6 +1,7 @@
 import type { ItemPartsGap } from "@/api/types.gen";
-import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import {
 	missingText,
 	ownName,

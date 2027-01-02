@@ -51,7 +51,7 @@ import {
 } from "@/areas/ai/models/forms/llm-tool-choice-test";
 import { reportConnectionError } from "@/areas/ai/models/forms/report-connection-error";
 import type { ConfirmAccessDialogProps } from "@/components/patterns/access/ConfirmAccessDialog";
-import { signInChoice } from "@/domain/integrations/login";
+import { signInChoice } from "@/domain/accounts/login";
 import {
 	filedUnder,
 	pathNumber,

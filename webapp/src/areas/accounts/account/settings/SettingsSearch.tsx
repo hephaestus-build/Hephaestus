@@ -14,12 +14,17 @@ import {
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import type { SettingId, SettingsSectionId } from "@/domain/navigation/settings-pages";
 
-import { findMatch, findSettings, type SettingsResult } from "./find-settings";
+import {
+	findMatch,
+	findSettings,
+	type SearchableSetting,
+	type SettingsResult,
+} from "./find-settings";
 import { SECTION_ICONS } from "./section-icons";
 
 export interface SettingsSearchProps {
 	/** The settings that this account has. Search finds no others. */
-	available: readonly SettingId[];
+	available: readonly SearchableSetting[];
 	/** Where a section opens, or one setting in it. */
 	linkTo: (section: SettingsSectionId, setting?: SettingId) => LinkOptions;
 }

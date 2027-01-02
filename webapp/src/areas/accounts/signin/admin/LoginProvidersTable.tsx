@@ -1,4 +1,5 @@
 import { KeyRound, Plus } from "lucide-react";
+import type { ComponentType } from "react";
 import type { LoadState } from "@/lib/panel-state";
 
 import type { LoginProviderView } from "@/api/types.gen";
@@ -34,8 +35,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { loginProvider } from "@/domain/integrations/login";
-import { SourceLabel } from "@/domain/items/SourceLabel";
+import { loginProvider } from "@/domain/accounts/login";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 /** The open confirmation. It names its provider by id, so it reads the row of the current list. */
@@ -45,6 +45,7 @@ export interface ProviderConfirm {
 }
 
 interface LoginProvidersTableProps {
+	SourceLabel: ComponentType<{ source: ReturnType<typeof loginProvider> }>;
 	providers: LoginProviderView[];
 	state: LoadState;
 	pending: { changes: ReadonlySet<string>; toggles: ReadonlySet<string> };
@@ -73,6 +74,7 @@ function deploymentSignIn(provider: LoginProviderView) {
 
 /** Copy the redirect URI when you register a provider. Before disabling or deleting it, check how many accounts would lose their only sign-in method. */
 export function LoginProvidersTable({
+	SourceLabel,
 	providers,
 	state,
 	pending,

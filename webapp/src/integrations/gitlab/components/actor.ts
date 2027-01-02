@@ -1,10 +1,6 @@
 import type { UserInfo } from "@/api/types.gen";
-import {
-	isAvailableReference,
-	isRemovedReference,
-	type ProviderReference,
-	type Visible,
-} from "@/domain/items/item-reference";
+import type { ProviderReference, Visible } from "@/domain/items/item-reference";
+import { isAvailableReference, isRemovedReference } from "@/domain/navigation/reference-visibility";
 import { address } from "@/lib/external-address";
 import { hasText } from "@/lib/text";
 import type { Actor } from "./Identity";

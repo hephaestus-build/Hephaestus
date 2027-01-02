@@ -1,0 +1,93 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (land)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  strict:
+    name: Strict compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      - name: Compile with Error Prone and NullAway
+        working-directory: server
+        run: ./gradlew :application:compileTestJava -x :application:processResources --continue
+  tests:
+    name: The whole server starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Start it in one integration test
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:integrationTest --tests de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn
+  web-types:
+    name: Web types and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - run: vp run gate:webapp
+  web-build:
+    name: Web build and size
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - run: vp run verification:webapp-build
+        env:
+          BUNDLE_BASE: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          BUNDLE_ACCEPTED_BY: https://github.com/hephaestus-build/Hephaestus/pull/8396

@@ -9,6 +9,7 @@ import type {
 	WorkDiscussions,
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
+import type { SettingId, SettingWords } from "@/domain/navigation/settings-pages";
 import type { NativeProps } from "./native";
 import type { CitationViews } from "./views";
 import type { WorkListItem, WorkPerson } from "./work-list-item";
@@ -97,6 +98,8 @@ export interface Tool {
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Other names that open the tool in Integrations. */
 	connectionKeywords?: readonly string[];
+	/** The settings of a person that exist because of this tool, by the fragment of their address. */
+	settings?: Partial<Record<SettingId, SettingWords>>;
 	/** Internal storage states need not be states in the tool. */
 	hideState?: (kind: string, code: string) => boolean;
 	/** The address of a smaller picture, for a picture that the tool serves in sizes. Absent for any other address. */

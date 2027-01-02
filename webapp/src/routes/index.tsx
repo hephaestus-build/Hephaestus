@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { defaultWorkspace } from "@/app/access/use-active-workspace";
@@ -49,7 +50,7 @@ function IndexPage() {
 	const { isAuthenticated } = useAuth();
 	return isAuthenticated ? (
 		<StandardPageSurface className="h-full">
-			<NoWorkspaceContainer />
+			<NoWorkspaceContainer memberships={membershipSources} />
 		</StandardPageSurface>
 	) : (
 		<LandingContainer />

@@ -5,6 +5,7 @@ import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSecti
 import { BrowserAssistantSetting } from "@/areas/accounts/account/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
 import { useAiChoice } from "@/areas/accounts/privacy/hooks/use-ai-choice";
+import { useBrowserAssistantSetting } from "@/areas/accounts/privacy/hooks/use-browser-assistant-setting";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
 import { panelState } from "@/lib/panel-state";
@@ -22,8 +23,8 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 		// Practices says whether a review waits for the choice.
 		void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 	};
-	const { choiceProps, browserAssistant, challenge, closeChallenge } =
-		useAiChoice(rereadAiChoiceUses);
+	const { choiceProps, aiChoice, challenge, closeChallenge } = useAiChoice(rereadAiChoiceUses);
+	const browserAssistant = useBrowserAssistantSetting(aiChoice);
 	const { query, update, pending } = useUserSettings();
 
 	return (

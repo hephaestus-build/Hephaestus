@@ -6,6 +6,8 @@ import { client } from "@/api/client.gen";
 import { installEarlyRouteCode } from "@/app/route-code";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { RouteError } from "@/components/patterns/status/RouteError";
+import { installLoginProviders } from "@/domain/accounts/login";
+import { loginDeclarations } from "@/domain/integrations/login";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { usePublicExamplePath } from "@/lib/use-public-example-path";
@@ -45,6 +47,8 @@ client.setConfig({
 });
 
 client.interceptors.request.use(applyStateChangingHeaders);
+
+installLoginProviders(loginDeclarations);
 
 const router = createRouter({
 	...ROUTER_SEARCH,

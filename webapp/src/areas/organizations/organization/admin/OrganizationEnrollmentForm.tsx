@@ -15,7 +15,7 @@ import {
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
-import { loginProvider, loginProviderChoices } from "@/domain/integrations/login";
+import { loginProvider, loginProviderChoices } from "@/domain/accounts/login";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 export interface OrganizationEnrollmentFormProps {
@@ -33,9 +33,6 @@ export interface OrganizationEnrollmentFormProps {
 		  };
 }
 
-const choices = loginProviderChoices.filter(
-	({ value }) => value === "GITHUB" || value === "GITLAB" || value === "OIDC",
-);
 const defaults = { GITHUB: "https://github.com", GITLAB: "https://gitlab.com", OIDC: "" };
 
 export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProps) {
@@ -152,7 +149,9 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 					<Field>
 						<FieldLabel id={label}>Sign-in method</FieldLabel>
 						<Select
-							items={choices}
+							items={loginProviderChoices().filter(
+								({ value }) => value === "GITHUB" || value === "GITLAB" || value === "OIDC",
+							)}
 							value={server.type}
 							onValueChange={(next, details) => {
 								if (next === null) {

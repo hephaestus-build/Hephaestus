@@ -3,7 +3,7 @@ import { type SubmitEvent, useId, useState } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { loginProvider } from "@/domain/integrations/login";
+import { toolByProvider } from "@/domain/integrations/tools";
 import { Button } from "~/components/common/Button";
 import { Notice } from "~/components/common/Notice";
 import { isolated } from "~/lib/isolate-text";
@@ -30,7 +30,7 @@ export interface SignInPanelProps {
 }
 
 function ProviderIcon({ option }: { option: SignInOption }) {
-	const Mark = loginProvider(option.providerType).mark ?? LogInIcon;
+	const Mark = toolByProvider.get(option.providerType)?.mark ?? LogInIcon;
 	return <Mark aria-hidden size={16} />;
 }
 

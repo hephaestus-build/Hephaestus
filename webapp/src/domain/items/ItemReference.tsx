@@ -10,12 +10,8 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { InlineLink } from "@/components/ui/inline-link";
 import { PopoverTitle } from "@/components/ui/popover";
 import { typeOfReference } from "@/domain/integrations/registry";
-import {
-	isAvailableReference,
-	isVisibleReference,
-	type ProviderReference,
-	refKey,
-} from "@/domain/items/item-reference";
+import { type ProviderReference, refKey } from "@/domain/items/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { address } from "@/lib/external-address";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { getInitials } from "@/lib/initials";

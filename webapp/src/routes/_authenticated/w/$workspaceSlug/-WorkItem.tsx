@@ -28,11 +28,12 @@ import type { Artwork, OwnItem } from "@/domain/integrations/contract/define-int
 import { typeOfReference } from "@/domain/integrations/registry";
 import { type Arrival, AskAboutPart } from "@/domain/items/ArrivalTarget";
 import { partLabel } from "@/domain/items/item-part";
-import { isAvailableReference, isVisibleReference, refKey } from "@/domain/items/item-reference";
+import { refKey } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import { WorkLink } from "@/domain/items/WorkLink";
 import { claimCurrentnessNote } from "@/domain/learning/claim-currentness";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";

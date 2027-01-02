@@ -2,48 +2,28 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import {
 	getFeedbackModeRollupOptions,
-	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
-	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
-	listConnectionsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
+import { useSourceSetup } from "@/areas/context/connections/hooks/use-source-setup";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
-	type SyncFact,
-	setupSources,
-	syncFact,
 	type ReviewModelFact,
 	setupUnreadable,
 	type WorkspaceSetupFacts,
 } from "@/areas/organizations/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSetupSummary";
+import { feedbackModeSetupRow } from "@/domain/feedback/feedback-mode-setup";
 import { reviewModelServes } from "@/domain/reviews/review-readiness";
-import { combineReadFailures } from "@/lib/panel-state";
+import { combineReadFailures, confirmedData } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {
 	return query.isSuccess || query.isError;
-}
-
-/**
- * The data a fact may read: none once the query's last read failed. TanStack Query keeps the last
- * successful data through a failed refresh, and a fact built on it would claim what the server no
- * longer confirms.
- */
-function fresh<TData>(query: UseQueryResult<TData, unknown>): TData | undefined {
-	return query.isError ? undefined : query.data;
-}
-
-/** While a first sync is waiting or running, the summary reads the connections again this often. */
-export const SETUP_SYNC_POLL_MS = 15_000;
-
-function inFlight(fact: SyncFact): boolean {
-	return fact.status === "waiting" || fact.status === "syncing";
 }
 
 function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsFact {
@@ -71,32 +51,7 @@ export function useWorkspaceSetup(
 ): WorkspaceSetupSummaryState {
 	const path = { workspaceSlug };
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
-	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
-	const workspace = fresh(workspaceQuery);
-
-	const setupQuery = useQuery({
-		...getWorkspaceSetupOptions({ path }),
-		enabled,
-		refetchInterval: (query) =>
-			query.state.data?.sources?.some(
-				(source) => source.usable && source.selected && !source.ready && !source.failed,
-			) === true
-				? SETUP_SYNC_POLL_MS
-				: false,
-	});
-	const catalog = fresh(catalogQuery);
-	const sources = fresh(setupQuery)?.sources;
-	// These pages poll while a first sync is waiting or running, and stop once the facts settle.
-	const connectionsQuery = useQuery({
-		...listConnectionsOptions({ path }),
-		enabled,
-		refetchInterval: (query) =>
-			query.state.data?.some(
-				({ progress }) => progress !== undefined && inFlight(syncFact(progress)),
-			) === true
-				? SETUP_SYNC_POLL_MS
-				: false,
-	});
+	const sources = useSourceSetup(workspaceSlug, { enabled });
 	const practicesQuery = useQuery({ ...listPracticesOptions({ path }), enabled });
 	const bindingsQuery = useQuery({ ...listModelAssignmentsOptions({ path }), enabled });
 	const rollupQuery = useQuery({ ...getFeedbackModeRollupOptions({ path }), enabled });
@@ -110,9 +65,7 @@ export function useWorkspaceSetup(
 
 	const queries: UseQueryResult<unknown, unknown>[] = [
 		workspaceQuery,
-		catalogQuery,
-		setupQuery,
-		connectionsQuery,
+		...sources.reads,
 		practicesQuery,
 		bindingsQuery,
 		rollupQuery,
@@ -129,27 +82,26 @@ export function useWorkspaceSetup(
 		return { status: "loading" };
 	}
 
-	const bindings = fresh(bindingsQuery);
+	const bindings = confirmedData(bindingsQuery);
 	const reviewModel: ReviewModelFact =
 		bindings === undefined
 			? { status: "unknown" }
 			: { status: "known", serves: reviewModelServes(bindings) };
-	const finished = fresh(finishedReviewsQuery)?.totalElements;
+	const finished = confirmedData(finishedReviewsQuery)?.totalElements;
 	let firstReview: FirstReviewFact = { status: "unknown" };
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
 	}
-	const practices = fresh(practicesQuery);
-	const rollup = fresh(rollupQuery);
+	const practices = confirmedData(practicesQuery);
 	const facts: WorkspaceSetupFacts = {
-		sources: setupSources(sources, catalog, fresh(connectionsQuery)),
-		practiceReviews: practiceReviewsFact(workspace),
+		sources: sources.rows,
+		practiceReviews: practiceReviewsFact(confirmedData(workspaceQuery)),
 		practices:
 			practices === undefined
 				? { status: "unknown" }
 				: { status: "known", chosen: practices.length },
 		reviewModel,
-		feedbackMode: rollup === undefined ? { status: "unknown" } : { status: "known", ...rollup },
+		feedbackMode: feedbackModeSetupRow(confirmedData(rollupQuery)),
 		firstReview,
 	};
 	if (failure !== undefined && setupUnreadable(facts)) {

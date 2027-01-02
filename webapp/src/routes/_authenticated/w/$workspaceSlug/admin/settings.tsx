@@ -4,7 +4,9 @@ import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useWorkspaceNotices } from "@/areas/context/connections/hooks/use-workspace-notices";
 import { WorkspaceNotices } from "@/areas/context/connections/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/organizations/workspaces/admin/settings/SuspendedWorkspaceCard";
+import { WorkspaceAutomationAccountsSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceAutomationAccountsSettings";
 import { WorkspaceDangerZoneSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
+import { WorkspaceHiddenPeopleSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceHiddenPeopleSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
 import { WorkspacePasskeyPolicySection } from "@/areas/organizations/workspaces/admin/settings/WorkspacePasskeyPolicySection";
 import {
@@ -21,18 +23,19 @@ import { useResumeWorkspace } from "@/areas/organizations/workspaces/hooks/use-r
 import { useWorkspaceDangerZone } from "@/areas/organizations/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
 import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
-import { useWorkspaceSetup } from "@/areas/organizations/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { hasText } from "@/lib/text";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 import { MentoringSetup } from "./-MentoringSetup";
+import { useWorkspaceSetup } from "./-use-workspace-setup";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
 	head: workspaceAdminHead(PAGE_LABELS["workspace-settings"]),
@@ -130,7 +133,7 @@ function ActiveSettings() {
 	const automationAccounts = useAutomationAccounts(workspaceSlug);
 
 	if (!hasText(workspaceSlug) && !isWorkspaceLoading && error === undefined) {
-		return <NoWorkspaceContainer />;
+		return <NoWorkspaceContainer memberships={membershipSources} />;
 	}
 
 	let settings: ReactNode;
@@ -165,8 +168,10 @@ function ActiveSettings() {
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
 				boardReviews={boardReviews}
-				hiddenPeople={hiddenPeople}
-				automationAccounts={automationAccounts}
+				hiddenPeople={
+					<WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />
+				}
+				automationAccounts={<WorkspaceAutomationAccountsSettings {...automationAccounts} />}
 				dangerZone={dangerZone}
 			/>
 		);

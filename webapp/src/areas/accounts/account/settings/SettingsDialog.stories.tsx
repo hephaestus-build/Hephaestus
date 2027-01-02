@@ -1,7 +1,8 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { ALL_SETTINGS, SettingsExample } from "@/app/settings-example";
+import { SettingsExample } from "@/app/settings-example";
+import { searchableSettings } from "@/app/settings/searchable-settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { settingsLink } from "@/domain/navigation/settings-pages";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -18,7 +19,7 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		view: "account",
-		available: ALL_SETTINGS,
+		available: searchableSettings,
 		linkTo: settingsLink,
 		onBack: fn(),
 		onClose: fn(),

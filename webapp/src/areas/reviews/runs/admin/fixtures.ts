@@ -50,7 +50,7 @@ import type {
 	RunSummary,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { isVisibleReference } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import {
 	definitionOf,
 	chosenFeedbackMode,

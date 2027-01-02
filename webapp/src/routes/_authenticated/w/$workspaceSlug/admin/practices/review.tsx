@@ -68,12 +68,12 @@ import { useUpdateWorkspaceFeatures } from "@/areas/organizations/workspaces/hoo
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import { RefGroup } from "@/domain/items/RefGroup";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/practice-setup-address";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { accountName } from "@/domain/people/account-name";
 import { combineReadFailures, queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";

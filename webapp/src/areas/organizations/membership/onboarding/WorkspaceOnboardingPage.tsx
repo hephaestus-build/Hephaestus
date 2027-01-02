@@ -1,19 +1,10 @@
 import { CheckIcon, Link2Icon, SparklesIcon } from "lucide-react";
-import { type SubmitEvent, useId, useState } from "react";
+import { type ReactElement, type SubmitEvent, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { hasText } from "@/lib/text";
 
-import type { WorkspaceAiModel, WorkspaceOnboarding } from "@/api/types.gen";
-import {
-	linkAvailable,
-	onboardingNames,
-	openRequiredLinks,
-} from "@/areas/organizations/workspaces/lib/onboarding-links";
-import { AI_CONNECTION_PLATFORM_META } from "@/components/icons/ai-connection-platform-logos";
-import { AI_MODEL_BRAND_META } from "@/components/icons/ai-model-brand-logos";
-import { AiMark } from "@/components/icons/AiMark";
+import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -29,14 +20,12 @@ import {
 	ItemContent,
 	ItemDescription,
 	ItemGroup,
-	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
-import { type MemberAiChoice, memberAiChoiceTitle } from "@/domain/learning/data-handling-defs";
-import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
+import { type MemberAiChoice, memberAiChoiceTitle } from "@/domain/accounts/member-ai-choice";
+import { openRequiredLinks, type SetupLink } from "@/domain/workspaces/setup-link";
 
 import { AiChoiceField } from "@/domain/ai/AiChoiceField";
 
@@ -61,7 +50,10 @@ export interface WorkspaceOnboardingPageProps {
 		  }
 		| {
 				status: "ready";
-				data: WorkspaceOnboarding;
+				data: Omit<WorkspaceOnboarding, "links">;
+				links: readonly SetupLink[];
+				/** The models of the workspace that an answer permits. */
+				renderModels: (choice: MemberAiChoice) => ReactElement;
 				submission: OnboardingSubmission;
 				/** A background refetch that failed. A pending refetch shows nothing (the < 1 s rule). */
 				refresh?: { status: "error"; error: unknown; pending: boolean; onRetry: () => void };
@@ -90,8 +82,9 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 	const saved = data?.aiChoice;
 	// A refetch can replace the group until the member starts a draft.
 	const initialChoice = draft ? draft.initialChoice : saved;
-	const { firstVisit, answered, choice, changed, links, canSubmit, heading, intro, hint, models } =
-		memberSetupState(data, draft?.choice, focus);
+	const links = ready?.links ?? [];
+	const { firstVisit, answered, choice, changed, canSubmit, heading, intro, hint } =
+		memberSetupState(data, links, draft?.choice, focus);
 	const submission: OnboardingSubmission = ready?.submission ?? { status: "idle" };
 	const saving = submission.status === "saving";
 	const savingAction = submission.status === "saving" ? submission.action : undefined;
@@ -105,8 +98,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 		leaveLabel = "Skipping…";
 	}
 
-	const accountsRequired = links.some((link) => link.required && linkAvailable(link));
-	const linkName = onboardingNames(links);
+	const accountsRequired = links.some((link) => link.required && link.available);
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -152,9 +144,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 								workspace={state.data}
 								onChoice={(nextChoice) => setDraft({ choice: nextChoice, initialChoice })}
 							/>
-							{choice !== undefined && choice !== "NO_AI" && models.length > 0 && (
-								<WorkspaceModels workspaceName={state.data.workspaceName} models={models} />
-							)}
+							{choice !== undefined && choice !== "NO_AI" && state.renderModels(choice)}
 
 							{links.length > 0 && (
 								<>
@@ -169,9 +159,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 											<span className="flex items-start gap-3">
 												<StepMarker
 													icon={Link2Icon}
-													done={links.every(
-														(link) => isVisibleReference(link.reference) && link.linked,
-													)}
+													done={links.every((link) => link.known && link.linked)}
 												/>
 												<span className="min-w-0">Connect your accounts</span>
 											</span>
@@ -183,66 +171,48 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										}
 									>
 										<ItemGroup variant="outline">
-											<ItemScope items={links.map((link) => link.reference)}>
-												{links.map((link) => {
-													const available = linkAvailable(link);
-													const visible = isVisibleReference(link.reference);
-													const team =
-														visible && hasText(link.teamName) ? ` for ${link.teamName}` : "";
-													const rowDescription =
-														!available && (!visible || !link.linked)
-															? `Unavailable right now${team}. You can continue without it.`
-															: `${link.required ? "Required" : "Optional"}${team}`;
-													const descriptionId = `${id}-link-${link.connectionId}`;
-													return (
-														<Item key={link.connectionId} variant="row" role="listitem">
-															<ItemContent>
-																<ItemTitle className="break-words">
-																	{visible ? (
-																		<ItemReference
-																			to={link.reference}
-																			level="named"
-																			interactive={false}
-																		/>
-																	) : (
-																		linkName(link)
-																	)}
-																</ItemTitle>
+											{links.map((link) => {
+												const { known, available } = link;
+												const team = known && hasText(link.teamName) ? ` for ${link.teamName}` : "";
+												const rowDescription =
+													!available && (!known || !link.linked)
+														? `Unavailable right now${team}. You can continue without it.`
+														: `${link.required ? "Required" : "Optional"}${team}`;
+												const descriptionId = `${id}-link-${link.connectionId}`;
+												return (
+													<Item key={link.connectionId} variant="row" role="listitem">
+														<ItemContent>
+															<ItemTitle className="break-words">{link.title}</ItemTitle>
 
-																<ItemDescription id={descriptionId}>
-																	{rowDescription}
-																</ItemDescription>
-															</ItemContent>
-															{visible && (
-																<ItemActions>
-																	{link.linked ? (
-																		<Badge variant="secondary">
-																			<CheckIcon aria-hidden="true" /> Connected
-																		</Badge>
-																	) : (
-																		<Button
-																			type="button"
-																			variant="outline"
-																			disabled={
-																				!available || !hasText(link.registrationId) || saving
+															<ItemDescription id={descriptionId}>{rowDescription}</ItemDescription>
+														</ItemContent>
+														{known && (
+															<ItemActions>
+																{link.linked ? (
+																	<Badge variant="secondary">
+																		<CheckIcon aria-hidden="true" /> Connected
+																	</Badge>
+																) : (
+																	<Button
+																		type="button"
+																		variant="outline"
+																		disabled={!available || !hasText(link.registrationId) || saving}
+																		aria-describedby={descriptionId}
+																		aria-label={`${changed ? "Save and connect" : "Connect"} ${link.name}`}
+																		onClick={() => {
+																			if (available && hasText(link.registrationId)) {
+																				state.onLink(link.registrationId, draft?.choice);
 																			}
-																			aria-describedby={descriptionId}
-																			aria-label={`${changed ? "Save and connect" : "Connect"} ${linkName(link)}`}
-																			onClick={() => {
-																				if (available && hasText(link.registrationId)) {
-																					state.onLink(link.registrationId, draft?.choice);
-																				}
-																			}}
-																		>
-																			{changed ? "Save and connect" : "Connect"}
-																		</Button>
-																	)}
-																</ItemActions>
-															)}
-														</Item>
-													);
-												})}
-											</ItemScope>
+																		}}
+																	>
+																		{changed ? "Save and connect" : "Connect"}
+																	</Button>
+																)}
+															</ItemActions>
+														)}
+													</Item>
+												);
+											})}
 										</ItemGroup>
 									</Section>
 								</>
@@ -323,7 +293,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 	);
 }
 
-function skipHint(data: WorkspaceOnboarding | undefined): string {
+function skipHint(data: Pick<WorkspaceOnboarding, "aiChoice"> | undefined): string {
 	if (data?.aiChoice != null) {
 		return `Your saved choice (${memberAiChoiceTitle(data.aiChoice)}) stays in effect.`;
 	}
@@ -331,7 +301,8 @@ function skipHint(data: WorkspaceOnboarding | undefined): string {
 }
 
 function memberSetupState(
-	data: WorkspaceOnboarding | undefined,
+	data: Omit<WorkspaceOnboarding, "links"> | undefined,
+	links: readonly SetupLink[],
 	draft: MemberAiChoice | undefined,
 	focus: WorkspaceOnboardingPageProps["focus"],
 ) {
@@ -340,14 +311,12 @@ function memberSetupState(
 	const answered = data?.aiChoice != null;
 	const choice = draft ?? data?.aiChoice;
 	const changed = choice !== data?.aiChoice;
-	const links = data?.links ?? [];
 	const openRequired = openRequiredLinks(links);
-	const openRequiredNames = joinNames(openRequired.map(onboardingNames(links)));
+	const openRequiredNames = joinNames(openRequired.map(({ name }) => name));
 	const requiredSatisfied = openRequired.length === 0;
 	const canSubmit =
 		choice === undefined ? firstVisit : changed || (firstVisit && requiredSatisfied);
 	const heading = "Your AI choice";
-	const models = data?.aiOptions.find((option) => option.choice === choice)?.models ?? [];
 	let intro: string | undefined;
 	let hint: string | undefined;
 	if (data !== undefined) {
@@ -373,58 +342,9 @@ function memberSetupState(
 		answered,
 		choice,
 		changed,
-		links,
 		canSubmit,
 		heading,
 		intro,
 		hint,
-		models,
 	};
-}
-
-function WorkspaceModels({
-	workspaceName,
-	models,
-}: {
-	workspaceName: string;
-	models: readonly WorkspaceAiModel[];
-}) {
-	const headingId = useId();
-	return (
-		<section aria-labelledby={headingId} className="space-y-2">
-			<h2 id={headingId} className="text-sm font-medium text-foreground">
-				Models in {workspaceName}
-			</h2>
-			<ItemGroup variant="outline">
-				{models.map((model) => {
-					const detail = [
-						model.brand ? AI_MODEL_BRAND_META[model.brand].label : undefined,
-						model.connectionPlatform
-							? `through ${AI_CONNECTION_PLATFORM_META[model.connectionPlatform].label}`
-							: undefined,
-					].filter((part) => part !== undefined);
-					return (
-						<Item
-							key={`${model.name}-${model.brand ?? "unknown"}-${model.connectionPlatform ?? "unknown"}`}
-							variant="row"
-							size="sm"
-							role="listitem"
-						>
-							<ItemMedia>
-								<AiMark brand={model.brand} platform={model.connectionPlatform} />
-							</ItemMedia>
-							<ItemContent>
-								<ItemTitle className="break-words">{model.name}</ItemTitle>
-								{detail.length > 0 && <ItemDescription>{detail.join(" · ")}</ItemDescription>}
-							</ItemContent>
-							<ItemActions>
-								<DataHandlingBadge tier={model.dataHandlingTier} />
-							</ItemActions>
-						</Item>
-					);
-				})}
-			</ItemGroup>
-			<p className="text-xs text-muted-foreground">Workspace admins specify who runs each model.</p>
-		</section>
-	);
 }

@@ -4,7 +4,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import { byProvider } from "@/domain/integrations/registry";
-import { isRemovedReference } from "@/domain/items/item-reference";
+import { isRemovedReference } from "@/domain/navigation/reference-visibility";
 import { asDate, formatDateTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import { nativeText, type Description, type RefProps } from "./ladder";

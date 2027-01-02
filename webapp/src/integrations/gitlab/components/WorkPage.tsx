@@ -13,11 +13,7 @@ import type { ItemParts } from "@/domain/integrations/contract/define-integratio
 import { AccountRef } from "@/domain/items/AccountRef";
 import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
 import { filePart } from "@/domain/items/file-part";
-import {
-	isAvailableReference,
-	isVisibleReference,
-	type Visible,
-} from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
 import { placeName } from "@/domain/items/ladder";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import {
@@ -26,6 +22,7 @@ import {
 	type LineFinding,
 	type LineNotes,
 } from "@/domain/items/scm-conversation";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import { Milestone } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";

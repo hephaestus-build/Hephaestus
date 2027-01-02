@@ -3,13 +3,12 @@ import { cn } from "cn";
 import type { Register } from "@/domain/integrations/contract/define-integration";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { CitationViews } from "@/domain/integrations/contract/views";
+import type { ProviderReference, Visible } from "@/domain/items/item-reference";
 import {
 	isAvailableReference,
 	isRemovedReference,
 	isVisibleReference,
-	type ProviderReference,
-	type Visible,
-} from "@/domain/items/item-reference";
+} from "@/domain/navigation/reference-visibility";
 import { adapter } from "@/integrations/github/artwork";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import { GitHubPreviewTitle } from "@/integrations/github/items/pull-request/Work";

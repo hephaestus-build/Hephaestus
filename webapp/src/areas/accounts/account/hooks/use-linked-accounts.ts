@@ -39,7 +39,7 @@ export function useLinkedAccounts(returnTo: string) {
 		},
 	});
 
-	const linkedAccountsProps: LinkedAccountsSectionProps = {
+	const linkedAccountsProps: Omit<LinkedAccountsSectionProps, "identityLabels"> = {
 		identities: linkedIdentitiesQuery.data ?? [],
 		providers: identityProvidersQuery.data ?? [],
 		onLink: (registrationId) => linkAccount(registrationId, returnTo),

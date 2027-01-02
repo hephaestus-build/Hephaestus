@@ -1,5 +1,5 @@
 import type { AccountRef } from "@/api/types.gen";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { firstNonBlank } from "@/lib/text";
 
 // A workspace can have several accounts on the same tool. Order does not identify a person.

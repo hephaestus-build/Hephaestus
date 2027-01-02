@@ -9,10 +9,10 @@ import type {
 	WorkReason,
 } from "@/domain/integrations/contract/define-integration";
 import { typeOfReference } from "@/domain/integrations/registry";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference, useRefScope } from "@/domain/items/ItemReference";
 import { describeRef, richDetails } from "@/domain/items/ladder";
 import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { capitalise, hasText } from "@/lib/text";
 
 import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";

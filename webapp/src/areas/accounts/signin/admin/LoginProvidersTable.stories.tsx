@@ -1,6 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import {
@@ -85,6 +86,7 @@ const meta = preview.meta({
 	render: (args) => <ConfirmingTable {...args} />,
 	parameters: { layout: "padded" },
 	args: {
+		SourceLabel,
 		state: { status: "ready" },
 		providers,
 		pending: { changes: new Set<string>(), toggles: new Set<string>() },
@@ -339,6 +341,7 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
 				Sign-in providers
 			</h1>
 			<ConfirmingTable
+				SourceLabel={SourceLabel}
 				confirming={null}
 				onConfirmingChange={fn()}
 				dependentAccounts={{ status: "ready", count: 0 }}

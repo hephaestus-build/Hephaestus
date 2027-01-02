@@ -44,11 +44,11 @@ import {
 } from "@/components/ui/accordion";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MEMBER_AI_CHOICE_DEFS } from "@/domain/accounts/member-ai-choice";
 import {
 	type DataHandlingTier,
 	DATA_HANDLING_DEFS,
 	DATA_HANDLING_TIERS,
-	MEMBER_AI_CHOICE_DEFS,
 	UNKNOWN_DATA_HANDLING_DEF,
 } from "@/domain/learning/data-handling-defs";
 

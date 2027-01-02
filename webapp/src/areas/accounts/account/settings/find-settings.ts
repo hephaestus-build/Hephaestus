@@ -1,12 +1,17 @@
 import { matchRanges, type MatchRange } from "@ui-sdk/core/text-match";
 
 import {
-	SETTINGS,
 	SETTINGS_GROUPS,
 	SETTINGS_LABELS,
 	type SettingId,
 	type SettingsSectionId,
+	type SettingWords,
 } from "@/domain/navigation/settings-pages";
+
+export interface SearchableSetting extends SettingWords {
+	id: SettingId;
+	section: SettingsSectionId;
+}
 
 export interface SettingsResult {
 	/** Identifies the result among all of them. */
@@ -26,7 +31,10 @@ export interface SettingsResult {
  * that has them elsewhere, and last the usual words for a setting. The name of a section finds the
  * section and not everything in it.
  */
-export function findSettings(query: string, available: readonly SettingId[]): SettingsResult[] {
+export function findSettings(
+	query: string,
+	available: readonly SearchableSetting[],
+): SettingsResult[] {
 	const text = query.trim();
 	if (text === "") {
 		return [];
@@ -39,10 +47,10 @@ export function findSettings(query: string, available: readonly SettingId[]): Se
 			found.push({ rank, result: { value: section, section, label } });
 		}
 		for (const setting of available) {
-			if (SETTINGS[setting].section !== section) {
+			if (setting.section !== section) {
 				continue;
 			}
-			const { label: name, keywords } = SETTINGS[setting];
+			const { id, label: name, keywords } = setting;
 			const nameRank = rankOf(name, text);
 			const keyword =
 				nameRank === undefined
@@ -52,9 +60,9 @@ export function findSettings(query: string, available: readonly SettingId[]): Se
 				found.push({
 					rank: nameRank ?? 3,
 					result: {
-						value: `${section}/${setting}`,
+						value: `${section}/${id}`,
 						section,
-						setting,
+						setting: id,
 						label: name,
 						detail: label,
 						keyword,

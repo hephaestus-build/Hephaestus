@@ -32,6 +32,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				title="Slack messages"
 				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[workspace]}
 				isSlackLinked
@@ -60,6 +61,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				title="Slack messages"
 				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[workspace]}
 				isSlackLinked
@@ -82,6 +84,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		const section = (channelMessagesAllowed: boolean) => (
 			<SlackPreferencesSection
+				title="Slack messages"
 				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[
 					{
@@ -116,6 +119,7 @@ describe("SlackPreferencesSection", () => {
 		const onToggleDirectMessages = vi.fn();
 		const section = (granted: boolean, connection?: Partial<WorkspaceSlackPreferences>) => (
 			<SlackPreferencesSection
+				title="Slack messages"
 				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[{ ...workspace, ...connection, directMessagesAllowed: granted }]}
 				isSlackLinked
@@ -147,6 +151,7 @@ describe("SlackPreferencesSection", () => {
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
 		render(
 			<SlackPreferencesSection
+				title="Slack messages"
 				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[]}
 				isSlackLinked

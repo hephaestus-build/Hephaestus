@@ -13,8 +13,8 @@ import {
 import { CitationEvidence } from "@/domain/evidence/CitationEvidence";
 import { EvidenceExcerpt } from "@/domain/evidence/EvidenceFrame";
 import type { Artwork } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { merge } from "@/domain/items/token-fixtures";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
 import { ownBoard } from "@/integrations/figma/items/board/own-board";
 import { adapter as github } from "@/integrations/github/artwork";

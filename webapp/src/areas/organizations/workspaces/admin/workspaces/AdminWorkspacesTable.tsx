@@ -9,8 +9,8 @@ import {
 	UserRoundPlus,
 	XIcon,
 } from "lucide-react";
+import type { ComponentType } from "react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { AccountRef } from "@/domain/items/AccountRef";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -36,6 +36,7 @@ import { hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 export interface AdminWorkspacesTableProps {
+	AccountRef: ComponentType<{ name: string; kind?: "installation" }>;
 	workspaces: AdminWorkspaceView[];
 	state: RetainedReadState;
 	hasSearch: boolean;
@@ -43,7 +44,10 @@ export interface AdminWorkspacesTableProps {
 	onAppointOwner: (workspace: AdminWorkspaceView) => void;
 }
 
-function WorkspaceAccount({ workspace }: { workspace: AdminWorkspaceView }) {
+function WorkspaceAccount({
+	workspace,
+	AccountRef,
+}: Pick<AdminWorkspacesTableProps, "AccountRef"> & { workspace: AdminWorkspaceView }) {
 	if (!hasText(workspace.accountLogin)) {
 		return null;
 	}
@@ -131,6 +135,7 @@ function WorkspacesTableHeader() {
  * listed here.
  */
 export function AdminWorkspacesTable({
+	AccountRef,
 	workspaces,
 	state,
 	hasSearch,
@@ -192,7 +197,7 @@ export function AdminWorkspacesTable({
 						<TableRow key={ws.id}>
 							<TableCell className="font-medium">
 								{ws.displayName}
-								<WorkspaceAccount workspace={ws} />
+								<WorkspaceAccount AccountRef={AccountRef} workspace={ws} />
 							</TableCell>
 							<TableCell className="font-mono text-xs text-muted-foreground">
 								{ws.workspaceSlug}

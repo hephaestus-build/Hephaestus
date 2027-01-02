@@ -28,11 +28,11 @@ import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigati
 import { toolKey } from "@/areas/context/items/work-address";
 import { useDetailDestination } from "@/components/patterns/details/detail-destination";
 import { byProvider } from "@/domain/integrations/registry";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { formatDateTime } from "@/lib/dates";
 import { useAuth } from "@/runtime/auth/AuthContext";
 

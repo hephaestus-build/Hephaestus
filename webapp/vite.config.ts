@@ -151,6 +151,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 					exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "tools/oxlint/rules/**"],
 					setupFiles: [
 						"./src/test/setup-zod.ts",
+						"./src/test/setup-login.ts",
 						"./src/test/setup-msw.ts",
 						"./src/test/setup-drawer.tsx",
 					],

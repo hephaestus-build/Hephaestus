@@ -1,6 +1,6 @@
 # Web areas and shared domain folders by owner.
 # web	module	parts	domain
-# web	accounts	account signin sessions clients privacy	-
+# web	accounts	account signin sessions clients privacy	accounts
 # web	ai	models budgets usage	ai
 # web	context	items people connections	integrations items people evidence
 # web	evaluation	traces cases runs studies	-

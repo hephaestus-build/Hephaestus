@@ -1,5 +1,5 @@
 import { type RefObject, useRef } from "react";
-import { isVisibleReference } from "@/domain/items/item-reference";
+import type { IdentityLabels } from "@/domain/people/identity-labels";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
@@ -7,9 +7,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { loginProvider } from "@/domain/integrations/login";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
-import { refText } from "@/domain/items/ladder";
+import { loginProvider } from "@/domain/accounts/login";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
@@ -24,6 +22,7 @@ import {
 } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface LinkedAccountsSectionProps {
+	identityLabels: Pick<IdentityLabels, "Scope" | "linked">;
 	identities: IdentityView[];
 	providers: IdentityProviderView[];
 	/**
@@ -45,6 +44,7 @@ export interface LinkedAccountsSectionProps {
  * lets go, and checks again when the person disconnects an account.
  */
 export function LinkedAccountsSection({
+	identityLabels,
 	identities,
 	providers,
 	onLink,
@@ -106,26 +106,18 @@ export function LinkedAccountsSection({
 	const references = identities.map(({ reference }) => reference);
 	return (
 		<LinkedAccountsFrame headingRef={headingRef} list>
-			<ItemScope items={references}>
+			<identityLabels.Scope items={references}>
 				{identities.map((identity) => {
 					const { reference } = identity;
 					const linkedAt = asDate(identity.linkedAt);
 					const lastLogin = asDate(identity.lastLoginAt);
-					const name = isVisibleReference(reference)
-						? refText(reference, "named", undefined, references)
-						: "unavailable account";
+					const { name, label } = identityLabels.linked(reference, references);
 					return (
 						<SettingsRow
 							key={identity.id}
 							ref={focusHeading}
 							role="listitem"
-							label={
-								isVisibleReference(reference) ? (
-									<ItemReference to={reference} level="placed" />
-								) : (
-									"Account unavailable"
-								)
-							}
+							label={label}
 							description={
 								<>
 									{linkedAt && <p>Connected {formatDate(linkedAt)}</p>}
@@ -160,7 +152,7 @@ export function LinkedAccountsSection({
 						</SettingsRow>
 					);
 				})}
-			</ItemScope>
+			</identityLabels.Scope>
 			{offeredProviders.map((provider) => {
 				const { mark: Icon, name, rationale } = loginProvider(provider.providerType);
 				const label =

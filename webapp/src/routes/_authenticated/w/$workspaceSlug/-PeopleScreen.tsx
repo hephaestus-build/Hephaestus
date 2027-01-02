@@ -40,6 +40,7 @@ import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { peopleReads } from "@/domain/integrations/reads";
+import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 import {
 	allStructures,
 	parseStructureKey,
@@ -293,6 +294,7 @@ function Directory({
 						<Suspense key={subject.id} fallback={<Skeleton className="h-16 w-full" />}>
 							{subject.accountId !== undefined && (
 								<MemberAccess
+									visibilityReads={MEMBER_VISIBILITY_READS}
 									workspaceSlug={workspaceSlug}
 									accountId={subject.accountId}
 									readerRole={adminRole}
@@ -446,7 +448,7 @@ export function PeopleScreen(props: ScreenProps) {
 		);
 	}
 	if (!allowed) {
-		return <NoWorkspaceContainer />;
+		return <NoWorkspaceContainer memberships={membershipSources} />;
 	}
 	const listShows = loaded && (exceptionsSettled || shownIn === workspaceSlug);
 	if (listShows && shownIn !== workspaceSlug) {

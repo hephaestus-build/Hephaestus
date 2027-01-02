@@ -1,8 +1,7 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ComponentType, type ReactNode, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { loginProvider } from "@/domain/integrations/login";
-import { AccountRef } from "@/domain/items/AccountRef";
+import { loginProvider } from "@/domain/accounts/login";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -31,7 +30,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { ProviderLink } from "@/domain/items/ProviderLink";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -66,7 +64,12 @@ export type InstancePersonDataPageState =
 			onErase: (resolution: ExternalCopiesResolution) => void;
 	  };
 
-export interface InstancePersonDataPageProps {
+interface PersonLabels {
+	AccountRef: ComponentType<{ name: string; provider?: string }>;
+	ProviderLink: ComponentType<{ href: string; children: ReactNode }>;
+}
+
+export interface InstancePersonDataPageProps extends PersonLabels {
 	providers: PersonDataProvider[];
 	selection: PersonSelectionInput;
 	onChange: (selection: PersonSelectionInput) => void;
@@ -96,6 +99,7 @@ function providerLabel(provider: PersonDataProvider): string {
 
 /** The name of the account and the login of each identity, as far as Hephaestus knows them. */
 function namesOf(
+	AccountRef: PersonLabels["AccountRef"],
 	scope: NonNullable<PersonDataRequest["scope"]>,
 	providerById: Map<number, PersonDataProvider>,
 ) {
@@ -155,7 +159,10 @@ function UnconfirmedAnswers({ locator }: { locator: string }) {
 /** The locator of a feedback copy that Hephaestus could not check, with the work that it may be on. */
 const UNCHECKED_COPY = /^feedback-copy:(?<copy>[^?]+)(?:\?on=(?<work>https?:\/\/.+))?$/u;
 
-function CopyLocator({ locator }: { locator: string }) {
+function CopyLocator({
+	locator,
+	ProviderLink,
+}: { locator: string } & Pick<PersonLabels, "ProviderLink">) {
 	const unchecked = UNCHECKED_COPY.exec(locator)?.groups;
 	const address = isWebAddress(locator) ? locator : unchecked?.work;
 	return address === undefined ? (
@@ -166,6 +173,8 @@ function CopyLocator({ locator }: { locator: string }) {
 }
 
 export function InstancePersonDataPage({
+	AccountRef,
+	ProviderLink,
 	providers,
 	selection,
 	onChange,
@@ -346,7 +355,13 @@ export function InstancePersonDataPage({
 			<AlertRegion>{loadConflict && loadError}</AlertRegion>
 			{!loadConflict && loadError}
 			{state.status === "ready" && (
-				<RequestCard key={state.request.id} state={state} providers={providers} />
+				<RequestCard
+					AccountRef={AccountRef}
+					ProviderLink={ProviderLink}
+					key={state.request.id}
+					state={state}
+					providers={providers}
+				/>
 			)}
 		</div>
 	);
@@ -354,10 +369,11 @@ export function InstancePersonDataPage({
 
 /** Who the request is about: the IDs, with the name and the logins that Hephaestus knows for them. */
 function ResolvedPerson({
+	AccountRef,
 	scope,
 	providerById,
 	check,
-}: {
+}: Pick<PersonLabels, "AccountRef"> & {
 	scope: NonNullable<PersonDataRequest["scope"]>;
 	providerById: Map<number, PersonDataProvider>;
 	/** Asks the admin to check the person, while an erasure can still start. */
@@ -411,9 +427,11 @@ function ResolvedPerson({
 }
 
 function RequestCard({
+	AccountRef,
+	ProviderLink,
 	state,
 	providers,
-}: {
+}: PersonLabels & {
 	state: Extract<InstancePersonDataPageState, { status: "ready" }>;
 	providers: PersonDataProvider[];
 }) {
@@ -486,7 +504,12 @@ function RequestCard({
 					)}
 				</AlertRegion>
 				{request.scope && (
-					<ResolvedPerson scope={request.scope} providerById={providerById} check={canErase} />
+					<ResolvedPerson
+						AccountRef={AccountRef}
+						scope={request.scope}
+						providerById={providerById}
+						check={canErase}
+					/>
 				)}
 				{request.state === "PREVIEW" && !request.dataFound && (
 					<Alert variant="warning">
@@ -518,7 +541,8 @@ function RequestCard({
 										<UnconfirmedAnswers locator={delivery.locator} />
 										{UNCHECKED_COPY.test(delivery.locator) &&
 											"Hephaestus could not check this work. A comment from it may still be there. "}
-										Workspace {delivery.workspaceId}: <CopyLocator locator={delivery.locator} />
+										Workspace {delivery.workspaceId}:{" "}
+										<CopyLocator ProviderLink={ProviderLink} locator={delivery.locator} />
 									</li>
 								))}
 							</ul>
@@ -592,7 +616,7 @@ function RequestCard({
 					open={eraseOpen}
 					onOpenChange={setEraseOpen}
 					resume={request.state === "FAILED"}
-					names={request.scope ? namesOf(request.scope, providerById) : []}
+					names={request.scope ? namesOf(AccountRef, request.scope, providerById) : []}
 					externalDeliveryCount={adminCopies.length}
 					onConfirm={state.onErase}
 				/>

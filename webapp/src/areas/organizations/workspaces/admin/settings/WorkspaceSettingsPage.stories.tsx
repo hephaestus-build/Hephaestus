@@ -1,6 +1,14 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
+import {
+	WorkspaceAutomationAccountsSettings,
+	type WorkspaceAutomationAccountsSettingsProps,
+} from "./WorkspaceAutomationAccountsSettings";
+import {
+	WorkspaceHiddenPeopleSettings,
+	type WorkspaceHiddenPeopleSettingsProps,
+} from "./WorkspaceHiddenPeopleSettings";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
@@ -8,11 +16,7 @@ import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { WorkspaceMcpClientGrantsSection } from "./WorkspaceMcpClientGrantsSection";
 
-import {
-	WorkspaceSettingsHeader,
-	WorkspaceSettingsPage,
-	type WorkspaceSettingsPageProps,
-} from "./WorkspaceSettingsPage";
+import { WorkspaceSettingsHeader, WorkspaceSettingsPage } from "./WorkspaceSettingsPage";
 
 const hiddenPeople = {
 	state: {
@@ -41,7 +45,7 @@ const hiddenPeople = {
 	},
 	restoring: undefined,
 	onShowAgain: fn(),
-} satisfies WorkspaceSettingsPageProps["hiddenPeople"];
+} satisfies Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 
 const automationAccounts = {
 	state: {
@@ -53,7 +57,7 @@ const automationAccounts = {
 	},
 	restoring: undefined,
 	onCountAsPerson: fn(),
-} satisfies WorkspaceSettingsPageProps["automationAccounts"];
+} satisfies WorkspaceAutomationAccountsSettingsProps;
 
 const meta = preview.meta({
 	component: WorkspaceSettingsPage,
@@ -73,8 +77,8 @@ const meta = preview.meta({
 		workspaceSlug: "ase",
 		practicesEnabled: true,
 		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
-		hiddenPeople,
-		automationAccounts,
+		hiddenPeople: <WorkspaceHiddenPeopleSettings workspaceSlug="ase" {...hiddenPeople} />,
+		automationAccounts: <WorkspaceAutomationAccountsSettings {...automationAccounts} />,
 		dangerZone: {
 			ownerCheck: { status: "known", owner: true },
 			deleting: false,

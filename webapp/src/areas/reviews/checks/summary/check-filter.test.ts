@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import { articleRef, unavailable } from "@/domain/items/token-fixtures";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { CheckList } from "@/api/types.gen";

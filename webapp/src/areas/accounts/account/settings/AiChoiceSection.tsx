@@ -5,8 +5,8 @@ import {
 	type PersonalUseControlProps,
 } from "@/areas/accounts/account/settings/PersonalUseControl";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import { AiChoiceField } from "@/domain/ai/AiChoiceField";
-import type { MemberAiChoice } from "@/domain/learning/data-handling-defs";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 
 import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";

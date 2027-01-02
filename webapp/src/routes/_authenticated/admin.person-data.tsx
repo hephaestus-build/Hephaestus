@@ -2,6 +2,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { AccountRef } from "@/domain/items/AccountRef";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { combineReadFailures } from "@/lib/panel-state";
 
@@ -154,6 +156,8 @@ function PersonDataRoute() {
 				description="Answer access and erasure requests across every workspace."
 			/>
 			<InstancePersonDataPage
+				AccountRef={AccountRef}
+				ProviderLink={ProviderLink}
 				key={`${requestId ?? "new"}:${request.data?.state ?? "empty"}`}
 				providers={providers.data ?? []}
 				selection={selection}
