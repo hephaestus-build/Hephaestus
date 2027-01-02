@@ -25,7 +25,24 @@ const meta = preview.meta({
 });
 export const History = meta.story({});
 export const DeletedAccount = meta.story({
-	args: { history: { status: "ready", grants: [{ ...grant, actorName: undefined }] } },
+	args: {
+		history: {
+			status: "ready",
+			grants: [
+				{
+					...grant,
+					actorId: undefined,
+					actorName: undefined,
+					reason: undefined,
+					endedAt: new Date("2027-01-01T13:45:00Z"),
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Deleted account")).toBeVisible();
+		await expect(canvas.queryByText(grant.reason)).not.toBeInTheDocument();
+	},
 });
 export const ChooseTeam = meta.story({
 	args: { selected: undefined },
