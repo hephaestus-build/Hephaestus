@@ -371,11 +371,11 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCancelBeforeWritingWhenSilentModeIsEngaged() {
+    void shouldCancelBeforeWritingWhenRestoreHoldIsEngaged() {
         connected();
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> {
-                    throw new SlackSendException(WORKSPACE, CHANNEL, "silent_mode_engaged");
+                    throw new SlackSendException(WORKSPACE, CHANNEL, "restore_hold");
                 }));
 
         assertThat(adapter.execute(attempt(false, true)))

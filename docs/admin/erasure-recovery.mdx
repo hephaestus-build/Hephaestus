@@ -479,7 +479,7 @@ What each fact does:
   - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact that names that reply.
     A fact covers only the replies that it names, not the other replies of the same person.
   - Without that evidence, the erasure waits for an administrator, and startup continues.
-    The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
+    The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after recovery ends.
   - An erasure from an earlier release has no such fact for the answers in the person's own Slack direct messages.
     If the restored database has such answers, this erasure waits for its own Resume.
     If Slack never confirmed the answers, the digest must match the listed conversation, first question and answer count.
@@ -621,7 +621,7 @@ Silence it in your Alertmanager for the time of the recovery.
 
 3. Remove the silence of `HephaestusServerDown`.
 4. Return to the read-only queries in step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
-   Verify silent mode, the restore barrier and the manifest before you start the normal server in step 8.
+   Verify the restore barrier and the manifest before you start the normal server in step 8.
    To repeat step 7, keep the Deployment.
 5. After these checks pass, delete the server Deployment, which has no Pods now.
    The recovery patch took the ownership of fields that Helm sets, such as the number of replicas.
@@ -797,7 +797,7 @@ Do not remove the recovery profile to continue past the failure.
 
 ### The recovery completes, but its Pod does not become ready
 
-The recovery Pod logs `person_data.recovery.completed` before it raises the restore barrier and turns on silent mode.
+The recovery Pod logs `person_data.recovery.completed` before it raises the restore barrier.
 If one of these two steps fails, neither takes effect, and the Pod stops with a startup error.
 No record names this failure.
 The log has no `restore.hold.raised` or `restore.hold.kept` record after the completed recovery.
@@ -810,4 +810,4 @@ The log has no `restore.hold.raised` or `restore.hold.kept` record after the com
 4. Wait for the recovery Pod, as step 3 of the recovery start describes.
 5. Continue with [Return to normal operation](#return-to-normal-operation).
    In its step 4, use the result of the queries, not the audit log.
-   The audit log can show that silent mode was turned on by an attempt that failed.
+   The audit log records when a hold started. It cannot tell you whether it is still active.

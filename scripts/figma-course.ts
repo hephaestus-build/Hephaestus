@@ -228,7 +228,6 @@ async function notify(event: string, comment?: string) {
 
 async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
-	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	const link = owner.redirects();
 	const start = await link(
 		new URL("/api/auth/login?provider=figma&mode=link&returnTo=%2Fsettings", SERVER_URL),

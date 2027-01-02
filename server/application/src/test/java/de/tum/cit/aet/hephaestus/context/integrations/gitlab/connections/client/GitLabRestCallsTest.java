@@ -285,7 +285,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
 
     @Test
     void shouldAskTheWriterLastAndSendNothingWhenItRefuses() {
-        var refusal = new IllegalStateException("Silent Mode");
+        var refusal = new IllegalStateException("The restore hold");
         var gitlab = calls.ofToken(GITLAB, "token");
 
         assertThatThrownBy(() -> write(gitlab, operation -> {

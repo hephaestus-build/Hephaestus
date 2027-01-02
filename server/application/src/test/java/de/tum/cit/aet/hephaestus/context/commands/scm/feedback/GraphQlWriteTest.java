@@ -46,9 +46,9 @@ class GraphQlWriteTest extends BaseUnitTest {
         assertThat(sent).hasValue(1);
     }
 
-    /** With {@code lost}, silent mode starts while the write runs, and the answer to it is lost. */
+    /** With {@code lost}, the restore hold starts while the write runs, and the answer to it is lost. */
     private @Nullable ClientGraphQlResponse send(boolean lost) {
-        var write = new GraphQlWrite(EgressGuards.of(silent::get, () -> false));
+        var write = new GraphQlWrite(EgressGuards.of(silent::get));
         var client = GitLabCallsFixture.answeredBy(1L, "https://provider.example.test", "token", request -> {
                     sent.incrementAndGet();
                     silent.set(lost);

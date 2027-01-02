@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.AuthorRemovals
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +26,7 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
 
     @BeforeEach
     void allowSends() {
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
     }
 
     @ParameterizedTest
@@ -84,12 +84,12 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
     @Test
     void shouldSayThatTheRemovalWaitsWhileHephaestusSendsNothing() {
         var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
-        SilentModeRows.turnOn(fixtureSql);
+        RestoreRows.turnOn(fixtureSql);
 
         ask("w1");
 
         assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.HELD)));
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
         assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.ASKED)));
     }
 

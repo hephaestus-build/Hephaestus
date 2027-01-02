@@ -27,7 +27,6 @@ class OrganizationErasureDatabaseTest {
                 VALUES (1,21,'same','Same','ACTIVE',now()),(2,22,'same','Same','ACTIVE',now());
             INSERT INTO integration_server (organization_id,id,type,server_url)
                 VALUES (1,31,'GITHUB','https://github.com'),(2,32,'GITHUB','https://github.com');
-            INSERT INTO silent_mode (organization_id) VALUES (1),(2);
             INSERT INTO mentoring_organization (organization_id) VALUES (1),(2);
             INSERT INTO review_organization (organization_id) VALUES (1),(2);
             INSERT INTO public_usage_policy (organization_id) VALUES (1),(2);
@@ -98,7 +97,6 @@ class OrganizationErasureDatabaseTest {
             "workspace",
             "account",
             "integration_server",
-            "silent_mode",
             "mentoring_organization",
             "review_organization",
             "public_usage_policy",
@@ -121,7 +119,6 @@ class OrganizationErasureDatabaseTest {
             JOIN account a ON a.organization_id=o.id
             JOIN workspace w ON w.organization_id=o.id
             JOIN integration_server s ON s.organization_id=o.id
-            JOIN silent_mode m ON m.organization_id=o.id
             JOIN public_usage_policy p ON p.organization_id=o.id WHERE o.id=1
             """, String.class));
     }

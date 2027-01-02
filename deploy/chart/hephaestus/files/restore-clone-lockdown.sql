@@ -1,33 +1,21 @@
 BEGIN;
 SET LOCAL row_security = off;
 
--- The work stops too: no review starts and no model is called.
+-- Run before and after the migration, while all writers are stopped and external access is blocked.
 DO $$
 DECLARE
-    stopped BOOLEAN;
+    held BOOLEAN;
 BEGIN
-    INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, clock_timestamp())
-    ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = EXCLUDED.stopped_at, revision = gen_random_uuid()
-    RETURNING engaged INTO stopped;
-    IF stopped IS NOT TRUE THEN
-        RAISE EXCEPTION 'restore clone lockdown did not turn on the emergency stop';
+    INSERT INTO restore_barrier (id, held_since) VALUES (1, clock_timestamp())
+    ON CONFLICT (id) DO UPDATE SET held_since = EXCLUDED.held_since, lifted_at = NULL,
+        lift_counts = NULL, raised_for_restore_point = NULL
+    RETURNING held_since IS NOT NULL AND lifted_at IS NULL INTO held;
+    IF held IS NOT TRUE THEN
+        RAISE EXCEPTION 'restore clone lockdown did not hold work';
     END IF;
 END
 $$;
 
-DO $$
-BEGIN
-    PERFORM silence_organizations('Restore clone: pre-boot safety lock', clock_timestamp(), NULL, TRUE);
-    IF EXISTS (
-        SELECT FROM organization o LEFT JOIN silent_mode s ON s.organization_id = o.id
-        WHERE s.engaged IS DISTINCT FROM TRUE
-    ) THEN
-        RAISE EXCEPTION 'restore clone lockdown did not turn on silent mode';
-    END IF;
-END
-$$;
-
--- The same file runs before and after the migration. Lock silent mode before the address.
 DO $$
 DECLARE
     held BOOLEAN;

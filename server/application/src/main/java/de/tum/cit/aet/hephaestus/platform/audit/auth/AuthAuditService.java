@@ -132,7 +132,7 @@ public class AuthAuditService {
                 : List.of();
         List<AuthEvent> events = Stream.concat(
                         own.stream(),
-                        restoreStops(filter).stream().filter(event -> after == null || follows(event, after)))
+                        restoreHolds(filter).stream().filter(event -> after == null || follows(event, after)))
                 .sorted(NEWEST_FIRST)
                 .limit(limit)
                 .toList();
@@ -160,13 +160,13 @@ public class AuthAuditService {
                         filter.results(),
                         filter.from(),
                         filter.to());
-        return own + restoreStops(filter).size();
+        return own + restoreHolds(filter).size();
     }
 
     /** No account made these events, so a filter by account matches none. An organization admin never gets them. */
-    private List<AuthEvent> restoreStops(Filter filter) {
+    private List<AuthEvent> restoreHolds(Filter filter) {
         if (filter.accountId() != null || filter.actingAccountId() != null || !caller.isSuperAdmin()) return List.of();
-        return caller.accountId().map(authEventRepository::restoreStops).orElse(List.of()).stream()
+        return caller.accountId().map(authEventRepository::restoreHolds).orElse(List.of()).stream()
                 .filter(filter::matches)
                 .toList();
     }

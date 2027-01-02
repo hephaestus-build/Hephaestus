@@ -20,7 +20,7 @@ public interface AuditLog {
     /**
      * Returns {@code false} if the write fails. Refuse the change on false if it requires an entry.
      * A staged entry still depends on the caller's commit. Model connections, models, price changes
-     * other than repairs, sharing, the workspace connection switch and silent mode write independently.
+     * other than repairs, sharing, the workspace connection switch write independently.
      * A failed entry for these actions does not stop the change. Stopping restore checks also writes
      * independently, but requires that the entry succeeds first.
      */

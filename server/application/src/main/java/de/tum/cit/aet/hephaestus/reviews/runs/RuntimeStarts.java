@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
@@ -43,7 +42,6 @@ class RuntimeStarts {
     private final PinnedEvidence evidence;
     private final RuntimeClient client;
     private final RunOutcomes outcomes;
-    private final EmergencyStop stop;
     private final ReviewPermission permission;
     private final RestoreHold restore;
     private final RuntimeStartBody bodies;
@@ -55,7 +53,7 @@ class RuntimeStarts {
     @WorkspaceAgnostic("Finds the workspaces with a review to start; each run is read and started in its own")
     public void dispatch() {
         // The queue keeps its reviews. After a release each one passes the checks of its start again.
-        if (stop.isOn() || restore.isUp()) return;
+        if (restore.isUp()) return;
         // SwitchedOffReviews ends what waits.
         if (!permission.enabled()) return;
         for (long workspace : reviews.unfinishedReviewWorkspaces()) {
@@ -159,9 +157,8 @@ class RuntimeStarts {
         Optional<JsonNode> body;
         try {
             body = authority.held(workspace, run, held -> {
-                var startsAt = transactions.maintenanceBarrierLifted() && !restore.heldForStart()
-                        ? stop.holdOff()
-                        : Optional.<Instant>empty();
+                var startsAt =
+                        transactions.maintenanceBarrierLifted() ? restore.reviewStartTime() : Optional.<Instant>empty();
                 if (startsAt.isEmpty() || !permission.hold()) return Optional.empty();
                 held.active();
                 var review = held.review();

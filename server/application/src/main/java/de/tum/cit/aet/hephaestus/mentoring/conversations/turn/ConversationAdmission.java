@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermi
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -48,7 +47,6 @@ public class ConversationAdmission {
     private final RunModelStarts models;
     private final RunModelBudgets budgets;
     private final MeterRegistry meters;
-    private final EmergencyStop stop;
     private final MentoringPermission permission;
     private final RestoreHold restore;
 
@@ -113,7 +111,7 @@ public class ConversationAdmission {
         if (removals.removedAccounts(Set.of(accountId)).contains(accountId)) {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
-        if (stop.isOn() || restore.isUp()) throw new ConversationRefusedException(ConversationRefusal.PAUSED);
+        if (restore.isUp()) throw new ConversationRefusedException(ConversationRefusal.PAUSED);
         if (permission.off(workspaceId, null, Conversations.PRIVATE).isPresent())
             throw new ConversationRefusedException(ConversationRefusal.OFF);
         if (!runtime.isPresent()) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);

@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -58,8 +57,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -114,16 +111,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
 
     @Autowired
     private ReviewTermination termination;
-
-    @BeforeEach
-    void allowReplies() {
-        SilentModeRows.turnOff(fixtureSql);
-    }
-
-    @AfterEach
-    void restoreSilentMode() {
-        SilentModeRows.turnOn(fixtureSql);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})

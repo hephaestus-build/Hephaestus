@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 class PersonDataErasureWaitMetrics {
     /** The "not now" answers that an operator can fix, by the label that the blocked gauge carries. */
-    static final List<String> BLOCKING_CODES = List.of(
-            "credential_key_missing", "credential_unreadable", "no_active_slack_connection", "silent_mode_engaged");
+    static final List<String> BLOCKING_CODES =
+            List.of("credential_key_missing", "credential_unreadable", "no_active_slack_connection", "restore_hold");
 
     private final JdbcTemplate jdbc;
     private final Cache<String, Map<String, Double>> samples = Caffeine.newBuilder()

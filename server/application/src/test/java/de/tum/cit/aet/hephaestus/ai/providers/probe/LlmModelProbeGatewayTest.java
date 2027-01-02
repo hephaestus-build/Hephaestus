@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.util.Map;
 import java.util.UUID;
@@ -81,7 +80,6 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
                 budgets,
                 pools,
                 ledger,
-                EmergencyStops.off(),
                 restore,
                 WebClient.builder(),
                 mapper,

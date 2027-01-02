@@ -45,7 +45,7 @@ public class GitLabWebhookClient {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabWebhookClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
-    /** Silent Mode holds feedback. Whether a webhook may change is decided before the call. */
+    /** The restore hold blocks feedback. Whether a webhook may change is decided before the call. */
     private static final ProviderWriteGuard NO_FEEDBACK = operation -> {};
 
     private static final ParameterizedTypeReference<Map<String, Object>> HOOK = new ParameterizedTypeReference<>() {};

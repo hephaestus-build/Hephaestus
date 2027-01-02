@@ -162,7 +162,7 @@ public class GitLabTokenRotationClient {
     public RotatedToken rotateToken(Credentials creds, LocalDate expiresAt) {
         requireNoTransaction();
 
-        // The caller asked Silent Mode and the public address before it decided to rotate.
+        // The caller asked the restore hold and the public address before it decided to rotate.
         JsonNode response = gitlab.ofToken(creds.serverUrl(), creds.token())
                 .send(
                         REQUEST_TIMEOUT,

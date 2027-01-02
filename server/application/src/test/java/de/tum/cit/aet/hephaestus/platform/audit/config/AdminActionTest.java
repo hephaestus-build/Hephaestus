@@ -201,26 +201,12 @@ class AdminActionTest extends BaseUnitTest {
                         "{'before':{'firstDay':'2026-01-01','lastDay':'2026-01-05'},"
                                 + "'after':[{'firstDay':'2026-01-03','lastDay':'2026-01-05'}]}"),
                 new Entry(
-                        new AdminAction.SilentModeChanged(true, null),
-                        "SILENT_MODE_CHANGED",
-                        Write.INDEPENDENT,
-                        null,
-                        null,
-                        "{'engaged':true}"),
-                new Entry(
                         new AdminAction.EmergencyAccessChanged(42, 7, 86, true),
                         "EMERGENCY_ACCESS_CHANGED",
                         Write.IMMEDIATE,
                         null,
                         7L,
                         "{'grantId':86,'started':true}"),
-                new Entry(
-                        new AdminAction.EmergencyStopChanged(true),
-                        "EMERGENCY_STOP_CHANGED",
-                        Write.INDEPENDENT,
-                        null,
-                        null,
-                        "{'engaged':true}"),
                 new Entry(
                         new AdminAction.OperatorStatementChanged(42),
                         "OPERATOR_STATEMENT_CHANGED",

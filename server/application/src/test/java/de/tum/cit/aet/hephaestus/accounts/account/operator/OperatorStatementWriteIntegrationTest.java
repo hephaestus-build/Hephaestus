@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.List;
@@ -108,7 +107,6 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(saved.name()).isEqualTo("Example University");
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
-        assertThat(SilentModeRows.exists(fixtureSql)).isFalse();
         assertThat(rows.queryForObject(
                         "SELECT count(*) FROM public_usage_policy WHERE organization_id = current_organization()",
                         Long.class))

@@ -5923,7 +5923,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6328,15 +6328,6 @@ CREATE TABLE public.database_restore (
     restored_at timestamp(6) with time zone NOT NULL,
     restore_point timestamp(6) with time zone NOT NULL,
     CONSTRAINT ck_database_restore_singleton CHECK ((id = 1))
-);
-
-CREATE TABLE public.emergency_stop (
-    id bigint NOT NULL,
-    engaged boolean DEFAULT false NOT NULL,
-    stopped_at timestamp(6) with time zone,
-    revision uuid DEFAULT gen_random_uuid() NOT NULL,
-    CONSTRAINT ck_emergency_stop_singleton CHECK ((id = 1)),
-    CONSTRAINT ck_emergency_stop_time CHECK (((NOT engaged) OR (stopped_at IS NOT NULL)))
 );
 
 CREATE TABLE public.event_publication (
@@ -7639,7 +7630,7 @@ CREATE TABLE public.provider_event (
     closed_at timestamp(6) with time zone,
     close_reason character varying(16),
     closed_by bigint,
-    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE', 'OFF_FOR_ORGANIZATION', 'OFF_FOR_WORKSPACE', 'OFF_FOR_CONNECTION'))),
+    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('RESTORE_HOLD', 'TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE', 'OFF_FOR_ORGANIZATION', 'OFF_FOR_WORKSPACE', 'OFF_FOR_CONNECTION'))),
     CONSTRAINT ck_provider_event_closed CHECK ((closed_at IS NULL) = (close_reason IS NULL)
         AND (closed_at IS NULL OR state = 'DEAD') AND (closed_by IS NULL OR closed_at IS NOT NULL)),
     CONSTRAINT ck_provider_event_close_reason CHECK (close_reason IN ('HANDLED', 'OUTDATED', 'NOT_NEEDED')),
@@ -7882,7 +7873,7 @@ CREATE TABLE public.review (
     CONSTRAINT ck_review_runtime_pin CHECK ((jsonb_typeof(runtime_pin) = 'object'::text)),
     CONSTRAINT ck_review_saved_case CHECK (((saved_case_id IS NULL) OR (((kind)::text = 'TRIAL'::text) AND ((origin)::text = 'TRIAL'::text)))),
     CONSTRAINT ck_review_status CHECK (((status)::text = ANY (ARRAY[('QUEUED'::character varying)::text, ('RUNNING'::character varying)::text, ('COMPLETE'::character varying)::text, ('PARTIAL'::character varying)::text, ('FAILED'::character varying)::text, ('CANCELLED'::character varying)::text]))),
-    CONSTRAINT ck_review_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['TIMED_OUT'::character varying, 'EXECUTION_FAILED'::character varying, 'PREPARATION_FAILED'::character varying, 'PROCESSING_FAILED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'CANCELLED_BY_ADMIN'::character varying, 'REPLACED'::character varying, 'EXECUTION_INCOMPLETE'::character varying, 'READINESS_REFUSED'::character varying, 'BUDGET'::character varying, 'DEADLINE'::character varying, 'CANCELLED'::character varying, 'EMERGENCY_STOP'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'CONTRACT_CHANGED'::character varying, 'NO_SANDBOX_ROOM'::character varying, 'COMPOSITION_UNCONFIRMED'::character varying, 'PROVIDER_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'SOURCES_MOVED'::character varying, 'NOT_RUN'::character varying, 'AUTHORITY_CHANGED'::character varying, 'BOARD_REVIEWS_OFF'::character varying, 'PERSON_ATTRIBUTION_UNKNOWN'::character varying, 'PRACTICES_DISABLED'::character varying, 'LINKED_WORK_NOT_ACCESSIBLE'::character varying, 'CALL_UNKNOWN'::character varying, 'WORKFLOW_FAILED'::character varying, 'EVIDENCE_NOT_READ'::character varying, 'ENGINE_CHANGED'::character varying, 'CHECK_WITHHELD'::character varying])::text[]))),
+    CONSTRAINT ck_review_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['TIMED_OUT'::character varying, 'EXECUTION_FAILED'::character varying, 'PREPARATION_FAILED'::character varying, 'PROCESSING_FAILED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'CANCELLED_BY_ADMIN'::character varying, 'REPLACED'::character varying, 'EXECUTION_INCOMPLETE'::character varying, 'READINESS_REFUSED'::character varying, 'BUDGET'::character varying, 'DEADLINE'::character varying, 'CANCELLED'::character varying, 'RESTORE_HOLD'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'CONTRACT_CHANGED'::character varying, 'NO_SANDBOX_ROOM'::character varying, 'COMPOSITION_UNCONFIRMED'::character varying, 'PROVIDER_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'SOURCES_MOVED'::character varying, 'NOT_RUN'::character varying, 'AUTHORITY_CHANGED'::character varying, 'BOARD_REVIEWS_OFF'::character varying, 'PERSON_ATTRIBUTION_UNKNOWN'::character varying, 'PRACTICES_DISABLED'::character varying, 'LINKED_WORK_NOT_ACCESSIBLE'::character varying, 'CALL_UNKNOWN'::character varying, 'WORKFLOW_FAILED'::character varying, 'EVIDENCE_NOT_READ'::character varying, 'ENGINE_CHANGED'::character varying, 'CHECK_WITHHELD'::character varying])::text[]))),
     CONSTRAINT ck_review_trial_kind CHECK ((((kind)::text = 'TRIAL'::text) = ((origin)::text = 'TRIAL'::text))),
     CONSTRAINT ck_review_version_kind CHECK (((version_kind)::text = ANY ((ARRAY['ITEM_REVISION'::character varying, 'SUBMITTED_VERSION'::character varying])::text[])))
 );
@@ -8228,15 +8219,6 @@ CREATE TABLE public.review_organization (
     off_count bigint DEFAULT 0 NOT NULL,
     off_at timestamp(6) with time zone,
     CONSTRAINT ck_review_organization_off_at CHECK (enabled OR off_at IS NOT NULL)
-);
-
-CREATE TABLE public.silent_mode (
-    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
-    engaged boolean DEFAULT true NOT NULL,
-    reason character varying(500),
-    changed_at timestamp(6) with time zone,
-    changed_by_account_id bigint,
-    revision uuid DEFAULT gen_random_uuid() NOT NULL
 );
 
 CREATE VIEW public.standing_link_view WITH (security_invoker='true') AS
@@ -9484,9 +9466,6 @@ ALTER TABLE ONLY public.connection_audit
 ALTER TABLE ONLY public.consent_decision
     ADD CONSTRAINT pk_consent_decision PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.emergency_stop
-    ADD CONSTRAINT pk_emergency_stop PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.fx_rate
     ADD CONSTRAINT pk_fx_rate PRIMARY KEY (id);
 
@@ -9666,9 +9645,6 @@ ALTER TABLE ONLY public.session
 
 ALTER TABLE ONLY public.finding
     ADD CONSTRAINT finding_pk PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT "silent_modePK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY public.system_secret
     ADD CONSTRAINT system_secret_pkey PRIMARY KEY (name);
@@ -12432,10 +12408,6 @@ ALTER TABLE ONLY public.finding
 
 ALTER TABLE ONLY public.finding
     ADD CONSTRAINT sfk_finding_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (organization_id, changed_by_account_id)
-        REFERENCES public.account(organization_id, id) ON DELETE SET NULL (changed_by_account_id);
 
 ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT sfk_sync_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -15729,94 +15701,52 @@ ALTER TABLE public.mentoring_organization ADD CONSTRAINT fk_mentoring_organizati
 ALTER TABLE public.review_organization ADD CONSTRAINT fk_review_organization_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
-    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
--- A restore or an emergency stop holds delivery for all organizations in the same transaction.
--- An organization without a row is already silent.
--- Only the owner of the stop function may record a change for another organization.
-CREATE FUNCTION public.audit_silent_stop(org bigint, stopped_at timestamptz, actor bigint, stop_reason text)
-    RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
-    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
-    VALUES (org, stopped_at, actor, 'SILENT_MODE_CHANGED', 'SUCCESS',
-            json_build_object('engaged', true, 'reason', stop_reason)::text)
-    RETURNING id
-$$;
-REVOKE ALL ON FUNCTION public.audit_silent_stop(bigint,timestamptz,bigint,text) FROM PUBLIC, hephaestus_app;
-
-CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
-    RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE changed integer;
-BEGIN
-    IF NOT EXISTS (SELECT FROM public.emergency_stop WHERE engaged)
-        AND NOT EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL)
-    THEN
-        RAISE EXCEPTION 'A restore or an emergency stop must be active.' USING ERRCODE='42501';
-    END IF;
-    IF renew THEN
-        -- A form loaded before the stop can also carry the tag of an absent row.
-        INSERT INTO public.silent_mode (organization_id)
-        SELECT id FROM public.organization ORDER BY id ON CONFLICT DO NOTHING;
-    END IF;
-    WITH stopped AS (
-        UPDATE public.silent_mode
-        SET engaged = true,
-            reason = CASE WHEN engaged THEN reason ELSE stop_reason END,
-            changed_at = CASE WHEN engaged THEN changed_at ELSE stopped_at END,
-            changed_by_account_id = CASE WHEN engaged THEN changed_by_account_id
-                WHEN organization_id = public.current_organization() THEN actor END,
-            revision = gen_random_uuid()
-        WHERE NOT engaged OR renew
-        RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
-    )
-    SELECT count(public.audit_silent_stop(organization_id, stopped_at, changed_by_account_id, stop_reason))
-    INTO changed FROM stopped WHERE NOT already_silent;
-    RETURN changed;
-END $$;
-
-REVOKE ALL ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) TO hephaestus_app;
-
--- A restore turns the emergency stop on before any organization is bound, so its audit event names no organization.
-CREATE FUNCTION public.audit_restore_stop(stopped_at timestamptz)
+-- A recovery starts before any organization is bound. Only the owner can record its event.
+CREATE FUNCTION public.audit_restore_hold(held timestamptz)
     RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     INSERT INTO public.auth_event (organization_id, occurred_at, event_type, result, details)
-    VALUES (NULL, stopped_at, 'EMERGENCY_STOP_CHANGED', 'SUCCESS', json_build_object('engaged', true)::text)
+    VALUES (NULL, held, 'RESTORE_HOLD_RAISED', 'SUCCESS', json_build_object('heldSince', held)::text)
     RETURNING id
 $$;
-REVOKE ALL ON FUNCTION public.audit_restore_stop(timestamptz) FROM PUBLIC, hephaestus_app;
+REVOKE ALL ON FUNCTION public.audit_restore_hold(timestamptz) FROM PUBLIC, hephaestus_app;
 
-CREATE FUNCTION public.record_stop_after_restore()
-    RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE stopped timestamptz;
-BEGIN
-    SELECT stop.stopped_at INTO stopped FROM public.emergency_stop stop
-     WHERE stop.engaged
-       AND EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL);
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'A restore and an emergency stop must be active.' USING ERRCODE='42501';
-    END IF;
-    RETURN public.audit_restore_stop(stopped);
-END $$;
-REVOKE ALL ON FUNCTION public.record_stop_after_restore() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.record_stop_after_restore() TO hephaestus_app;
-
--- An instance admin must release the stop of a restore, so only an active instance admin reads its audit event.
-CREATE FUNCTION public.restore_stop_events(p_actor bigint)
+-- An instance admin must release the restore hold, so only an active instance admin reads its audit event.
+CREATE FUNCTION public.restore_hold_events(p_actor bigint)
     RETURNS SETOF public.auth_event LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT e.* FROM public.auth_event e
-     WHERE e.organization_id IS NULL AND e.event_type='EMERGENCY_STOP_CHANGED'
+     WHERE e.organization_id IS NULL AND e.event_type='RESTORE_HOLD_RAISED'
        AND EXISTS (SELECT FROM public.account a JOIN public.organization o ON o.id=a.organization_id
                     WHERE a.id=p_actor AND a.organization_id=public.current_organization()
                       AND a.status='ACTIVE' AND a.app_role='APP_ADMIN' AND o.first_organization)
 $$;
-REVOKE ALL ON FUNCTION public.restore_stop_events(bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.restore_stop_events(bigint) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.restore_hold_events(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.restore_hold_events(bigint) TO hephaestus_app;
+
+-- The instance admin sees totals across organizations, never the addresses or the account changes.
+CREATE FUNCTION public.restore_email_counts(p_actor bigint, held timestamptz)
+    RETURNS TABLE(waiting bigint, expired bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT count(*) FILTER (WHERE b.lifted_at IS NULL AND a.state='ADMITTED'
+                             AND a.payload->>'kind'='ACCOUNT_SECURITY_CHANGED'
+                             AND a.restore_barrier_at IS DISTINCT FROM held),
+           count(*) FILTER (WHERE a.expires_at BETWEEN held AND COALESCE(b.lifted_at, statement_timestamp())
+                             AND (a.stop_reason IN ('EXPIRED','RESTORE_HELD') OR (a.state='ADMITTED' AND a.write_started_at IS NULL)))
+      FROM public.restore_barrier b JOIN public.agent_action a ON a.kind='EMAIL'
+     WHERE b.id=1 AND b.held_since=held AND (a.state='ADMITTED' OR a.stop_reason IN ('EXPIRED','RESTORE_HELD'))
+       AND EXISTS (SELECT FROM public.account actor JOIN public.organization o ON o.id=actor.organization_id
+                    WHERE actor.id=p_actor AND actor.organization_id=public.current_organization()
+                      AND actor.status='ACTIVE' AND actor.app_role='APP_ADMIN' AND o.first_organization)
+$$;
+REVOKE ALL ON FUNCTION public.restore_email_counts(bigint,timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.restore_email_counts(bigint,timestamptz) TO hephaestus_app;
 
 -- A restore puts one hold on the installation. Mark and count actions across organizations
 -- without returning any organization, workspace, recipient or payload to the caller.
 CREATE FUNCTION public.mark_restored_actions(held timestamptz, kinds text[])
     RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    -- An admin re-hold has its own actor and audit. Only a new recovery needs this event.
+    SELECT public.audit_restore_hold(held) FROM public.restore_barrier
+     WHERE id = 1 AND held_since = held AND lifted_at IS NULL AND raised_for_restore_point IS NOT NULL;
     WITH locked AS MATERIALIZED (
         SELECT id, kind = ANY(kinds) AS known,
                kind = 'SLACK_REMOVE' OR operation IS NOT DISTINCT FROM 'RETRACT' AS repeats
@@ -15845,7 +15775,9 @@ CREATE FUNCTION public.lift_restore_barrier()
                    FROM (SELECT restore_outcome, count(*) AS actions FROM public.agent_action
                           WHERE restore_barrier_at = b.held_since GROUP BY restore_outcome) o), '{}'::jsonb)
          WHERE b.id = 1 AND b.held_since IS NOT NULL AND b.lifted_at IS NULL
-           AND NOT EXISTS (SELECT FROM public.agent_action WHERE restore_outcome = 'PENDING')
+           AND NOT EXISTS (SELECT FROM public.agent_action
+                            WHERE restore_outcome = 'PENDING'
+                               OR (state = 'EXECUTING' AND leased_until > clock_timestamp()))
         RETURNING 1
     )
     SELECT count(*)::integer FROM lifted

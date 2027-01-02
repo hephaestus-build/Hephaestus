@@ -275,7 +275,6 @@ async function linkAuthor(owner: Person) {
 
 async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
-	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
 	const slug = "outline-course";
 	const place = `/workspaces/${slug}`;

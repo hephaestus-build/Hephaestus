@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -96,20 +96,20 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         assertSettledWithoutTheDeadline();
     }
 
-    /** Silent Mode defers the readback of a started copy past the deadline; lifting it settles the copy. */
+    /** The restore hold defers the readback of a started copy past the deadline; lifting it settles the copy. */
     @Test
-    void shouldSettleAStartedCopyThatSilentModeDefersPastTheDeadline() {
+    void shouldSettleAStartedCopyThatRestoreHoldDefersPastTheDeadline() {
         prepare(false);
         provider.summaryFailure = Failure.AFTER_CREATE;
         provider.duringWrite = this::passDeadline;
         sender.send(workspace.getId(), feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        var silenced = mock(SilentModeQuery.class);
-        when(silenced.isSilentModeEngaged()).thenReturn(true);
+        var silenced = mock(RestoreHold.class);
+        when(silenced.isUp()).thenReturn(true);
 
         due();
         newSender(provider, silenced).send(workspace.getId(), feedbackId);
-        assertThat(actionState()).as("Silent Mode defers the readback").isEqualTo("EXECUTING");
+        assertThat(actionState()).as("The restore hold defers the readback").isEqualTo("EXECUTING");
         ActionTestSupport.endStale(context, newestAction());
         due();
         newSender().send(workspace.getId(), feedbackId);

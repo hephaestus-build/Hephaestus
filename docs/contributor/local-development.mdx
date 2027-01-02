@@ -273,7 +273,7 @@ leaves your machine. Its SMTP and inbox ports bind to `127.0.0.1` only. Open `ht
 what the server sent, with the HTML part, the plain-text alternative and the headers side by side.
 
 The quickest end-to-end check is the **Send test email** button on the instance settings page
-(`/admin/settings`). It goes through the same gateway as every notification, including silent mode.
+(`/admin/settings`). It goes through the same gateway as every notification, including the restore hold.
 
 Templates live in `server/application/src/main/resources/templates/email/` — `html/` and `text/`
 hold the two parts of one message, and `messages.properties` holds the subjects.

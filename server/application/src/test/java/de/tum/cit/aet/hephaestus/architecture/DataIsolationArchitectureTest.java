@@ -189,8 +189,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "PublicUsageChoice", // The switch of the public usage page of this instance
             "OperatorStatement", // Who runs this server
             "DatabaseRestore", // The last restore of the whole database
-            "SilentMode", // One state for all sends of this instance
-            "EmergencyStopRow", // One stop for all work of this instance
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );
 

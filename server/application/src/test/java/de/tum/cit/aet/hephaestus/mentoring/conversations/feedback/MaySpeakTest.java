@@ -53,7 +53,7 @@ class MaySpeakTest {
         WORK_STATE_NOT_ACCEPTED(FeedbackStopReason.ITEM_STATE_INELIGIBLE, LateFact.WORK_STATE_NOT_ACCEPTED),
         EVIDENCE_NOT_PERMITTED(FeedbackStopReason.EVIDENCE_NOT_PERMITTED),
         SENDING_PAUSED(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED),
-        SILENT_MODE(FeedbackStopReason.INSTANCE_SILENCED, LateFact.SILENT_MODE);
+        RESTORE_HOLD(FeedbackStopReason.INSTANCE_SILENCED, LateFact.RESTORE_HOLD);
 
         private final FeedbackStopReason reason;
         private final @Nullable LateFact late;
@@ -102,7 +102,7 @@ class MaySpeakTest {
             return fact == stop.late;
         });
 
-        assertThat(EnumSet.range(stop, Stop.SILENT_MODE))
+        assertThat(EnumSet.range(stop, Stop.RESTORE_HOLD))
                 .filteredOn(each -> each != stop && each.late != null && asked.contains(each.late))
                 .isEmpty();
     }
@@ -224,8 +224,8 @@ class MaySpeakTest {
 
     @ParameterizedTest
     @EnumSource(value = FeedbackDestination.class, names = "ON_WORK", mode = EnumSource.Mode.EXCLUDE)
-    void shouldShowPrivateFeedbackInSilentMode(FeedbackDestination destination) {
-        assertThat(refusal(destination, GO, EnumSet.of(Stop.SILENT_MODE))).isNull();
+    void shouldShowPrivateFeedbackInRestoreHold(FeedbackDestination destination) {
+        assertThat(refusal(destination, GO, EnumSet.of(Stop.RESTORE_HOLD))).isNull();
     }
 
     private static @Nullable FeedbackStopReason onWork(Set<Stop> stops) {

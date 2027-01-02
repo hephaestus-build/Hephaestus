@@ -38,7 +38,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceActivity;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
@@ -119,7 +120,8 @@ class ConnectionsStartsAloneIntegrationTest {
             ConnectionProgress.class,
             ConversationContextLocks.class,
             OpenProviderEvents.class,
-            SilentModeQuery.class);
+            RestoreBarrierHistory.class,
+            RestoreHold.class);
 
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
             MemberAiReadiness.class,

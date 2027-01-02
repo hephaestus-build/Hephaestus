@@ -10,7 +10,7 @@ import { finalServerAnswers } from "./lib/postgres-container.ts";
 import { bounded, howItEnded } from "./lib/process.ts";
 import {
 	conversationBindingsEnabled,
-	organizationsSilent,
+	recoveryHeld,
 	publicPagesClosed,
 	restoreHolds,
 	seedRestoreProbe,
@@ -258,9 +258,7 @@ try {
 	const lockDown = () => applyFile("restore-clone-lockdown.sql");
 	lockDown();
 	if (sql(target, restoreHolds) !== "t") {
-		throw new Error(
-			"restored instance did not stop its work, engage Silent Mode and hold provider changes",
-		);
+		throw new Error("restored instance did not hold work and provider changes");
 	}
 	const restoredPolicy = sql(
 		target,
@@ -278,7 +276,7 @@ try {
 	// The first start must not claim a clone that has no address row.
 	sql(target, "DELETE FROM connection_public_address WHERE id = 1");
 	lockDown();
-	const heldWithoutAddress = `SELECT ${organizationsSilent} AND provider_changes_held AND public_address IS NULL
+	const heldWithoutAddress = `SELECT ${recoveryHeld} AND provider_changes_held AND public_address IS NULL
 		FROM connection_public_address WHERE id = 1`;
 	if (sql(target, heldWithoutAddress) !== "t") {
 		throw new Error("the lockdown did not create a held address row");
@@ -289,11 +287,6 @@ try {
 		"SELECT m.enabled || ':' || m.off_count || ':' || r.enabled || ':' || r.off_count FROM organization o JOIN mentoring_organization m ON m.organization_id = o.id JOIN review_organization r ON r.organization_id = o.id WHERE host = 'restore-probe.example.org'";
 	if (sql(target, switches) !== "false:2:false:2") {
 		throw new Error("the migration did not keep the switches of the lockdown");
-	}
-	const silent =
-		"SELECT engaged || ':' || reason FROM silent_mode JOIN organization ON organization.id = organization_id WHERE host = 'restore-probe.example.org'";
-	if (sql(target, silent) !== "true:Restore clone: pre-boot safety lock") {
-		throw new Error("the migration did not keep the Silent Mode of the lockdown");
 	}
 	if (sql(target, heldWithoutAddress) !== "t") {
 		throw new Error("the lockdown after the migration did not hold provider changes");

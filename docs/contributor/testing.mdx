@@ -402,8 +402,7 @@ It is recorded unless one of the host's own interfaces carries the address.
 A test whose code only classifies an address declares the name with `OfflineNetwork.answer`.
 The live tier resolves every name.
 
-The test database starts with silent mode engaged, as a new instance does.
-A test that asserts a posted copy turns silent mode off and restores it afterwards.
+A test that raises a restore hold must clear it when the test ends.
 
 The shared integration PostgreSQL container keeps its ephemeral data directory on tmpfs. Database
 cleanup empties every application table in one transaction, in a superuser session that no row policy,

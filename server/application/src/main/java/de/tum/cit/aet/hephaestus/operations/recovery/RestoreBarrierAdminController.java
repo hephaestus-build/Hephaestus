@@ -61,7 +61,7 @@ public class RestoreBarrierAdminController {
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "" + RestoreBarrierReport.PAGE) @Min(1) @Max(RestoreBarrierReport.PAGE)
                     int size) {
-        return report.read(cursor, size);
+        return report.read(CurrentAccount.requireId(), cursor, size);
     }
 
     public record HoldRestoreSendsRequestDTO(
@@ -131,7 +131,7 @@ public class RestoreBarrierAdminController {
     @ApiResponse(responseCode = "204", description = "The instance admin confirmed the hold")
     @ApiResponse(
             responseCode = "409",
-            description = "The hold changed or checks are pending",
+            description = "The hold changed, a check is pending or an attempt is still active",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
@@ -144,7 +144,8 @@ public class RestoreBarrierAdminController {
                         HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
         }))
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "The hold changed or checks are still pending. Read the list again.");
+                    HttpStatus.CONFLICT,
+                    "The hold changed or work is still in progress. Refresh the list and try again.");
     }
 
     public record StopRestoreChecksRequestDTO(

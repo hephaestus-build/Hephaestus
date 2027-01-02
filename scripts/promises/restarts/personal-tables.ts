@@ -103,7 +103,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"research_disclosure",
 		"research_disclosure_subject",
 		"result_mark",
-		"silent_mode",
 		"workflow_decision",
 		"workspace_onboarding_settings",
 	],

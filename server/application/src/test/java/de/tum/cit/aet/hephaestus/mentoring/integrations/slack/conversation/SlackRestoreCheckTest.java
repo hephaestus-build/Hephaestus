@@ -73,7 +73,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(SlackReplyRemovals.class),
                 mapper,
                 mock(Workspaces.class),
-                EgressGuards.of(() -> true, () -> false),
+                EgressGuards.of(() -> true),
                 mock(SlackReplyRemoval.class),
                 mock(SlackChannelActivation.class),
                 List.of(MentoringSwitchFixtures.allOn()));

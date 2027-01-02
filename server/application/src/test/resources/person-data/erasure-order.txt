@@ -136,7 +136,6 @@ PRACTICES learning_entry_version
 WORKSPACES membership
 WORK provider_user
 ACCOUNTS privacy_journal
-DELIVERY silent_mode
 ACCOUNTS auth_event
 ACCOUNTS config_audit_event
 ACCOUNTS config_audit_event_acting_account

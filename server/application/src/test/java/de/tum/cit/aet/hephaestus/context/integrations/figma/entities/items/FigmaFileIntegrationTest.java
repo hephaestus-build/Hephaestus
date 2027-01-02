@@ -46,7 +46,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -309,7 +309,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
                 VALUES (?,?,?,'file:abc123',true,'Old name',now() - interval '1 day')
                 """, workspace, connection.getId(), UUID.randomUUID())));
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
         figma.renewals.set(0);
         figma.renewedReads.set(0);
         figma.refreshing = new CountDownLatch(1);

@@ -120,7 +120,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The same fail-closed decision, for a gateway that defers a write instead of throwing.
                 .orShould()
                 .callMethod(OutboundEgressGuard.class, "deliveryAllowed", String.class)
-                .because("a declared gateway without the shared fail-closed guard can bypass Silent Mode");
+                .because("a declared gateway without the shared fail-closed guard can bypass the restore hold");
 
         rule.check(classes);
     }
@@ -239,7 +239,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .resideInAnyPackage("com.slack.api.methods..")
                 .because(
-                        "Slack SDK access must stay behind Silent Mode unless a writer declares a reviewed control-plane exemption");
+                        "Slack SDK access must stay behind the restore hold unless a writer declares a reviewed control-plane exemption");
 
         rule.check(classes);
     }

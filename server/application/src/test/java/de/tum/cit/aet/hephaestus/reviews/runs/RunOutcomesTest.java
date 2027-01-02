@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
@@ -108,7 +108,7 @@ class RunOutcomesTest {
             return Map.of();
         }
     }));
-    private final EmergencyStop stop = mock(EmergencyStop.class);
+    private final RestoreBarrierHistory stop = mock(RestoreBarrierHistory.class);
     private final CriterionChecks answers = mock(CriterionChecks.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
@@ -701,15 +701,15 @@ class RunOutcomesTest {
 
     /** The stop refuses the calls of a run, so the run can end itself before the stop ends its review. */
     @Test
-    void shouldNameTheEmergencyStopWhenItStoppedTheRunBeforeEveryPracticeHadAnAnswer() {
+    void shouldNameTheRestoreHoldWhenItStoppedTheRunBeforeEveryPracticeHadAnAnswer() {
         assertThat(review.start(Instant.EPOCH)).isTrue();
-        when(stop.lastOn()).thenReturn(Instant.EPOCH.plusSeconds(1));
+        when(stop.lastHeldSince()).thenReturn(Optional.of(Instant.EPOCH.plusSeconds(1)));
         target.close("refused", json.createObjectNode().put("kind", "unchecked"), null, "STOPPED", Instant.EPOCH);
 
         seal(List.of(target), List.of());
 
         verify(closure)
-                .close(eq(review), eq(ReviewStatus.CANCELLED), eq(ReviewStopReason.EMERGENCY_STOP), any(), eq(false));
+                .close(eq(review), eq(ReviewStatus.CANCELLED), eq(ReviewStopReason.RESTORE_HOLD), any(), eq(false));
     }
 
     @ParameterizedTest

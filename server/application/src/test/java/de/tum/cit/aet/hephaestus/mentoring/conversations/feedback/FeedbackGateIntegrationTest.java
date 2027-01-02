@@ -41,7 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.Timestamp;
@@ -58,7 +58,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -148,7 +147,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void supportOnWorkFeedback(ReviewCheck check) {
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
         supportedFeedback = onWork(check);
         supportedPracticeId = check.getPracticeId();
         fixtureRows.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
@@ -257,11 +256,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private @Nullable FeedbackStopReason reasonOf(Proposal proposal) {
         return evaluate(proposal).reason();
-    }
-
-    @AfterEach
-    void restoreInstanceDeliveryBrake() {
-        SilentModeRows.turnOn(fixtureSql);
     }
 
     private FeedbackCheck gateDecision() {
@@ -783,7 +777,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldBlockReviewsAdmittedBeforeSharedConversationsWentOff() {
         Set<UUID> permitted = new HashSet<>();
-        SilentModeRows.turnOff(fixtureSql);
+        RestoreRows.turnOff(fixtureSql);
         fixtureRows.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
         when(source.supports(supportedItem)).thenReturn(true);
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v1"));

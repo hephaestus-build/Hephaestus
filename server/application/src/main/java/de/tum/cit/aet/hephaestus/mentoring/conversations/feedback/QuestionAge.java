@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import io.micrometer.core.instrument.Tags;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class QuestionAge {
     private final SessionDeliveries deliveries;
-    private final EmergencyStop stop;
+    private final RestoreHold stop;
     private final StoredGauges gauges;
     private final Clock clock;
 
@@ -34,7 +34,7 @@ class QuestionAge {
     }
 
     private long oldestSeconds() {
-        if (stop.isOn()) return 0L;
+        if (stop.isUp()) return 0L;
         return deliveries
                 .oldestQuestion()
                 .map(asked -> QuestionMeters.between(asked, clock.instant()).toSeconds())

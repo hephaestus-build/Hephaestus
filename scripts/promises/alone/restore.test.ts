@@ -1,7 +1,3 @@
-/**
- * Silent Mode and a restore stop everything: while one of them holds the instance, no comment, no email and no Slack
- * message leaves it. Both are one for all workspaces, so these tests run alone, after all others.
- */
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
@@ -12,19 +8,8 @@ import { asArray, asRecord } from "../../lib/json.ts";
 import { questions, type Ready, readyToSend, send, stateOf } from "../one-comment.ts";
 import { eventually, Person } from "../server.ts";
 import { connectSlack } from "../slack-workspace.ts";
-import { addComment, comments, emails, hold, release, slackMessages } from "../stand-in.ts";
-import {
-	backUp,
-	neverRestored,
-	nextTryIsNow,
-	postedEarlier,
-	restoredLongAgo,
-	sendsOf,
-	waitIsOver,
-} from "../state.ts";
-
-const silentMode = async (admin: Person, engaged: boolean) =>
-	admin.change("/admin/settings/silent-mode", { engaged });
+import { comments, emails, hold, release, slackMessages } from "../stand-in.ts";
+import { backUp, neverRestored, restoredLongAgo, sendsOf, waitIsOver } from "../state.ts";
 
 const commentOn = async ({ project }: Ready) =>
 	eventually(`the comment on ${project}`, async () => {
@@ -34,67 +19,6 @@ const commentOn = async ({ project }: Ready) =>
 
 const testEmail = async (admin: Person, to: string) =>
 	admin.request("POST", "/admin/email/test", { to });
-
-void test("Silent Mode stops everything", async () => {
-	const admin = await Person.signIn("silence", { instanceAdmin: true });
-	const [posted, begun] = await Promise.all([readyToSend(), readyToSend()]);
-	const slack = await connectSlack(posted.owner, posted.place);
-	const address = `${randomUUID()}@example.invalid`;
-	// An earlier release posted this one. Only such a comment can its developer ask to remove.
-	const comment = `${posted.text}\n\n<!-- hephaestus-diff-note-ck=${randomUUID()} -->`;
-	await postedEarlier(posted.earlier, await addComment(posted.project, comment));
-	await send(begun);
-	try {
-		await silentMode(admin, true);
-		await release(begun.project);
-		await posted.developer.json("PUT", posted.response, {
-			resolution: "DISAGREE",
-			removeComment: true,
-		});
-		await slack.write("Is anybody there?");
-		const { text } = await testEmail(admin, address);
-		assert.match(text, /"SILENT_MODE"/u);
-
-		await eventually("the end of the comment that had begun", async () => {
-			await nextTryIsNow(begun.workspace);
-			return (await stateOf(begun)) === "STOPPED" ? true : undefined;
-		});
-		await eventually("the end of the answer in Slack", async () => {
-			const [answer] = await sendsOf(posted.workspace, "SLACK_NOTICE");
-			return answer?.state === "CANCELLED" ? true : undefined;
-		});
-		await eventually("a try to remove the comment", async () => {
-			const [removal] = await sendsOf(posted.workspace, "WORK_COMMENT RETRACT");
-			return removal?.tried === true ? true : undefined;
-		});
-		assert.deepEqual(await comments(begun.project), []);
-		assert.deepEqual(await comments(posted.project), [comment]);
-		assert.deepEqual(await slackMessages(slack.channel), []);
-		assert.deepEqual(await emails(address), []);
-	} finally {
-		await Promise.all([silentMode(admin, false), release(begun.project)]);
-	}
-
-	// The comment that the developer asked to remove goes now. Nothing else of before comes later.
-	await waitIsOver(posted.workspace);
-	await eventually("the removal of the comment", async () => {
-		const { length } = await comments(posted.project);
-		return length === 0 ? true : undefined;
-	});
-	await slack.write("And now?");
-	await eventually("an answer in Slack", async () => {
-		const [answer] = await slackMessages(slack.channel);
-		return answer;
-	});
-	const { text } = await testEmail(admin, address);
-	assert.match(text, /"SENT"/u);
-	const answers = await slackMessages(slack.channel);
-	assert.equal(answers.length, 1);
-	const arrived = await emails(address);
-	assert.equal(arrived.length, 1);
-	assert.deepEqual(await comments(begun.project), []);
-	assert.equal(await stateOf(begun), "STOPPED");
-});
 
 void test("after a restore, no comment is there twice and nothing leaves before confirmation", async () => {
 	const admin = await Person.signIn("restore", { instanceAdmin: true });
@@ -156,7 +80,13 @@ void test("after a restore, no comment is there twice and nothing leaves before 
 		});
 		assert.deepEqual(await slackMessages(slack.channel), []);
 		await admin.json("POST", "/admin/restore-barrier/confirm", { heldSince: raised.heldSince });
-		await eventually("the answer after confirmation", async () => {
+		await eventually("the cancellation of the old notice", async () => {
+			const [notice] = await sendsOf(ready.workspace, "SLACK_NOTICE");
+			return notice?.state === "CANCELLED" ? true : undefined;
+		});
+		assert.deepEqual(await slackMessages(slack.channel), []);
+		await slack.write("Can I ask again?");
+		await eventually("the answer to a new question after confirmation", async () => {
 			const [answer] = await slackMessages(slack.channel);
 			return answer;
 		});

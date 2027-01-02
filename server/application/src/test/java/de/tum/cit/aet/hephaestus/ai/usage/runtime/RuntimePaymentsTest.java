@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -99,7 +98,6 @@ class RuntimePaymentsTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ModelCallOutcomes outcomes = new ModelCallOutcomes(connections, catalog, meters);
     private final RestoreHold restore = mock(RestoreHold.class);
-    private final EmergencyStop stop = mock(EmergencyStop.class);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
             usage,
@@ -109,7 +107,6 @@ class RuntimePaymentsTest {
             models,
             mock(LlmModelResolver.class),
             outcomes,
-            stop,
             restore,
             mapper);
     private final RuntimePayments.Attempt attempt =
@@ -188,7 +185,7 @@ class RuntimePaymentsTest {
 
     @Test
     void shouldCallNoModelWhileTheInstanceIsStoppedAndStillTakeTheBillOfAnEarlierCall() {
-        when(stop.isOn()).thenReturn(true);
+        when(restore.heldForStart()).thenReturn(true);
         var row = grant();
 
         assertThatThrownBy(() -> payments.reserve(

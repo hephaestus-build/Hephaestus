@@ -74,11 +74,7 @@ public sealed interface AdminAction {
 
     record ReviewsChanged(long actor, boolean enabled) implements AdminAction {}
 
-    record SilentModeChanged(boolean engaged, @Nullable String reason) implements AdminAction {}
-
     record EmergencyAccessChanged(long actor, long workspaceId, long grantId, boolean started) implements AdminAction {}
-
-    record EmergencyStopChanged(boolean engaged) implements AdminAction {}
 
     record OperatorStatementChanged(long actor) implements AdminAction {}
 

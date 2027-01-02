@@ -20,9 +20,9 @@ Deleting data in Hephaestus does not delete a provider comment.
 ## Take the comment back in the web app
 
 A workspace admin can mark a Check of an operational review as incorrect.
-Hephaestus then edits each comment in GitHub and GitLab that rests on that Check to say `This feedback was withdrawn.`
-Silent mode also stops this edit.
-If silent mode is on, check the comment again after you turn silent mode off.
+Hephaestus edits the GitHub and GitLab comments that use that Check.
+Each one then says `This feedback was withdrawn.`
+During recovery, check the comment again when the hold ends.
 
 You cannot mark a personal Check.
 A mark also does not fit a right Check with wrong words.
@@ -58,10 +58,8 @@ It keeps none for the person whose data it erased.
 
 ## Stop new copies
 
-1. Turn on silent mode, as [Contain an incident](./contain-an-incident#stop-external-writes) describes.
-2. In the affected workspace, turn off [**Shared conversations**](/user/workspace#conversations).
-
-   The workspace then comments on no work, also after silent mode is off.
+In the affected workspace, turn off [**Shared conversations**](/user/workspace#conversations).
+If you must stop all writes, [contain the incident](./contain-an-incident#stop-external-writes).
 
 ## Find every copy
 
@@ -192,7 +190,7 @@ If you cannot prove step 1, keep the workspace paused and do not purge.
 ## Undo
 
 A deleted provider comment cannot be restored.
-To comment on the work again, turn **Shared conversations** back on in the workspace, and turn off silent mode, as [Contain an incident](./contain-an-incident#undo) describes.
+To comment on the work again, turn **Shared conversations** back on in the workspace.
 
 ## Find older Slack replies after a channel erasure
 

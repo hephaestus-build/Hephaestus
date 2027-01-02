@@ -497,7 +497,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         // The same account's browser reaches the endpoint, so the refusal below is about the token.
         webTestClient
                 .get()
-                .uri("/admin/settings/emergency-stop")
+                .uri("/admin/restore-barrier")
                 .header(HttpHeaders.COOKIE, cookieName + "=" + passkeyCookie(Instant.now()))
                 .exchange()
                 .expectStatus()
@@ -505,7 +505,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class);
         webTestClient
                 .get()
-                .uri("/admin/settings/emergency-stop")
+                .uri("/admin/restore-barrier")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
                 .exchange()
                 .expectStatus()
@@ -513,7 +513,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class);
         webTestClient
                 .get()
-                .uri("/admin/settings/emergency-stop")
+                .uri("/admin/restore-barrier")
                 .header(HttpHeaders.COOKIE, cookieName + "=" + tokens.accessToken())
                 .exchange()
                 .expectStatus()

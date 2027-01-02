@@ -59,7 +59,7 @@ class EmailAdapterTest extends BaseUnitTest {
 
     private final CapturingJavaMailSender sender = new CapturingJavaMailSender();
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private boolean silentMode;
+    private boolean restoreHold;
     private final EmailRateLimiter rateLimiter = mock(EmailRateLimiter.class);
 
     @BeforeEach
@@ -75,7 +75,7 @@ class EmailAdapterTest extends BaseUnitTest {
         return new EmailAdapter(
                 transport,
                 properties,
-                EgressGuards.of(() -> silentMode, () -> false),
+                EgressGuards.of(() -> restoreHold),
                 new EmailDeliveryMetrics(registry),
                 rateLimiter,
                 MAPPER,
@@ -231,14 +231,14 @@ class EmailAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdUnderSilentModeWithoutTouchingTheRelay() {
-        silentMode = true;
+    void shouldWithholdUnderRestoreHoldWithoutTouchingTheRelay() {
+        restoreHold = true;
         EmailAdapter adapter = configuredAdapter();
 
-        assertThat(send(adapter, MESSAGE).outcome()).isEqualTo(Outcome.SILENT_MODE);
+        assertThat(send(adapter, MESSAGE).outcome()).isEqualTo(Outcome.RESTORE_HOLD);
         assertThat(sender.sent()).isEmpty();
         assertThat(registry.get(NotificationMetrics.EMAIL_DELIVERY)
-                        .tag("outcome", "silent_mode")
+                        .tag("outcome", "restore_hold")
                         .counter()
                         .count())
                 .isEqualTo(1.0);
@@ -351,7 +351,7 @@ class EmailAdapterTest extends BaseUnitTest {
         var adapter = new EmailAdapter(
                 Optional.of(sender),
                 new EmailProperties("noreply@hephaestus.example", "Hephaestus", null),
-                EgressGuards.of(() -> silentMode, () -> false),
+                EgressGuards.of(() -> restoreHold),
                 new EmailDeliveryMetrics(registry),
                 rateLimiter,
                 MAPPER,
@@ -361,9 +361,9 @@ class EmailAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldFenceOnlyAfterEverythingThatCannotReachTheRelay() {
-        silentMode = true;
+        restoreHold = true;
         execute(configuredAdapter(), MESSAGE, "email:test:silent");
-        silentMode = false;
+        restoreHold = false;
         execute(
                 configuredAdapter(),
                 new EmailMessage(EmailKind.TEST_MESSAGE, "not an address", "s", "t", "h", null),

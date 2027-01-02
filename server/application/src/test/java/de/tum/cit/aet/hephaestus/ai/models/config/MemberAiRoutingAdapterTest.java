@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailab
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
@@ -540,7 +539,6 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
                 mock(RunModelStarts.class),
                 mock(RunModelBudgets.class),
                 new SimpleMeterRegistry(),
-                EmergencyStops.off(),
                 MentoringSwitchFixtures.allOn(),
                 mock(RestoreHold.class));
 

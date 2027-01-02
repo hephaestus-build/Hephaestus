@@ -197,7 +197,7 @@ If an admin suspended the workspace, the resume by an admin starts the sync inst
 While a closed workspace has no erasure date, `ClosedWorkspaceEmails` emails every owner with a verified address, and again 30 days after the last email.
 Its hourly pass asks for the email of every such owner. The outbox drops it while it still has the last one ([retention](./outbox#retention-and-erasure)).
 Thus, the pass needs no event, and an owner who verifies an address later gets the email too.
-It asks for nothing in silent mode or without a mail server, because an email that ends unsent keeps its key for 30 days too.
+It asks for nothing during recovery or without a mail server, because an email that ends unsent keeps its key for 30 days too.
 
 GitHub reports an uninstall once, and `GitHubWebhookRedelivery` asks for a failed delivery again for at most 71 hours.
 `GitHubMissedUninstalls` therefore compares the connected installations with GitHub each day.

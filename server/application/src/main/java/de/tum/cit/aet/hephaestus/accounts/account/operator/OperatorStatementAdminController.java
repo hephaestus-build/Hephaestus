@@ -29,10 +29,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The organization admin edits the operator statement. Not part of the silent-mode controller,
- * whose exemption from a recent sign-in exists only for the emergency brake.
- */
+/** The organization admin edits the operator statement. */
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/admin/settings/operator")

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -14,38 +14,38 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Ends each review that ran when an admin stopped the instance. It compares the start of the review with the time of
- * the last stop, so a restart or a release in between leaves no such review running. A review that waited in the queue
+ * Ends each review that ran when recovery began. It compares the start of the review with the time of
+ * the last hold, so a restart or a release in between leaves no such review running. A review that waited in the queue
  * stays there. A restart of the engine is no stop: {@link RunOutcomes} goes on with those runs.
  */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
-class EmergencyStopReviews {
-    private static final Logger log = LoggerFactory.getLogger(EmergencyStopReviews.class);
+class RestoredReviews {
+    private static final Logger log = LoggerFactory.getLogger(RestoredReviews.class);
 
-    private final EmergencyStop stop;
+    private final RestoreBarrierHistory stop;
     private final ReviewRepository reviews;
     private final ReviewTermination termination;
     private final ReviewRequestTransactions transactions;
 
     @OrganizationJob
     @Scheduled(fixedDelay = 2000)
-    @SchedulerLock(name = "emergency-stop-reviews", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
-    @WorkspaceAgnostic("Finds the reviews that an emergency stop ends; each review ends in its own workspace")
+    @SchedulerLock(name = "restored-reviews", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
+    @WorkspaceAgnostic("Finds the reviews that a restore hold ends; each review ends in its own workspace")
     public void endRunning() {
-        var at = stop.lastOn();
+        var at = stop.lastHeldSince().orElse(null);
         if (at == null) return;
         for (var review : reviews.runningSince(at)) {
             try {
                 transactions.writeOfWorkspace(
                         review.getWorkspaceId(),
                         () -> termination.cancel(
-                                review.getWorkspaceId(), review.getId(), ReviewStopReason.EMERGENCY_STOP));
+                                review.getWorkspaceId(), review.getId(), ReviewStopReason.RESTORE_HOLD));
             } catch (RuntimeException failure) {
                 log.warn(
-                        "The emergency stop has not ended review {} yet ({})",
+                        "The restore hold has not ended review {} yet ({})",
                         review.getId(),
                         failure.getClass().getSimpleName());
             }

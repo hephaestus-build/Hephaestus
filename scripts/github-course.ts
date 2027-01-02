@@ -662,7 +662,6 @@ async function push() {
 
 async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
-	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
 	const workspace = asRecord(
 		await owner.json("POST", "/workspaces", { workspaceSlug: "course", displayName: "Course" }),

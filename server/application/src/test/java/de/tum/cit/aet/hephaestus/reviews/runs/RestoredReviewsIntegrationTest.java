@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -17,14 +17,15 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** What an emergency stop ends, what it keeps, and what a release does not bring back. */
-class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
+/** What a restore hold ends, what it keeps, and what a release does not bring back. */
+class RestoredReviewsIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
@@ -32,7 +33,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
     private ReviewAdmissionData admissions;
 
     @Autowired
-    private EmergencyStop stop;
+    private RestoreBarrierHistory stop;
 
     @Autowired
     private ReviewRepository reviews;
@@ -50,20 +51,20 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
     @Autowired
     private OrganizationJobAspect organizationJobs;
 
-    private EmergencyStopReviews emergency;
+    private RestoredReviews recovery;
     private Scenario scenario;
     private long person;
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
+        jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
         scenario = data.scenario();
         person = Objects.requireNonNull(scenario.account().getId());
-        var schedule = new AspectJProxyFactory(new EmergencyStopReviews(stop, reviews, termination, transactions));
+        var schedule = new AspectJProxyFactory(new RestoredReviews(stop, reviews, termination, transactions));
         schedule.setProxyTargetClass(true);
         schedule.addAspect(organizationJobs);
         schedule.addAspect(WorkspaceAgnosticAspect.class);
-        emergency = schedule.getProxy();
+        recovery = schedule.getProxy();
         data = fixtureSql.asCaller(data);
         admissions = fixtureSql.asCaller(admissions);
     }
@@ -77,10 +78,10 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
         var queued = queued();
         set(true, Instant.now());
 
-        emergency.endRunning();
+        recovery.endRunning();
 
-        assertThat(state(withCheck.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
-        assertThat(state(elsewhere.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
+        assertThat(state(withCheck.review().getId())).isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
+        assertThat(state(elsewhere.review().getId())).isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
         assertThat(state(queued)).isEqualTo(tuple("QUEUED", null));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM review_check WHERE review_id = ?",
@@ -100,10 +101,10 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
         set(false, Instant.now());
         var after = running(data.onOtherWork(scenario));
 
-        emergency.endRunning();
-        emergency.endRunning();
+        recovery.endRunning();
+        recovery.endRunning();
 
-        assertThat(state(before.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
+        assertThat(state(before.review().getId())).isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
         assertThat(state(after.review().getId())).isEqualTo(tuple("RUNNING", null));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM review WHERE workspace_id = ?",
@@ -124,9 +125,9 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
                 same.review().getId());
         set(true, at);
 
-        emergency.endRunning();
+        recovery.endRunning();
 
-        assertThat(state(same.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
+        assertThat(state(same.review().getId())).isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
     }
 
     private ReviewAdmissionData.Pending running(Scenario of) {
@@ -140,9 +141,16 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
                 .getId();
     }
 
+    @AfterEach
+    void clearHold() {
+        jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
+    }
+
     private void set(boolean engaged, Instant at) {
         jdbc.update(
-                "INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, ?, ?)", engaged, Timestamp.from(at));
+                "INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts) VALUES (1, ?, CASE WHEN ? THEN NULL ELSE clock_timestamp() END, '{}')",
+                Timestamp.from(at),
+                engaged);
     }
 
     private Tuple state(UUID review) {

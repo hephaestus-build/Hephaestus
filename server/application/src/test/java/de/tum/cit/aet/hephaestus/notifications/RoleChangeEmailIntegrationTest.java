@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -102,8 +102,8 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private CapturingJavaMailSender mailSender;
 
     @BeforeEach
-    void releaseSilentMode() {
-        SilentModeRows.turnOff(fixtureSql);
+    void releaseRestoreHold() {
+        RestoreRows.turnOff(fixtureSql);
     }
 
     @Test

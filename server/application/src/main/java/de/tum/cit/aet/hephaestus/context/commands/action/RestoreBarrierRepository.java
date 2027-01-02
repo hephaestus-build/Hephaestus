@@ -41,6 +41,10 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     boolean heldForStart();
 
+    @WorkspaceAgnostic("Timestamps a review against the same clock as the restore hold")
+    @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
+    Instant databaseTime();
+
     /** Locks the barrier row only if it was raised at {@code heldSince} and lifted at {@code liftedAt}. */
     @WorkspaceAgnostic("Locks the instance's one barrier row")
     @Query(value = """
@@ -154,6 +158,16 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
               FROM restore_barrier WHERE id = 1
             """, nativeQuery = true)
     Optional<BarrierRow> findBarrier();
+
+    interface EmailCounts {
+        long getWaiting();
+
+        long getExpired();
+    }
+
+    @WorkspaceAgnostic("An instance admin sees only the counts of held security notices and expired mail")
+    @Query(value = "SELECT waiting, expired FROM public.restore_email_counts(:actor, :held)", nativeQuery = true)
+    EmailCounts emailCounts(@Param("actor") long actor, @Param("held") Instant held);
 
     interface OutcomeCount {
         String getOutcome();

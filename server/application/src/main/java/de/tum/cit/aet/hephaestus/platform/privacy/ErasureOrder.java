@@ -189,7 +189,6 @@ final class ErasureOrder {
             new Step(WORKSPACES, "membership"),
             new Step(WORK, "provider_user"),
             new Step(ACCOUNTS, "privacy_journal"),
-            new Step(DELIVERY, "silent_mode"),
             new Step(ACCOUNTS, "auth_event"),
             new Step(ACCOUNTS, "config_audit_event"),
             new Step(ACCOUNTS, "config_audit_event_acting_account"),
