@@ -107,7 +107,7 @@ describe("instance overview release card", () => {
 		server.use(http.get("*/admin/release", () => HttpResponse.json({}, { status: 503 })));
 		renderRouteAt("/admin");
 		await screen.findByText("Release information is unavailable", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Delivery")).not.toBeNull();
+		expect(screen.getByRole("heading", { name: "Recent activity" })).not.toBeNull();
 	});
 
 	it("keeps the last release with a notice when a refresh fails, then reads it again", async () => {

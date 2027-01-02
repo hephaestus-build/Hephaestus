@@ -231,7 +231,9 @@ export const RemovalStates = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus is removing this comment.")).toBeVisible();
-		await expect(canvas.getByText(/The removal waits/u)).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus will resume the removal when recovery ends."),
+		).toBeVisible();
 		await expect(canvas.getByText("Hephaestus could not remove this comment.")).toBeVisible();
 		await expect(canvas.getByText("Removed")).toBeVisible();
 		// Only the removal that did not work can be asked for again.
