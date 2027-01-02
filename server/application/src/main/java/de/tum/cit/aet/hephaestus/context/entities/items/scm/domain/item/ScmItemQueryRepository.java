@@ -149,7 +149,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND w.repository_id=place.id
         """;
 
+    // Without materialization PostgreSQL can elect the acting connection of every root again for each preview.
     String NODES = """
+        WITH acting_roots AS MATERIALIZED (
+            SELECT workspace_id,item_id,connection_id FROM root_actor WHERE workspace_id=:workspaceId AND acting
+        )
         SELECT i.id,i.workspace_id,i.kind,coalesce(w.id,place.id) AS row_id,i.source_tool AS tool,
             i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_server_id,
             holder.kind AS holder_kind,pr.id AS holder_row_id,holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
@@ -161,19 +165,17 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
         LEFT JOIN public.scm_review_parent pr ON pr.server_id=holder.server_id AND pr.native_id=holder.native_number
             AND pr.repository_id=place.id
-        LEFT JOIN\s""" + WORK_ROW;
-
-    String SELECTED = """
-        JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
+        LEFT JOIN\s""" + WORK_ROW + """
+        JOIN acting_roots actor ON actor.workspace_id=root.workspace_id AND actor.item_id=root.id
           AND actor.connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)
         """;
 
-    @NativeQuery(NODES + SELECTED + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)")
+    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)")
     List<Node> nodes(long workspaceId, List<Long> ids);
 
     // Bound the parent walk to candidates. A native ID can also name a stale copy after a repository rename,
     // so WORK_ROW must still match the requested row in the repository reached through this connection.
-    @NativeQuery(NODES + SELECTED + """
+    @NativeQuery(NODES + """
             WHERE i.workspace_id=:workspaceId AND i.id=ANY(ARRAY(
                 SELECT candidate.id FROM\s""" + WORK + """
                  wanted JOIN item candidate ON candidate.kind=wanted.kind AND candidate.server_id=wanted.server_id
@@ -346,6 +348,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         """)
     List<Reader> readers(long workspaceId, List<Long> ids);
 
-    @NativeQuery(NODES + SELECTED + " WHERE i.workspace_id=:workspaceId AND root.id=i.id ORDER BY i.id")
+    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND root.id=i.id ORDER BY i.id")
     List<Node> repositories(long workspaceId);
 }
