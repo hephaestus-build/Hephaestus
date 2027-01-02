@@ -113,7 +113,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             parameters.put("reviews", new SqlArrayValue("uuid", reviewIds.toArray()));
             var sources = new PersonDataSelection(jdbc.query(
                     "SELECT s.source_id::text, s.workspace_id::text FROM ("
-                            + "SELECT t.source_id, t.workspace_id FROM llm_usage_event t WHERE " + predicate
+                            + "SELECT DISTINCT t.source_id, t.workspace_id FROM llm_usage_event t WHERE " + predicate
                             + ") s ORDER BY 1, 2",
                     parameters,
                     (rs, row) -> {
