@@ -6,13 +6,7 @@ import { definitionFor, type StatusDef } from "@/components/patterns/status/stat
 import { LoadingRegion } from "@/components/ui/loading-region";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-import type {
-	ModelAssignment,
-	ModelAssignmentRequest,
-	AvailableLlmModel,
-	WorkspaceLlmUsageReport,
-} from "@/api/types.gen";
-import { purseCap } from "@/areas/ai/usage/admin/usage-utils";
+import type { ModelAssignment, ModelAssignmentRequest, AvailableLlmModel } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
@@ -52,8 +46,6 @@ import {
 	UNKNOWN_DATA_HANDLING_DEF,
 } from "@/domain/learning/data-handling-defs";
 
-import { BudgetExhaustedAlert } from "@/areas/ai/usage/admin/BudgetExhaustedAlert";
-import { OrganizationLimitAlert } from "@/areas/ai/usage/admin/OrganizationLimitAlert";
 import { ModelAssignmentEditor, modelOf, type TierAssignment } from "./ModelAssignmentEditor";
 
 export interface BindingTarget {
@@ -122,7 +114,7 @@ export interface ModelAssignmentsPageProps {
 	ownProviderAllowed: boolean;
 	/** The workspace's own providers, below the models. A picker with nothing to offer links to it. */
 	providerPanel?: ReactElement;
-	usage?: WorkspaceLlmUsageReport;
+	budgetNotices?: ReactElement;
 	focusPurpose?: ModelPurpose;
 	refreshFailure?: RefreshFailure;
 	onFocusPurposeClosed?: () => void;
@@ -139,12 +131,11 @@ export interface ModelAssignmentsPageProps {
 export function ModelAssignmentsPage({
 	workspaceSlug,
 	state,
-	usage,
+	budgetNotices,
 	providerPanel,
 	refreshFailure,
 	...ready
 }: ModelAssignmentsPageProps) {
-	const ownProvider = usage === undefined ? undefined : purseCap(usage, "OWN_PROVIDER");
 	const failure = state.status === "error" ? state : refreshFailure;
 	return (
 		<PageLayout>
@@ -162,29 +153,7 @@ export function ModelAssignmentsPage({
 			/>
 
 			<div className="space-y-8">
-				{usage?.organizationLimitReached === true && <OrganizationLimitAlert />}
-				{usage !== undefined &&
-					!usage.organizationLimitReached &&
-					(ownProvider?.paused === true || usage.instancePaused) && (
-						<div className="space-y-3">
-							{ownProvider?.paused === true && (
-								<BudgetExhaustedAlert
-									scope="own"
-									verdict={ownProvider.verdict}
-									context="models"
-									workspaceSlug={workspaceSlug}
-								/>
-							)}
-							{usage.instancePaused && (
-								<BudgetExhaustedAlert
-									scope="shared"
-									verdict={usage.instanceBudgetVerdict}
-									context="models"
-									workspaceSlug={workspaceSlug}
-								/>
-							)}
-						</div>
-					)}
+				{budgetNotices}
 
 				{failure !== undefined && (
 					<QueryErrorAlert
@@ -330,7 +299,7 @@ function opensAtMount(view: PurposeView): boolean {
 
 type PurposeGroupsProps = { workspaceSlug: string } & Omit<
 	ModelAssignmentsPageProps,
-	"workspaceSlug" | "state" | "usage" | "providerPanel" | "refreshFailure"
+	"workspaceSlug" | "state" | "budgetNotices" | "providerPanel" | "refreshFailure"
 >;
 
 function PurposeGroups({

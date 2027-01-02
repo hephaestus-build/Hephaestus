@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-	getLlmUsageReportOptions,
 	getMemberOnboardingOptions,
 	getWorkspaceOptions,
 	listModelAssignmentsOptions,
@@ -17,7 +16,6 @@ import {
 	type BindingWrite,
 	bindingTargetKey,
 } from "@/areas/ai/models/admin/workspace-llm/ModelAssignmentsPage";
-import { currentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,
@@ -101,11 +99,6 @@ export function useModelAssignments(workspaceSlug: string) {
 		availableModelsQuery.isError,
 		availableModelsQuery.error,
 	);
-	const usageQuery = useQuery({
-		...getLlmUsageReportOptions({ path: { workspaceSlug }, query: { month: currentMonthUtc() } }),
-		staleTime: 60_000,
-	});
-
 	const pageQueries = [bindingsQuery, workspaceQuery, llmSettingsQuery, availableModelsQuery];
 	const failure = combineReadFailures(pageQueries, isRefusal);
 	const loaded = pageQueries.every((query) => query.data !== undefined);
@@ -221,7 +214,6 @@ export function useModelAssignments(workspaceSlug: string) {
 			availableModels: availableModelsQuery.data ?? [],
 			practicesEnabled: workspaceQuery.data?.practicesEnabled ?? false,
 			ownProviderAllowed: llmSettingsQuery.data?.ownProviderAllowed ?? false,
-			usage: usageQuery.data,
 			pendingWrites,
 			saveRevisions,
 			saveErrors,

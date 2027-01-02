@@ -9,6 +9,8 @@ import {
 	useWorkspaceProviders,
 	type WorkspaceProvidersProps,
 } from "@/areas/ai/models/hooks/use-workspace-providers";
+import { ModelBudgetNotices } from "@/areas/ai/usage/admin/ModelBudgetNotices";
+import { useModelBudget } from "@/areas/ai/usage/hooks/use-model-budget";
 import { MODEL_PURPOSES } from "@/areas/ai/vocabulary/model-purpose-defs";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -32,6 +34,7 @@ function ModelsContainer() {
 	const { purpose: focusPurpose } = Route.useSearch();
 	const setSearch = useSearchState();
 	const { page, providerProps } = useModelAssignments(workspaceSlug);
+	const usage = useModelBudget(workspaceSlug);
 	return (
 		<ModelAssignmentsPage
 			{...page}
@@ -39,6 +42,7 @@ function ModelsContainer() {
 			onFocusPurposeClosed={() => {
 				void setSearch((previous) => ({ ...previous, purpose: undefined }), { replace: true });
 			}}
+			budgetNotices={usage && <ModelBudgetNotices workspaceSlug={workspaceSlug} usage={usage} />}
 			providerPanel={<WorkspaceProviders {...providerProps} />}
 		/>
 	);
