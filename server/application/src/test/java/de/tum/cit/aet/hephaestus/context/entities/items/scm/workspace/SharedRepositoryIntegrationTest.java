@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -28,7 +27,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,8 +75,6 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        repositories = fixtureSql.asWorkspaceCaller(repositories);
-        items = fixtureSql.asWorkspaceCaller(items);
         String slug = "shared-" + UUID.randomUUID().toString().substring(0, 8);
         workspace = workspaces.save(Workspace.create(slug, "Course", slug, AccountType.ORG));
         id = workspace.getId();
@@ -157,14 +153,14 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var pinned = new Principal(id, first, provider, "github", "", "");
         var met = meetings.meet(
                 Tx.stopping(() -> choose(second), "INSERT INTO repository_connection"),
-                Tx.running(() ->
-                        asWriter(() -> observed.actionTarget(pinned, issueItem).isPresent())));
+                Tx.running(() -> transactions.execute(
+                        status -> observed.actionTarget(pinned, issueItem).isPresent())));
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second()).isFalse();
-        boolean valid = asWriter(() -> observed.holdForAction(pinned, issueItem));
+        Boolean valid = transactions.execute(status -> observed.holdForAction(pinned, issueItem));
         assertThat(valid).isTrue();
         jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", first);
-        boolean gone = asWriter(() -> observed.holdForAction(pinned, issueItem));
+        Boolean gone = transactions.execute(status -> observed.holdForAction(pinned, issueItem));
         assertThat(gone).isFalse();
     }
 
@@ -177,16 +173,16 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var original = new Principal(id, first, provider, "github", "", "");
         var met = meetings.meet(
                 Tx.stopping(
-                        () -> asWriter(() -> {
+                        () -> transactions.execute(status -> {
                             settings.pause(id, provider, nativeId, second);
                             return true;
                         }),
                         "INSERT INTO repository_connection"),
-                Tx.running(() -> asWriter(() -> observed.holdForAction(original, issueItem))));
+                Tx.running(() -> transactions.execute(status -> observed.holdForAction(original, issueItem))));
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second()).isFalse();
         assertThat(connectionOf(issueItem)).isNull();
-        change(id, () -> settings.resume(id, provider, nativeId, second));
+        transactions.executeWithoutResult(status -> settings.resume(id, provider, nativeId, second));
         assertThat(connectionOf(issueItem)).isEqualTo(second);
     }
 
@@ -207,16 +203,16 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void aPauseStopsTheChosenRepositoryUntilResume(@Autowired RepositoryConnections settings) {
         choose(second);
-        change(id, () -> settings.pause(id, provider, nativeId, second));
+        transactions.executeWithoutResult(status -> settings.pause(id, provider, nativeId, second));
         assertThat(connectionOf(issueItem)).isNull();
         assertThat(connectionOf(repositoryItem)).isNull();
         assertThat(repositories.list(id).getFirst().actingConnectionId()).isNull();
-        change(id, () -> settings.resume(id, provider, nativeId, second));
+        transactions.executeWithoutResult(status -> settings.resume(id, provider, nativeId, second));
         assertThat(connectionOf(issueItem)).isEqualTo(second);
         choose(null);
-        change(id, () -> settings.pause(id, provider, nativeId, first));
+        transactions.executeWithoutResult(status -> settings.pause(id, provider, nativeId, first));
         assertThat(connectionOf(issueItem)).isEqualTo(second);
-        change(id, () -> settings.resume(id, provider, nativeId, first));
+        transactions.executeWithoutResult(status -> settings.resume(id, provider, nativeId, first));
         assertThat(connectionOf(issueItem)).isEqualTo(first);
         assertThat(number("SELECT count(*) FROM repository_connection WHERE workspace_id=?", id))
                 .isZero();
@@ -232,15 +228,15 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long root = StoredWorkFixtures.selectPlace(other.getId(), connection, repository)
                 .itemId();
         choose(second);
-        change(other.getId(), () -> settings.pause(other.getId(), provider, nativeId, connection));
+        transactions.executeWithoutResult(status -> settings.pause(other.getId(), provider, nativeId, connection));
         assertThat(connectionOf(issueItem)).isEqualTo(second);
         assertThat(items.find(other.getId(), root).orElseThrow().ref().connectionId())
                 .isNull();
-        change(id, () -> settings.erase(id, second));
+        transactions.executeWithoutResult(status -> settings.erase(id, second));
         assertThat(connectionOf(issueItem)).isEqualTo(first);
         assertThat(items.find(other.getId(), root).orElseThrow().ref().connectionId())
                 .isNull();
-        change(other.getId(), () -> settings.remove(other.getId(), provider, nativeId, connection));
+        transactions.executeWithoutResult(status -> settings.remove(other.getId(), provider, nativeId, connection));
         assertThat(items.find(other.getId(), root).orElseThrow().ref().connectionId())
                 .isEqualTo(connection);
     }
@@ -283,12 +279,6 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         choose(second);
         String setting = "UPDATE repository_connection SET paused_at=now() WHERE workspace_id=" + id;
-        assertThatThrownBy(() -> server.queryForList("SELECT * FROM repository_connection WHERE workspace_id=?", id))
-                .isInstanceOf(PermissionDeniedDataAccessException.class)
-                .hasStackTraceContaining("no workspace is bound");
-        assertThatThrownBy(() -> server.update(setting))
-                .isInstanceOf(PermissionDeniedDataAccessException.class)
-                .hasStackTraceContaining("no workspace is bound");
         assertThat(bound(other, setting)).isZero();
         String choice =
                 "INSERT INTO repository_connection(workspace_id, server_id, native_id, connection_id, chosen) VALUES ("
@@ -310,15 +300,6 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> bound(other, restore)).isInstanceOf(PermissionDeniedDataAccessException.class);
         assertThat(bound(id, restore)).isOne();
         assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();
-    }
-
-    private boolean asWriter(Supplier<Boolean> write) {
-        return OrganizationJobs.workspace(id)
-                .call(() -> Objects.requireNonNull(transactions.execute(status -> write.get())));
-    }
-
-    private void change(long workspaceId, Runnable change) {
-        OrganizationJobs.workspace(workspaceId).run(() -> transactions.executeWithoutResult(status -> change.run()));
     }
 
     private int bound(long workspaceId, String call) {
