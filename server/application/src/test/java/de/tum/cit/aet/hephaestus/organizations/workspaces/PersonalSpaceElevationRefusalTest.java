@@ -102,19 +102,11 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
             if (ofEditorHost(route)) {
                 continue;
             }
-            var request = webTestClient
-                    .method(route.method())
-                    .uri(route.path().replace("{workspaceSlug}", slug))
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
-                    .headers(TestAuthUtils.withCsrf(csrf));
-            // A body, so that a route outside /workspaces reaches its workspace lookup rather than refusing the input.
-            var exchange = HttpMethod.GET.equals(route.method()) || HttpMethod.DELETE.equals(route.method())
-                    ? request.exchange()
-                    : request.contentType(MediaType.APPLICATION_JSON)
-                            .bodyValue("{}")
-                            .exchange();
-            int status =
-                    exchange.expectBody(Void.class).returnResult().getStatus().value();
+            int status = statusForInstanceAdmin(route, slug, csrf);
+            // An operation of the organization refuses an instance admin before it looks for the workspace.
+            if (status == 403 && statusForInstanceAdmin(route, "no-such-workspace", csrf) == 403) {
+                continue;
+            }
             if (status != 404) {
                 answered.add(route.method() + " " + route.path() + " -> " + status);
             }
@@ -124,6 +116,21 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
                 .as("routes of a personal space that an instance admin reached")
                 .isEmpty();
         assertNoElevation();
+    }
+
+    private int statusForInstanceAdmin(Route route, String workspaceSlug, String csrf) {
+        var request = webTestClient
+                .method(route.method())
+                .uri(route.path().replace("{workspaceSlug}", workspaceSlug))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
+                .headers(TestAuthUtils.withCsrf(csrf));
+        // A body, so that a route outside /workspaces reaches its workspace lookup rather than refusing the input.
+        var exchange = HttpMethod.GET.equals(route.method()) || HttpMethod.DELETE.equals(route.method())
+                ? request.exchange()
+                : request.contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue("{}")
+                        .exchange();
+        return exchange.expectBody(Void.class).returnResult().getStatus().value();
     }
 
     /** The chain refuses before it looks at the path, so the answer tells nothing about the workspace that it names. */
