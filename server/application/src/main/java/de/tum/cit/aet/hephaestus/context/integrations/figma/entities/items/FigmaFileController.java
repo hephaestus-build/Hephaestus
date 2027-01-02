@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -71,12 +72,18 @@ public class FigmaFileController {
     private final WorkReads reads;
     private final Clock clock;
 
+    /**
+     * @param fields what Figma says about the part besides its words, such as the type of a node
+     * @param parent the key of the part that this part is inside
+     */
     @Schema(name = "FigmaPart")
     public record FigmaPartDTO(
             @NonNull String partType,
             @NonNull String partKey,
             ItemContent.@NonNull Format format,
-            @NonNull String content) {
+            @NonNull String content,
+            @NonNull Map<String, String> fields,
+            @Nullable String parent) {
         static FigmaPartDTO from(ItemContent.Part part) {
             var by = part.by();
             String body = part.content();
@@ -84,7 +91,14 @@ public class FigmaFileController {
                 String name = by.name();
                 body = (name == null ? "" : name + " · ") + (by.time() == null ? "" : by.time() + " ") + body;
             }
-            return new FigmaPartDTO(part.partType().wire(), part.partKey(), part.format(), body);
+            var parent = part.parent();
+            return new FigmaPartDTO(
+                    part.partType().wire(),
+                    part.partKey(),
+                    part.format(),
+                    body,
+                    part.fields(),
+                    parent == null ? null : parent.partKey());
         }
     }
 

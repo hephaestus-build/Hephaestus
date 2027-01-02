@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Pa
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
@@ -414,6 +415,8 @@ class FigmaCourseTest implements ListingContract {
         assertThat(FigmaFileController.FigmaPartDTO.from(question).content())
                 .startsWith("Sam · 2026-03-05T13:02:00Z ")
                 .containsOnlyOnce("Sam");
+        assertThat(FigmaFileController.FigmaPartDTO.from(question).parent()).isEqualTo("100");
+        assertThat(FigmaFileController.FigmaPartDTO.from(question).fields()).containsEntry(PartList.THREAD, "100");
         assertThat(question.by()).isNotNull().satisfies(author -> {
             assertThat(author.writer().subject()).isEqualTo("author");
             assertThat(author.name()).isEqualTo("Sam");
