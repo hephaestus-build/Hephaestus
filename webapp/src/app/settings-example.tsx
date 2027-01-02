@@ -38,9 +38,9 @@ import {
 	SettingsTargetContext,
 } from "@/modules/platform/navigation/shared/SettingsGroup";
 
-import { ada } from "./activity-story-data";
-import { storySessions } from "./sessions-story-mock-data";
-import { Stateful } from "./stateful";
+import { ada } from "@/stories/activity-story-data";
+import { storySessions } from "@/stories/sessions-story-mock-data";
+import { Stateful } from "@/stories/stateful";
 
 /** Every setting that an account can have. */
 export const ALL_SETTINGS = Object.keys(SETTINGS).filter((id): id is SettingId => id in SETTINGS);

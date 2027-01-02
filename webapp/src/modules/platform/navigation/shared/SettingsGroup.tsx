@@ -50,9 +50,9 @@ function SettingTarget({ id, children }: { id?: SettingId; children: ReactElemen
 type Addressed<P> = Omit<P, "id"> & { id?: SettingId };
 
 export type SettingsGroupProps = Addressed<SettingGroupProps>;
-export type SettingsRowProps = Addressed<SettingRowProps>;
-export type SettingFieldProps = Addressed<SettingFieldPatternProps>;
-export type SettingSwitchProps = Addressed<SettingSwitchPatternProps>;
+type SettingsRowProps = Addressed<SettingRowProps>;
+type SettingFieldProps = Addressed<SettingFieldPatternProps>;
+type SettingSwitchProps = Addressed<SettingSwitchPatternProps>;
 
 /** The shared `SettingGroup` at a place that the address can name. */
 export function SettingsGroup({ id, level = 4, ...props }: SettingsGroupProps) {

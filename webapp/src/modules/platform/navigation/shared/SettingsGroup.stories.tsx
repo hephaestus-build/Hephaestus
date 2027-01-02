@@ -1,16 +1,11 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 
-import {
-	SettingsGroup,
-	SettingsRow,
-	SettingSwitch,
-	type SettingSwitchProps,
-} from "./SettingsGroup";
+import { SettingsGroup, SettingsRow, SettingSwitch } from "./SettingsGroup";
 
 const onChange = fn();
 
@@ -25,7 +20,7 @@ const meta = preview.meta({
 	},
 });
 
-function SavedSwitch(props: SettingSwitchProps) {
+function SavedSwitch(props: ComponentProps<typeof SettingSwitch>) {
 	const [checked, setChecked] = useState(props.checked);
 	return (
 		<SettingSwitch

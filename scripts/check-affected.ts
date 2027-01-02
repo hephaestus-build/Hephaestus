@@ -80,6 +80,8 @@ const figmaInputsOfTheWebapp = new Set([
 // Server files the webapp's tests, stories and checks read, so they cannot drift from them unseen. Keep in
 // step with the `webapp` filter in `cicd.yml`.
 const serverInputsOfTheWebapp = [
+	/^server\/application\/src\/test\/resources\/architecture\/(?:target-modules\.tsv|webapp-structure\.txt)$/u,
+	/^server\/application\/src\/main\/java\/.*Controller\.java$/u,
 	/^server\/application\/src\/main\/resources\/practices\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/main\/resources\/templates\/email\/html\//u,
@@ -126,7 +128,10 @@ function toolingScopes(file: string, scopes: Set<Scope>) {
 	) {
 		scopes.add("server");
 	}
-	if (figmaInputsOfTheWebapp.has(file)) {
+	if (
+		figmaInputsOfTheWebapp.has(file) ||
+		/^runtime\/(?:src\/|test\/|(?:package|tsconfig)\.json$)/u.test(file)
+	) {
 		scopes.add("webapp");
 	}
 }

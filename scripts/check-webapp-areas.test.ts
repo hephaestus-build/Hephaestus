@@ -319,6 +319,9 @@ void test("only a route or the app can import another module past shared", () =>
 	assert.deepEqual(
 		violations({
 			[page]: "",
+			"app/routes.ts": 'import { routes } from "#routes/operations";',
+			"modules/operations/routes.ts":
+				'export const routes = [{ file: "modules/operations/installation/settings.route.tsx" }];',
 			"modules/operations/installation/settings.route.tsx": read,
 			"app/settings.tsx": read,
 		}),
@@ -355,6 +358,156 @@ void test("a module route leaves requests to the part", () => {
 		'fetch("/email")',
 		'window.fetch("/email")',
 	]) {
-		assert.deepEqual(violations({ [file]: call }), [`${file} makes a request`]);
+		assert.deepEqual(violations({ [file]: call, "api/sdk.gen.ts": "" }), [
+			`${file} makes a request`,
+		]);
+	}
+});
+
+const subscriptions = "modules/notifications/subscriptions";
+const choice = `${subscriptions}/Choice.ts`;
+const delivery = "modules/notifications/delivery/Email.ts";
+const profileText = "modules/profile/preferences/Text.ts";
+
+void test("the same private file stays private under every spelling, even with a lint directive", () => {
+	for (const source of [
+		'import "@/modules/profile/preferences/Text";',
+		'export type { Text } from "@/modules/profile/preferences/Text.js";',
+		'type Label = import("@/modules/profile/preferences/Text").Text;',
+		"const load = () => import(`@/modules/profile/preferences/Text`);",
+		'import "@/modules/profile/overview/../preferences/Text";',
+		'import "/src/modules/profile/preferences/Text.ts?raw";',
+		'import "../../profile/preferences/Text";',
+	]) {
+		const disabled = `// oxlint-disable-next-line hephaestus/module-imports\n${source}`;
+		assert.deepEqual(
+			violations({ [choice]: disabled, [profileText]: "" }),
+			[`${choice} imports ${profileText}`],
+			source,
+		);
+		assert.deepEqual(
+			violations({
+				[delivery]: source.replace(
+					/"[^"]*Text[^"]*"|`[^`]*Text[^`]*`/u,
+					'"../subscriptions/Choice"',
+				),
+				[choice]: "",
+			}),
+			[],
+			source,
+		);
+	}
+	for (const source of [
+		'const file="@/modules/profile/preferences/Text"; import(file);',
+		"import(file + suffix);",
+	]) {
+		assert.deepEqual(violations({ [choice]: source }), [`${choice} has a computed import`]);
+	}
+	assert.deepEqual(violations({ [choice]: 'import "./missing";' }), [
+		`${choice} cannot resolve ./missing`,
+	]);
+});
+
+void test("a part can depend on an earlier part only through an allowed edge", () => {
+	for (const from of [
+		choice,
+		`${subscriptions}/Choice.test.ts`,
+		`${subscriptions}/Choice.stories.tsx`,
+	]) {
+		assert.deepEqual(violations({ [from]: 'import "../delivery/Email";', [delivery]: "" }), [
+			`${from} imports ${delivery}`,
+		]);
+	}
+	assert.deepEqual(
+		violations({ [delivery]: 'import "../subscriptions/Choice";', [choice]: "" }),
+		[],
+	);
+	for (const file of [
+		"modules/notifications/hooks/Choice.ts",
+		`${subscriptions}/screen/hooks/Choice.ts`,
+		`${subscriptions}/util/Choice.ts`,
+	]) {
+		assert.match(violations({ [file]: "" })[0] ?? "", /has no module part|groups files by kind/u);
+	}
+	const route = "modules/operations/installation/fake.route.tsx";
+	assert.deepEqual(
+		violations({ [route]: 'import "@/modules/notifications/subscriptions/Choice";', [choice]: "" }),
+		[`${route} imports ${choice}`],
+	);
+});
+
+void test("an unknown source root and a neutral root cannot publish product code", () => {
+	for (const tree of ["common", "environment"]) {
+		const file = `${tree}/index.ts`;
+		assert.ok(
+			violations({
+				[file]: 'export * from "@/modules/profile/preferences/Text";',
+				[profileText]: "",
+			}).includes(`${file} imports ${profileText}`),
+		);
+	}
+	assert.deepEqual(
+		violations({ "environment/index.ts": 'export * from "@/lib/text";', "lib/text.ts": "" }),
+		[],
+	);
+	assert.deepEqual(violations({ "common/index.ts": "" }), ["common/index.ts has no source root"]);
+});
+
+void test("tool declarations govern lazy imports, discovery and choices by sets", () => {
+	const gitlab = "integrations/gitlab/tool.ts";
+	const github = "integrations/github/tool.ts";
+	const toolFiles = { [gitlab]: "", [github]: "" };
+	for (const source of ['import "../github/tool";', 'import("@/integrations/github/./tool");']) {
+		assert.deepEqual(violations({ ...toolFiles, [gitlab]: source }), [
+			`${gitlab} imports ${github}`,
+		]);
+	}
+	assert.deepEqual(violations({ ...toolFiles, [gitlab]: 'import("././tool");' }), []);
+	for (const from of [
+		"modules/reviews/checks/Check.ts",
+		"modules/mentoring/conversations/Message.ts",
+	]) {
+		for (const value of ['provider === "GITHUB"', 'new Set(["GITHUB","GITLAB"]).has(provider)']) {
+			assert.deepEqual(
+				violations({ ...toolFiles, [from]: `// oxlint-disable-next-line\n${value}` }),
+				[`${from}:2 tool branch or map`],
+			);
+		}
+		assert.deepEqual(
+			violations({ ...toolFiles, [from]: 'new Set(["open","closed"]).has(state)' }),
+			[],
+		);
+		for (const method of [".glob", '["glob"]']) {
+			assert.deepEqual(
+				violations({
+					...toolFiles,
+					[from]: `import.meta${method}("@/integrations/*/tool.ts")`,
+				}),
+				[`${from} has an invalid tool lookup`],
+			);
+		}
+	}
+});
+
+void test("a shared export needs a production caller in another part and cannot publish internals", () => {
+	const label = `${subscriptions}/shared/label.ts`;
+	const use = 'import { label as text } from "../subscriptions/shared/label";';
+	const value = "export const label = 1;";
+	assert.deepEqual(violations({ [label]: value, [delivery]: use }), []);
+	assert.deepEqual(
+		violations({
+			[label]: value,
+			[choice]: 'import {label} from "./shared/label";',
+			[delivery.replace(".ts", ".test.ts")]: use,
+		}),
+		[`${label}#label has no outside consumer`],
+	);
+	for (const [target, request] of [
+		[choice, "../Choice"],
+		["api/sdk/getProfile.gen.ts", "@/api/sdk/getProfile.gen"],
+		["api/@tanstack/react-query/getProfile.gen.ts", "@/api/@tanstack/react-query/getProfile.gen"],
+	] as const) {
+		const source = `export type { Data } from "${request}";`;
+		assert.ok(violations({ [label]: source, [target]: "" }).includes(`${label} imports ${target}`));
 	}
 });

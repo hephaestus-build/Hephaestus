@@ -1,10 +1,10 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { ALL_SETTINGS, SettingsExample } from "@/app/settings-example";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { settingsLink } from "@/domain/navigation/settings-pages";
 import { expectSettledVisible } from "@/stories/overlay";
-import { ALL_SETTINGS, SettingsExample } from "@/stories/settings-example";
 
 import { SettingSkeleton, SettingsRows } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { SettingsDialog } from "./SettingsDialog";

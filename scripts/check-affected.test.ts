@@ -258,7 +258,13 @@ const serverInputsOfTheWebapp = readdirSync(path.join(repository, "webapp/src"),
 await test("selects the webapp for the server resources its tests and stories read", async () => {
 	assert.ok(serverInputsOfTheWebapp.length > 0, "the webapp's tests read server resources");
 	const globs = await filterGlobs("webapp");
-	for (const file of [...serverInputsOfTheWebapp, ...serverAliasesOfTheWebapp]) {
+	for (const file of [
+		...serverInputsOfTheWebapp,
+		...serverAliasesOfTheWebapp,
+		"server/application/src/test/resources/architecture/target-modules.tsv",
+		"server/application/src/test/resources/architecture/webapp-structure.txt",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/notifications/subscriptions/NotificationPreferencesController.java",
+	]) {
 		const scopes = scopesFor([file]);
 		assert.ok(scopes.includes("server") && scopes.includes("webapp"), file);
 		assert.ok(matchesAny(file, globs), `the webapp filter must select ${file}`);
@@ -374,21 +380,24 @@ await test("a change to a shipped workflow or its compiler rebuilds the server p
 		"runtime/src/reviews/workflows/graph/publish.ts",
 		"runtime/package.json",
 	]) {
-		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
-		for (const filter of ["tooling", "server", "server-image", "e2e"]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "server", "webapp"]);
+		for (const filter of ["tooling", "webapp", "server", "server-image", "e2e"]) {
 			assert.ok(
 				matchesAny(file, await filterGlobs(filter)),
 				`the ${filter} filter must select ${file}`,
 			);
 		}
 	}
-	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents"]);
+	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents", "webapp"]);
 	for (const file of [
 		"runtime/src/platform/runtime/engine.ts",
 		"runtime/test/state.ts",
 		"runtime/loader.capnp",
 	]) {
-		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
+		assert.deepEqual(
+			scopesFor([file]),
+			file.endsWith(".capnp") ? ["agents", "server"] : ["agents", "server", "webapp"],
+		);
 		assert.ok(matchesAny(file, await filterGlobs("server")));
 	}
 });

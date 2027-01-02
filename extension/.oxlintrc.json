@@ -23,6 +23,7 @@
 	],
 
 	"overrides": [
+		{ "files": ["src/**/*.ts", "src/**/*.tsx"], "rules": { "hephaestus/module-imports": "error" } },
 		{
 			"files": ["src/components/conversation/**/*.{ts,tsx}"],
 			"excludeFiles": ["**/*.stories.tsx", "**/*.test.{ts,tsx}"],

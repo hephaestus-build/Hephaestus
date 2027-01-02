@@ -3,6 +3,7 @@ import { definePlugin } from "@oxlint/plugins";
 import { confirmKeepsFocus } from "./rules/confirm-keeps-focus.ts";
 import { conversationCatalogCopy } from "./rules/conversation-catalog-copy.ts";
 import { destructiveIsAButton } from "./rules/destructive-is-a-button.ts";
+import { moduleImports } from "./rules/module-imports.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
 import { noBusyAnnouncement } from "./rules/no-busy-announcement.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
@@ -34,6 +35,7 @@ import { uiTextVoice } from "./rules/ui-text-voice.ts";
 export default definePlugin({
 	meta: { name: "hephaestus" },
 	rules: {
+		"module-imports": moduleImports,
 		"conversation-catalog-copy": conversationCatalogCopy,
 		"destructive-is-a-button": destructiveIsAButton,
 		"ui-text-voice": uiTextVoice,

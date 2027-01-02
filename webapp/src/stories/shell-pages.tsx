@@ -37,9 +37,9 @@ import { useIsMobile } from "@/lib/hooks/use-mobile";
 import type { RunningBuild } from "@/lib/running-build";
 import { LandingPage } from "@/site/landing/LandingPage";
 
+import { SettingsExample } from "@/app/settings-example";
 import { ada } from "./activity-story-data";
 import { overviewOf } from "./overview-story-data";
-import { SettingsExample } from "./settings-example";
 import { attentionExample, tableExample } from "./work-groups";
 
 export const ORBIT = {

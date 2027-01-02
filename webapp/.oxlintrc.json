@@ -25,6 +25,7 @@
 	],
 
 	"rules": {
+		"hephaestus/module-imports": "error",
 		// -- Design system ---------------------------------------------------------------------------
 		// No `settings.shadcn`: the linter reads the theme from `src/styles.css`, the stylesheet that
 		// imports Tailwind, and finds the primitives at its default `@/components/ui`.
