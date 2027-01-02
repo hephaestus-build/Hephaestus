@@ -622,7 +622,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """;
     String END_UNHANDLED = """
             UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL, lock_wait_started_at = NULL,
-                   credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp()
+                   credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp(),
+                   closed_at = NULL, close_reason = NULL, closed_by = NULL
               FROM unhandled WHERE e.id = unhandled.id
             """;
 

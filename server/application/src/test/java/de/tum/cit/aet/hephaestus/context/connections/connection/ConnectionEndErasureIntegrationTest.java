@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.FailedEventCloseReason;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.FailedEventReplayService;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.FailedEventService;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -55,6 +57,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FailedEventReplayService replays;
+
+    @Autowired
+    private FailedEventService failedEvents;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -241,6 +246,29 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void shouldEraseTheConnectionWhenAnAdminClosedOneOfItsFailedEvents() {
+        long id = workspace.getId();
+        long closed = StoredEventHandling.leased(
+                inbox,
+                jdbc,
+                id,
+                "gitlab.?connection." + connection(IntegrationKind.GITLAB).getId() + ".issue");
+        assertThat(inbox.dead(closed, 1, "Failure", Duration.ZERO)).isTrue();
+        long admin = Objects.requireNonNull(scenario.account().getId());
+        failedEvents.closeWorkspace(id, closed, FailedEventCloseReason.OUTDATED, admin);
+
+        var ended = endAccess();
+        assertThat(erasures.eraseDue(id, ended.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
+
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT state, closed_at, close_reason, closed_by FROM provider_event WHERE id = ?", closed))
+                .containsEntry("state", "DONE")
+                .containsEntry("closed_at", null)
+                .containsEntry("close_reason", null)
+                .containsEntry("closed_by", null);
     }
 
     @Test
