@@ -1618,9 +1618,7 @@ final class PersonErasureAllStoresFixture {
                 "name_with_owner",
                 "readers/repository-" + base,
                 "native_id",
-                base,
-                "generated_paths",
-                "{}");
+                base);
         row(
                 "github.repository_access",
                 "workspace_id",
@@ -1648,9 +1646,7 @@ final class PersonErasureAllStoresFixture {
                 "path_with_namespace",
                 "readers/project-" + base,
                 "native_id",
-                base,
-                "generated_paths",
-                "{}");
+                base);
         row(
                 "gitlab.project_access",
                 "workspace_id",

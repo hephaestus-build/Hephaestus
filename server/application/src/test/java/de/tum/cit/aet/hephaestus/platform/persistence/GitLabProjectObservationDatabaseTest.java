@@ -30,7 +30,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                     .containsExactly(979621L);
             assertThat(
                             jdbc.update(
-                                    "UPDATE gitlab.connected_project SET generated_paths = '[\"generated/\"]' WHERE id = 979622"))
+                                    "UPDATE gitlab.connected_project SET generated_paths = ARRAY['generated/'] WHERE id = 979622"))
                     .isZero();
             assertThat(jdbc.queryForList("""
                     SELECT c.workspace_id FROM gitlab.project p

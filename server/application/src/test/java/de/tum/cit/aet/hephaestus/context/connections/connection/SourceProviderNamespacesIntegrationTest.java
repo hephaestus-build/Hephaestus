@@ -286,9 +286,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                                     c.getWorkspaceId(),
                                     c.getId())),
                             "path_with_namespace",
-                            "team/source",
-                            "generated_paths",
-                            "{}"));
+                            "team/source"));
         seed.insert(
                 "gitlab.issue",
                 Map.of(
@@ -344,9 +342,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             "server_id",
                             serverId,
                             "path_with_namespace",
-                            "team/source",
-                            "generated_paths",
-                            "{}"));
+                            "team/source"));
             seed.insert(
                     "gitlab.issue",
                     Map.of(
