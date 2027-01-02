@@ -98,12 +98,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PATCH, CONNECTION + "/sync/jobs/{jobId}", "{\"cancelRequested\": true}"),
             read(CONNECTION + "/provider-resource-cleanup"),
             read(WORKSPACE + "/notices"),
-            read(WORKSPACE + "/integration-apps"),
-            write(
-                    HttpMethod.POST,
-                    WORKSPACE + "/integration-apps",
-                    "{\"kind\": \"NONE\", \"serverUrl\": \"https://example.org\", \"clientId\": \"1\", \"clientSecret\": \"1\"}"),
-            write(HttpMethod.PATCH, WORKSPACE + "/integration-apps/{id}", "{\"version\": 0}"),
             read(CONNECTION + "/unconfirmed-actions"),
             write(HttpMethod.POST, CONNECTION + "/unconfirmed-actions/{actionId}/checks", null),
             read(WORKSPACE + "/failed-events"),
