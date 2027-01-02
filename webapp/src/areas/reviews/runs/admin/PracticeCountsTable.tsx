@@ -36,7 +36,7 @@ import {
 import { needsALookFirst, PRACTICE_MARKER_DEFS, practiceMarker } from "./review-attention";
 import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
 import { practiceLevel } from "./review-levels";
-import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
+import { resultSlots, slotsTotal } from "./review-outcomes";
 import type { OverviewRegionState } from "./review-states";
 import { ReviewSortSelect, type ReviewSortItem } from "./ReviewSortSelect";
 import { type CurrentPractice, isTurnedOff, ShowTurnedOffSwitch } from "./ShowTurnedOffSwitch";
@@ -426,7 +426,7 @@ function rowCounts({
 			markedIncorrect: shownFigure(resultsMarkedIncorrect),
 		},
 		feedback: feedback && {
-			delivered: familyCount(feedback, "DELIVERED"),
+			delivered: shownFigure(feedback.delivered),
 			composed: feedbackComposed(feedback),
 		},
 	};

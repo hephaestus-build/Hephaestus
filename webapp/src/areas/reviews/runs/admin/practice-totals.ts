@@ -5,7 +5,7 @@ import type {
 } from "@/api/types.gen";
 import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
-import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
+import { resultSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeTotals {
 	/** The check figures; `null` where the server withholds the range's whole split. */
@@ -63,7 +63,7 @@ const resultsOf = ({ checks }: ReviewPracticeCounts) =>
 	checks === null ? withheldSplit : slotsTotal(resultSlots(checks));
 
 const deliveredOf = ({ feedback }: ReviewPracticeCounts) =>
-	feedback === null ? withheldSplit : familyCount(feedback, "DELIVERED");
+	feedback === null ? withheldSplit : shownFigure(feedback.delivered);
 
 const composedOf = ({ feedback }: ReviewPracticeCounts) =>
 	feedback === null ? withheldSplit : feedbackComposed(feedback);
@@ -85,7 +85,7 @@ export function practiceTotals(
 			markedIncorrect: shownFigure(resultsMarkedIncorrect),
 		},
 		feedback: feedback && {
-			delivered: familyCount(feedback, "DELIVERED"),
+			delivered: shownFigure(feedback.delivered),
 			composed: feedbackComposed(feedback),
 		},
 		feedbackDeliveredInRows: shownSum(overview.practices.map(deliveredOf)),

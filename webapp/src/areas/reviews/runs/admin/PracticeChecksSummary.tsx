@@ -19,7 +19,7 @@ import {
 } from "@/lib/small-counts";
 
 import { feedbackComposed, isWithheldRow } from "./practice-totals";
-import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
+import { resultSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeChecksSummaryProps {
 	workspaceSlug: string;
@@ -119,7 +119,7 @@ function Figures({ state }: { state: PracticeChecksSummaryProps["counts"] }) {
 	const slots = checks === null ? [] : resultSlots(checks);
 	const total = checks === null ? null : slotsTotal(slots);
 	const composed = feedback === null ? null : feedbackComposed(feedback);
-	const delivered = feedback === null ? null : familyCount(feedback, "DELIVERED");
+	const delivered = feedback === null ? null : shownFigure(feedback.delivered);
 	return (
 		<dl
 			aria-busy={state.stale || undefined}
