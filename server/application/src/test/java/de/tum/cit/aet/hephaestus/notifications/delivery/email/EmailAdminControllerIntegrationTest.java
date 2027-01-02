@@ -65,6 +65,8 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void releaseRestoreHold() {
+        // Other tests share the Spring context and its captured mailbox.
+        clearOutbox();
         setRestoreHold(false);
     }
 
