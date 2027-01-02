@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.access;
+package de.tum.cit.aet.hephaestus.context.integrations.git.connections.client;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObserva
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
-import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;

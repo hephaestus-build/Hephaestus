@@ -11,14 +11,13 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitReposit
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRole;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitUtils;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import java.io.IOException;
 import java.io.InputStream;

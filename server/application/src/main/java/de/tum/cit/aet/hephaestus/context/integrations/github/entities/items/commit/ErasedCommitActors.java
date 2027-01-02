@@ -1,8 +1,7 @@
-package de.tum.cit.aet.hephaestus.context.integrations.github.privacy;
+package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitAddressRules;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.Collection;
