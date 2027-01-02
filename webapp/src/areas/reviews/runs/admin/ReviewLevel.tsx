@@ -69,7 +69,7 @@ import { itemLevel } from "./review-levels";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
-import { ReviewStatusMark } from "./ReviewBadges";
+import { ReviewStatusMark } from "./ReviewStatusMark";
 
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";

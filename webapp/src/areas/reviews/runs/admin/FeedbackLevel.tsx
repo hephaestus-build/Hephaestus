@@ -80,10 +80,11 @@ import {
 } from "./RecordSheet";
 import { developerLabel } from "./review-format";
 import { problemLevel, checkLevel } from "./review-levels";
-import { CheckOutcome, ReviewStatusMark } from "./ReviewBadges";
+import { CheckOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
 import { ReviewPerson } from "./ReviewPerson";
+import { ReviewStatusMark } from "./ReviewStatusMark";
 
 type FeedbackRecord = ReviewFeedbackDetail;
 
