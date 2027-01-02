@@ -72,6 +72,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -641,9 +642,11 @@ public class WorkTools {
                         type.map(PartType::wire).orElse(null),
                         key.orElse(null),
                         operation.equals("open") ? optional(input, "field").orElse(null) : null,
-                        operation.equals("open") ? location(input.path("location")) : null,
+                        operation.equals("open") && input.has("location")
+                                ? JSON.treeToValue(input.path("location"), Location.class)
+                                : null,
                         version.orElse(null));
-            } catch (IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException | JacksonException invalid) {
                 return gap(Gap.UNSUPPORTED);
             }
             boolean picture =
@@ -791,32 +794,6 @@ public class WorkTools {
                 found.gap(),
                 found.next(),
                 found.completeAt());
-    }
-
-    /** A location of a tool call. Its members are those of {@link Location}. */
-    private static @Nullable Location location(JsonNode input) {
-        if (!input.isObject()) return null;
-        return new Location(
-                input.has("side") ? Location.Side.valueOf(input.required("side").asString()) : null,
-                whole(input, "startLine"),
-                whole(input, "endLine"),
-                optional(input, "quote").orElse(null),
-                optional(input, "quoteBefore").orElse(null),
-                optional(input, "quoteAfter").orElse(null),
-                number(input, "x"),
-                number(input, "y"),
-                number(input, "width"),
-                number(input, "height"),
-                whole(input, "row"),
-                whole(input, "column"));
-    }
-
-    private static @Nullable Integer whole(JsonNode input, String field) {
-        return input.has(field) ? input.required(field).asInt() : null;
-    }
-
-    private static @Nullable Double number(JsonNode input, String field) {
-        return input.has(field) ? input.required(field).asDouble() : null;
     }
 
     private JsonNode find(Map<Long, Authorized> connections, JsonNode input, Page page) {
