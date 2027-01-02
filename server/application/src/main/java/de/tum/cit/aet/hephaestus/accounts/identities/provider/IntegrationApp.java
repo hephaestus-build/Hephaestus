@@ -121,7 +121,7 @@ public class IntegrationApp {
         if (type != null)
             return type == provider
                     && ServerAddress.lookup(provider.name(), address)
-                            .filter(url -> url.equals(serverUrl))
+                            .filter(url -> Objects.equals(url, serverUrl))
                             .isPresent();
         return Objects.equals(organizationId, organization)
                 && Objects.equals(serverId, server)
