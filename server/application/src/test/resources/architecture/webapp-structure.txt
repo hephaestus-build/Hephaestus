@@ -123,4 +123,3 @@ areas/reviews/vocabulary/withholding-defs.test.ts has no area part | Move this f
 areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 domain/integrations/tool-navigation.ts imports integrations/slack/navigation.ts | Keep tool details behind the integration lookup or connection controls.
 lib/hooks/use-evidence.ts imports domain/evidence/readers.ts | Separate the product rule from the shared helper.
-lib/page-tools/openable-pages.ts imports app/shell/commands/command-list.ts | Pass the shell dependency from the route.

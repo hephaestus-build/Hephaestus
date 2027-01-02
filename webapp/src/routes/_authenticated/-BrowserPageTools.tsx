@@ -4,13 +4,13 @@ import { useEffect, useEffectEvent } from "react";
 
 import { getAccountAiChoiceOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { openablePages } from "@/app/browser-tools/openable-pages";
 import { commandList } from "@/app/shell/commands/command-list";
 import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { aiChoiceAllowsBrowserAssistant } from "@/lib/page-tools/browser-grant";
 import type { PageToOpen } from "@/lib/page-tools/browser-tools";
 import { loadBrowserTools } from "@/lib/page-tools/load-browser-tools";
-import { openablePages } from "@/lib/page-tools/openable-pages";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**

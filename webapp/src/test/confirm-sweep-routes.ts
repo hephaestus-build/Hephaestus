@@ -1,10 +1,10 @@
 import { createRouter } from "@tanstack/react-router";
 
+import { openablePages } from "@/app/browser-tools/openable-pages";
 import { commandList } from "@/app/shell/commands/command-list";
 import { refText } from "@/domain/items/ladder";
 import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";
-import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";

@@ -3,7 +3,7 @@ import type { LinkOptions } from "@tanstack/react-router";
 import type { Command } from "@/app/shell/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 
-import type { PageToOpen } from "./browser-tools";
+import type { PageToOpen } from "@/lib/page-tools/browser-tools";
 
 /** A page of this workspace, or the person's own settings. Never another workspace or the instance. */
 function inScope(link: LinkOptions, workspaceSlug: string | undefined): boolean {
