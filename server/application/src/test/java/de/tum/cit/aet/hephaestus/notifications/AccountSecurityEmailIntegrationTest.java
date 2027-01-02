@@ -145,7 +145,6 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
                 .toList();
     }
 
-
     @Test
     void shouldNotifyOnceForACommittedChangeEvenWhenItIsPublishedTwice() throws MessagingException {
         Account account = account(Account.Status.ACTIVE);
