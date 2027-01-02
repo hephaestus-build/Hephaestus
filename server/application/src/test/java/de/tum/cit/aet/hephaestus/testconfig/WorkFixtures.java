@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.mockito.Mockito;
@@ -165,7 +166,7 @@ public final class WorkFixtures {
 
     public static ItemRef supply(
             long workspaceId, long connectionId, ItemKind kind, String nativeId, @Nullable Long parentItemId) {
-        return write(jdbc -> {
+        return writeIn(workspaceId, jdbc -> {
             var owner = source(jdbc, workspaceId, connectionId);
             var version = jdbc.sql("""
                     SELECT lifecycle_generation,credentials_generation FROM connection
@@ -179,7 +180,7 @@ public final class WorkFixtures {
     }
 
     public static boolean withdraw(long workspaceId, long connectionId, long itemId) {
-        return write(jdbc -> selections(jdbc).withdraw(source(jdbc, workspaceId, connectionId), itemId));
+        return writeIn(workspaceId, jdbc -> selections(jdbc).withdraw(source(jdbc, workspaceId, connectionId), itemId));
     }
 
     /** A real sync needs the server before it supplies its first item. */
@@ -207,6 +208,18 @@ public final class WorkFixtures {
                     AND s.type=c.kind AND s.server_url=coalesce(c.server_url,c.origin)
                 """).params(workspaceId, connectionId).update();
         return new WorkspaceConnectionRef(IntegrationKind.fromName(tool), workspaceId, null, connectionId);
+    }
+
+    /** The rows of an item belong to one workspace, and a test can have another one bound. */
+    private static <T> T writeIn(long workspaceId, Function<JdbcClient, T> action) {
+        return write(unbound -> {
+            var written = new AtomicReference<T>();
+            WorkspaceTestFixtures.inWorkspace(
+                    WorkspaceTestFixtures.monitorJdbc(),
+                    workspaceId,
+                    bound -> written.set(action.apply(JdbcClient.create(bound))));
+            return written.get();
+        });
     }
 
     private static <T> T write(Function<JdbcClient, T> action) {
