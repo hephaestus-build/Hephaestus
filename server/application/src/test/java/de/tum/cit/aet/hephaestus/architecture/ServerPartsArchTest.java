@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.core.ApplicationModule;
 
 /** Checks the same module and part declarations for compiled dependencies and SQL in the source. */
 class ServerPartsArchTest extends HephaestusArchitectureTest {
@@ -148,8 +149,7 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldKeepAllModulesClosed() {
         var modules = ModulithVerificationTest.applicationModules();
-        assertThat(modules.stream().filter(org.springframework.modulith.core.ApplicationModule::isOpen))
-                .isEmpty();
+        assertThat(modules.stream().filter(ApplicationModule::isOpen)).isEmpty();
     }
 
     @Test

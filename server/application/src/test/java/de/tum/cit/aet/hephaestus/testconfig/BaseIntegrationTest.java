@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
-import de.tum.cit.aet.hephaestus.reviews.triggers.handler.AgentHandlerTestDoubles;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

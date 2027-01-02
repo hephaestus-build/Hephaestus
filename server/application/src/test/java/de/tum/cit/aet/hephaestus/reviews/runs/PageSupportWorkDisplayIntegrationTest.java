@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.triggers.handler;
+package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -7,9 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;

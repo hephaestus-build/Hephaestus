@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.triggers.handler;
+package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;

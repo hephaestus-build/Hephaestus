@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.reviews.runs.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.triggers.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
