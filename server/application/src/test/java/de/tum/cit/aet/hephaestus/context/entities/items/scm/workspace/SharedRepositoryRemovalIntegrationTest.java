@@ -163,7 +163,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         var item = StoredWorkFixtures.selectPlace(workspace, first, repo.id());
         assertThat(StoredWorkFixtures.selectPlace(workspace, second, repo.id()).itemId())
                 .isEqualTo(item.itemId());
-        assertThat(index.find(workspace, item.itemId()).orElseThrow().ref()).isEqualTo(item);
+        assertThat(OrganizationJobs.workspace(workspace)
+                        .call(() -> index.find(workspace, item.itemId()))
+                        .orElseThrow()
+                        .ref())
+                .isEqualTo(item);
     }
 
     @Test
@@ -366,7 +370,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         switch (way) {
             case PROVIDER_REPORT -> remove(tenant, mirror);
-            case SYNC -> syncTargets.removeSyncTarget(moved.getId());
+            case SYNC ->
+                OrganizationJobs.workspace(tenant.workspaceId()).run(() -> syncTargets.removeSyncTarget(moved.getId()));
             case RECOVERY ->
                 OrganizationJobs.workspace(tenant.workspaceId())
                         .run(() -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId()));
@@ -433,11 +438,13 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant tenant = tenantMonitoring(mirror);
 
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var removal = HeldTransaction.holdIn(
-                    transactions,
-                    jdbc,
-                    () -> assertThat(workspaceLocks.lock(tenant.workspaceId())).isPresent(),
-                    () -> remove(tenant, mirror));
+            var removal = OrganizationJobs.workspace(tenant.workspaceId())
+                    .call(() -> HeldTransaction.holdIn(
+                            transactions,
+                            jdbc,
+                            () -> assertThat(workspaceLocks.lock(tenant.workspaceId()))
+                                    .isPresent(),
+                            () -> remove(tenant, mirror)));
             var disconnect = CompletableFuture.runAsync(OrganizationJobs.capture(() -> disconnect(tenant)), executor);
             removal.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
             disconnect.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
@@ -491,11 +498,13 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private void remove(Tenant tenant, Mirror... mirrors) {
         List<RepositoryRemoval> removals =
                 Stream.of(mirrors).map(Mirror::removal).toList();
-        transactions.executeWithoutResult(status -> monitorService.removeRepositoryMonitorsForInstallation(
-                tenant.workspaceId(),
-                WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
-                tenant.installationId(),
-                removals));
+        OrganizationJobs.workspace(tenant.workspaceId())
+                .run(() -> transactions.executeWithoutResult(
+                        status -> monitorService.removeRepositoryMonitorsForInstallation(
+                                tenant.workspaceId(),
+                                WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
+                                tenant.installationId(),
+                                removals)));
     }
 
     private void disconnect(Tenant tenant) {

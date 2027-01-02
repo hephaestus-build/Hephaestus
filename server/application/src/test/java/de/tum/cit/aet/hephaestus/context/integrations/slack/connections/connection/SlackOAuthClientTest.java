@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;

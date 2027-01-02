@@ -147,6 +147,10 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setup() {
         databaseTestUtils.cleanDatabase();
+        history = fixtureSql.asWorkspaceCaller(history);
+        read = fixtureSql.asWorkspaceCaller(read);
+        assessments = fixtureSql.asWorkspaceCaller(assessments);
+        checkViews = fixtureSql.asWorkspaceCaller(checkViews);
         scenario = data.scenario();
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
         decide(purpose -> true);
@@ -603,7 +607,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(),
                 scenario.account(),
                 scenario.practice(),
-                itemRows.findById(ref.itemId()).orElseThrow());
+                WorkFixtures.item(itemRows, ref).orElseThrow());
         var recorded = data.check(thread, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), "opaque-thread");
         assertStoredWorkVersion(recorded, "UNKNOWN");
     }
@@ -611,8 +615,10 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReportAnUnknownStoredWorkVersionWhenNoStoredWorkCanBeRead() {
         var recorded = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
-        var ref = productItems.require(recorded.getWorkspaceId(), recorded.getItemId());
-        assertThatThrownBy(() -> productItems.pin(ref, null)).isInstanceOf(ItemCaptureException.class);
+        var ref = OrganizationJobs.workspace(recorded.getWorkspaceId())
+                .call(() -> productItems.require(recorded.getWorkspaceId(), recorded.getItemId()));
+        assertThatThrownBy(() -> OrganizationJobs.workspace(ref.workspaceId()).call(() -> productItems.pin(ref, null)))
+                .isInstanceOf(ItemCaptureException.class);
         assertStoredWorkVersion(recorded, "UNKNOWN");
     }
 
@@ -687,7 +693,8 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         assertCurrentness(recorded, Currentness.CURRENT);
         assertOpenProblem(recorded, 1);
 
-        var item = itemRows.findById(recorded.getItemId()).orElseThrow();
+        var item = WorkFixtures.item(itemRows, recorded.getWorkspaceId(), recorded.getItemId())
+                .orElseThrow();
         describe(
                 StoredWorkFixtures.mirrorId(fixtureRows, item.getWorkspaceId(), item.getId()),
                 provider,
@@ -711,7 +718,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(),
                 scenario.account(),
                 scenario.practice(),
-                itemRows.findById(ref.itemId()).orElseThrow());
+                WorkFixtures.item(itemRows, ref).orElseThrow());
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         var version = storedVersion(work);
         doAnswer(_ -> storedVersion(work).equals(version) ? ReadVersions.State.SAME : ReadVersions.State.CHANGED)
@@ -768,7 +775,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(),
                 scenario.account(),
                 scenario.practice(),
-                itemRows.findById(ref.itemId()).orElseThrow());
+                WorkFixtures.item(itemRows, ref).orElseThrow());
     }
 
     private String storedVersion(ReviewIntegrationData.Scenario work) {

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -804,7 +805,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private JsonNode call(String name, Map<String, Object> arguments) {
-        return new TrialToolCalls(tools, mapper).call(name, arguments);
+        return OrganizationJobs.workspace(scenario.workspace().getId())
+                .call(() -> new TrialToolCalls(tools, mapper).call(name, arguments));
     }
 
     private List<String> listed(Map<String, Object> arguments) {

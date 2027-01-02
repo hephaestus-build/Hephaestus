@@ -12,6 +12,9 @@ public interface PersonDataCatalog {
         List<ProviderTable> providerTables();
     }
 
+    /** Each part of Accounts registers its own stores. The owner names no part, because the audit part is above it. */
+    interface AccountStores extends PersonDataCatalog {}
+
     interface ConnectionStores extends PersonDataCatalog {}
 
     interface WorkStores extends PersonDataCatalog {}

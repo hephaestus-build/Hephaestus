@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.WORKSPACE_UNAVAILABLE;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.context.queries.WorkReaders;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;

@@ -187,6 +187,7 @@ final class ErasureOrder {
             new Step(PRACTICES, "workflow_decision"),
             new Step(PRACTICES, "learning_entry_version"),
             new Step(WORKSPACES, "membership"),
+            new Step(WORKSPACES, "emergency_access"),
             new Step(WORK, "provider_user"),
             new Step(ACCOUNTS, "privacy_journal"),
             new Step(DELIVERY, "silent_mode"),
@@ -199,6 +200,8 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "account_public_activity_hidden_by_default"),
             new Step(ACCOUNTS, "auth_rate_limit_bucket"),
             new Step(ACCOUNTS, "consent_decision"),
+            // Before the identity that names the same person.
+            new Step(ACCOUNTS, "first_admin"),
             new Step(ACCOUNTS, "identity"),
             new Step(ACCOUNTS, "issued_jwt"),
             new Step(ACCOUNTS, "client_session"),

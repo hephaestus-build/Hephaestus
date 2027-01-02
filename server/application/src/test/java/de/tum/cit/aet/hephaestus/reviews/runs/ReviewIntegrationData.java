@@ -365,7 +365,7 @@ public class ReviewIntegrationData {
     /** The same developer and practice, on an item that another fixture stored. */
     @Transactional(readOnly = true)
     public Scenario onItem(Scenario s, long itemId) {
-        var item = items.findByIdAndWorkspaceId(itemId, s.workspace().getId()).orElseThrow();
+        var item = WorkFixtures.item(items, s.workspace().getId(), itemId).orElseThrow();
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }
 
@@ -374,21 +374,24 @@ public class ReviewIntegrationData {
         long id;
         if (kind.isCapturedWork()) {
             index.submit(workspaceId, kind, nativeId);
-            id = index.findSubmission(workspaceId, kind.value(), nativeId)
-                    .orElseThrow()
-                    .itemId();
+            id = WorkspaceTestFixtures.readInWorkspace(
+                    jdbcTemplate,
+                    workspaceId,
+                    ignored -> index.findSubmission(workspaceId, kind.value(), nativeId)
+                            .orElseThrow()
+                            .itemId());
         } else {
             long owner = connection == null ? WorkFixtures.active(workspaceId, kind) : connection;
             id = WorkFixtures.supply(workspaceId, owner, kind, Long.toString(nativeId), parent)
                     .itemId();
         }
-        return items.findByIdAndWorkspaceId(id, workspaceId).orElseThrow();
+        return WorkFixtures.item(items, workspaceId, id).orElseThrow();
     }
 
     /** The same developer and practice, on work under {@code root}. The connections of that import read it. */
     @Transactional
     public Scenario onWorkUnder(Scenario s, long root, long nativeId) {
-        var parent = items.findByIdAndWorkspaceId(root, s.workspace().getId()).orElseThrow();
+        var parent = WorkFixtures.item(items, s.workspace().getId(), root).orElseThrow();
         var item = select(s.workspace().getId(), s.item().getKind(), nativeId, parent.getActingConnectionId(), root);
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }

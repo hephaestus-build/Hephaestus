@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;

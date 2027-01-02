@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -95,7 +96,11 @@ public class PracticeModelTestFixtures {
         ItemRef selected;
         if (itemKind.isCapturedWork()) {
             index.submit(workspace.getId(), itemKind, nativeId);
-            selected = index.findSubmission(workspace.getId(), kind, nativeId).orElseThrow();
+            selected = WorkspaceTestFixtures.readInWorkspace(
+                    jdbc,
+                    workspace.getId(),
+                    ignored -> index.findSubmission(workspace.getId(), kind, nativeId)
+                            .orElseThrow());
         } else {
             long owner = connectionId == null ? WorkFixtures.active(workspace.getId(), itemKind) : connectionId;
             selected = WorkFixtures.supply(workspace.getId(), owner, itemKind, Long.toString(nativeId), null);
@@ -114,7 +119,10 @@ public class PracticeModelTestFixtures {
         var itemKind = selected.kind();
         if (workspace.getId() != selected.workspaceId())
             throw new IllegalArgumentException("The selected work belongs to another workspace.");
-        var item = Objects.requireNonNull(manager.find(Item.class, selected.itemId()));
+        var item = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                selected.workspaceId(),
+                ignored -> Objects.requireNonNull(manager.find(Item.class, selected.itemId())));
         if (item.getWorkspaceId() != selected.workspaceId() || !itemKind.equals(item.getKind()))
             throw new IllegalArgumentException("The selected work does not match the stored item.");
         var definition = DefinitionTestFixtures.withCommentAtPlace(
@@ -327,7 +335,10 @@ public class PracticeModelTestFixtures {
                 .id(UUID.randomUUID())
                 .workspaceId(check.getWorkspaceId())
                 .reviewId(check.getReviewId())
-                .itemKind(Objects.requireNonNull(manager.find(Item.class, check.getItemId()))
+                .itemKind(WorkspaceTestFixtures.readInWorkspace(
+                                jdbc,
+                                check.getWorkspaceId(),
+                                ignored -> Objects.requireNonNull(manager.find(Item.class, check.getItemId())))
                         .getKind()
                         .value())
                 .itemId(check.getItemId())

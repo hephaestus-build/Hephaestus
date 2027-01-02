@@ -217,6 +217,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setup() {
+        workspaceRepositoryMonitorService = fixtureSql.asWorkspaceCaller(workspaceRepositoryMonitorService);
+        installationMonitors = fixtureSql.asWorkspaceCaller(installationMonitors);
         databaseTestUtils.cleanDatabase();
         repositoryEnumerator.reset();
         // Ensure GitHub IdentityProvider exists - required by

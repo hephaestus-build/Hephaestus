@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.AbstractFeedbackIntegrationTest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -134,8 +135,8 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
 
     private WorkResolution resolve(OpportunityRequest request, Instant to) {
         var opportunities = later(AT, to, request.practiceId());
-        return Objects.requireNonNull(feedbackViews
-                .opportunities(workspace.getId(), opportunities, List.of(request))
+        return Objects.requireNonNull(OrganizationJobs.workspace(workspace.getId())
+                .call(() -> feedbackViews.opportunities(workspace.getId(), opportunities, List.of(request)))
                 .get(request.feedbackId()));
     }
 

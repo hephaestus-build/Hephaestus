@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;

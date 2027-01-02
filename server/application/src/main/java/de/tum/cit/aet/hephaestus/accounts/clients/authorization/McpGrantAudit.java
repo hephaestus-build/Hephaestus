@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrant;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

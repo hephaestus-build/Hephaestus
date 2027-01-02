@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
@@ -259,6 +260,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @BeforeEach
     void setup() {
         databaseTestUtils.cleanDatabase();
+        executable = fixtureSql.asWorkspaceCaller(executable);
+        now = fixtureSql.asWorkspaceCaller(now);
         scenario = data.scenario();
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
     }
@@ -854,8 +857,9 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 null,
                 CapturedTextProbe.NONE,
                 PinnedEvidence.Reads.empty());
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                        .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now())))
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> Objects.requireNonNull(new TransactionTemplate(transactions)
+                        .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now()))))
                 .check()
                 .getId();
     }
@@ -1445,7 +1449,9 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private UUID requestSelectedVersion() {
         data.linkToGitHub(scenario);
         var workspace = scenario.workspace().getId();
-        var ref = productItems.require(workspace, scenario.item().getId());
+        var ref = fixtureSql
+                .asWorkspaceCaller(productItems)
+                .require(workspace, scenario.item().getId());
         var pinned = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
@@ -1461,27 +1467,28 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(workspace, List.of()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
-        return service.request(new ReviewRequest(
-                workspace,
-                ref.itemId(),
-                ReviewKind.ITEM,
-                null,
-                ReviewOrigin.REQUEST,
-                null,
-                scenario.account().getId(),
-                null,
-                null,
-                null,
-                List.of(scenario.practice().getId()),
-                Set.of(),
-                Set.of(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null));
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> service.request(new ReviewRequest(
+                        workspace,
+                        ref.itemId(),
+                        ReviewKind.ITEM,
+                        null,
+                        ReviewOrigin.REQUEST,
+                        null,
+                        scenario.account().getId(),
+                        null,
+                        null,
+                        null,
+                        List.of(scenario.practice().getId()),
+                        Set.of(),
+                        Set.of(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null)));
     }
 
     @Test
@@ -1525,7 +1532,9 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 definition.commentAtPlace(),
                 definition.guidance()));
         long workspace = scenario.workspace().getId();
-        var ref = productItems.require(workspace, scenario.item().getId());
+        var ref = fixtureSql
+                .asWorkspaceCaller(productItems)
+                .require(workspace, scenario.item().getId());
         var version = new ItemVersion("event-version", null);
         var snapshot = ItemFixtures.snapshot(ref, Map.of())
                 .version(version)
@@ -1567,7 +1576,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var at = Objects.requireNonNull(input.occurredAt()).truncatedTo(ChronoUnit.MICROS);
         long workspace = input.workspaceId();
         var current = data.check(scenario, CheckOutcome.NOT_MET, at.minusSeconds(30));
-        var source = productItems.require(workspace, input.itemId());
+        var source = fixtureSql.asWorkspaceCaller(productItems).require(workspace, input.itemId());
         doReturn(Currentness.STALE).when(productItems).compareRevision(eq(source), any());
         var other = data.scenario();
         var untouched = data.check(other, CheckOutcome.MET, at.minusSeconds(30));
@@ -1603,7 +1612,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     workspace,
                     ended.getId());
         });
-        var source = productItems.require(workspace, input.itemId());
+        var source = fixtureSql.asWorkspaceCaller(productItems).require(workspace, input.itemId());
 
         doReturn(Currentness.STALE).when(productItems).compareRevision(eq(source), any());
         assertThat(freshness.states(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), Currentness.STALE));
@@ -1652,7 +1661,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldStartExactlyOneEventReviewWhenAnItemEventIsRecordedAndReplayed() {
         var input = eventInput();
         var workspace = input.workspaceId();
-        var ref = productItems.require(workspace, input.itemId());
+        var ref = fixtureSql.asWorkspaceCaller(productItems).require(workspace, input.itemId());
         var eventId = itemEvents.record(input);
         var review = reviews.findByWorkspaceIdAndEventId(workspace, eventId).orElseThrow();
         assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT);
@@ -1759,7 +1768,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldSettleAPermanentEventVersionConflictWithoutCreatingAReview() {
         var input = eventInput();
-        var ref = productItems.require(input.workspaceId(), input.itemId());
+        var ref = fixtureSql.asWorkspaceCaller(productItems).require(input.workspaceId(), input.itemId());
         var wanted = new ItemVersion(Objects.requireNonNull(input.itemVersion()), null);
         var mismatch = ItemFixtures.snapshot(ref, Map.of())
                 .version(new ItemVersion("different-version", null))

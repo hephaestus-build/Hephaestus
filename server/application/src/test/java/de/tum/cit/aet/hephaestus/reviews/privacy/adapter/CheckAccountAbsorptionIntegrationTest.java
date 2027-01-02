@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
@@ -41,6 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     @Autowired
     private PeopleRegistryService people;
 
@@ -85,7 +89,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                         .run(() -> transactions.executeWithoutResult(tx -> {
                             claiming.set(Objects.requireNonNull(
                                     jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                            people.absorbUnclaimed(claim);
+                            absorption.absorbUnclaimed(claim);
                         })));
                 await().pollInSameThread()
                         .atMost(Duration.ofSeconds(15))
@@ -111,7 +115,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     void shouldMoveACheckWithTheFeedbackThatCitesIt() {
         var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
 
-        people.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
 
         assertThat(owner(link)).isEqualTo(link.target());
         assertThat(jdbc.queryForList("""
@@ -145,7 +149,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                     FROM review_check WHERE workspace_id=? AND id=?
                     """, id, run, account, open, open ? null : id.toString(), link.workspace(), link.check());
         }
-        people.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
         assertThat(owner.queryForList("""
                 SELECT person_account_id FROM review_target WHERE workspace_id=? AND run_id=?
                 """, Long.class, link.workspace(), run))
@@ -174,7 +178,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseOtherAccountStatesBeforeTheCheckMoves(Account.Status source, Account.Status target) {
         var link = link(source, target);
         var claim = verifiedClaim(link.target(), link.source(), link.identity());
-        assertThatThrownBy(() -> people.absorbUnclaimed(claim))
+        assertThatThrownBy(() -> absorption.absorbUnclaimed(claim))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Only an unclaimed account can be absorbed by its verified owner.");
         assertThat(owner(link)).isEqualTo(link.source());
@@ -208,7 +212,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                         transactions.executeWithoutResult(status -> contributor.finish(link.target(), link.source())))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The unclaimed account still owns saved cases.");
-        people.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
         assertThat(owner.queryForMap(
                         "SELECT saved_case_id FROM review WHERE workspace_id=? AND id=?", link.workspace(), trial))
                 .containsEntry("saved_case_id", null);

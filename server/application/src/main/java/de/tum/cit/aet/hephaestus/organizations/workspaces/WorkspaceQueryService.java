@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.access.CurrentScmIdentityHolder;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;

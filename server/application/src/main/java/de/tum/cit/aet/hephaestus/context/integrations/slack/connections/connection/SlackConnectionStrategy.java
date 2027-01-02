@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;

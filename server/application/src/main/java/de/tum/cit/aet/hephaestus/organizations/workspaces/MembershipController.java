@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;

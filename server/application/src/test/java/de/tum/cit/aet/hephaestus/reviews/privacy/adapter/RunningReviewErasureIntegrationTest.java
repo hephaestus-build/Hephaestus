@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -327,7 +328,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 hold -> {
                     inTransaction.set(hold);
                     try {
-                        requests.request(request);
+                        OrganizationJobs.workspace(request.workspaceId()).call(() -> requests.request(request));
                     } catch (ReviewRequestRejected rejected) {
                         refused.set(rejected);
                     }
@@ -364,7 +365,8 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 await(release);
             })));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
-            var requested = threads.submit(OrganizationJobs.captureCall(() -> requests.request(request)));
+            var requested = threads.submit(OrganizationJobs.captureCall(
+                    () -> OrganizationJobs.workspace(request.workspaceId()).call(() -> requests.request(request))));
             awaitWaiters(holder.get(), true);
             // The first wait ends with a lock timeout while the removal still holds the row.
             awaitWaiters(holder.get(), false);
@@ -410,7 +412,8 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                     })));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
             firstRead.set(read::countDown);
-            var requested = threads.submit(OrganizationJobs.captureCall(() -> requests.request(request)));
+            var requested = threads.submit(OrganizationJobs.captureCall(
+                    () -> OrganizationJobs.workspace(request.workspaceId()).call(() -> requests.request(request))));
             erasure.get(30, TimeUnit.SECONDS);
 
             assertThatThrownBy(() -> requested.get(30, TimeUnit.SECONDS))
@@ -604,7 +607,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 base.workspace(),
                 base.account(),
                 base.practice(),
-                items.findByIdAndWorkspaceId(itemId, workspace).orElseThrow());
+                WorkFixtures.item(items, workspace, itemId).orElseThrow());
     }
 
     private ReviewAdmissionData.Pending runningDocument(Connection connection) {
@@ -701,7 +704,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
             AtomicBoolean gone,
             AtomicReference<Runnable> unlocked,
             AtomicReference<Runnable> inTransaction) {
-        var ref = productItems.require(workspace, request.itemId());
+        var ref = OrganizationJobs.workspace(workspace).call(() -> productItems.require(workspace, request.itemId()));
         // Without an author, the practice of an author is withheld and the review ends at once.
         var snapshot = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))

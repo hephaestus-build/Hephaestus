@@ -67,21 +67,7 @@ interface AccountErasureRepository extends Repository<Account, Long> {
     @Query(value = "UPDATE consent_decision SET account_id = NULL WHERE account_id = :accountId", nativeQuery = true)
     void unlinkConsentDecisions(@Param("accountId") Long accountId);
 
-    /** Erased accounts that an audit row still names: a request that was already running can store one afterwards. */
-    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
-    @Query(value = """
-        SELECT a.id FROM account a JOIN auth_event e ON e.account_id = a.id WHERE a.status = 'DELETED'
-        UNION
-        SELECT a.id FROM account a JOIN auth_event e ON e.acting_account_id = a.id WHERE a.status = 'DELETED'
-        UNION
-        SELECT a.id FROM account a JOIN config_audit_event c ON c.actor_account_id = a.id WHERE a.status = 'DELETED'
-        UNION
-        SELECT a.id FROM account a JOIN config_audit_event c ON c.acting_account_id = a.id WHERE a.status = 'DELETED'
-        UNION
-        SELECT a.id FROM account a
-          JOIN config_audit_event c ON c.entity_type = 'WORKSPACE_ROLE' AND c.entity_id = CAST(a.id AS text)
-         WHERE a.status = 'DELETED'
-        ORDER BY 1
-        """, nativeQuery = true)
-    List<Long> findErasedAccountsInAuditRows();
+    /** Erased accounts. An audit row can still name one: a request that was already running can store it afterwards. */
+    @Query(value = "SELECT id FROM account WHERE status = 'DELETED' ORDER BY id", nativeQuery = true)
+    List<Long> findErased();
 }

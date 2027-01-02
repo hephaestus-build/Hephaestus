@@ -43,6 +43,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "gitlab.connected_project",
             "gitlab.workspace_group_settings",
             "item_connection",
+            "item_event",
             "item_event_change",
             "practice_version_use",
             "problem",
@@ -219,25 +220,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             return;
         }
         if (table.equals("workflow_decision")) {
-            // The export of an admin reads the decisions that the admin made.
-            assertPolicies(
-                    table,
-                    List.of(
-                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
-                            new Policy("r", "(admin_id = current_owner_account())", null)));
-            assertInvokerViews(table);
-            return;
-        }
-        if (table.equals("learning_entry_version")) {
-            // The export of an admin reads the versions that the admin wrote.
-            assertPolicies(
-                    table,
-                    List.of(
-                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
-                            new Policy(
-                                    "r",
-                                    "((current_owner_account() = created_by_id) OR (current_owner_account() = updated_by_id))",
-                                    null)));
+            assertPolicies(table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY)));
             assertInvokerViews(table);
             return;
         }

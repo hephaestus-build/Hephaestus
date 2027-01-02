@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.evaluation.runs.PracticeTrialController;
 import de.tum.cit.aet.hephaestus.evaluation.runs.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;

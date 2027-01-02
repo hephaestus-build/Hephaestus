@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -392,23 +393,32 @@ public final class WorkspaceTestFixtures {
 
     /** Runs {@code write} on one connection that carries the account rules of the workspace. */
     public static void inWorkspace(JdbcTemplate jdbc, Object workspaceId, Consumer<JdbcTemplate> write) {
-        jdbc.execute((ConnectionCallback<Boolean>) connection -> {
+        readInWorkspace(jdbc, workspaceId, bound -> {
+            write.accept(bound);
+            return true;
+        });
+    }
+
+    /** Item loads in a fixture transaction also resolve the acting connection in that workspace. */
+    public static <T> T readInWorkspace(JdbcTemplate jdbc, Object workspaceId, Function<JdbcTemplate, T> read) {
+        return Objects.requireNonNull(jdbc.execute((ConnectionCallback<T>) connection -> {
             var bound = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             String before = bound.queryForObject(
                     "SELECT COALESCE(current_setting('hephaestus.owner_workspace', true), '')", String.class);
             boolean local = !connection.getAutoCommit();
             String set = "SELECT set_config('hephaestus.owner_workspace', ?, ?)";
             bound.queryForObject(set, String.class, workspaceId.toString(), local);
+            T result;
             try {
-                write.accept(bound);
+                result = read.apply(bound);
             } catch (RuntimeException | Error failure) {
                 // A failed transaction rolls back its local setting. The owner fixture can run in auto-commit.
                 if (!local) bound.queryForObject(set, String.class, before, false);
                 throw failure;
             }
             bound.queryForObject(set, String.class, before, local);
-            return true;
-        });
+            return result;
+        }));
     }
 
     public static void designate(Workspace workspace, long connectionId) {

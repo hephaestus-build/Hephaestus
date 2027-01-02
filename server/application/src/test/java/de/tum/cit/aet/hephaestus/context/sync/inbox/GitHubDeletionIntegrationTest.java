@@ -403,10 +403,11 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE github.issue SET issue_type_id = (SELECT id FROM github.issue_type WHERE native_id = 'IT_1')");
 
         var found = fixtureSql.asCaller(deletedIssues).findIssues(repositoryId, Set.of(), tool(true), () -> false);
-        fixtureSql
-                .asCaller(transactions)
-                .executeWithoutResult(status -> deletedIssues.erase(
-                        workspaceId, repository(), IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found));
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> fixtureSql
+                        .asCaller(transactions)
+                        .executeWithoutResult(status -> deletedIssues.erase(
+                                workspaceId, repository(), IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found)));
 
         assertThat(found.numbers()).containsExactly(number);
         var sent = change(Item.ISSUE_COMMENT, "created", WORDS).path("issue");

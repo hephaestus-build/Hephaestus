@@ -2,12 +2,16 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditErasure;
+import de.tum.cit.aet.hephaestus.accounts.signin.audit.SignInErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.AuditErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
+import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @ConditionalOnServerRole
 @Component
+@OwnerScope.StoredOwnerOperation
 public class AccountPurger {
 
     private static final Logger log = LoggerFactory.getLogger(AccountPurger.class);
@@ -32,13 +37,19 @@ public class AccountPurger {
     private final ObjectProvider<AccountErasure> personErasure;
     private final PrivacyJournal journal;
     private final AuditErasure audit;
+    private final ActorPlaces places;
+    private final SignInErasure signIn;
 
     public AccountPurger(
             AccountRepository accountRepository,
             AccountErasureRepository erasureRepository,
             ObjectProvider<AccountErasure> personErasure,
             PrivacyJournal journal,
-            AuditErasure audit) {
+            AuditErasure audit,
+            ActorPlaces places,
+            SignInErasure signIn) {
+        this.signIn = signIn;
+        this.places = places;
         this.audit = audit;
         this.accountRepository = accountRepository;
         this.erasureRepository = erasureRepository;
@@ -56,10 +67,20 @@ public class AccountPurger {
         purgeRows(accountId);
     }
 
-    /** Clears the audit rows that a request stored about an account after its erasure. */
+    /**
+     * Clears the audit rows that a request stored about an account after its erasure. The row of an account is visible
+     * only in its own organization, so the erased accounts are read before the visits.
+     */
     @Transactional
     public void anonymizeLateAuditRows() {
-        erasureRepository.findErasedAccountsInAuditRows().forEach(this::anonymizeAuditRows);
+        var erased = erasureRepository.findErased().toArray(Long[]::new);
+        if (erased.length == 0) return;
+        audit.findRoleSubjects(erased).forEach(this::anonymizeRoleSubject);
+        places.inOrganizations(organization -> {
+            var actors = new TreeSet<>(signIn.findActors(erased));
+            actors.addAll(audit.findActors(erased));
+            actors.forEach(this::anonymizeActor);
+        });
     }
 
     private void purgeRows(Long accountId) {
@@ -69,7 +90,8 @@ public class AccountPurger {
         // cascade is not triggered — delete the personal/auth child rows explicitly.
         erasureRepository.deleteFeatures(accountId);
         erasureRepository.deletePublicActivityHiddenByDefault(accountId);
-        anonymizeAuditRows(accountId); // reads identity, so before it is deleted
+        anonymizeActor(accountId);
+        anonymizeRoleSubject(accountId);
         erasureRepository.deleteSignInHandoffs(accountId);
         // Sessions before tokens, the order every session operation locks them in.
         erasureRepository.deleteClientSessions(accountId);
@@ -105,16 +127,26 @@ public class AccountPurger {
     }
 
     // Erasure clears personal audit columns while retaining the security and configuration event history.
-    private void anonymizeAuditRows(Long accountId) {
-        int redacted = audit.redactAuthEvents(accountId);
+    private void anonymizeActor(Long accountId) {
+        int redacted = signIn.redactAuthEvents(accountId);
         if (redacted > 0) {
             log.info("auth.account: anonymized {} auth_event row(s) for erased accountId={}", redacted, accountId);
         }
 
-        int unlinked = audit.unlinkConfigAuditEvents(accountId) + audit.eraseRoleSubject(accountId);
+        int unlinked = audit.unlinkConfigAuditEvents(accountId);
         if (unlinked > 0) {
             log.info(
                     "auth.account: unlinked {} config_audit_event row(s) for erased accountId={}", unlinked, accountId);
+        }
+    }
+
+    private void anonymizeRoleSubject(Long accountId) {
+        int erased = audit.eraseRoleSubject(accountId);
+        if (erased > 0) {
+            log.info(
+                    "auth.account: erased the subject of {} config_audit_event row(s) for erased accountId={}",
+                    erased,
+                    accountId);
         }
     }
 }

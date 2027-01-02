@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewLookupData.Mirrored;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -148,7 +149,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
 
     Scenario onWork(Workspace workspace, Account account, Practice practice, ItemRef ref) {
         return new Scenario(
-                workspace, account, practice, items.findById(ref.itemId()).orElseThrow());
+                workspace, account, practice, WorkFixtures.item(items, ref).orElseThrow());
     }
 
     void join(Account account, Workspace workspace, Membership.WorkspaceRole role) {

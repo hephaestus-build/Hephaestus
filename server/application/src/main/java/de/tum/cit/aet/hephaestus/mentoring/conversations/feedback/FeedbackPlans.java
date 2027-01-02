@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
@@ -42,7 +42,7 @@ class FeedbackPlans {
     private final Evidence evidence;
     private final GitProviderRegistry actors;
     private final PersonIdentityResolver identities;
-    private final de.tum.cit.aet.hephaestus.accounts.identities.people.People accounts;
+    private final de.tum.cit.aet.hephaestus.accounts.account.people.People accounts;
     private final WorkspaceAccessService access;
     private final WorkspaceAdminAssurance assurance;
 

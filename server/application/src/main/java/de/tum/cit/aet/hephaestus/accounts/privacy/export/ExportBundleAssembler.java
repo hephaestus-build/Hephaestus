@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountPreferencesQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyCredentialRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyJson;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditExport;

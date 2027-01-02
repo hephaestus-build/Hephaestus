@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
@@ -22,12 +21,13 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.ResearchParticipationQuery
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyCredential;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyCredentialRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyJson;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;

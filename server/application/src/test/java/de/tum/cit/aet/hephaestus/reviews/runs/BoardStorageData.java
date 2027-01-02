@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -81,7 +82,8 @@ public class BoardStorageData {
     public long item(Workspace workspace, long boardId) {
         long workspaceId = id(workspace);
         index.submit(workspaceId, new ItemKind(ItemKind.CAPTURED_BOARD), boardId);
-        return index.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
+        return WorkFixtures.inWorkspace(
+                        workspaceId, () -> index.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId))
                 .orElseThrow()
                 .itemId();
     }

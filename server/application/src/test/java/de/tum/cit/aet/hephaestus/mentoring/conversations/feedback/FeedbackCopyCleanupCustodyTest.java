@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +43,11 @@ class FeedbackCopyCleanupCustodyTest {
     private final WorkItems work = mock(WorkItems.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
     private final FeedbackCopyCleanupCustody custody = new FeedbackCopyCleanupCustody(
-            feedback, mock(FeedbackCopyRepository.class), actions, work, labels, Optional.empty());
+            feedback,
+            mock(FeedbackCopyRepository.class),
+            actions,
+            new SendPlaces(work, labels, mock(OwnerScope.class)),
+            Optional.empty());
 
     @ParameterizedTest
     @CsvSource({"POST, UNCERTAIN", "EDIT, UNCERTAIN", "POST, FAILED"})

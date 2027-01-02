@@ -204,18 +204,23 @@ While another workspace is bound, both functions refuse the call.
 `SessionRecordRepository` takes the `session` rows of a purge or an account claim through the owner function `take_sessions`.
 The caller stores a publication for each row that the function returns, so each store keeps a name until it is erased.
 
-The publication of a practice version also binds its workspace.
-The export and the erasure of a person are bound to an account and span workspaces.
-Thus they read and clear `practice_version_publication` through `person_practice_publications` and `erase_person_practice_publications`, which compare the bound account.
+An instance admin acts in the workspaces of other organizations.
+An export or an erasure that looks only in the organization of the account finds no such row, and no error shows it.
+Thus each store of rows that name the account as the actor is an `ActorStore`.
+For an account of the first organization, `ActorStore` visits every organization. For each other account, it visits only its own.
+The current role does not count, because a person can lose it after the action.
 
-The versions of competencies and practices also bind their workspace, and name the accounts that wrote them.
-The bound account can read its own versions for the export.
-When erasure clears the account ID, the row becomes invisible to that account.
-Thus the owner function `erase_person_learning_versions` clears the ID, only for the bound account.
+Platform owns the interface `ActorPlaces`, and Organizations supplies the visits.
+`ActorStore.inWorkspaces` binds each workspace, for a table whose policy needs one.
+Each of these visits takes only the rows whose key names its workspace.
 
-The account can read its own workflow decisions.
-When erasure clears the account ID, the row becomes invisible to that account.
-The owner function `erase_person_workflow_decisions` clears the ID only for the bound account.
+The step and its receipt are one transaction, and the receipt counts the rows of each organization.
+If one organization fails, the step stays open for the retry.
+Do not make a store that finds a person by identity, name or text an `ActorStore`.
+`ActorStoresIntegrationTest` needs a row for each actor store.
+
+The application cannot update two tables of this kind.
+The owner functions `erase_person_practice_publications` and `erase_person_workflow_decisions` clear the bound account there, in every organization.
 
 For the 11 tables of a feedback plan, each step binds the workspace of the item.
 `PlanLock` and `Together` keep the binding of their caller and refuse the step while an account is bound.

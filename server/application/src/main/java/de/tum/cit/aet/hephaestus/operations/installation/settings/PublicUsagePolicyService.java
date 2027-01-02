@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.installation.settings;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountIssuanceHolds;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.installation.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;

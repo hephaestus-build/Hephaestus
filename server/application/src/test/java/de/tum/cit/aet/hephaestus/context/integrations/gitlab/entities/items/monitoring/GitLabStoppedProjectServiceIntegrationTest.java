@@ -259,7 +259,9 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
         stop(own, project);
         UUID first = receipt(own, root);
-        assertThat(jdbc.queryForObject("SELECT public.acting_connection(?, ?)", Long.class, own.getId(), root))
+        assertThat(OrganizationJobs.workspace(own.getId())
+                        .call(() -> jdbc.queryForObject(
+                                "SELECT public.acting_connection(?, ?)", Long.class, own.getId(), root)))
                 .isNull();
         confirmTo(own, project);
         monitorService.addRepositoryToMonitor(
@@ -268,7 +270,9 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 () -> stoppedProjects.removeStoppedProject(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), project.getNativeId(), first),
                 HttpStatus.NOT_FOUND);
-        assertThat(jdbc.queryForObject("SELECT public.acting_connection(?, ?)", Long.class, own.getId(), root))
+        assertThat(OrganizationJobs.workspace(own.getId())
+                        .call(() -> jdbc.queryForObject(
+                                "SELECT public.acting_connection(?, ?)", Long.class, own.getId(), root)))
                 .isEqualTo(WorkspaceTestFixtures.sourceId(own.getId()));
         stop(own, project);
         UUID second = receipt(own, root);

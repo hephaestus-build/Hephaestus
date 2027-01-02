@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
@@ -53,6 +54,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
@@ -62,6 +64,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -93,6 +96,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption verifiedClaims;
 
     private static final String TEAM = "T1";
     private static final String CHANNEL = "C1";
@@ -430,7 +435,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         }
         holder.get(10, TimeUnit.SECONDS);
 
-        people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
+        verifiedClaims.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
         assertThat(fixtureRows.queryForObject(
                         "SELECT about_account_id FROM review_check WHERE id = ?", Long.class, slackConv.checkId()))
                 .isEqualTo(meMemberId);
@@ -459,6 +464,45 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    @Test
+    @UnboundEntryPoint
+    void shouldEraseTheStoredWorkspaceOnlyInThePublishingOrganization() {
+        var publisher = fixtureSql.first();
+        var check = publisher.bind().call(() -> {
+            long thread = insertThreadWithParticipants("root.1", meMemberId, otherMemberId);
+            return seedThreadCheck(thread, meMemberId);
+        });
+        String host = "other-slack.example.test";
+        long otherId = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "INSERT INTO organization(host,name) VALUES (?, 'Other') RETURNING id", Long.class, host));
+        var other = new OrganizationContext(otherId, host, false);
+        var erasure = listener(identityResolver);
+        var event = new SlackPersonErasureService.OptOutCheckErasure(workspaceId, meMemberId, null);
+        Runnable deliver = () -> transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(event));
+
+        other.bind().run(deliver);
+        publisher.bind().run(() -> {
+            assertThat(practiceCheckRepository.findById(check.checkId())).isPresent();
+            deliver.run();
+            assertThat(practiceCheckRepository.findById(check.checkId())).isEmpty();
+        });
+    }
+
+    private SlackPersonErasureService listener(SlackConversationIdentityResolver resolver) {
+        return new SlackPersonErasureService(
+                messageRepository,
+                threadRepository,
+                conversationFeedbackErasure,
+                mock(AgentActions.class),
+                providers,
+                contextFence,
+                events,
+                resolver,
+                mock(SlackLooks.class),
+                owners);
+    }
+
     /**
      * A sign-in absorbs the opting-out person's unclaimed account and commits right after the deferred erasure reads
      * the holder of the Slack identity. The erasure of the stored account comes before that read, so it already holds
@@ -484,7 +528,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         SlackThreadTestSupport.ThreadCheck slackConv = seedThreadCheck(threadId, unclaimed);
         // A sign-in has the organization and no workspace.
         var signIn = OrganizationJobs.capture(
-                () -> people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
+                () -> verifiedClaims.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
         var absorption = new AtomicReference<CompletableFuture<Void>>();
         var absorptionWaitedForTheErasure = new AtomicBoolean();
         var racing = mock(SlackConversationIdentityResolver.class);
@@ -503,17 +547,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             });
             return holder;
         });
-        var erasure = new SlackPersonErasureService(
-                messageRepository,
-                threadRepository,
-                conversationFeedbackErasure,
-                mock(AgentActions.class),
-                providers,
-                contextFence,
-                events,
-                racing,
-                mock(SlackLooks.class),
-                owners);
+        var erasure = listener(racing);
 
         try {
             transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(

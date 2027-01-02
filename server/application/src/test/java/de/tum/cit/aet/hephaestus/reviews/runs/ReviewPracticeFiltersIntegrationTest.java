@@ -27,7 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -50,7 +52,12 @@ import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
+class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return ws;
+    }
+
     private static final String PINS = "SELECT DISTINCT r.practice_version_id";
     private static final ProblemQueryFilter OPEN =
             new ProblemQueryFilter(null, null, null, true, ReviewListSort.NEWEST);
@@ -105,7 +112,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 seeded.workspace(),
                 seeded.account(),
                 seeded.practice(),
-                items.findById(work.itemId()).orElseThrow());
+                WorkFixtures.item(items, work).orElseThrow());
         ws = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
         slug = scenario.practice().getSlug();

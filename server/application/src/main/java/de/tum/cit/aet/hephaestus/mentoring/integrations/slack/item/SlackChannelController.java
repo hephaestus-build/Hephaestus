@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackChannelDTO.SlackChannelMembersDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackChannelDTO.SlackMembershipsDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;

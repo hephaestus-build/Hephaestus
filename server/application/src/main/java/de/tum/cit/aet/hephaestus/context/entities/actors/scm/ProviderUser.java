@@ -37,6 +37,9 @@ import org.jspecify.annotations.Nullable;
         name = "provider_user",
         uniqueConstraints = {
             @UniqueConstraint(
+                    name = "uq_provider_user_server",
+                    columnNames = {"id", "server_id"}),
+            @UniqueConstraint(
                     name = "uq_provider_user_person",
                     columnNames = {"server_id", "provider_user_key", "provider_team_id"}),
         })

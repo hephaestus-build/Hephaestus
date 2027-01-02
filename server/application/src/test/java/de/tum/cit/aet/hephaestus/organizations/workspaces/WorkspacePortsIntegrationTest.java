@@ -181,9 +181,11 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         transaction.executeWithoutResult(
                 status -> monitors.add(own, WorkspaceTestFixtures.sourceId(own), "acme/second-" + own, own + 930_000L));
 
-        transaction.executeWithoutResult(status -> monitors.remove(other, first));
+        OrganizationJobs.workspace(other)
+                .run(() -> transaction.executeWithoutResult(status -> monitors.remove(other, first)));
         assertThat(monitors.ofWorkspace(own)).hasSize(2);
-        transaction.executeWithoutResult(status -> monitors.remove(own, first));
+        OrganizationJobs.workspace(own)
+                .run(() -> transaction.executeWithoutResult(status -> monitors.remove(own, first)));
         assertThat(monitors.ofWorkspace(own))
                 .extracting(RepositoryMonitor::path)
                 .containsExactly("acme/second-" + own);

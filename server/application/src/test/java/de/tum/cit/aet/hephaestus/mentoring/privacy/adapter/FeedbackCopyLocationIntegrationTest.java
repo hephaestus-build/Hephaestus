@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.adapter.CopiedIdentityMatch;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -64,6 +66,9 @@ import tools.jackson.databind.JsonNode;
  * for each person whose erasure must ask for its removal, until that erasure, for one more retention period (#5584).
  */
 class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     private static final String QUOTED = "4242";
     private static final String STRANGER = "4343";
     private static final String COMMENT = "https://copied-places.example/group/project/-/merge_requests/7#note_11";
@@ -262,8 +267,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
             @Autowired ReviewLookupData lookup, @Autowired ItemRepository items) {
         var work = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, true);
         String url = lookup.url(work);
-        var pull =
-                items.findByIdAndWorkspaceId(work.itemId(), work.workspaceId()).orElseThrow();
+        var pull = WorkFixtures.item(items, work).orElseThrow();
         check = data.check(
                 new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), scenario.practice(), pull),
                 CheckOutcome.NOT_MET,
@@ -379,7 +383,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(listed(account(claiming))).isEmpty();
         assertThat(listed(developer())).containsExactlyInAnyOrder(receipt, possible);
-        people.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
+        absorption.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
         var person = account(claiming);
         assertThat(listed(person)).containsExactlyInAnyOrder(receipt, possible);
         assertThat(exported(person))
@@ -459,7 +463,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
         long claiming = anotherAccount();
 
-        people.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
+        absorption.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
 
         assertThat(listed(account(claiming)))
                 .extracting(ExternalDelivery::locator)
@@ -476,8 +480,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var selected = asPerson(person, () -> copies().select(person));
 
         var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
-        var claim = CompletableFuture.runAsync(
-                OrganizationJobs.capture(() -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity))));
+        var claim = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> absorption.absorbUnclaimed(verifiedClaim(claiming, developer, identity))));
         erasure.commitAfter(
                 claim,
                 () -> assertThat(erasure.blockedStatements())
@@ -499,7 +503,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var selected = asPerson(person, () -> copies().select(person));
 
         var claim = HeldTransaction.holdIn(
-                transactions, jdbc, () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
+                transactions, jdbc, () -> absorption.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
         var erasure = CompletableFuture.runAsync(() -> asPerson(person, () -> copies().erase(selected, person)));
         claim.commitAfter(erasure);
         erasure.get(30, TimeUnit.SECONDS);

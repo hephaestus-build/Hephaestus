@@ -7,11 +7,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -564,8 +564,9 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                     SELECT lpad(n::text, 40, '0'), 'Headline', now(), now(), 0, 0, 0, ? FROM generate_series(1, ?) n
                     RETURNING id, repository_id, sha
                 ), actors AS (
-                    INSERT INTO git.actor(repository_id,name,email)
-                    SELECT repository_id, sha, ? FROM commits RETURNING id, name
+                    INSERT INTO git.actor(repository_id,server_id,name,email)
+                    SELECT r.id, r.server_id, c.sha, ? FROM commits c JOIN git.repository r ON r.id=c.repository_id
+                    RETURNING id, name
                 )
                 INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
                 SELECT c.repository_id,c.id,a.id,'AUTHOR',0 FROM commits c JOIN actors a ON a.name=c.sha

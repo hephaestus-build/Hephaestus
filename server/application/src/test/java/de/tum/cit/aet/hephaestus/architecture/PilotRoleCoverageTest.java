@@ -36,13 +36,14 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Identity and account lookups that connections, workspaces and practices need in every role.
             "accounts.account.AccountPreferencesService",
             "accounts.account.auth.AccountDirectoryService",
+            "accounts.signin.auth.SessionIssuanceHolds",
             "accounts.identities.auth.AccountIdentityQueryService",
             // The operator statement supplies workspace support resources in every role.
             "accounts.account.auth.AccountRoleHoldService",
             "accounts.account.auth.AccountSummaryQueryService",
-            "accounts.privacy.adapter.RowSweepAdmission",
+            "accounts.signin.auth.RowSweepAdmission",
             // Any role that runs Liquibase at startup must check existing keys before repairing the sweep key.
-            "accounts.sessions.jwt.SigningKeyCheck",
+            "accounts.signin.jwt.SigningKeyCheck",
             // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider
             // metadata and SourceProviderNamespaces needs registration in the caller's transaction.
             "accounts.identities.AccountProviderRegistry",
@@ -58,14 +59,14 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Connection readers check each person's AI choice before they return work.
             "accounts.privacy.LinkedPersonAiChoices",
             // Configuration changes need an audit actor in each role.
-            "accounts.account.access.AccountAuditCaller",
+            "accounts.signin.auth.AccountAuditCaller",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
-            "platform.audit.config.ConfigAuditRecorder",
-            "platform.audit.config.ConfigAuditService",
+            "accounts.audit.ConfigAuditRecorder",
+            "accounts.audit.ConfigAuditService",
             "accounts.privacy.DatabasePrivacyJournal",
-            "platform.privacy.ErasedAddressHashes",
+            "accounts.privacy.ErasedAddressHashes",
             "platform.privacy.ExactPersonDataCopyRecorder",
-            "platform.privacy.IdentityRestrictionService",
+            "accounts.privacy.IdentityRestrictionService",
             "accounts.privacy.PersonRemovals",
             "platform.privacy.PostgresPersonDataCopyFence",
             "accounts.privacy.PrivacyJournalShipping",

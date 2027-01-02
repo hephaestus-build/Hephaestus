@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.audit;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.query.ConfigAuditEntryViewDTO;
+import de.tum.cit.aet.hephaestus.accounts.audit.query.ConfigAuditFilterParams;
+import de.tum.cit.aet.hephaestus.accounts.audit.query.ConfigAuditQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntryViewDTO;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditFilterParams;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditQuery;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TotalCountDTO;
 import io.swagger.v3.oas.annotations.Operation;

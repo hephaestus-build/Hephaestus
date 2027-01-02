@@ -857,7 +857,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     /** A mirror and the retention of a conversation are erased in many workspaces at once, so neither binds one. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepChangesInTheirWorkspaceAndEraseThemInEach(boolean mirror) {
+    void shouldKeepEventsInTheirWorkspaceAndEraseTheirValuesInEach(boolean mirror) {
         var work = List.of(imported(ItemKind.GITHUB_PULL_REQUEST), imported(ItemKind.GITHUB_PULL_REQUEST));
         var recorded = work.stream()
                 .map(item -> writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "recorded")
@@ -869,6 +869,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         OrganizationJobs.workspace(work.getFirst().workspaceId()).run(() -> {
             assertThat(changes(recorded.getFirst())).containsExactly("1 label NEW bug");
             assertThat(changes(foreign)).isEmpty();
+            assertThat(fixtureRows.queryForList("SELECT id FROM item_event", UUID.class))
+                    .containsExactly(recorded.getFirst());
             assertThat(fixtureRows.update(
                             "UPDATE item_event_change SET value = NULL WHERE workspace_id = ? AND event_id = ?",
                             other,

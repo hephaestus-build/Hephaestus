@@ -16,30 +16,31 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.AccessTokenAdmission;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.AccessTokenAdmission;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AccountProvisioningService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBinding;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBoundToken;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionErasures;
@@ -207,6 +208,9 @@ import tools.jackson.databind.ObjectMapper;
  * trigger or foreign key runs while it writes.
  */
 class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     @TempDir
     Path directory;
 
@@ -1743,7 +1747,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             .call(() ->
                                     stops.find(workspaceId, owner).orElseThrow().excludes(project.nativeId())))
                     .isTrue();
-            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
+            assertThat(OrganizationJobs.workspace(workspaceId)
+                            .call(() -> items.find(workspaceId, item))
+                            .orElseThrow()
+                            .removed())
+                    .isFalse();
             assertThat(readersOf(workspaceId, item)).containsExactly(peer);
             assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
@@ -1980,7 +1988,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldKeepTheChoiceForTheWorkOfAnIdentityThatWasLinkedAfterTheBackup(
             boolean usedBeforeTheBackup,
             boolean chosenBeforeTheLink,
-            @Autowired PeopleRegistryService people,
             @Autowired AccountDirectory directory,
             @Autowired ScmCaptureConsent consent)
             throws Exception {
@@ -1991,7 +1998,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var backup = AccountBackup.of(this, usedBeforeTheBackup ? List.of(unclaimed, used) : List.of(unclaimed));
         long mark = journalMark();
         if (chosenBeforeTheLink) directory.setAiChoice(used, AiChoice.NO_AI, "2026-12-24");
-        people.absorbUnclaimed(verifiedClaim(used, unclaimed, identityOf(developer)));
+        absorption.absorbUnclaimed(verifiedClaim(used, unclaimed, identityOf(developer)));
         if (!chosenBeforeTheLink) directory.setAiChoice(used, AiChoice.NO_AI, "2026-12-24");
         assertThat(admits(consent, developer)).as("before the restore").isFalse();
         String manifest = manifestAfter(mark);
@@ -2081,10 +2088,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             "session_person");
 
     @Test
-    void shouldEraseAgainTheFeedbackPlanTheCasesAndTheDecisionsOfAPerson(@Autowired PeopleRegistryService people)
-            throws Exception {
-        long account = signedInMember(people, persistUser("restore-planned-" + System.nanoTime()));
-        long other = signedInMember(people, persistUser("restore-planned-colleague-" + System.nanoTime()));
+    void shouldEraseAgainTheFeedbackPlanTheCasesAndTheDecisionsOfAPerson() throws Exception {
+        long account = signedInMember(persistUser("restore-planned-" + System.nanoTime()));
+        long other = signedInMember(persistUser("restore-planned-colleague-" + System.nanoTime()));
         var author = identityOf(persistUser("restore-planned-author-" + System.nanoTime()));
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970300L);
         theirs.seedFeedbackPlan(workspace.getId(), plannedItem(), account);
@@ -2132,8 +2138,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
      * Hephaestus: an administrator removes it and confirms that.
      */
     @Test
-    void shouldWaitForACommentThatIsStillBeingSentAndListItWhenItArrived(@Autowired PeopleRegistryService people) {
-        long account = signedInMember(people, persistUser("erase-sending-" + System.nanoTime()));
+    void shouldWaitForACommentThatIsStillBeingSentAndListItWhenItArrived() {
+        long account = signedInMember(persistUser("erase-sending-" + System.nanoTime()));
         long item = plannedItem();
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970500L);
         theirs.seedFeedbackPlan(workspace.getId(), item, account);
@@ -2299,14 +2305,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(
-            IdentityProviderType tool, @Autowired PeopleRegistryService people) throws Exception {
+    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(IdentityProviderType tool) throws Exception {
         boolean gitHub = tool == IdentityProviderType.GITHUB;
         var stores = gitHub ? GITHUB_STORES : GITLAB_STORES;
         var developer = syncedUser(tool, "restore-synced-" + System.nanoTime());
         var colleague = syncedUser(tool, "restore-synced-colleague-" + System.nanoTime());
-        long account = signedInMember(people, developer);
-        long other = signedInMember(people, colleague);
+        long account = signedInMember(developer);
+        long other = signedInMember(colleague);
         long provider = developer.getServerId();
         long developerId = Objects.requireNonNull(developer.getId());
         long colleagueId = Objects.requireNonNull(colleague.getId());
@@ -2426,10 +2431,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** The account of a member who signed in, so it is not the one that the sync made. */
-    private long signedInMember(PeopleRegistryService people, ProviderUser user) {
+    private long signedInMember(ProviderUser user) {
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         long account = Objects.requireNonNull(persistAccount("Developer").getId());
-        people.absorbUnclaimed(verifiedClaim(account, accountId(user), identityOf(user)));
+        absorption.absorbUnclaimed(verifiedClaim(account, accountId(user), identityOf(user)));
         assertThat(accountId(user)).isEqualTo(account);
         return account;
     }
@@ -2474,7 +2479,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long used = Objects.requireNonNull(persistAccount("Developer").getId());
         long unclaimed = people.ensureHuman(identity, "Synced member").requireAccountId();
         long mark = journalMark();
-        people.absorbUnclaimed(verifiedClaim(used, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(used, unclaimed, identity));
         accountService.adminSetStatus(used, Account.Status.BLOCKED, ownerAccount);
         assertThatThrownBy(() -> signIn(provider, "109"))
                 .as("before the restore")
@@ -2505,7 +2510,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     .isEqualTo("Synced member");
         } else {
             long another = Objects.requireNonNull(persistAccount("Developer").getId());
-            people.absorbUnclaimed(verifiedClaim(another, restored, identity));
+            absorption.absorbUnclaimed(verifiedClaim(another, restored, identity));
             assertThat(signIn(provider, "109")).isEqualTo(another);
         }
     }
@@ -2575,10 +2580,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The next sync still lists the person, and the person links the same identity again. */
     @Test
     void shouldKeepAPersonOutOfAWorkspaceThatTheyLeftAfterTheyLinkedAnIdentity(
-            @Autowired PeopleRegistryService people,
-            @Autowired ProviderSyncLocks locks,
-            @Autowired ProviderMembers providerMembers)
-            throws Exception {
+            @Autowired ProviderSyncLocks locks, @Autowired ProviderMembers providerMembers) throws Exception {
         var developer = persistUser("restore-left-" + System.nanoTime());
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long unclaimed = accountId(developer);
@@ -2586,7 +2588,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var claim = verifiedClaim(used, unclaimed, identityOf(developer));
         var backup = AccountBackup.of(this, List.of(unclaimed, used));
         long mark = journalMark();
-        people.absorbUnclaimed(claim);
+        absorption.absorbUnclaimed(claim);
         workspaceMembershipService.leave(workspace.getId(), used);
         String manifest = manifestAfter(mark);
 
@@ -2601,7 +2603,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(membership(unclaimed).get("left_at"))
                 .as("after the next member sync")
                 .isNotNull();
-        people.absorbUnclaimed(claim);
+        absorption.absorbUnclaimed(claim);
 
         assertThat(membership(used).get("left_at"))
                 .as("after the person linked the identity again")
@@ -2611,10 +2613,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The next sync lists the person as a member, so they come back as one, without the role that a person gave them. */
     @Test
     void shouldNotGiveBackTheAdminRoleThatARemovalEndedAfterThePersonLinkedAnIdentity(
-            @Autowired PeopleRegistryService people,
-            @Autowired ProviderSyncLocks locks,
-            @Autowired ProviderMembers providerMembers)
-            throws Exception {
+            @Autowired ProviderSyncLocks locks, @Autowired ProviderMembers providerMembers) throws Exception {
         var developer = persistUser("restore-admin-" + System.nanoTime());
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long unclaimed = accountId(developer);
@@ -2623,7 +2622,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 workspaceMembershipService.assignRole(workspace.getId(), unclaimed, Membership.WorkspaceRole.ADMIN));
         var backup = AccountBackup.of(this, List.of(unclaimed, used));
         long mark = journalMark();
-        people.absorbUnclaimed(verifiedClaim(used, unclaimed, identityOf(developer)));
+        absorption.absorbUnclaimed(verifiedClaim(used, unclaimed, identityOf(developer)));
         asOwner(() -> workspaceMembershipService.removeMembership(workspace.getId(), used));
         String manifest = manifestAfter(mark);
         assertThat(manifest).contains("ADMIN");
@@ -2679,8 +2678,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         directory.setAiChoice(used, AiChoice.NO_AI, "2026-12-24");
         var decidedAt =
                 Objects.requireNonNull(accountReads.find(used).orElseThrow().aiChoiceAt());
-        people.absorbUnclaimed(verifiedClaim(used, firstUnclaimed, first));
-        people.absorbUnclaimed(verifiedClaim(used, secondUnclaimed, second));
+        absorption.absorbUnclaimed(verifiedClaim(used, firstUnclaimed, first));
+        absorption.absorbUnclaimed(verifiedClaim(used, secondUnclaimed, second));
         String manifest = manifestAfter(mark);
 
         backup.restore(this, List.of(firstUnclaimed, secondUnclaimed, used));
@@ -3745,7 +3744,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         project.serverId(),
                         new ItemKind(ItemKind.GITLAB_PROJECT),
                         Long.toString(project.nativeId()))
-                .flatMap(item -> items.find(gitLabWorkspace.getId(), item))
+                .flatMap(item -> OrganizationJobs.workspace(gitLabWorkspace.getId())
+                        .call(() -> items.find(gitLabWorkspace.getId(), item)))
                 .map(item -> !item.removed())
                 .orElse(false);
     }

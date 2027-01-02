@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.util.List;
 import java.util.Objects;
@@ -22,7 +23,12 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
+class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return scenario.workspace().getId();
+    }
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -131,7 +137,7 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void foreignAccountIsRejectedWithoutChangingScope() {
-        var other = data.scenario();
+        var other = fixtureSql.anotherCaller(data::scenario);
         assertThatThrownBy(() -> ReviewSettingsFixtures.replace(
                         reviewSettings,
                         WorkspacePortFixtures.queries(workspaces)

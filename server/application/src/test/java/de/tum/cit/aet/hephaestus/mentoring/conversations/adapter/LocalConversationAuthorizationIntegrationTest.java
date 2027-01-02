@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.metrics.ConversationMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.AuthorityScope;

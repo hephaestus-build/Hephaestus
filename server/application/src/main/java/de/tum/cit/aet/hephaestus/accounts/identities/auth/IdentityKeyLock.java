@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class IdentityKeyLock {
+public class IdentityKeyLock {
     private final IdentityRepository identityRepository;
     private final Removals removals;
 
