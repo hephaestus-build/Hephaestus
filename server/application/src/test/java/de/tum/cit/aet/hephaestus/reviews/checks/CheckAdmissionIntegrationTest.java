@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
@@ -71,6 +72,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
@@ -119,7 +121,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -187,6 +188,9 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Autowired
     ReviewAdmissionData admissions;
+
+    @Autowired
+    ReviewLookupData lookups;
 
     @Autowired
     CheckMarkService marks;
@@ -2461,12 +2465,10 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @EnumSource(Membership.WorkspaceRole.class)
     void shouldReportTheServerReviewDetailsPermissionForTheEffectiveWorkspaceRole(Membership.WorkspaceRole role) {
         long workspaceId = scenario.workspace().getId();
-        var ref = productItems.require(workspaceId, scenario.item().getId());
-        var url = "https://github.com/example/project/pull/1";
-        doReturn(Optional.of(ref)).when(productItems).atUrl(workspaceId, url, null);
-        doReturn(ItemFixtures.snapshot(ref, Map.of()).build())
-                .when(productItems)
-                .pin(eq(ref), isNull());
+        // The person can open this work, so only the role decides.
+        var mirrored = lookups.mirror(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        lookups.register(scenario.workspace(), mirrored);
+        var url = mirrored.url();
         // An owner role is always a person's decision (ck_membership_owner_role_source).
         assertThat(jdbc.sql("UPDATE membership SET role=:role, role_source=CASE WHEN :role='OWNER' THEN 'PERSON'"
                                 + " ELSE role_source END WHERE workspace_id=:ws AND account_id=:account")
