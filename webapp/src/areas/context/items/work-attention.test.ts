@@ -39,4 +39,17 @@ describe("attentionOf", () => {
 		]);
 		expect(more).toStrictEqual(["returned"]);
 	});
+
+	it("shows work once when its status changes between two reads", () => {
+		const { items } = attentionOf({
+			reviews: { content: [] },
+			teamReviews: { content: [] },
+			returned: { content: [row("1", "failed")] },
+			approved: { content: [row("1", "merge"), row("2", "merge")] },
+		});
+		expect(items.map(({ id, reason }) => [id, reason])).toStrictEqual([
+			["1", "failed"],
+			["2", "approved"],
+		]);
+	});
 });

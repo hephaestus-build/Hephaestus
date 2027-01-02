@@ -1188,9 +1188,11 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
 			HttpResponse.json(WORK_ITEM_DETAIL),
 		),
-		http.get("*/workspaces/:workspaceSlug/work/items", () =>
-			HttpResponse.json({ content: [WORK_OF_BOB] }),
-		),
+		http.get("*/workspaces/:workspaceSlug/work/items", ({ request }) => {
+			const asked = new URL(request.url).searchParams.getAll("status");
+			const shown = asked.length === 0 || asked.includes(WORK_OF_BOB.status);
+			return HttpResponse.json({ content: shown ? [WORK_OF_BOB] : [] });
+		}),
 		http.get("*/workspaces/:workspaceSlug/work/counts", () => HttpResponse.json(WORK_COUNTS)),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),

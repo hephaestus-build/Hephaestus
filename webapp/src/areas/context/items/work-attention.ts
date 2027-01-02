@@ -1,4 +1,5 @@
-import type { CursorPageDtoWorkItemRow } from "@/api/types.gen";
+import type { CursorPageDtoWorkItemRow, WorkItemRow } from "@/api/types.gen";
+import type { WorkReason } from "@/domain/integrations/contract/define-integration";
 
 import type { WorkQuery } from "./work-address";
 import type { WorkFilters } from "./work-question";
@@ -22,24 +23,28 @@ export interface WorkAttentionData {
 	more: readonly AttentionPart[];
 }
 
+/**
+ * Work waits once, in the first part that has it: it can ask the reader by name and through a team, and its status can
+ * change between the reads of two parts.
+ */
 export function attentionOf(
 	pages: Record<AttentionPart, CursorPageDtoWorkItemRow>,
 ): WorkAttentionData {
-	const own = new Set(pages.reviews.content.map(({ id }) => id));
+	const items = new Map<string, WorkItem>();
+	const add = (part: AttentionPart, reasonOf: (row: WorkItemRow) => WorkReason) => {
+		for (const row of pages[part].content) {
+			if (!items.has(row.id)) {
+				items.set(row.id, { ...itemOfRow(row), reason: reasonOf(row) });
+			}
+		}
+	};
+	// The query says that a review is asked, also where the time of the request is not known.
+	add("reviews", () => "requests");
+	add("teamReviews", () => "requests");
+	add("returned", ({ status }) => (status === "failed" ? "failed" : "changes"));
+	add("approved", () => "approved");
 	return {
-		items: [
-			// The query says that a review is asked, also where the time of the request is not known.
-			...pages.reviews.content.map((row) => ({ ...itemOfRow(row), reason: "requests" as const })),
-			// Work can ask the reader by name and through a team. It waits once.
-			...pages.teamReviews.content
-				.filter(({ id }) => !own.has(id))
-				.map((row) => ({ ...itemOfRow(row), reason: "requests" as const })),
-			...pages.returned.content.map((row) => ({
-				...itemOfRow(row),
-				reason: row.status === "failed" ? ("failed" as const) : ("changes" as const),
-			})),
-			...pages.approved.content.map((row) => ({ ...itemOfRow(row), reason: "approved" as const })),
-		],
+		items: [...items.values()],
 		more: (["reviews", "teamReviews", "returned", "approved"] as const).filter(
 			(part) => pages[part].nextCursor !== undefined,
 		),
