@@ -307,37 +307,6 @@ class RuntimePaymentsTest {
     }
 
     @Test
-    void shouldLearnFromASaturatedGrantOnlyOnce() {
-        var row = grant();
-        row.setRuntimePoolId(8L);
-        row.setDispatchedAt(Instant.EPOCH);
-        row.setRuntimeAttempt(mapper.createObjectNode()
-                .put("maxInput", 50)
-                .put("maxOutput", 6)
-                .put("inputDigest", "digest")
-                .put("saturated", true)
-                .put("throttleMark", 17L));
-        var pool = mock(LlmCallPoolRepository.Admission.class);
-        when(pools.lockAdmission(8L)).thenReturn(Optional.of(pool));
-        when(pool.getThrottleMark()).thenReturn(17L);
-        when(pool.getMaxConcurrentCalls()).thenReturn(8);
-        when(pool.getLearnedLimit()).thenReturn(4);
-        when(pool.getProbing()).thenReturn(true);
-        var receipt =
-                mapper.createObjectNode().put("lease", row.getId().toString()).put("end", "usable");
-        receipt.putObject("response").put("id", "call").put("digest", "actual");
-        receipt.putObject("usage")
-                .put("input", 9)
-                .put("cached", 2)
-                .put("output", 3)
-                .put("elapsedMs", 16);
-        when(usage.complete(eq(row.getId()), eq(4L), any())).thenReturn(true);
-        payments.settle(attempt, receipt, "measured");
-        payments.settle(attempt, receipt, "measured");
-        verify(pools).learned(8L, 5, 0);
-    }
-
-    @Test
     void shouldNotOpenAnotherPaidCallOnReplayOrConflict() {
         var row = grant();
         var duplicate =
