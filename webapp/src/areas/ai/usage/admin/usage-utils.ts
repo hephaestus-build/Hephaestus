@@ -5,7 +5,6 @@ import type {
 	OrganizationUsage,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
-import type { CapState } from "@/areas/ai/budgets/cap-state-defs";
 import { PURSES, type Purse } from "@/areas/ai/budgets/purse-defs";
 import { DATE_LOCALE, asDate, type DateLike } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
@@ -131,7 +130,10 @@ export function purseCap(usage: PurseCaps, purse: Purse): PurseCap {
 	};
 }
 
-export type UnchosenState = Extract<CapState, "NOT_CHOSEN" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON">;
+export type UnchosenState = Extract<
+	LlmBudgetChoice,
+	"NOT_CHOSEN" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON"
+>;
 
 /** A budget that no person chose: nobody chose at all, or an upgrade kept it without a limit. */
 export function unchosenState(choice: LlmBudgetChoice | undefined): UnchosenState | null {
