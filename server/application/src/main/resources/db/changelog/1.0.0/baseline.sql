@@ -14422,6 +14422,10 @@ CREATE TRIGGER trg_item_event_change_skips_erased_user BEFORE INSERT OR UPDATE O
     FOR EACH ROW EXECUTE FUNCTION public.item_event_change_skips_erased_user();
 ALTER TABLE public.item_event_change ENABLE ALWAYS TRIGGER trg_item_event_change_skips_erased_user;
 
+ALTER TABLE public.item_event ENABLE ROW LEVEL SECURITY;
+CREATE POLICY item_event_owner ON public.item_event TO hephaestus_app
+    USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
+
 ALTER TABLE public.item_event_change ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_app
     USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));

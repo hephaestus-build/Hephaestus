@@ -43,6 +43,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "gitlab.connected_project",
             "gitlab.workspace_group_settings",
             "item_connection",
+            "item_event",
             "item_event_change",
             "practice_version_use",
             "problem",
