@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackPlanPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.privacy.conversations.feedback.ErasureRemovals;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -51,8 +53,10 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -63,6 +67,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -253,6 +258,44 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThatThrownBy(() -> resting(colleague, (store, _) -> store.erase(before, colleague)))
                 .isInstanceOf(PersonDataSelectionIncomplete.class);
+    }
+
+    /** The tool can no longer find either receipt. A retry must leave one final decision per comment. */
+    @Nested
+    class MissingReceipts implements IdempotentListenerIntegrationTest<ErasureRemovals, RestingComment> {
+        @Autowired
+        private CommentRemovals removals;
+
+        @Autowired
+        private Clock clock;
+
+        private int next = 7100;
+
+        @Override
+        public Events<RestingComment> newEvents() {
+            long work = WorkFixtures.supply(ws, connection, CHANGE, Integer.toString(++next), null)
+                    .itemId();
+            return new Events<>(
+                    new RestingComment(UUID.randomUUID(), ws, work, "81"),
+                    new RestingComment(UUID.randomUUID(), ws, work, "82"));
+        }
+
+        @Override
+        public void deliver(RestingComment event) {
+            var listener = new ErasureRemovals(removals, actions, sends, clock);
+            transactions.executeWithoutResult(_ -> listener.remove(event));
+        }
+
+        @Override
+        public Object stateAfter(Events<RestingComment> events) {
+            for (var event : List.of(events.first(), events.second())) {
+                var decision =
+                        sends.hold(ws, event.itemId(), "erasure:" + event.id()).orElseThrow();
+                assertThat(decision.state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
+                assertThat(decision.dependsOn()).containsExactly("comment:" + event.receipt());
+            }
+            return plans.picture(ws, events.first().itemId()).n();
+        }
     }
 
     /** The shared session tells the author, and the tool confirms the comment. */
