@@ -8,10 +8,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.ai.models.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;

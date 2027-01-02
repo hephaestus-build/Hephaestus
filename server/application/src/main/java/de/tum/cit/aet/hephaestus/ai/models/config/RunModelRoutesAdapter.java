@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** {@link MemberAiRoutingAdapter}'s routing, in the facts a run reads. */
 @Service
 @RequiredArgsConstructor
-class RunModelRoutesAdapter implements RunModelRoutes {
+public class RunModelRoutesAdapter implements RunModelRoutes {
     private final MemberAiRoutingAdapter routing;
     private final LlmModelResolver models;
 
@@ -85,7 +85,7 @@ class RunModelRoutesAdapter implements RunModelRoutes {
         };
     }
 
-    static ModelTarget target(LlmModelResolver.ConnectionRef ref) {
+    public static ModelTarget target(LlmModelResolver.ConnectionRef ref) {
         return new ModelTarget(ref.scope(), ref.connectionId(), ref.modelId(), ref.workspaceId());
     }
 

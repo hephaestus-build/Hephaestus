@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.ai.models.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -28,7 +28,7 @@ public record ConfigSnapshot(
         return from(source, resolver.resolve(source), resolver.connectionRef(source));
     }
 
-    static ConfigSnapshot from(
+    public static ConfigSnapshot from(
             ModelBindingSource source, ResolvedLlmModel resolved, LlmModelResolver.ConnectionRef connection) {
         var model = FrozenModel.from(source, resolved, connection);
         return new ConfigSnapshot(

@@ -21,6 +21,11 @@ public enum LlmApiProtocol {
         this.upstreamPath = upstreamPath;
     }
 
+    /** Reviews on the Messages API always let the model decide, so a save needs no forced tool choice test. */
+    public boolean requiresToolChoiceTest() {
+        return this != ANTHROPIC_MESSAGES;
+    }
+
     @JsonValue
     public String wire() {
         return wire;

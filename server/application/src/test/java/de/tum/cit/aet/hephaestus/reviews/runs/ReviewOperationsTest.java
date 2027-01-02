@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;

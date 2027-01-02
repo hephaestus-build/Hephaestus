@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
+import de.tum.cit.aet.hephaestus.ai.models.AdmittedLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.ai.models.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.ai.models.ResolvedLlmModel;
-import de.tum.cit.aet.hephaestus.ai.usage.AdmittedLlmModel;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

@@ -1,20 +1,20 @@
 package de.tum.cit.aet.hephaestus.ai.budgets;
 
+import de.tum.cit.aet.hephaestus.ai.models.AdmittedLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.ai.usage.AdmittedLlmModel;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import java.math.BigDecimal;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

@@ -3,11 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.budgets.config;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.CommittedConsentQuery.Consent;
-import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
-import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
-import de.tum.cit.aet.hephaestus.ai.models.ModelLimits;
-import de.tum.cit.aet.hephaestus.ai.models.ModelVisibility;
-import de.tum.cit.aet.hephaestus.ai.models.config.PersonalModelProblem;
+import de.tum.cit.aet.hephaestus.ai.models.config.PersonalModelSlot;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalGrant;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalReadiness;
@@ -18,7 +14,6 @@ import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,35 +23,6 @@ import org.jspecify.annotations.Nullable;
 public final class PersonalAdmissionPolicy {
 
     private PersonalAdmissionPolicy() {}
-
-    /**
-     * One assigned tier as admission reads it: {@code declared} is the model's current operator tier, {@code enabled}
-     * covers the model and its connection, and {@code priceId} is its current price row, {@code null} when it has none.
-     */
-    public record Slot(
-            DataHandlingTier tier,
-            long modelId,
-            long connectionId,
-            DataHandlingTier declared,
-            boolean enabled,
-            @Nullable Long priceId,
-            boolean billsEveryRate,
-            ModelLimits limits) {
-        /** The model as the catalog has it now, as a slot of {@code tier}. */
-        public static Slot of(DataHandlingTier tier, LlmModel model, @Nullable LlmModelPrice price) {
-            return new Slot(
-                    tier,
-                    Objects.requireNonNull(model.getId()),
-                    Objects.requireNonNull(model.getConnection().getId()),
-                    model.getDataHandlingTier(),
-                    model.getVisibility() == ModelVisibility.PUBLIC
-                            && model.isEnabled()
-                            && model.getConnection().isEnabled(),
-                    price == null ? null : price.getId(),
-                    PersonalAdmissionPolicy.billsEveryRate(price),
-                    model.limits());
-        }
-    }
 
     /** The consent checks; {@code null} when they allow a personal conversation. */
     public static @Nullable PersonalReadiness consentRefusal(@Nullable Consent consent) {
@@ -73,7 +39,7 @@ public final class PersonalAdmissionPolicy {
             @Nullable Consent consent,
             @Nullable BigDecimal sharedCap,
             @Nullable BigDecimal accountCap,
-            List<Slot> slots) {
+            List<PersonalModelSlot> slots) {
         PersonalReadiness refusal = consentRefusal(consent);
         if (refusal != null) return new PersonalAdmission.Refused(refusal);
         if (sharedCap == null || accountCap == null) return new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP);
@@ -125,7 +91,7 @@ public final class PersonalAdmissionPolicy {
     public static boolean operatorServes(
             PersonalRoute route,
             @Nullable Long slotModelId,
-            @Nullable Slot current,
+            @Nullable PersonalModelSlot current,
             @Nullable BigDecimal sharedCap,
             @Nullable BigDecimal accountCap) {
         return current != null
@@ -151,39 +117,9 @@ public final class PersonalAdmissionPolicy {
                 && accountSpend.add(increment).compareTo(accountCap) <= 0;
     }
 
-    /**
-     * Whether a price bounds every token kind that a call can bill. A missing cache rate would price those tokens at
-     * zero, so a priced model needs all four rates. A model with no metered cost needs none.
-     */
-    public static boolean billsEveryRate(@Nullable LlmModelPrice price) {
-        if (price == null) return false;
-        return switch (price.getPricingMode()) {
-            case NO_CHARGE -> true;
-            case PRICED ->
-                Stream.of(
-                                price.getPer1mInputUsd(),
-                                price.getPer1mOutputUsd(),
-                                price.getPer1mCacheReadUsd(),
-                                price.getPer1mCacheWriteUsd())
-                        .allMatch(Objects::nonNull);
-            case UNPRICED -> false;
-        };
-    }
-
-    private static boolean eligible(Slot slot, DataHandlingTier ceiling) {
+    private static boolean eligible(PersonalModelSlot slot, DataHandlingTier ceiling) {
         // An operator edit in place moves the model out of its tier, and an undeclared model has no tier.
-        return slot.declared() == slot.tier() && slot.tier().isWithin(ceiling) && problem(slot) == null;
-    }
-
-    /** Why the model itself cannot answer, apart from its tier; {@code null} when it can. */
-    public static @Nullable PersonalModelProblem problem(Slot slot) {
-        if (!slot.enabled()) return PersonalModelProblem.DISABLED;
-        if (slot.priceId() == null || !slot.billsEveryRate()) return PersonalModelProblem.PRICE_INCOMPLETE;
-        Integer context = slot.limits().contextWindow();
-        Integer output = slot.limits().maxOutputTokens();
-        return context != null && context > 0 && output != null && output > 0
-                ? null
-                : PersonalModelProblem.LIMITS_UNKNOWN;
+        return slot.declared() == slot.tier() && slot.tier().isWithin(ceiling) && slot.problem() == null;
     }
 
     /** The loosest tier that the choice allows; {@code null} for none. */

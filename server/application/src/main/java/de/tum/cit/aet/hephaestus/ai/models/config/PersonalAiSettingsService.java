@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
-import de.tum.cit.aet.hephaestus.ai.budgets.config.PersonalAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
@@ -87,8 +86,11 @@ public class PersonalAiSettingsService {
                 .orElseThrow(PersonalModelUnusableException::gone);
         DataHandlingTier declared = model.getDataHandlingTier();
         if (declared != tier) throw PersonalModelUnusableException.declaredAs(declared);
-        PersonalModelProblem problem = PersonalAdmissionPolicy.problem(PersonalAdmissionPolicy.Slot.of(
-                tier, model, prices.findByModelIdAndEffectiveToIsNull(modelId).orElse(null)));
+        PersonalModelProblem problem = PersonalModelSlot.of(
+                        tier,
+                        model,
+                        prices.findByModelIdAndEffectiveToIsNull(modelId).orElse(null))
+                .problem();
         if (problem != null) throw PersonalModelUnusableException.because(problem);
         if (current == null) assignments.save(new PersonalModelAssignment(tier, model, Instant.now()));
         else current.reassign(model, Instant.now());
@@ -117,8 +119,8 @@ public class PersonalAiSettingsService {
                                 model.getId(),
                                 model.getDisplayName(),
                                 model.getDataHandlingTier(),
-                                PersonalAdmissionPolicy.problem(PersonalAdmissionPolicy.Slot.of(
-                                        model.getDataHandlingTier(), model, current.get(model.getId())))))
+                                PersonalModelSlot.of(model.getDataHandlingTier(), model, current.get(model.getId()))
+                                        .problem()))
                         .toList(),
                 EntityTagPrecondition.format(tag(instance, chosen)));
     }

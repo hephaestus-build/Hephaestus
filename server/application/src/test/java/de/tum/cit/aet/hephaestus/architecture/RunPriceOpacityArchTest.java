@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCallUsage;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -148,7 +149,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     @WorkspaceAgnostic("Repricing reads the frozen global catalog identity of one instance-funded call")
     @Query(
-            "SELECT e.appliedInstanceModelId FROM LlmUsageEvent e WHERE e.id=:id AND e.fundingSource=de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource.INSTANCE")
+            "SELECT e.appliedInstanceModelId FROM LlmUsageEvent e WHERE e.id=:id AND e.fundingSource=de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource.INSTANCE")
     Optional<Long> findAppliedInstanceModelId(@Param("id") UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -258,7 +259,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     int insertOpen(
             @Param("id") UUID id,
-            @Param("call") LlmUsageRecorder.OpenCall call,
+            @Param("call") LlmUsageEvent.OpenCall call,
             @Param("at") @Nullable Instant at,
             @Param("costUsd") @Nullable BigDecimal costUsd);
 
@@ -286,7 +287,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         )
         """, nativeQuery = true)
     int insertPersonalOpen(
-            @Param("call") LlmUsageRecorder.PersonalOpenCall call, @Param("costUsd") @Nullable BigDecimal costUsd);
+            @Param("call") LlmUsageEvent.PersonalOpenCall call, @Param("costUsd") @Nullable BigDecimal costUsd);
 
     /** Raises an open personal call's bound to what its resend may cost, so the increment that a grant checked counts. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -368,7 +369,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     int recordEnd(@Param("id") UUID id, @Param("workspaceId") @Nullable Long workspaceId);
 
     /**
-     * Ends one call with its measurement and nothing else; see {@link LlmUsageRecorder#complete}. A {@code null} cost
+     * Ends one call with its measurement and nothing else. A {@code null} cost
      * leaves the call unpriced. An unverifiable call is one call without reported usage.
      *
      * The measurement keeps the call's upper bound unless it found a missing price rate.
@@ -389,7 +390,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     int measure(
             @Param("id") UUID id,
             @Param("workspaceId") @Nullable Long workspaceId,
-            @Param("measurement") LlmUsageRecorder.Measurement measurement);
+            @Param("measurement") LlmUsageEvent.Measurement measurement);
 
     /**
      * Each attempt's calls for the given reviews. Its cost counts each open or unmeasured call at its upper bound
@@ -513,7 +514,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
                     + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
                     + " e.pricingState ="
-                    + " de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
+                    + " de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
                     + " de.tum.cit.aet.hephaestus.ai.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
                     + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0)";
 
@@ -535,8 +536,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     /** The rows of {@link #findUnpriced} that this instance price was frozen on, so completing it can price them. */
     @WorkspaceAgnostic("An instance price can cover verified calls from multiple workspaces")
     @Query(REPRICE_CANDIDATES
-            + " AND e.fundingSource = de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource.INSTANCE"
-            + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState.PRICED"
+            + " AND e.fundingSource = de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource.INSTANCE"
+            + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState.PRICED"
             + " AND e.appliedPriceId = :priceId AND e.searchUnits = 0" + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpricedForPrice(@Param("priceId") long priceId, Pageable pageable);
 

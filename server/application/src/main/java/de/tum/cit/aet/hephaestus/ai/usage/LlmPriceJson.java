@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

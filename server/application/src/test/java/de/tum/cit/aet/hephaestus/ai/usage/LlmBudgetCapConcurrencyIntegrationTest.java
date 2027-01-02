@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageAdminService;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageService;
 import de.tum.cit.aet.hephaestus.ai.budgets.UpdateLlmBudgetRequestDTO;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;

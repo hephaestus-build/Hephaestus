@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,9 @@ public class LlmConnectionService implements SystemSecretOwner {
     private final AuditLog llmConnectionAudit;
     private final SystemSecrets secrets;
     private final TransactionTemplate transactions;
-    private final LlmModelToolChoiceTests toolChoiceTests;
+    private final ApplicationEventPublisher events;
+
+    public record KeyReplaced(long connectionId) {}
 
     @Transactional(readOnly = true)
     public List<LlmConnection> list() {
@@ -90,7 +93,7 @@ public class LlmConnectionService implements SystemSecretOwner {
      */
     public LlmConnection update(Long id, UpdateLlmConnectionRequestDTO request) {
         LlmConnection saved = Objects.requireNonNull(transactions.execute(status -> save(id, request)));
-        if (request.replacesApiKey()) toolChoiceTests.retestInstanceConnection(id);
+        if (request.replacesApiKey()) events.publishEvent(new KeyReplaced(id));
         return saved;
     }
 

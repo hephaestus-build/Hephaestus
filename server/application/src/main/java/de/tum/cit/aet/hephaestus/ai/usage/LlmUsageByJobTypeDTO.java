@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import org.jspecify.annotations.NonNull;
 
-/** One job type's slice of a month, inside {@link WorkspaceLlmUsageReportDTO}. */
+/** One job type's slice of a month, inside the workspace usage report. */
 @Schema(description = "Month spend aggregated by job type")
 public record LlmUsageByJobTypeDTO(
         @NonNull String jobType,

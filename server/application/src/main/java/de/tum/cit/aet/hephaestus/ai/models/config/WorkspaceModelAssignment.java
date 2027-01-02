@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.ai.models.config;
 
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.ModelBindingSource;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

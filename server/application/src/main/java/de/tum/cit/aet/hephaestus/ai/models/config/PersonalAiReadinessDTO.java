@@ -6,7 +6,7 @@ import org.jspecify.annotations.NonNull;
 
 /** The signed-in person's readiness for personal AI conversations, without any amounts. */
 public record PersonalAiReadinessDTO(@NonNull PersonalAiState readiness) {
-    static PersonalAiReadinessDTO from(PersonalReadiness readiness) {
+    public static PersonalAiReadinessDTO from(PersonalReadiness readiness) {
         var state = switch (readiness) {
             case PERSON_UNAVAILABLE ->
                 throw new AccessForbiddenException("Your account cannot use personal AI conversations now.");

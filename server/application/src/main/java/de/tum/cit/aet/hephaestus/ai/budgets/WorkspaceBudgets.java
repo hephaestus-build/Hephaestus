@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.budgets;
 
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;

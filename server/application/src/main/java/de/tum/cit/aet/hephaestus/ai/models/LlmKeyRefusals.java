@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.time.Clock;
 import java.time.Instant;
