@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.organizations.privacy;
+package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;

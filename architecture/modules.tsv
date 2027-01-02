@@ -24,7 +24,6 @@ organizations	platform accounts	Organizations and workspace membership
 organizations/organization	organizations	Organization settings
 organizations/workspaces	organizations organizations/organization	Workspace settings
 organizations/membership	organizations organizations/organization organizations/workspaces	Members and roles
-organizations/privacy	organizations organizations/organization organizations/workspaces organizations/membership	Personal data export and erasure
 ai	platform accounts organizations	Models and their cost
 ai/providers	ai	AI services
 ai/models	ai ai/providers	Model selection
