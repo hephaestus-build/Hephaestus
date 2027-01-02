@@ -3,7 +3,6 @@ import {
 	getItemFactsOptions,
 	getItemEvaluationTraceOptions,
 	getPracticeDefinitionOptionsOptions,
-	getPracticeTrialOptions,
 	getReviewProblemOptions,
 	listPracticeGroupsOptions,
 	listPracticesOptions,
@@ -12,6 +11,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { ItemTrace, ReviewRequestOutcome, WorkAction } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { TrialResultContainer } from "@/areas/evaluation/runs/TrialResultContainer";
 import { ReviewCalls } from "@/areas/evaluation/traces/ReviewCalls";
 import { TraceLevelContainer } from "@/areas/evaluation/traces/TraceLevelContainer";
 import { useReviewCalls } from "@/areas/evaluation/traces/use-review-calls";
@@ -209,17 +209,6 @@ export function ReviewLevelRead({
 	const review = controller.review.status === "ready" ? controller.review.review : undefined;
 	const calls = useReviewCalls({ workspaceSlug, reviewId }, review, controller.calls);
 	const item = review?.item;
-	const readTrial =
-		review?.id === reviewId &&
-		review.origin === "TRIAL" &&
-		review.contentState === "SHOWN" &&
-		!isActiveReview(review.status);
-	const trial = useEvidenceRead({
-		...getPracticeTrialOptions({ path: { workspaceSlug, trialId: reviewId } }),
-		enabled: readTrial,
-	});
-	const checked =
-		readTrial && trial.status === "ready" && trial.data.id === reviewId ? trial.data : undefined;
 	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
 	const activeOptions = listReviewsOptions({
 		path: { workspaceSlug },
@@ -235,7 +224,11 @@ export function ReviewLevelRead({
 	const otherActive = (activeQuery.data?.content.length ?? 0) > 0;
 	return (
 		<ReviewLevel
-			trial={checked}
+			testResult={
+				review?.id === reviewId && (
+					<TrialResultContainer workspaceSlug={workspaceSlug} review={review} />
+				)
+			}
 
 			{...props}
 			{...controller}

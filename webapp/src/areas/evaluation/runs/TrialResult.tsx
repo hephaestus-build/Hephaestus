@@ -1,0 +1,20 @@
+import type { Trial } from "@/api/types.gen";
+import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
+
+export interface TrialResultProps {
+	practiceName?: string;
+	trial: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
+}
+
+/** The answer of one practice test. Nothing while the test has none, or its reader may not see it. */
+export function TrialResult({ practiceName, trial }: TrialResultProps) {
+	if (!trial.outcome || trial.outcomeRemoved || trial.withheldReason !== undefined) {
+		return null;
+	}
+	return (
+		<>
+			<p className="font-medium">{practiceName}</p>
+			<PracticeTestResult outcome={trial.outcome} />
+		</>
+	);
+}

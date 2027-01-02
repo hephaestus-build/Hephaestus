@@ -6,7 +6,6 @@ import { isAvailableReference, isVisibleReference } from "@/domain/items/item-re
 import type {
 	ReviewDetail,
 	ReviewCheckCounts,
-	Trial,
 	ReviewTrace,
 	ReviewUsage,
 	RunSummary,
@@ -24,7 +23,6 @@ import {
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
-import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
 import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 import {
 	PERSONAL_OUTCOMES,
@@ -105,7 +103,8 @@ export interface ReviewLevelProps {
 	requestOutcome?: ReactNode;
 	/** What each check says and the feedback that rests on it, in the list of practices. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
-	trial?: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
+	/** The answer of a practice test, for the reader who may see it. */
+	testResult?: ReactNode;
 	/** The calls that the review recorded. */
 	calls?: ReactNode;
 }
@@ -170,7 +169,7 @@ export function ReviewLevel({
 	requestingReview = false,
 	requestBlocked,
 	requestOutcome,
-	trial,
+	testResult,
 	trace,
 	calls,
 }: ReviewLevelProps) {
@@ -245,15 +244,7 @@ export function ReviewLevel({
 						{review.origin === "TRIAL" ? (
 							<div className="space-y-2 text-sm wrap-anywhere" data-agent-hidden="">
 								<p>This was a test of a practice.</p>
-								{trial?.outcome &&
-									!trial.outcomeRemoved &&
-									trial.withheldReason === undefined &&
-									review.contentState === "SHOWN" && (
-										<>
-											<p className="font-medium">{review.practices[0]?.practiceName}</p>
-											<PracticeTestResult outcome={trial.outcome} />
-										</>
-									)}
+								{testResult}
 							</div>
 						) : (
 							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />

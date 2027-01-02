@@ -121,51 +121,23 @@ const testReview = ready({
 	origin: "TRIAL",
 	practices: reviewDetailCompleted.practices.slice(0, 1),
 });
-async function expectPrivateTest() {
-	const panel = within(await settledDrawerPanel());
-	await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
-	await expect(panel.queryByText("No check")).toBeNull();
-	await expect(panel.queryByText("Private test answer")).toBeNull();
-	await expect(panel.queryByRole("alert")).toBeNull();
-}
-export const TrialRefused = meta.story({
-	args: { review: testReview, trial: undefined },
-	play: expectPrivateTest,
-});
-export const TrialRemoved = meta.story({
-	args: { review: testReview, trial: { outcomeRemoved: true } },
-	play: expectPrivateTest,
-});
-export const TrialWithheld = meta.story({
-	args: { review: testReview, trial: { outcomeRemoved: false, withheldReason: "CHECK_WITHHELD" } },
-	play: expectPrivateTest,
-});
-export const TrialResult = meta.story({
-	args: {
-		review: testReview,
-		trial: {
-			outcomeRemoved: false,
-			outcome: {
-				outcome: "NOT_MET",
-				summary: "Private test answer",
-				explanation: "The guide omits the timeout.",
-				citations: [],
-				problems: [
-					{
-						summary: "Missing timeout",
-						explanation: "The timeout has no unit.",
-						severity: "MINOR",
-						citations: [],
-					},
-				],
-			},
-		},
-	},
+/** A review that tested a practice names the test. Its answer comes from the page, and it can be absent. */
+export const PracticeTest = meta.story({
+	args: { review: testReview, testResult: <p>The answer of the test</p> },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Not met · 1 problem")).toBeVisible();
-		await expect(panel.getByText("Private test answer")).toBeVisible();
+		await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
+		await expect(panel.getByText("The answer of the test")).toBeVisible();
 		await expect(panel.queryByText("No check")).toBeNull();
+	},
+});
+export const PracticeTestWithoutAnswer = meta.story({
+	args: { review: testReview },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
+		await expect(panel.queryByText("No check")).toBeNull();
+		await expect(panel.queryByRole("alert")).toBeNull();
 	},
 });
 
