@@ -6775,8 +6775,8 @@ CREATE UNIQUE INDEX uk_repository_connection_chosen ON public.repository_connect
 CREATE INDEX idx_repository_connection_owner ON public.repository_connection (workspace_id, connection_id, server_id);
 ALTER TABLE public.repository_connection ENABLE ROW LEVEL SECURITY;
 CREATE POLICY repository_connection_owner ON public.repository_connection TO hephaestus_app
-    USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))
-    WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
+    USING (workspace_id = public.required_workspace())
+    WITH CHECK (workspace_id = public.required_workspace());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.repository_connection TO hephaestus_app;
 
 CREATE INDEX idx_item_connection_root ON public.item_connection (workspace_id, item_id, connection_id) WHERE parent_item_id IS NULL;

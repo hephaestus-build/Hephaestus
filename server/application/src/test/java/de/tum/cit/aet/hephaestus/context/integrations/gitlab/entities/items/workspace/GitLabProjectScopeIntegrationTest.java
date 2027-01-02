@@ -1669,12 +1669,14 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void assertWorkFacts(ItemRef work) {
-        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+        assertThat(OrganizationJobs.workspace(work.workspaceId())
+                        .call(() -> sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .isTrue();
     }
 
     private void assertNoWorkFacts(ItemRef work) {
-        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+        assertThat(OrganizationJobs.workspace(work.workspaceId())
+                        .call(() -> sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .isFalse();
     }
 

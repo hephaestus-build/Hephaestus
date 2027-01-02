@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidence;
@@ -56,6 +57,7 @@ public class ReviewAdmissionData {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final CheckAdmission admission;
+    private final OwnerScope owners;
     private final FeedbackModeQuery modes;
     private final JsonMapper json;
     private final PracticeVersionService versions;
@@ -291,6 +293,8 @@ public class ReviewAdmissionData {
     @Transactional
     public List<UUID> admit(Pending pending, CapturedTextProbe captured, CheckCandidate... answers) {
         long workspace = pending.review().getWorkspaceId();
+        // The assignment and the feedback are flushed when the admission transaction commits.
+        owners.keepWorkspaceJob(workspace);
         var review = reviews.lockByIdAndWorkspaceId(pending.review().getId(), workspace)
                 .orElseThrow();
         // RunAuthority.Locked.active refuses this for a run.

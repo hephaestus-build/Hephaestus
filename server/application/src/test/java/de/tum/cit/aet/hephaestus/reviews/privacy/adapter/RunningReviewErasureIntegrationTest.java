@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -604,7 +605,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 base.workspace(),
                 base.account(),
                 base.practice(),
-                items.findByIdAndWorkspaceId(itemId, workspace).orElseThrow());
+                WorkFixtures.item(items, workspace, itemId).orElseThrow());
     }
 
     private ReviewAdmissionData.Pending runningDocument(Connection connection) {

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -50,6 +51,9 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewAdmissionData admissions;
+
+    @Autowired
+    OwnerScope owners;
 
     @Autowired
     CheckAdmission writer;
@@ -88,6 +92,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         s = data.scenario();
         ws = Objects.requireNonNull(s.workspace().getId());
+        owners.keepWorkspaceJob(ws);
         developer = Objects.requireNonNull(s.account().getId());
         now = Instant.now();
     }

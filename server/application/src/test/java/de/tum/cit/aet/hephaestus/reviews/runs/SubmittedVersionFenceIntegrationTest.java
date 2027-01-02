@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +29,11 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The write fence of an ended submitted version (ADR 0165): what a write holds, and what it ends. */
-class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
+class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace;
+    }
 
     @Autowired
     private ReviewIntegrationData data;

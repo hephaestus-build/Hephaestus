@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -121,7 +122,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         fixtureRows.update(
                 "UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE);
-        supportedItem = productItems.find(workspace.getId(), itemId).orElseThrow();
+        supportedItem = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> productItems.find(workspace.getId(), itemId))
+                .orElseThrow();
         var selected = declaration(supportedItem.kind());
         when(declarations.commentsOn(supportedItem.kind())).thenReturn(true);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, selected));
@@ -252,7 +255,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private FeedbackCheck evaluate(Proposal proposal) {
-        return gate.evaluateComposition(proposal.review(), developerId, proposal.support(), proposal.destination());
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> gate.evaluateComposition(
+                        proposal.review(), developerId, proposal.support(), proposal.destination()));
     }
 
     private @Nullable FeedbackStopReason reasonOf(Proposal proposal) {

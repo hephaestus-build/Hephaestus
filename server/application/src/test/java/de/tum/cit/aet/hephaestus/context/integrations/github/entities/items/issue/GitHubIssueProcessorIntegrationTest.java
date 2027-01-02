@@ -410,8 +410,8 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO github.comment(native_id,server_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
-            var version = Objects.requireNonNull(
-                    transactions.execute(ignored -> issueVersions.of(item.workspaceId(), issue.getId())));
+            var version = Objects.requireNonNull(OrganizationJobs.workspace(item.workspaceId())
+                    .call(() -> transactions.execute(ignored -> issueVersions.of(item.workspaceId(), issue.getId()))));
 
             long other = workspaceRepository
                     .save(WorkspaceTestFixtures.activeWorkspace("shared-deletion"))

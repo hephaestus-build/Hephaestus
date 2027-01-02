@@ -727,8 +727,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private boolean kept(Workspace workspace, long root) {
-        return itemRepository
-                        .findByIdAndWorkspaceId(root, workspace.getId())
+        return OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> itemRepository.findByIdAndWorkspaceId(root, workspace.getId()))
                         .orElseThrow()
                         .getRemovedAt()
                 == null;

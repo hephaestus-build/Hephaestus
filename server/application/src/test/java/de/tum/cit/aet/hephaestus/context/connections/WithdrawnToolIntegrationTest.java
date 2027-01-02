@@ -174,12 +174,12 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 scenario.account(),
                 scenario.practice(),
-                items.findByIdAndWorkspaceId(item.itemId(), ws).orElseThrow());
+                WorkFixtures.item(items, item).orElseThrow());
         var peer = new ReviewIntegrationData.Scenario(
                 workspace,
                 scenario.account(),
                 scenario.practice(),
-                items.findByIdAndWorkspaceId(peerItem.itemId(), ws).orElseThrow());
+                WorkFixtures.item(items, peerItem).orElseThrow());
         var other = data.scenario();
         var otherConnection = OutlineTestFixtures.connection(connections, other.workspace());
         long otherWs = other.workspace().getId();
@@ -189,7 +189,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 other.workspace(),
                 other.account(),
                 other.practice(),
-                items.findByIdAndWorkspaceId(otherItem.itemId(), otherWs).orElseThrow());
+                WorkFixtures.item(items, otherItem).orElseThrow());
         var removed = data.check(target, CheckOutcome.NOT_MET, Instant.now()).getId();
         var check = data.check(peer, CheckOutcome.NOT_MET, Instant.now());
         var retained = check.getId();
@@ -211,7 +211,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(files(ws, id)).isEmpty();
-        assertThat(items.findByIdAndWorkspaceId(peerItem.itemId(), ws)).isPresent();
+        assertThat(WorkFixtures.item(items, peerItem)).isPresent();
         assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
                 .isFalse();
         assertThat(checks.findByIdAndWorkspaceId(removed, ws)).isEmpty();

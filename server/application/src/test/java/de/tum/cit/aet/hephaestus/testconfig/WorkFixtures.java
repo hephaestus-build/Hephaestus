@@ -3,18 +3,22 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
+import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,6 +29,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Select work through the same connection fence and item writer as a provider. */
 public final class WorkFixtures {
     private WorkFixtures() {}
+
+    /** Bind the caller before its transaction, or use the connection setup has already opened. */
+    public static <T> T inWorkspace(long workspace, Supplier<T> action) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return WorkspaceTestFixtures.readInWorkspace(
+                    WorkspaceTestFixtures.monitorJdbc(), workspace, ignored -> action.get());
+        }
+        return OrganizationJobs.workspace(workspace).call(action::get);
+    }
+
+    public static Optional<Item> item(ItemRepository rows, long workspace, long id) {
+        return inWorkspace(workspace, () -> rows.findByIdAndWorkspaceId(id, workspace));
+    }
+
+    public static Optional<Item> item(ItemRepository rows, ItemRef ref) {
+        return item(rows, ref.workspaceId(), ref.itemId());
+    }
 
     /** A test with more than one connection of the tool must say which one supplies the work. */
     public static long active(long workspaceId, ItemKind kind) {

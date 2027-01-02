@@ -185,11 +185,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 departingWorkspace);
         if (purge) purgeIdle(workspaceLifecycleService, tenantA.getWorkspaceSlug());
         else
-            repositoryMonitors.removeRepositoryMonitorsForInstallation(
-                    departingWorkspace,
-                    WorkspaceTestFixtures.sourceId(departingWorkspace),
-                    5001L,
-                    List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
+            fixtureSql
+                    .asWorkspaceCaller(repositoryMonitors)
+                    .removeRepositoryMonitorsForInstallation(
+                            departingWorkspace,
+                            WorkspaceTestFixtures.sourceId(departingWorkspace),
+                            5001L,
+                            List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(

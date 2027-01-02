@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.Map;
 import java.util.Objects;
@@ -161,7 +162,6 @@ public class MonitoredPullRequestData {
                 seed.workspace(),
                 seed.account(),
                 seed.practice(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), seed.workspace().getId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
     }
 }

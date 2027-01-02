@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import java.sql.Timestamp;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -15,7 +17,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTest {
+class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
+
     @Autowired
     private RestoreCheckStore restoreChecks;
 
@@ -27,7 +34,9 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     void shouldSkipALaterCopyWhenTheCanonicalTargetWasRead(
             IdentityProviderType providerKind, boolean pullRequest, String providerTarget) {
         createReviewOn(mirrorWork(providerKind, pullRequest));
-        var target = workEvidence.work(workspace.getId(), itemId).orElseThrow();
+        var target = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> workEvidence.work(workspace.getId(), itemId))
+                .orElseThrow();
         assertThat(target.target()).isEqualTo(providerTarget);
         assertThat(target.createdAt()).isEqualTo(AT);
         UUID feedbackId =

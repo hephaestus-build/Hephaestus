@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemL
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +28,7 @@ class SendPlacesTest extends BaseUnitTest {
 
     private final WorkItems work = mock(WorkItems.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
-    private final SendPlaces places = new SendPlaces(work, labels);
+    private final SendPlaces places = new SendPlaces(work, labels, mock(OwnerScope.class));
 
     @Test
     void shouldLinkTheWorkOfACommentThatIsThere() {

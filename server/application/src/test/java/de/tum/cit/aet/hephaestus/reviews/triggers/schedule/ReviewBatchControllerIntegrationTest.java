@@ -516,7 +516,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 kind,
                 Long.toString(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE)),
                 null);
-        return items.findByIdAndWorkspaceId(ref.itemId(), workspaceId).orElseThrow();
+        return WorkFixtures.item(items, ref).orElseThrow();
     }
 
     private void opened(Item item, Instant at) {

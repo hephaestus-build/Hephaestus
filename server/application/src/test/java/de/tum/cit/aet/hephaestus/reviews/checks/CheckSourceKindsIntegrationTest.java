@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
@@ -65,28 +66,31 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        var id = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> admission
-                        .admit(
-                                workspaceId,
-                                pending.review(),
-                                new CheckAdmission.Closed(
-                                        admissions.candidate(pending, CheckOutcome.NOT_MET),
-                                        null,
-                                        null,
-                                        null,
-                                        null,
-                                        null,
-                                        CapturedTextProbe.NONE,
-                                        new PinnedEvidence.Reads(Set.of(), Set.of(new SourceKind("work.part")))),
-                                Instant.now())
-                        .check()
-                        .getId()));
+        var id = Objects.requireNonNull(OrganizationJobs.workspace(workspaceId)
+                .call(() -> new TransactionTemplate(transactions)
+                        .execute(status -> admission
+                                .admit(
+                                        workspaceId,
+                                        pending.review(),
+                                        new CheckAdmission.Closed(
+                                                admissions.candidate(pending, CheckOutcome.NOT_MET),
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                CapturedTextProbe.NONE,
+                                                new PinnedEvidence.Reads(
+                                                        Set.of(), Set.of(new SourceKind("work.part")))),
+                                        Instant.now())
+                                .check()
+                                .getId())));
         var recorded = queries.findById(id).orElseThrow();
         assertThat(recorded.getItemKind()).isEqualTo(scenario.item().getKind().value());
         assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
-        var read = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> statements.measure(() -> history(workspaceId, pending.developerId()))));
+        var read = Objects.requireNonNull(OrganizationJobs.workspace(workspaceId)
+                .call(() -> new TransactionTemplate(transactions)
+                        .execute(status -> statements.measure(() -> history(workspaceId, pending.developerId())))));
         // The light row says what the full record says.
         assertThat(read.value()).isEqualTo(queries.findById(id).orElseThrow().facts());
         assertThat(read.value().sourceKinds()).containsExactly(KIND, "work.part");

@@ -37,7 +37,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-@WorkspaceAgnostic("The barrier checks the actions of every workspace; each adapter scopes its own provider read")
+@WorkspaceAgnostic("The barrier claims actions across workspaces and checks each in its stored workspace")
 public class RestoreChecks {
     private static final Logger log = LoggerFactory.getLogger(RestoreChecks.class);
 
@@ -166,6 +166,12 @@ public class RestoreChecks {
     }
 
     void run(RestoreCheckStore.CheckClaim claim) {
+        Long workspace = claim.workspaceId();
+        if (workspace == null) check(claim);
+        else OrganizationJobs.workspace(workspace).run(() -> check(claim));
+    }
+
+    private void check(RestoreCheckStore.CheckClaim claim) {
         ActionAdapter adapter = Objects.requireNonNull(adapters.get(claim.kind()));
         CheckResult.Decision decision;
         Runnable followUp = () -> {};

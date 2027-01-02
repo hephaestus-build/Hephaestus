@@ -130,7 +130,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     void shouldTellTheWorkSessionAndCompleteThePublicationWhenTheRequestIsInvalid(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
-        var item = productItems.require(event.workspaceId(), event.itemId());
+        var item = fixtureSql.asWorkspaceCaller(productItems).require(event.workspaceId(), event.itemId());
         doThrow(new InvalidInputException("private test detail"))
                 .when(productItems)
                 .pin(eq(item), isNull());
@@ -143,7 +143,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     void shouldTellTheWorkSessionAndCompleteThePublicationWhenTheModelIsUnavailable(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
-        var item = productItems.require(event.workspaceId(), event.itemId());
+        var item = fixtureSql.asWorkspaceCaller(productItems).require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.serverId(), Long.toString(event.authorNativeId()), null);
         var version = (ProductItemQuery.CurrentWorkVersion.Known) OrganizationJobs.workspace(event.workspaceId())
                 .call(() -> productItems.currentWorkVersion(event.workspaceId(), event.itemId()));

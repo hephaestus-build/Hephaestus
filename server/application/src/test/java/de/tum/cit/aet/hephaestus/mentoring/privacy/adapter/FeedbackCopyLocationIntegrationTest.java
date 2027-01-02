@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -266,8 +267,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
             @Autowired ReviewLookupData lookup, @Autowired ItemRepository items) {
         var work = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, true);
         String url = lookup.url(work);
-        var pull =
-                items.findByIdAndWorkspaceId(work.itemId(), work.workspaceId()).orElseThrow();
+        var pull = WorkFixtures.item(items, work).orElseThrow();
         check = data.check(
                 new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), scenario.practice(), pull),
                 CheckOutcome.NOT_MET,

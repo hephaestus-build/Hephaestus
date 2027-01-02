@@ -677,8 +677,17 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                 ? tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE)
                                 : tuple(ReviewItemState.LISTED, null),
                         tuple(ReviewItemState.LISTED, null));
-        var selected = new ReviewJobInput(late.itemId(), assignmentQuery.executable(workspace, id, late.itemId()));
-        assertThat(memberAi.suppressedAssignment(workspace, id, jobAssignments.load(workspace, id, selected)))
+        var selected = new ReviewJobInput(
+                late.itemId(),
+                OrganizationJobs.workspace(workspace)
+                        .call(() -> assignmentQuery.executable(workspace, id, late.itemId())));
+        assertThat(fixtureSql
+                        .asWorkspaceCaller(memberAi)
+                        .suppressedAssignment(
+                                workspace,
+                                id,
+                                OrganizationJobs.workspace(workspace)
+                                        .call(() -> jobAssignments.load(workspace, id, selected))))
                 .isEqualTo(authorErased ? ReviewJobCancellationReason.PERSON_DATA_ERASED : null);
     }
 
@@ -731,8 +740,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
         var pending = admissions.pending(
                 scenario,
                 Instant.now().minusSeconds(30),
@@ -791,8 +799,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
         var older = admissions.pending(
                 scenario,
                 Instant.now().minusSeconds(60),
@@ -836,8 +843,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
         long developer = Objects.requireNonNull(scenario.account().getId());
         var old = admissions.pending(
                 scenario,
@@ -915,8 +921,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
         var pending = admissions.pending(
                 scenario,
                 Instant.now().minusSeconds(30),
@@ -1164,8 +1169,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
     }
 
     private void pushNewHead(
@@ -2410,9 +2414,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 prepared,
                 () -> publisher.publishEvent(
                         new RepositoryWithdrawnFromWorkspaceEvent(item.workspaceId(), List.of(repositoryId))));
-        assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow()
-                        .getRemovedAt())
+        assertThat(WorkFixtures.item(itemRows, item).orElseThrow().getRemovedAt())
                 .isNotNull();
 
         var afterDeadline =
@@ -2641,8 +2643,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
     }
 
     @Test
@@ -3236,7 +3237,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private boolean replaced(long workspace, UUID review) {
-        return transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review)) != null;
+        return OrganizationJobs.workspace(workspace)
+                        .call(() -> transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review)))
+                != null;
     }
 
     private long memberAccount(long workspace) {
@@ -4928,8 +4931,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 practices
                         .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                         .orElseThrow(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                        .orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow());
         synchronizeHead(prepared, "b".repeat(40), false);
         var original = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         item.workspaceId(),
@@ -6363,8 +6365,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 assertThat(swept.getEvidence()).isEqualTo(occasion.getEvidence());
                 assertThat(swept.getItemVersion()).isEqualTo(prepared.version().value());
                 assertThat(organization
-                                .call(() -> snapshots
-                                        .find(prepared.item().workspaceId(), admitted.getId())
+                                .call(() -> OrganizationJobs.workspace(
+                                                prepared.item().workspaceId())
+                                        .call(() ->
+                                                snapshots.find(prepared.item().workspaceId(), admitted.getId()))
                                         .orElseThrow())
                                 .eventId())
                         .isEqualTo(occasion.getId());
@@ -7020,9 +7024,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             Objects.requireNonNull(item.connectionId()),
                             writer.parentId(item).orElseThrow()))
                     .isTrue();
-            assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                            .orElseThrow()
-                            .getRemovedAt())
+            assertThat(WorkFixtures.item(itemRows, item).orElseThrow().getRemovedAt())
                     .isNotNull();
 
             // Withdrawal removes the child too. Each offer now settles its own occasion.
@@ -7053,12 +7055,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var closesAt = clock.instant().plus(Duration.ofMinutes(30));
             assertWaitingUntil(opened, closesAt);
 
-            deliver(
-                    prepared,
-                    "synchronize",
-                    pullRequestPayload(prepared, "c".repeat(40), Instant.now()),
-                    "b".repeat(40));
-            var pushed = occasion(prepared, ScmItemEvents.PULL_REQUEST_SYNCHRONIZED);
+            advance(Duration.ofSeconds(1));
+            var pushed = push(prepared, "c", "b");
             assertThat(pushed.getState()).isEqualTo(ItemEventState.WAITING);
             assertThat(pushed.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
             assertThat(itemReviews(prepared)).isEmpty();

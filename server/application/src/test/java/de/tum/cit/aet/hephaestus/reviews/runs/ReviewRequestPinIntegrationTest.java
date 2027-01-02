@@ -121,6 +121,10 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Autowired
     private WorkspaceQueries workspaceQueries;
 
+    private UUID requestReview(ReviewRequest request) {
+        return OrganizationJobs.workspace(request.workspaceId()).call(() -> service.request(request));
+    }
+
     @Test
     void shouldLeaveTheRequestAvailableForRetryWhenAMigrationStartsDuringPinning() throws Exception {
         var review = itemReview();
@@ -130,7 +134,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .build();
         var pin = blockFirstPin(review.ref(), review.pinned());
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var first = executor.submit(OrganizationJobs.captureCall(() -> service.request(request)));
+            var first = executor.submit(OrganizationJobs.captureCall(() -> requestReview(request)));
             assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
             try (var _ = RunningMigration.start(Objects.requireNonNull(jdbc.getDataSource()))) {
                 pin.release().countDown();
@@ -143,7 +147,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 pin.release().countDown();
             }
         }
-        var accepted = service.request(request);
+        var accepted = requestReview(request);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .extracting(Review::getId)
@@ -156,7 +160,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var pin = blockFirstPin(review.ref(), review.pinned());
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var requested = executor.submit(OrganizationJobs.captureCall(() -> service.request(review.request())));
+            var requested = executor.submit(OrganizationJobs.captureCall(() -> requestReview(review.request())));
             assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
 
             var locked = new TransactionTemplate(transactions)
@@ -181,7 +185,9 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .when(productItems)
                 .pin(any(), any());
 
-        assertThatThrownBy(() -> requests.request(workspaceId, scenario.item().getId(), accountId, null))
+        assertThatThrownBy(() -> OrganizationJobs.workspace(workspaceId)
+                        .call(() ->
+                                requests.request(workspaceId, scenario.item().getId(), accountId, null)))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal ->
@@ -214,7 +220,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .build();
 
         // Only a request through a review setup skips a stopped practice; a person who chose it chooses again.
-        assertThatThrownBy(() -> service.request(request))
+        assertThatThrownBy(() -> requestReview(request))
                 .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
                     assertThat(refusal.getBody().getDetail())
@@ -232,7 +238,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var review = itemReview();
         long practice = another(review, List.of("strong"));
 
-        var id = service.request(ReviewRequest.builder()
+        var id = requestReview(ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
                 .kind(ReviewKind.TRIAL)
@@ -243,7 +249,10 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .requestDigest("d".repeat(64))
                 .build());
 
-        assertThat(snapshots.find(review.workspace(), id).orElseThrow().practices())
+        assertThat(OrganizationJobs.workspace(review.workspace())
+                        .call(() -> snapshots.find(review.workspace(), id))
+                        .orElseThrow()
+                        .practices())
                 .extracting(PinnedPractice::practiceId)
                 .containsExactly(practice);
     }
@@ -286,7 +295,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         Objects.requireNonNull(other.getCurrentVersion().getId()))
                 .build();
 
-        assertThatThrownBy(() -> service.request(trial)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> requestReview(trial)).isInstanceOf(EntityNotFoundException.class);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();
@@ -308,9 +317,9 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var pin = blockFirstPin(review.ref(), review.pinned());
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var first = executor.submit(OrganizationJobs.captureCall(() -> service.request(trial)));
+            var first = executor.submit(OrganizationJobs.captureCall(() -> requestReview(trial)));
             assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
-            var id = service.request(trial);
+            var id = requestReview(trial);
             pin.release().countDown();
             assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(id);
             assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
@@ -333,12 +342,12 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()));
-        assertThatThrownBy(() -> service.request(builder.build())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> requestReview(builder.build())).isInstanceOf(IllegalArgumentException.class);
         var trial = builder.requestKey(UUID.randomUUID())
                 .requestDigest("d".repeat(64))
                 .build();
 
-        var id = service.request(trial);
+        var id = requestReview(trial);
 
         var row = reviews.findById(id).orElseThrow();
         assertThat(row.getKind()).isEqualTo(ReviewKind.TRIAL);
@@ -348,17 +357,17 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .singleElement()
                 .satisfies(assignment -> assertThat(assignment.getPracticeId())
                         .isEqualTo(review.practice().getId()));
-        assertThat(service.request(trial)).isEqualTo(id);
+        assertThat(requestReview(trial)).isEqualTo(id);
         var second = builder.requestKey(UUID.randomUUID()).build();
-        assertThat(service.request(second)).isNotEqualTo(id);
+        assertThat(requestReview(second)).isNotEqualTo(id);
         // A trial holds nothing of the work's own reviews: a requested review of the same work still runs.
-        assertThat(service.request(review.request())).isNotEqualTo(id);
+        assertThat(requestReview(review.request())).isNotEqualTo(id);
     }
 
     @Test
     void shouldRecordWhoReadsEachNewReviewAndWhatItPinned() {
         var review = itemReview();
-        var trial = reviews.findById(service.request(ReviewRequest.builder()
+        var trial = reviews.findById(requestReview(ReviewRequest.builder()
                         .workspaceId(review.workspace())
                         .itemId(review.ref().itemId())
                         .kind(ReviewKind.TRIAL)
@@ -369,7 +378,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         .practiceIds(List.of(review.practice().getId()))
                         .build()))
                 .orElseThrow();
-        var itemReview = reviews.findById(service.request(review.request())).orElseThrow();
+        var itemReview = reviews.findById(requestReview(review.request())).orElseThrow();
 
         assertThat(List.of(trial, itemReview))
                 .extracting(Review::getVersionKind, Review::getAudience)
@@ -381,7 +390,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void aRequestPinsTheRevisionAndLeavesReadingToTheRun() {
         var review = itemReview();
-        var id = service.request(review.request());
+        var id = requestReview(review.request());
         assertThat(reviews.findById(id).orElseThrow().getItemVersion()).isEqualTo("selected-version");
         assertThat(OrganizationJobs.workspace(review.workspace())
                         .call(() -> jdbc.queryForObject(
@@ -399,8 +408,8 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .when(productItems)
                 .pin(any(), any());
 
-        assertThatThrownBy(() ->
-                        new TransactionTemplate(transactions).execute(status -> service.request(review.request())))
+        assertThatThrownBy(
+                        () -> new TransactionTemplate(transactions).execute(status -> requestReview(review.request())))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
@@ -412,7 +421,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var review = itemReview();
         var pin = blockFirstPin(review.ref(), review.pinned());
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var requested = executor.submit(OrganizationJobs.captureCall(() -> service.request(review.request())));
+            var requested = executor.submit(OrganizationJobs.captureCall(() -> requestReview(review.request())));
             try {
                 assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
                 var reads = review.definition().reads();
@@ -460,7 +469,9 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var scenario = reviewData.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), definition);
         long workspace = scenario.workspace().getId();
         long requester = Objects.requireNonNull(scenario.account().getId());
-        var ref = productItems.require(workspace, scenario.item().getId());
+        var ref = fixtureSql
+                .asWorkspaceCaller(productItems)
+                .require(workspace, scenario.item().getId());
         var board = ItemFixtures.snapshot(ref, Map.of())
                 .version(new ItemVersion("board", null))
                 .build();
@@ -516,12 +527,11 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .requestedById(review.request().requestedById());
         var mixed =
                 request.practiceIds(List.of(review.practice().getId(), program)).build();
-        assertThatThrownBy(() -> service.request(mixed))
+        assertThatThrownBy(() -> requestReview(mixed))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.BUDGET_UNAVAILABLE));
-        assertThat(service.request(request.practiceIds(List.of(program)).build()))
-                .isNotNull();
+        assertThat(requestReview(request.practiceIds(List.of(program)).build())).isNotNull();
     }
 
     @Test
@@ -650,7 +660,9 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         identity.setProviderUserKey(Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE)));
         identities.saveAndFlush(identity);
         long workspace = scenario.workspace().getId();
-        var ref = productItems.require(workspace, scenario.item().getId());
+        var ref = fixtureSql
+                .asWorkspaceCaller(productItems)
+                .require(workspace, scenario.item().getId());
         var snapshot = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
                 .build();
@@ -694,7 +706,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .requestKey(UUID.randomUUID())
                 .requestDigest("d".repeat(64))
                 .build();
-        var first = service.request(request);
+        var first = requestReview(request);
         assertThat(WorkFixtures.withdraw(
                         review.workspace(),
                         Objects.requireNonNull(review.ref().connectionId()),
@@ -702,7 +714,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .isTrue();
         doThrow(new AssertionError("A replay pins nothing")).when(productItems).pin(any(), any());
 
-        assertThat(service.request(request)).isEqualTo(first);
+        assertThat(requestReview(request)).isEqualTo(first);
     }
 
     private record BlockedPin(CountDownLatch pinning, CountDownLatch release) {}

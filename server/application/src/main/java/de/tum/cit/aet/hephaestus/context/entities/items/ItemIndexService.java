@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConne
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository.Selection;
+import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository.Submission;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -59,7 +60,7 @@ public class ItemIndexService {
     }
 
     public Optional<Long> submissionId(long workspaceId, long itemId) {
-        return repository.findByIdAndWorkspaceId(itemId, workspaceId).map(Item::getSubmissionId);
+        return Optional.ofNullable(submissionIds(workspaceId, List.of(itemId)).get(itemId));
     }
 
     public Optional<Long> parentId(ItemRef item) {
@@ -69,9 +70,8 @@ public class ItemIndexService {
     }
 
     public Map<Long, Long> submissionIds(long workspaceId, Collection<Long> ids) {
-        return repository.selected(workspaceId, ids.toArray(Long[]::new)).stream()
-                .filter(row -> row.submission() != null)
-                .collect(Collectors.toUnmodifiableMap(Selection::id, row -> Objects.requireNonNull(row.submission())));
+        return repository.submissions(workspaceId, ids.toArray(Long[]::new)).stream()
+                .collect(Collectors.toUnmodifiableMap(Submission::id, Submission::submissionId));
     }
 
     /** Work that loses its last copy when this connection is removed. */
@@ -123,7 +123,7 @@ public class ItemIndexService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ItemKind> lockIfPresent(long workspaceId, long itemId) {
-        return repository.lockByIdAndWorkspaceId(itemId, workspaceId).map(Item::getKind);
+        return repository.lockKind(workspaceId, itemId).map(ItemKind::new);
     }
 
     /** The observation identifies a native revision. Only the selected source can pin the corresponding work. */

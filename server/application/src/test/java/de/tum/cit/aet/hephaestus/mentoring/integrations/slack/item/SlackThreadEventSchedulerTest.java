@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import java.time.Clock;
@@ -93,7 +94,10 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
-        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(manager.getTransaction(any())).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(candidate.workspaceId());
+            return mock(TransactionStatus.class);
+        });
         when(candidates.itemId(7L, 19L)).thenReturn(Optional.of(41L));
         when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
