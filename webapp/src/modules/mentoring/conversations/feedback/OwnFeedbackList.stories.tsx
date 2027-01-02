@@ -11,7 +11,7 @@ import {
 import { useStoryFeedbackResponses } from "@/app/feedback-ratings-example";
 import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
-import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import type { FeedbackResponseControls } from "@/modules/mentoring/conversations/feedback-response";
 import { detailFeedback, ownFeedback } from "@/stories/own-feedback-examples";
 import { daysBefore } from "@/stories/story-clock";
@@ -136,13 +136,13 @@ export const RecordsAResponse = meta.story({
 	},
 });
 
-/** A disagreement's reason is optional, and everyone who reads the Review reads it. */
+/** A disagreement's reason is optional, and everyone who can open the work reads it. */
 export const DisagreementWithAReason = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(canvas.getByText(new RegExp(REVIEW_READERS_CAN_READ, "u"))).toBeVisible();
+		await expect(field).toHaveAccessibleDescription(WORK_READERS_SEE_REASON);
 		await expect(canvas.queryByText(new RegExp(ADMINS_CAN_READ, "u"))).toBeNull();
 		await userEvent.click(field);
 		await userEvent.paste("The value is derived, not chosen.");

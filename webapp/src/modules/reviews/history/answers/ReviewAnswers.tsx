@@ -18,11 +18,10 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { formatNumber } from "@/lib/numbers";
 
-import { countOf, resultDef } from "@/domain/reviews/check-answer";
+import { answerEnd, countOf, resultDef } from "@/domain/reviews/check-answer";
 import { AnswerCounts } from "@/modules/reviews/checks/AnswerCounts";
 import { CheckRecord } from "@/modules/reviews/checks/CheckRecord";
 import {
-	ANSWER_ENDS,
 	earlierAnswer,
 	inWords,
 	notCheckedText,
@@ -343,7 +342,7 @@ function Answered({
 			!check.fromPerson &&
 			noLongerApplies(check) &&
 			`In the review before, it was “${earlierAnswer(criterion, before)}”.`,
-		endReason !== undefined && ANSWER_ENDS[endReason],
+		endReason !== undefined && answerEnd(endReason),
 	].filter((note) => note !== false);
 	const discussion = useDiscussion({
 		subject: question,

@@ -29,14 +29,14 @@ class PersonalFeedbackTest {
         when(numbers.lock(1, 11)).thenReturn(Optional.of(number));
         when(number.getItemId()).thenReturn(11L);
         when(number.getWorkspaceId()).thenReturn(1L);
-        var entries = mock(PlanEntryRepository.class);
+        var entries = mock(FeedbackDeliveryRepository.class);
         var locks =
                 new PlanLock(mock(), mock(), numbers, mock(), mock(), entries, mock(), mock(), mock(), clock, mock());
         var plans = new ItemPlans(locks, numbers, mock(), mock(), entries, mock(), mock(), mock(), clock);
         var problem = UUID.randomUUID();
         var finding = UUID.randomUUID();
         var receipt = UUID.randomUUID();
-        var entry = new PlanEntry(1, 11, new EntryKey(problem, People.person(4), Place.PRIVATE));
+        var entry = new FeedbackDelivery(1, 11, new EntryKey(problem, People.person(4), Place.PRIVATE));
         entry.saying("take");
         entry.pin(finding);
         when(entries.of(1, 11)).thenReturn(List.of(entry));
@@ -53,14 +53,14 @@ class PersonalFeedbackTest {
 
         var members = mock(Members.class);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
-        var problems = mock(PlanProblemRepository.class);
+        var problems = mock(FeedbackDeliveryProblemRepository.class);
         var findings = mock(TellableFindings.class);
         var authority = new PersonalFeedback(members, mock(), entries, problems, findings);
         var id = receipt.toString();
         assertThat(authority.hold(1, 4, receipt, Instant.EPOCH)).isFalse();
         when(entries.holdReceipt(1, 4, Place.PRIVATE, id)).thenReturn(List.of(entry));
         assertThat(authority.hold(1, 4, receipt, Instant.EPOCH)).isFalse();
-        var newest = mock(PlanProblemRepository.Newest.class);
+        var newest = mock(FeedbackDeliveryProblemRepository.Newest.class);
         when(problems.newest(1, 11, List.of(problem))).thenReturn(List.of(newest));
         when(newest.getState()).thenReturn(Problem.State.OPEN);
         assertThat(authority.hold(1, 4, receipt, Instant.EPOCH))

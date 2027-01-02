@@ -75,7 +75,6 @@
             "reviews::events",
             "reviews::model",
             "reviews::problem",
-            "reviews::profile",
             "reviews::review",
             "reviews::spi",
             "reviews::workflows",

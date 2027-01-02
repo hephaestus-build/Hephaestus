@@ -45,7 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 @ErasesColumns({
-    "feedback_plan.account_id",
+    "feedback_delivery.account_id",
     "person_quiet.account_id",
     "send_intent.settled_by",
     "send_intent.writer_keys",
@@ -53,7 +53,7 @@ import tools.jackson.databind.node.ObjectNode;
     "send_pass.sender",
     "session_person.subject"
 })
-public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.ConversationStores {
+public class FeedbackDeliveryPersonDataCatalog implements PersonDataCatalog.ConversationStores {
     private static final PersonRows.Functions FUNCTIONS =
             new PersonRows.Functions("person_plan_rows", "erase_person_plan_rows");
     private static final String SESSION_PERSON = "session_person";
@@ -73,7 +73,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                         jdbc,
                         mapper,
                         FUNCTIONS,
-                        "feedback_plan",
+                        "feedback_delivery",
                         "item_id,problem_id,person,place",
                         "item_id,workspace_id,problem_id,finding_id,finding_version_id,person,place,state,receipt,delivered_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
@@ -89,7 +89,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                         jdbc,
                         mapper,
                         FUNCTIONS,
-                        "feedback_plan_ended_session",
+                        "feedback_delivery_ended_session",
                         "item_id,session",
                         "item_id,workspace_id"),
                 new PersonRows(
@@ -110,8 +110,8 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
     private final class Sends extends PersonRows {
         Sends() {
             super(
-                    FeedbackPlanPersonDataCatalog.this.jdbc,
-                    FeedbackPlanPersonDataCatalog.this.mapper,
+                    FeedbackDeliveryPersonDataCatalog.this.jdbc,
+                    FeedbackDeliveryPersonDataCatalog.this.mapper,
                     FUNCTIONS,
                     "send_intent",
                     "workspace_id,item_id,intent_key,only_settled",

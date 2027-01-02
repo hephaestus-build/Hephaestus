@@ -9,8 +9,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
-import { detailFeedback } from "@/stories/own-feedback-examples";
-import { pullRequest } from "@/stories/review-items";
+import { detailFeedback, reviewedPullRequest } from "@/stories/own-feedback-examples";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -566,7 +565,7 @@ it("closes the panel when a question opens its work, which is then in front and 
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	serveItemFeedback();
-	const { reference } = pullRequest(902);
+	const { reference } = reviewedPullRequest;
 	acme.add({
 		kind: "USER",
 		text: "What should I fix in my pull request?",
@@ -614,7 +613,7 @@ function serveItemFeedback() {
 		http.get("*/workspaces/acme/work/items/433", () =>
 			HttpResponse.json({
 				history: [],
-				item: { ...pullRequest(902), id: "433" },
+				item: { ...reviewedPullRequest, id: "433" },
 				asOf: new Date(),
 				relations: [],
 			}),

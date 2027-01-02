@@ -31,6 +31,6 @@ export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal",
 		...options,
 	});

@@ -82,6 +82,10 @@ const stateOf = (checks: RecordedCheck[], findings: WorkFinding[] = [], interpre
 	subjectGroups({ criteria: [question("q", checks, interpreted)], findings })[0]?.state;
 
 describe("subjectGroups", () => {
+	it("asks for a look at a status that this build does not name", () => {
+		expect(stateOf([check("a", { status: "POSTPONED" })])).toBe("TO_LOOK_AT");
+	});
+
 	it("puts the Checks of two questions about one part into one group, in the order of the record", () => {
 		const groups = subjectGroups({
 			criteria: [

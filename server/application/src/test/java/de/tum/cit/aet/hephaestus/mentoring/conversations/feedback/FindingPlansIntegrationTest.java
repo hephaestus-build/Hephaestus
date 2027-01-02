@@ -283,7 +283,7 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
-                                "SELECT count(*) FROM feedback_plan WHERE workspace_id=? AND item_id=?",
+                                "SELECT count(*) FROM feedback_delivery WHERE workspace_id=? AND item_id=?",
                                 Long.class,
                                 workspace.getId(),
                                 board))

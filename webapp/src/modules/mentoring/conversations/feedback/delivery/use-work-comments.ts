@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-	getFeedbackPlanOptions,
-	getFeedbackPlanQueryKey,
+	getFeedbackDeliveriesOptions,
+	getFeedbackDeliveriesQueryKey,
 	removeFeedbackCommentMutation,
 	settleFeedbackSendMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackPlan } from "@/api/types.gen";
+import type { FeedbackDeliveries } from "@/api/types.gen";
 import { readRetry } from "@/lib/panel-state";
 import {
 	problemDetailOf,
@@ -30,16 +30,16 @@ export function useWorkComments(
 	const client = useQueryClient();
 	const path = { workspaceSlug, itemId };
 	const query = useQuery({
-		...getFeedbackPlanOptions({ path }),
+		...getFeedbackDeliveriesOptions({ path }),
 		// The Work session decides after the review, so the plan has no end that this page could wait for.
 		refetchInterval: ({ state }) => (state.status === "error" ? false : ACTIVE_POLL_MS),
 	});
 	// The passkey check of an admin who answers for somebody else's work.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const keep = async (plan: FeedbackPlan) => {
+	const keep = async (plan: FeedbackDeliveries) => {
 		// A read started before the request can still return the state before it.
-		await client.cancelQueries({ queryKey: getFeedbackPlanQueryKey({ path }) });
-		client.setQueryData(getFeedbackPlanQueryKey({ path }), plan);
+		await client.cancelQueries({ queryKey: getFeedbackDeliveriesQueryKey({ path }) });
+		client.setQueryData(getFeedbackDeliveriesQueryKey({ path }), plan);
 	};
 	const remove = useMutation({ ...removeFeedbackCommentMutation(), onSuccess: keep });
 	const settle = useMutation({

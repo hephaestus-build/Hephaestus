@@ -70,6 +70,11 @@ public final class ScmReviewFixtures {
 
     public Recorded result(long workspaceId, long connectionId, Work issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
+            // The rows open only for their workspace, also for the checks at the end of this transaction.
+            jdbc.queryForObject(
+                    "SELECT set_config('hephaestus.owner_workspace', ?, true)",
+                    String.class,
+                    Long.toString(workspaceId));
             ProviderUser author = issue.author();
             long developer = people.ensureHuman(
                             new PersonIdentity(author.getServerId(), Long.toString(author.getNativeId()), null),
@@ -224,7 +229,7 @@ public final class ScmReviewFixtures {
         private void assertReceipt(String receipt, boolean inFirst, boolean inSecond) {
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList(
-                                    "SELECT took_back FROM feedback_plan WHERE workspace_id IN (?,?) AND receipt=?"
+                                    "SELECT took_back FROM feedback_delivery WHERE workspace_id IN (?,?) AND receipt=?"
                                             + " ORDER BY (workspace_id=?) DESC",
                                     Boolean.class,
                                     first,

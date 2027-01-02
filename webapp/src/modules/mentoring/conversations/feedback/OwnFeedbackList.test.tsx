@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FeedbackResponse, OwnFeedbackRef } from "@/api/types.gen";
-import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import {
 	type FeedbackResponseControls,
 	responseRequestOf,
@@ -56,7 +56,7 @@ describe("OwnFeedbackList", () => {
 			name: "Why do you disagree?",
 		});
 		expect(comment.required).toBe(false);
-		screen.getByText(`Your response. ${REVIEW_READERS_CAN_READ}`);
+		screen.getByText(WORK_READERS_SEE_REASON);
 		fireEvent.change(comment, { target: { value: "   " } });
 		fireEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 

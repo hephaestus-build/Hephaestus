@@ -147,7 +147,6 @@ export function PersonDataContainer({
 			<InstancePersonDataPage
 				AccountRef={AccountRef}
 				ProviderLink={ProviderLink}
-				key={`${requestId ?? "new"}:${request.data?.state ?? "empty"}`}
 				providers={providers.data ?? []}
 				selection={selection}
 				onChange={setSelection}

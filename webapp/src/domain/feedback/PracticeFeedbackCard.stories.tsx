@@ -13,6 +13,7 @@ import { expectTouchTarget } from "@/test/controls";
 
 import { isCopyOnly, type PracticeFeedbackCardEntry } from "@/domain/feedback/feedback-card-model";
 import { text, work } from "@/domain/feedback/feedback-text";
+import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
 import {
 	PracticeFeedbackCard,
 	PracticeFeedbackCardSkeleton,
@@ -20,7 +21,7 @@ import {
 } from "@/domain/feedback/PracticeFeedbackCard";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import type { CopySummary } from "@/domain/learning/copy-on-the-work";
-import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 
 const card = NEW_FEEDBACK_CARD;
 
@@ -722,9 +723,9 @@ export const DisagreeOpen = meta.story({
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(
-			canvas.getByText(/Everyone who can read one of these Reviews can see it there\./u),
-		).toBeVisible();
+		await expect(field).toHaveAccessibleDescription(
+			/Everyone who can open one of them sees your reason there\.$/u,
+		);
 		await userEvent.click(field);
 		await userEvent.paste("#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
@@ -744,7 +745,9 @@ export const DisagreeWithOneReview = meta.story({
 		openForm: "disagreement",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(REVIEW_READERS_CAN_READ)).toBeVisible();
+		await expect(
+			canvas.getByRole("textbox", { name: "Why do you disagree?" }),
+		).toHaveAccessibleDescription(WORK_READERS_SEE_REASON);
 	},
 });
 
@@ -790,12 +793,17 @@ export const Disagreed = meta.story({
 	},
 });
 
-/** After a Helpful rating, the reader can save or cancel a private note. */
+/** After a Helpful rating, the reader can save or cancel a note. The form says that admins can read it. */
 export const HelpfulNoteOpen = meta.story({
-	args: { card: { ...card, state: "open" }, usefulness: "HELPFUL", openForm: "comment" },
+	args: {
+		card: { ...card, state: "open" },
+		usefulness: "HELPFUL",
+		openForm: "comment",
+		adminsCanRead: true,
+	},
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What worked about this feedback?" });
-		await expect(field).toBeVisible();
+		await expect(field).toHaveAccessibleDescription(ADMINS_CAN_READ);
 		await expect(field).not.toBeRequired();
 		await userEvent.click(field);
 		await userEvent.paste("The split into two merge requests was the right call.");

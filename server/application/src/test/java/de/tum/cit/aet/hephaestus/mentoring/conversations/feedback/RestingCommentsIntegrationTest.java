@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.News;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackPlanPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackDeliveryPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.conversations.feedback.ErasureRemovals;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -67,7 +67,7 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
     private ConnectionRepository connections;
 
     @Autowired
-    private FeedbackPlanPersonDataCatalog catalog;
+    private FeedbackDeliveryPersonDataCatalog catalog;
 
     @Autowired
     private OwnerScope owners;

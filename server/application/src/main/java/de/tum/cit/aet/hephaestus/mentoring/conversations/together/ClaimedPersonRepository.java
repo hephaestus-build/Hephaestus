@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
  * by a text, so each text that has the name changes with it.
  */
 @Transactional(readOnly = true)
-public interface ClaimedPersonRepository extends Repository<PlanEntry, PlanEntry.Id> {
+public interface ClaimedPersonRepository extends Repository<FeedbackDelivery, FeedbackDelivery.Id> {
     /** A session that holds notes about somebody. */
     record Appearance(long workspaceId, String session) {}
 

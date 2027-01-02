@@ -1,6 +1,6 @@
 ---
 title: Practice reviews
-description: Turn on practice reviews, choose the work they cover, and correct Checks.
+description: Turn on practice reviews, choose the work they cover, and decide disputes about Checks.
 page_type: feature
 ---
 
@@ -10,26 +10,26 @@ Workspace admins and owners use **Reviews**, under **Admin** in the sidebar. Its
 
 ## Reviews, Checks, and feedback [#reviews-observations-and-feedback]
 
-A review records one Check for each practice that applies: **Met**, **Not met**, **Does not apply**, or **Could not determine**.
-Hephaestus writes feedback from the Checks.
+A review asks fixed questions about one piece of work. Each answer is a Check, with the words of the work that it rests on.
+A Finding says what the work does well or what to improve, and the Checks explain it.
+Hephaestus writes feedback from the Findings.
 Feedback can appear on the work, on the developer's Profile, and in their conversation with Hephaestus.
 [Practice feedback](./ai-code-review.mdx#where-feedback-appears) describes each place as the developer sees it.
 
-If Hephaestus cannot capture a source that a practice needs, it records no Check.
-The practice is withheld for that work, with a reason.
-A withheld practice says nothing about the work.
+If Hephaestus cannot read a source that a question needs, the question gets no answer, and the review says why.
+A missing answer says nothing about the work.
 
 **Reviews** has five tabs: **All reviews**, **Checks**, **Findings**, **Feedback**, and **Settings**.
 **Overview**, above **Reviews** in the sidebar, shows the **Queue**, **What the reviews did**, and **Delivery**.
 
-**Checks** and **Findings** show what operational reviews found. **Findings** lists the problems.
+**Checks** lists each question that operational reviews answered in the last 90 days, with how many pieces of work met it. Open a question to read its answers.
+**Findings** lists the Findings of the last 90 days that are still open.
+Both tabs show only work that you can open, and they have no filters.
 They leave out personal reviews, even when you own the workspace.
 Open your [Profile](./practice-profile.mdx) to see what reviews say about your own work.
 
-The review trace also leaves out personal reviews and the links from their Checks to feedback.
-Personal reviews still show in **All reviews** and in the details of a piece of work, but not how their Checks came out.
-If a Check failed a check, the review page says so. Workspace admins can see which check failed in the API.
-The page does not show workflow errors for personal reviews.
+Personal reviews still show in **All reviews** and in the details of a piece of work.
+Open one to read its answers, if you can open the work. Counts leave out personal reviews.
 [Overview figures](#overview-figures) says where they count.
 
 The **Feedback** tab lists the comments that operational reviews wrote for the work. It leaves out feedback from personal reviews.
@@ -43,48 +43,27 @@ For a review of a piece of work, **Feedback** shows what Hephaestus recorded abo
 The Checks still stand.
 The **Complete** filter and count include these reviews.
 
-**Every practice** lists each practice that the review planned, grouped by its status.
-Practices that failed or were withheld come first, and finished ones come last.
+**Results** lists each workflow of the review:
 
-A finished practice shows its outcome.
-If it recorded one Check, you also read what the Check says and whether it led to feedback on the work.
-Select the sentence to open the Check, or the outcome to open it in the list of Checks.
-Select **View problems** to open its problems, and **Open the comment** to read the comment on the work.
-If the practice recorded several Checks, it shows how many had each outcome.
+- **Answered** means that the review answered the questions of this workflow.
+- **Partly answered** means that some questions have no answer.
+- **No answer** comes with the reason, for example that Hephaestus could not read a part of the work. It says nothing about the work.
 
-A practice without a Check says why it has none.
-If nothing that the practice reads had changed, it says that this review kept what an earlier review observed.
-If a review ended early and nobody knows how the practice ran, the practice says that the review has no record of its run.
-If something known ended the review, such as a cancellation, the practice gives that reason instead.
+Below the workflows you read the **Findings**, and then the **Checks**: each part of the work once, with every question about it.
+Hephaestus can get a Check wrong. [Dispute it](./practice-reviews#correct-a-check) if you think so.
 
-These two words look alike but mean different things:
-
-- A **Withheld** practice was not reviewed, for example because Hephaestus could not read a source that it needs.
-- **Feedback on the work: withheld** means that Hephaestus wrote feedback and did not send it.
-
-A practice about people can give each eligible person their own Check.
-For example, a practice about writing clear replies can give three authors three Checks in the same Slack thread.
-Hephaestus can get a Check wrong. Each quote from an AI check leads to the call that produced it.
-
-The list also shows how many model calls each practice needed, how long it took, and when it ran within the review.
-Practices run side by side, so their times overlap.
-These values appear when the review saves them, not while a practice runs.
-An empty cell means that the practice has not run, or that the value is not stored.
-In a personal review, it can also mean that Hephaestus does not show the value.
-
-For a personal review, the list says that the Checks stay private.
+Only people who can open the work can read its answers. This also holds for workspace admins.
 
 ## See every review of one piece of work
 
 Open a review from **All reviews**, then select **See every review of this work**.
 The page of the pull request, issue or document opens.
 **Reviews** on this page lists its reviews, newest first, each with its date, its state and what it observed.
-For a personal review, the list says that the Checks stay private.
+For a personal review, the list shows no counts.
 
 Select a review to open it.
 The list shows the newest 20 reviews. If there are more, a link opens all of them.
 
-From the page of a Check, **Open the review that recorded it** opens its review.
 **State and history** on the page of a review shows how long the review waited, if Hephaestus still has that time.
 It marks a wait of half an hour or more as long.
 
@@ -95,7 +74,7 @@ The figures count whole days in UTC.
 **Today** starts at 00:00 UTC, which can differ from the day on your clock.
 
 Personal reviews count in the reviews and the review times.
-They do not count in the Checks or in the feedback, because what they found stays private.
+They do not count in the Checks or in the feedback.
 If a workspace has only personal reviews, **Overview** shows no Checks and no practice rows.
 
 The overview withholds figures based on 1 to 4 reviews.
@@ -235,7 +214,7 @@ The page of the review then asks **Is this comment on the work?**
 After **No**, Hephaestus may send the comment again.
 Only the author of the work and workspace admins see this question.
 
-After you [mark a Check incorrect](#correct-a-check), Hephaestus takes back or corrects the comment that rests on it.
+After an admin [corrects or withdraws a Finding](./practice-reviews#correct-a-check), Hephaestus corrects the comment that tells it or takes it back.
 If the comment stays, see [Have a comment removed](#have-a-comment-removed).
 
 On **Overview**, the **Partly delivered** row counts feedback where one copy arrived and another failed or stayed unconfirmed.
@@ -254,36 +233,45 @@ During recovery, the removal waits until an administrator resumes work.
 If a comment that was sent has no button for you as the author, Hephaestus cannot remove it.
 Ask someone who can delete other people's comments in that repository or project to delete it on the work.
 
-## Correct a Check
+## Dispute a Check or a Finding [#correct-a-check]
 
-You can mark Checks from operational reviews.
-Open the Check from the **Checks** or **Findings** tab.
+Everyone who can open the work can dispute an answer or a Finding of its review.
 
-- Select **Mark incorrect** when the Check was wrong when it was made, and give a reason.
-  The Check stays in history and stops supporting new feedback.
-  Hephaestus withdraws only the comments that rest on it.
-- Select **Mark accepted** to remove a Check from the open-problem lists, and give a reason.
-  The outcome does not change, and acceptance does not claim that the developer fixed the work.
+1. Open the review.
+2. Select **Dispute** on the answer or the Finding.
+3. Under **What is wrong?**, choose what does not fit.
+4. Under **Why?**, give your reason, and select **Dispute**.
 
-To reverse a mark, select **Remove mark** and give a reason.
-The Check counts again once its last incorrect mark is gone, and the private feedback it held back can show again.
-Removing the incorrect mark does not bring back a comment on the work.
-The next review decides what to say on the work.
+Everyone who can open the work sees who disputed it and why.
+To take your dispute back, select **Take back**. You can do that until an admin decides.
+Until then, the answer or the Finding counts as before.
 
-The web app cannot remove an older mark from a personal Check. You can still remove it with the API. The person who runs your Hephaestus instance can look up the IDs that the request needs.
+### Decide a dispute
 
-The details of a piece of feedback show the developer's answer, rating and note under **Answer**.
-An answer from before this version does not show there, also when the developer changes it.
-[Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
+A workspace admin who can open the work decides.
 
-### When you cannot mark the Check [#when-you-cannot-mark-the-observation]
+1. Select **Decide** on the dispute.
+2. Choose your decision:
+   - For an answer: correct it, let it stand, or say that the question can be read both ways.
+   - For a Finding: correct its sentence, withdraw it, or let it stand.
+3. Give a **Reason**. Everyone who can read this work can read it.
+4. Select **Save decision**.
 
-You cannot mark a Check from a personal review.
-A mark also does not fit when the Check is right but the words of the feedback are wrong.
-In both cases you cannot take the feedback back in Hephaestus, but there are two other ways:
+A corrected answer takes the place of the old one until the work changes or a later review finds new evidence.
+After you correct or withdraw a Finding, Hephaestus corrects its comment on the work or takes it back.
+If you correct only an answer, its Findings stay unless you withdraw them too.
+
+### When you cannot dispute it [#when-you-cannot-mark-the-observation]
+
+You cannot dispute the answers of work that you cannot open.
+A dispute also does not fit when the Check is right but the words of the feedback are wrong.
+In both cases there are two other ways:
 
 - The developer can select [**Disagree**](./practice-profile.mdx#disagree-with-feedback) on their card and also remove the comment from their work.
 - Someone who can delete other people's comments in that repository or project can delete the comment on the work.
+
+The details of a piece of feedback show the developer's answer, rating and note under **Answer**.
+An answer from before this version does not show there, also when the developer changes it.
 
 Feedback that was withdrawn in an earlier version stays withdrawn, and you cannot restore it.
 

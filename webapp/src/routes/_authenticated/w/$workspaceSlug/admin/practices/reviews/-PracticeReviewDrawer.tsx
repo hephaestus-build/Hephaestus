@@ -192,6 +192,7 @@ export function ReviewLevelRead({
 						workspaceSlug={workspaceSlug}
 						reviewId={reviewId}
 						isAdmin
+						explainClosedWork
 						practiceLink={(slug) => (
 							<Link
 								to="/w/$workspaceSlug/learning/resources/$key"

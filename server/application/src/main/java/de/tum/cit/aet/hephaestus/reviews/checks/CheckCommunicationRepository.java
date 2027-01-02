@@ -18,7 +18,7 @@ public interface CheckCommunicationRepository extends Repository<ReviewCheck, UU
     String SHARED = """
         FROM finding f
         JOIN review_check r ON r.workspace_id=f.workspace_id AND r.id=f.check_id
-        JOIN feedback_plan p ON p.workspace_id=f.workspace_id AND p.finding_id=f.id
+        JOIN feedback_delivery p ON p.workspace_id=f.workspace_id AND p.finding_id=f.id
             AND p.problem_id=f.problem_id AND p.item_id=r.item_id
         WHERE f.workspace_id=:ws AND p.place='WORK'
           AND p.state='SAID' AND p.receipt IS NOT NULL AND p.delivered_at IS NOT NULL

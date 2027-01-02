@@ -23,11 +23,8 @@ export function withheldContentWords(state: ReviewContentState): string | undefi
 	return state === "UNAVAILABLE" ? WITHHELD_CONTENT.UNAVAILABLE : WITHHELD_CONTENT.HIDDEN;
 }
 
-/**
- * What stands for the outcomes of a review whose content the read shows but whose outcome counts it
- * leaves out: staff do not read a person's checks (ADR 0125).
- */
-export const PERSONAL_OUTCOMES = "Checks from personal reviews stay private.";
+/** What stands for the counts of a personal review. Its answers open to everybody who can open the work. */
+export const PERSONAL_OUTCOMES = "Counts leave out personal reviews.";
 
 /** Which calls ran can show what a personal review found. */
 export const PERSONAL_CALLS = "The calls of a personal review stay private.";

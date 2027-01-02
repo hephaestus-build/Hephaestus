@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
 	AccountStatusSchema,
+	AnswerEndSchema,
+	AnswerStatusSchema,
 	FeedbackCopyKindSchema,
+	InconclusiveReasonSchema,
 	IntegrationKindSchema,
+	InterpretationSchema,
 	ReviewKindSchema,
 	ReviewOriginSchema,
 	ReviewRequestReasonSchema,
@@ -14,6 +18,12 @@ import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-stat
 import { FEEDBACK_COPY_KIND_DEFS, KIND_NOUNS } from "@/domain/feedback/feedback-copy-defs";
 import { adapters } from "@/domain/integrations/registry";
 import { ITEM_EVENT_REASON_SENTENCES } from "@/domain/learning/item-event-defs";
+import {
+	ANSWER_ENDS,
+	INCONCLUSIVE_REASONS,
+	INTERPRETATION_LOOK,
+	NO_ANSWER_DEFS,
+} from "@/domain/reviews/check-answer";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	OWN_REVIEW_STATUS_DEFS,
@@ -34,7 +44,11 @@ const REGISTRIES: [
 	schema: { examples: readonly string[] },
 ][] = [
 	["account status", Object.keys(ACCOUNT_STATUS_LABELS), AccountStatusSchema],
+	["answer end", Object.keys(ANSWER_ENDS), AnswerEndSchema],
+	["answer status", ["ANSWERED", ...Object.keys(NO_ANSWER_DEFS)], AnswerStatusSchema],
 	["feedback copy kind", Object.keys(FEEDBACK_COPY_KIND_DEFS), FeedbackCopyKindSchema],
+	["inconclusive reason", Object.keys(INCONCLUSIVE_REASONS), InconclusiveReasonSchema],
+	["interpretation", Object.keys(INTERPRETATION_LOOK), InterpretationSchema],
 	["integration kind", adapters.map(({ provider }) => provider), IntegrationKindSchema],
 	["review kind", Object.keys(PARTIAL_REVIEW_SCOPE), ReviewKindSchema],
 	["review origin", Object.keys(REVIEW_ORIGIN_DEFS), ReviewOriginSchema],

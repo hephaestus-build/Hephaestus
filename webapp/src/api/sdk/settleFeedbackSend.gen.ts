@@ -31,7 +31,7 @@ export const settleFeedbackSend = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

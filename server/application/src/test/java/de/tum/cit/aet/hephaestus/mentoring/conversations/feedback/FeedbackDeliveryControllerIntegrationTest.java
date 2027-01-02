@@ -30,7 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** Who may say over HTTP whether a comment that nobody could confirm is on the work. */
-class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class FeedbackDeliveryControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private WebTestClient client;
 
@@ -138,7 +138,7 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
     private WebTestClient.ResponseSpec remove(long account) {
         return client.put()
                 .uri(
-                        "/workspaces/{slug}/practices/items/{item}/feedback-plan/sends/{key}/removal",
+                        "/workspaces/{slug}/practices/items/{item}/feedback-deliveries/sends/{key}/removal",
                         scenario.workspace().getWorkspaceSlug(),
                         item,
                         "w1")
@@ -149,7 +149,7 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
     private WebTestClient.ResponseSpec settle(long account) {
         return client.put()
                 .uri(
-                        "/workspaces/{slug}/practices/items/{item}/feedback-plan/sends/{key}/posted",
+                        "/workspaces/{slug}/practices/items/{item}/feedback-deliveries/sends/{key}/posted",
                         scenario.workspace().getWorkspaceSlug(),
                         item,
                         "w1")

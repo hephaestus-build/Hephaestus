@@ -909,7 +909,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEmpty();
         assertThat(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
                         .sql("""
-                        SELECT (SELECT COUNT(*) FROM feedback_plan p WHERE p.workspace_id=:ws AND p.item_id=:item)
+                        SELECT (SELECT COUNT(*) FROM feedback_delivery p WHERE p.workspace_id=:ws AND p.item_id=:item)
                           + (SELECT COUNT(*) FROM agent_action a
                              WHERE a.workspace_id=:ws AND a.payload::text LIKE '%' || CAST(:review AS text) || '%')
                         """)

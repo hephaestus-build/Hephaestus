@@ -56,7 +56,7 @@ import tools.jackson.databind.ObjectMapper;
 class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Each table that a session, its plan, a review or a send writes. */
     private static final List<String> WRITTEN = List.of(
-            "session", "item_news_head", "item_news", "feedback_plan", "session_person", "agent_action", "review");
+            "session", "item_news_head", "item_news", "feedback_delivery", "session_person", "agent_action", "review");
 
     @Autowired
     private ReviewIntegrationData data;

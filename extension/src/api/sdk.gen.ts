@@ -496,9 +496,9 @@ import type {
 	GetFeedbackCardData,
 	GetFeedbackCardErrors,
 	GetFeedbackCardResponses,
-	GetFeedbackPlanData,
-	GetFeedbackPlanErrors,
-	GetFeedbackPlanResponses,
+	GetFeedbackDeliveriesData,
+	GetFeedbackDeliveriesErrors,
+	GetFeedbackDeliveriesResponses,
 	GetFigJamBoardData,
 	GetFigJamBoardErrors,
 	GetFigJamBoardResponses,
@@ -11730,10 +11730,14 @@ export const listOwnItemFeedback = <ThrowOnError extends boolean = false>(
  *
  * What is planned, sent or left out on the work itself. What a personal session tells a person in private is not part of it.
  */
-export const getFeedbackPlan = <ThrowOnError extends boolean = false>(
-	options: Options<GetFeedbackPlanData, ThrowOnError>,
-): RequestResult<GetFeedbackPlanResponses, GetFeedbackPlanErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetFeedbackPlanResponses, GetFeedbackPlanErrors, ThrowOnError>({
+export const getFeedbackDeliveries = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackDeliveriesData, ThrowOnError>,
+): RequestResult<GetFeedbackDeliveriesResponses, GetFeedbackDeliveriesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetFeedbackDeliveriesResponses,
+		GetFeedbackDeliveriesErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -11741,7 +11745,7 @@ export const getFeedbackPlan = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan",
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries",
 		...options,
 	});
 
@@ -11765,7 +11769,7 @@ export const settleFeedbackSend = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -11793,7 +11797,7 @@ export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal",
 		...options,
 	});
 

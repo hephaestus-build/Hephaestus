@@ -464,7 +464,7 @@ describe("practice review list routes", () => {
 		const filters = screen.getByRole("group", { name: "Filters" });
 		expect(precedes(sections, scope)).toBe(true);
 		expect(precedes(scope, filters)).toBe(true);
-		within(scope).getByRole("combobox", { name: "Group" });
+		within(scope).getByRole("combobox", { name: "Practice" });
 		within(scope).getByRole("button", { name: new RegExp(`^${date}`, "u") });
 		within(scope).getByRole("button", { name: "Clear scope" });
 		within(filters).getByRole("combobox", { name: own });

@@ -1,9 +1,7 @@
 import type {
-	AnswerEnd,
 	AnswerStatus,
 	AskedCriterion,
 	EarlierAnswer,
-	InconclusiveReason,
 	NotCheckedReason,
 	QuestionCheck,
 	RecordedCheck,
@@ -12,13 +10,18 @@ import type {
 } from "@/api/types.gen";
 import { formatNumber } from "@/lib/numbers";
 
-import { type AnswerOption, type CheckResult, resultDef } from "@/domain/reviews/check-answer";
+import {
+	type AnswerOption,
+	type CheckResult,
+	noAnswer,
+	resultDef,
+} from "@/domain/reviews/check-answer";
 
 const ANSWER_FORMS = { DECISION: "decision", RUBRIC: "rubric", CATEGORY: "category" } as const;
 
 interface Answer {
 	status: AnswerStatus;
-	inconclusiveReason?: InconclusiveReason;
+	inconclusiveReason?: string;
 	optionKey?: string;
 	value?: number;
 	total?: number;
@@ -31,15 +34,9 @@ export function today({ now, versionId, state, statement }: WorkFinding) {
 
 /** What a Check says, in the words of the question that it answers. */
 export function resultOf(criterion: AskedCriterion, answer: Answer): CheckResult {
-	const { status, inconclusiveReason = "NOT_ENOUGH_EVIDENCE", optionKey, value, total } = answer;
-	if (status === "NOT_APPLICABLE") {
-		return { status };
-	}
-	if (status === "INCONCLUSIVE") {
-		return { status, reason: inconclusiveReason };
-	}
+	const { status, inconclusiveReason, optionKey, value, total } = answer;
 	if (status !== "ANSWERED") {
-		return { status: "UNKNOWN" };
+		return noAnswer(status, inconclusiveReason);
 	}
 	if (criterion.form === "MEASUREMENT") {
 		return {
@@ -72,15 +69,9 @@ type WordedAnswer = Pick<
 
 /** What a Check says where only its own words are known, without the options of the question. */
 export function resultOfQuestion(check: WordedAnswer): CheckResult {
-	const { status, inconclusiveReason = "NOT_ENOUGH_EVIDENCE", interpretation } = check;
-	if (status === "NOT_APPLICABLE") {
-		return { status };
-	}
-	if (status === "INCONCLUSIVE") {
-		return { status, reason: inconclusiveReason };
-	}
+	const { status, inconclusiveReason, interpretation } = check;
 	if (status !== "ANSWERED") {
-		return { status: "UNKNOWN" };
+		return noAnswer(status, inconclusiveReason);
 	}
 	const { value, total: of, unit = "", answer: label = "" } = check;
 	return {
@@ -136,14 +127,6 @@ export function placeOf(evidence: WorkEvidence): string {
 		? `${place}, line ${startLine}`
 		: `${place}, lines ${startLine}–${endLine}`;
 }
-
-/** Why an answer no longer counts. */
-export const ANSWER_ENDS: Record<AnswerEnd, string> = {
-	REPLACED: "A later review answered this again.",
-	CORRECTED: "This answer was corrected later.",
-	SUBJECT_CHANGED: "The work changed after this answer, so the answer no longer counts.",
-	NO_LONGER_ASKED: "This question is no longer asked, so the answer no longer counts.",
-};
 
 const NOT_CHECKED: Record<NotCheckedReason, string> = {
 	NOT_SELECTED: "not chosen for this review",

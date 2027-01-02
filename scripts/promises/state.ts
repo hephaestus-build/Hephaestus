@@ -1132,7 +1132,7 @@ export async function planned(comment: PlannedComment): Promise<number> {
 			[problemId],
 		);
 		await ask(
-			`INSERT INTO feedback_plan_problem (item_id, workspace_id, problem_id, state, version, revision, finding_version_id,
+			`INSERT INTO feedback_delivery_problem (item_id, workspace_id, problem_id, state, version, revision, finding_version_id,
 				review_id, said_at, severity, places, names)
 			SELECT h.item_id, h.workspace_id, v.finding_id, 'OPEN', 1, h.revision, v.id, v.review_id, v.recorded_at, v.severity,
 				'{}', '{}'
@@ -1141,7 +1141,7 @@ export async function planned(comment: PlannedComment): Promise<number> {
 			[itemId, problemId],
 		);
 		await ask(
-			`INSERT INTO feedback_plan (item_id, workspace_id, problem_id, person, account_id, place, state, owes, took_back,
+			`INSERT INTO feedback_delivery (item_id, workspace_id, problem_id, person, account_id, place, state, owes, took_back,
 				unsure, elsewhere)
 			VALUES ($1, $2, $3, $4::bigint::text, $4::bigint, 'WORK', 'PLANNED', false, false, false, false)
 			ON CONFLICT DO NOTHING`,

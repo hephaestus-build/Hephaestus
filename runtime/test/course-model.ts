@@ -162,8 +162,8 @@ function say(
 
 /** What the recorded reviewer meant. Every other text in the discussion asks for nothing. */
 const verdicts = [
-	{ text: "Raise it to 100.", clarity: "clear", tone: "about_the_code" },
-	{ text: "Fix this.", clarity: "unclear", tone: "order" },
+	{ text: "Raise it to 100.", clarity: "problem", tone: "about_the_code" },
+	{ text: "Fix this.", clarity: "only_wrong", tone: "order" },
 ];
 
 /** Answers each question of a request with criteria from the words of its comment. */
@@ -191,12 +191,12 @@ function answers(prompt: string) {
 					return { subject, question, applies: false, because: "It asks for nothing." };
 				}
 				const option = question === "comment-clarity" ? verdict.clarity : verdict.tone;
-				const findings = option === "unclear" ? [subject] : [];
+				const findings = option === "only_wrong" ? [subject] : [];
 				return { subject, question, applies: true, option, quotes, findings };
 			}),
 		),
 		findings: about.flatMap(({ subject, verdict, quotes }) =>
-			verdict?.clarity === "unclear"
+			verdict?.clarity === "only_wrong"
 				? [
 						{
 							n: subject,

@@ -212,7 +212,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         assertThat(file.path("planSteps")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
         assertThat(file.path("feedbackReceived").path(0).propertyNames())
-                .containsExactly("workspace", "findingId", "place", "deliveredAt", "withdrawn", "erasurePending");
+                .containsExactly("workspace", "findingId", "place", "deliveredAt", "withdrawn");
         assertThat(file.path("feedbackResponses").path(0).propertyNames())
                 .containsSubsequence("workspace", "findingIds", "resolution", "comment", "createdAt");
         assertThat(file.path("workspaceMemberships"))
@@ -334,7 +334,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         if (file.has("aiChoice")) fields(file.path("aiChoice"), "aiChoice updatedAt wordingVersion?");
         fields(file.path("notificationPreferences"), "workspaceAlerts");
         fields(file.path("passkeys"), "label createdAt? lastUsedAt?");
-        fields(file.path("feedbackReceived"), "workspace findingId place deliveredAt withdrawn erasurePending");
+        fields(file.path("feedbackReceived"), "workspace findingId place deliveredAt withdrawn");
         fields(
                 file.path("feedbackResponses"),
                 "workspace recurringFeedbackId? findingIds resolution? usefulness? comment? adminsMayRead createdAt");

@@ -484,7 +484,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private static ReviewCompletion completion() {
         var now = Instant.now();
-        return new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now);
+        return new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true);
     }
 
     /** Another running review of the same work, with no practice. */

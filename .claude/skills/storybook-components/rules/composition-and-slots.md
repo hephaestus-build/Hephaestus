@@ -109,7 +109,7 @@ component. `React.ComponentProps<"div">` (or of the primitive being wrapped), mi
 is the type. Exempt from the two-call-site rule.
 
 **Scope.** `webapp/src/components/ui/**`, plus the shared atoms in `webapp/src/components/patterns/`
-and `webapp/src/components/practice-vocabulary/`. **Not** page shells — the rule is deliberately
+and `webapp/src/domain/`. **Not** page shells — the rule is deliberately
 narrow, and most of the tree sits outside it. Carbon, the source, says
 
 *"Where possible, the following
@@ -132,7 +132,7 @@ Copy `webapp/src/components/patterns/status/StatusBadge.tsx`.
 
 The kit has no `timeline`, no `stepper`, and no `data-table`.
 None is worth a dependency.
-Build a rail of steps with spans and borders. See `webapp/src/components/practice-vocabulary/FeedbackWorkTimeline.tsx`.
+Build a rail of steps with spans and borders. See `webapp/src/domain/feedback/FeedbackWorkTimeline.tsx`.
 
 `webapp/src/components/ui/` is our primitive layer (ADR 0171), not a registry install.
 Fix a defect there once, with its story, rather than at each call site.

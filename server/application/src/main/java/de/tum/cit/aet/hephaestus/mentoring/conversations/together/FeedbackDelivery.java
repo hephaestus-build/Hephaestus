@@ -18,10 +18,10 @@ import org.jspecify.annotations.Nullable;
 
 /** One line of an item's feedback plan: one problem, told to one person in one place, and how far that is. */
 @Entity
-@Table(name = "feedback_plan", indexes = @Index(name = "idx_feedback_plan_account", columnList = "account_id"))
+@Table(name = "feedback_delivery", indexes = @Index(name = "idx_feedback_delivery_account", columnList = "account_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class PlanEntry {
+class FeedbackDelivery {
     @Embeddable
     record Id(
             @Column(name = "item_id", nullable = false) long itemId,
@@ -93,7 +93,7 @@ class PlanEntry {
     @Column(name = "because", length = 16)
     private Entry.@Nullable Because because;
 
-    PlanEntry(long workspaceId, long itemId, EntryKey key) {
+    FeedbackDelivery(long workspaceId, long itemId, EntryKey key) {
         this.id = new Id(itemId, key.problem(), key.person(), key.place());
         this.accountId = People.account(key.person());
         this.workspaceId = workspaceId;

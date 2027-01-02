@@ -237,6 +237,11 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long spaceTrail = auditRow(spaceId);
         long teamTrail = auditRow(team.getId());
         var databaseOwner = PostgreSQLTestContainer.ownerJdbc();
+        for (long workspace : List.of(spaceId, team.getId()))
+            databaseOwner.update(
+                    "INSERT INTO learning_settings(workspace_id,catalog_installed_at) VALUES (?,now())"
+                            + " ON CONFLICT (workspace_id) DO NOTHING",
+                    workspace);
 
         personDataService.eraseForAccount(ownerId);
 

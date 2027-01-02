@@ -1,6 +1,6 @@
 # Grading instrument — Storybook + component API
 
-Scope: `webapp/src/areas/**`, `webapp/src/components/**` and their colocated `*.stories.tsx`. **Grade a diff, not the repo.**
+Scope: `webapp/src/modules/**`, `webapp/src/components/**` and their colocated `*.stories.tsx`. **Grade a diff, not the repo.**
 
 **Calibration contract.** A file that renders correctly, is formatted, passes `vp run check`, has a
 story per variant and a green a11y panel scores **C**. C is the floor for competent work, not a
@@ -30,14 +30,14 @@ ratio is evidence about a band, not a defect count.
   The screen has exactly one `switch`.
 
 ```
-git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/areas/**/*.tsx' 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
-grep -rnE "^\s+\w+\??: boolean;" webapp/src/areas webapp/src/components --include="*.tsx" | grep -v stories
+git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/modules/**/*.tsx' 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
+grep -rnE "^\s+\w+\??: boolean;" webapp/src/modules webapp/src/components --include="*.tsx" | grep -v stories
 ```
 Then ask of each hit: *how many of the 2^n combinations does the render actually distinguish?*
 
 A list shell whose toolbar renders through every branch legitimately takes the triple. Exemplar:
-`webapp/src/areas/reviews/runs/admin/review-states.ts`, whose `ReviewSectionState` is a
-discriminated union over the states a section can be in rather than parallel flags.
+`PanelState` in `webapp/src/lib/panel-state.ts` is a discriminated union over the states a region can be in
+rather than parallel flags.
 
 ## Dimension 2 — Composition: was the cheap rung tried before the expensive one?
 
@@ -56,7 +56,7 @@ discriminated union over the states a section can be in rather than parallel fla
   These args belong to the main component.
   Thus, a part needing its own controls deliberately stayed a prop.
 
-Detection: `grep -rn "createContext" webapp/src/areas webapp/src/components` — for each, name the common ancestor. If one
+Detection: `grep -rn "createContext" webapp/src/modules webapp/src/components` — for each, name the common ancestor. If one
 exists and renders both consumers, it is D. The opposite failure is a role flag drilled through
 several components to reach one leaf. The practice profile route shows the fix: it renders
 `TraceRefusalAlert` with its `RefusalFixLink` and passes the alert down as a node.
@@ -104,13 +104,12 @@ is not a gap** — a component whose prop is one domain object has nothing explo
 **Anti-criterion — the swallowed spy.** A stateful wrapper that *overrides* a callback from `args` makes
 the `fn()` in `meta.args` unreachable: never assertable, Actions panel permanently empty, file looks well
 instrumented. Detection: for each `fn()` in `meta.args`, grep for a JSX attribute of the same name that
-is **not** `{...args}`. `webapp/src/areas/learning/material/admin/PracticeGuideEditor.stories.tsx`
+is **not** `{...args}`. `webapp/src/modules/learning/entry/EntryTextEditor.stories.tsx`
 is the shape that survives: spread `{...args}`, call the spy, patch only the props the wrapper holds state for.
 
 ## Dimension 5 — Which states does the file actually show?
 
-- **D** — One story, no play, for a component with branches
-  (`webapp/src/areas/mentoring/conversations/Greeting.stories.tsx` is the shape).
+- **D** — One story, no play, for a component with branches.
 - **C** — Default + each `variant` enum value.
 - **B** — C plus every branch of the component's own state union.
   Also the two content edges that can break layout: longest realistic string and empty collection.

@@ -25,9 +25,9 @@ connection_webhook_registration
 consent_decision
 emergency_access
 evidence
-feedback_plan
-feedback_plan_ended_session
-feedback_plan_problem
+feedback_delivery
+feedback_delivery_ended_session
+feedback_delivery_problem
 feedback_preference
 feedback_response
 figma.file

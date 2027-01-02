@@ -67,7 +67,7 @@ export const Default = meta.story({
 		const help = canvas.getByRole("button", { name: "What happens if I disagree?" });
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(help);
-		await expect(canvas.getByText(/Everyone who can read the Review/u)).toBeVisible();
+		await expect(canvas.getByText(/Everyone who can open this work/u)).toBeVisible();
 		await expect(canvas.getByText(/does not repeat a point/u)).toBeVisible();
 		await expect(canvas.getByText(/unless something else closed it/u)).toBeVisible();
 		await userEvent.keyboard("{Enter}");

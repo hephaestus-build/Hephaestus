@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 public class ErasedPlanWords {
     private final ItemNumberRepository numbers;
-    private final PlanProblemRepository problems;
+    private final FeedbackDeliveryProblemRepository problems;
     private final OwnerScope owners;
 
     @Transactional(propagation = Propagation.MANDATORY)

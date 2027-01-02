@@ -110,9 +110,9 @@ public class CommentRemovals {
     @Transactional
     public boolean save(long workspaceId, long itemId, String key, List<EntryKey> covers) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
-        List<PlanEntry> held = new ArrayList<>();
+        List<FeedbackDelivery> held = new ArrayList<>();
         for (EntryKey cover : covers) {
-            PlanEntry entry = step.entries.get(cover);
+            FeedbackDelivery entry = step.entries.get(cover);
             if (entry == null || entry.getState() != Entry.State.SAID) return false;
             held.add(entry);
         }
@@ -156,15 +156,15 @@ public class CommentRemovals {
                         || intent.getBy().equals(Sessions.ERASURE));
         if (tried) return false;
         Map<String, String> receipts = receipts(workspaceId, itemId);
-        List<PlanEntry> held = new ArrayList<>();
+        List<FeedbackDelivery> held = new ArrayList<>();
         read(workspaceId, itemId).told().forEach((cover, told) -> {
-            PlanEntry entry = step.entries.get(cover);
+            FeedbackDelivery entry = step.entries.get(cover);
             if (entry == null || !receipt.equals(receipts.get(told))) return;
             if (entry.getState() == Entry.State.SAYING)
                 throw new ConcurrencyFailureException("A send changes the comment now");
             if (entry.getState() == Entry.State.SAID) held.add(entry);
         });
-        List<EntryKey> covers = held.stream().map(PlanEntry::key).toList();
+        List<EntryKey> covers = held.stream().map(FeedbackDelivery::key).toList();
         intentRows.save(new SendIntent(
                 workspaceId,
                 itemId,

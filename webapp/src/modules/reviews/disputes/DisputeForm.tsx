@@ -2,8 +2,9 @@ import { useState } from "react";
 
 import type { DisputeAbout } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import { hasText } from "@/lib/text";
 
 import { Choices } from "./Choices";
@@ -62,6 +63,7 @@ export function DisputeForm({
 					maxLength={REASON_MAX_LENGTH}
 					disabled={pending}
 				/>
+				<FieldDescription>{WORK_READERS_SEE_REASON}</FieldDescription>
 			</Field>
 			<div className="flex flex-wrap justify-end gap-2">
 				<Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>

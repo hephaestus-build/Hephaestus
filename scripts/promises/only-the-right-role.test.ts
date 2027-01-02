@@ -13,7 +13,7 @@ const HERE = "/workspaces/{workspaceSlug}";
 /**
  * What a member may change in a workspace: their own conversation, reviews, answers and settings, and the work of their team.
  * Only the author of the work may say whether a comment is posted. The requests here name no work, so the server test
- * `FeedbackPlanControllerIntegrationTest` proves the refusal of another member.
+ * `FeedbackDeliveryControllerIntegrationTest` proves the refusal of another member.
  */
 const MEMBER_MAY = [
 	`DELETE ${HERE}/conversation`,
@@ -38,8 +38,8 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
-	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
-	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal`,
+	`PUT ${HERE}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted`,
+	`PUT ${HERE}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal`,
 	`PUT ${HERE}/slack/me/direct-messages`,
 ];
 

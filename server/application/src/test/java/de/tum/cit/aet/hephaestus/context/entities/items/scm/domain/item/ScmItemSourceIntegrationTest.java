@@ -2105,7 +2105,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             StoredWorkFixtures.closes(workspace, StoredWorkFixtures.mirrorId(change), issue.id());
         long issueItem = StoredWorkFixtures.selected(workspace, issue.id()).itemId();
         WorkspaceTestFixtures.inWorkspace(
-                WorkspaceTestFixtures.monitorJdbc(),
+                PostgreSQLTestContainer.ownerJdbc(),
                 workspace,
                 rows -> rows.update("""
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,type,to_item_id,from_version,origin)

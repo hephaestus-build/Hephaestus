@@ -11,7 +11,7 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
-	FeedbackPlan,
+	FeedbackDeliveries,
 	InstanceTools,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -86,8 +86,8 @@ export const handlers = [
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
 
-	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-plan", () =>
-		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
+	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-deliveries", () =>
+		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackDeliveries),
 	),
 	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),

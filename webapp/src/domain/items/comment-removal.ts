@@ -13,7 +13,7 @@ export const REMOVE_COMMENT_CHOICE = {
 
 export const REMOVE_COMMENTS_CONFIRMATION = {
 	title: "Disagree and remove the comments?",
-	description: `This permanently removes all comments for this feedback. Others can see the removal. Everyone who can read a Review behind this feedback can see that you disagreed. ${WHAT_STAYS}`,
+	description: `This permanently removes all comments for this feedback. Others can see the removal. Everyone who can open the work behind this feedback sees that you disagreed. ${WHAT_STAYS}`,
 	confirmLabel,
 } as const;
 

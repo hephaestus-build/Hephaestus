@@ -70,7 +70,7 @@ class FeedbackQueryRepository {
 
     private final JdbcClient jdbc;
 
-    Optional<Message> message(long ws, UUID id) {
+    public Optional<Message> message(long ws, UUID id) {
         return jdbc.sql(MESSAGES + " AND v.id=:id" + NEWEST)
                 .param("ws", ws)
                 .param("id", id)
@@ -78,7 +78,7 @@ class FeedbackQueryRepository {
                 .optional();
     }
 
-    List<Message> ofReview(long ws, UUID review) {
+    public List<Message> ofReview(long ws, UUID review) {
         return jdbc.sql(MESSAGES + " AND r.id=:review" + NEWEST)
                 .param("ws", ws)
                 .param("review", review)
@@ -86,7 +86,7 @@ class FeedbackQueryRepository {
                 .list();
     }
 
-    List<Message> page(long ws, String filter, Pageable pageable) {
+    public List<Message> page(long ws, String filter, Pageable pageable) {
         return jdbc.sql(FILTERED + """
                 SELECT f.* FROM filtered f CROSS JOIN requested
                 ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.delivered_at END ASC,
@@ -102,11 +102,11 @@ class FeedbackQueryRepository {
                 .list();
     }
 
-    long countMatching(long ws, String filter) {
+    public long countMatching(long ws, String filter) {
         return countsByKind(ws, filter).stream().mapToLong(KindCount::count).sum();
     }
 
-    List<KindCount> countsByKind(long ws, String filter) {
+    public List<KindCount> countsByKind(long ws, String filter) {
         return jdbc.sql(FILTERED + "SELECT f.item_kind,count(*) FROM filtered f GROUP BY f.item_kind")
                 .param("ws", ws)
                 .param("filter", filter)

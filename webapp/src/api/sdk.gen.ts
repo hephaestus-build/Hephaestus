@@ -183,7 +183,7 @@ export { getEmailStatus } from "./sdk/getEmailStatus.gen";
 export { getEvaluationTraceCall } from "./sdk/getEvaluationTraceCall.gen";
 export { getEvidence } from "./sdk/getEvidence.gen";
 export { getFeedbackCard } from "./sdk/getFeedbackCard.gen";
-export { getFeedbackPlan } from "./sdk/getFeedbackPlan.gen";
+export { getFeedbackDeliveries } from "./sdk/getFeedbackDeliveries.gen";
 export { getFigJamBoard } from "./sdk/getFigJamBoard.gen";
 export { getFigJamInsights } from "./sdk/getFigJamInsights.gen";
 export { getFigmaFile } from "./sdk/getFigmaFile.gen";

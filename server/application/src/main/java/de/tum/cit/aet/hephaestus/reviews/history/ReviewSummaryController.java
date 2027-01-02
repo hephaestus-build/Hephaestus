@@ -109,6 +109,7 @@ public class ReviewSummaryController {
                 OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), pageable)));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/tab-counts")
     @Operation(
             operationId = "getReviewTabCounts",

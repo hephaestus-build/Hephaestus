@@ -52,7 +52,7 @@ erDiagram
 
     Account["Account · Accounts"]
     Item["Item · Context entities"]
-    PracticeVersion["PracticeVersion · Learning"]
+    LearningEntryVersion["LearningEntryVersion · Tables without an entity"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
@@ -60,7 +60,7 @@ erDiagram
     Account ||--o{ CaseExpectation : has
     EvaluationCase ||--o{ CaseExpectation : has
     Account ||--o{ CaseExpectation : references
-    PracticeVersion ||--o{ CaseExpectation : references
+    LearningEntryVersion ||--o{ CaseExpectation : references
     Workspace ||--o{ CaseExpectation : has
     Account ||--o{ EvaluationCase : has
     Item ||--o{ EvaluationCase : has
@@ -77,5 +77,5 @@ erDiagram
 
     class Account referenceEntity
     class Item referenceEntity
-    class PracticeVersion referenceEntity
+    class LearningEntryVersion referenceEntity
     class Workspace referenceEntity

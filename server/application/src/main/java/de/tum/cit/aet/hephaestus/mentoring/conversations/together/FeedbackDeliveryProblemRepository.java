@@ -14,21 +14,21 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
-interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> {
+interface FeedbackDeliveryProblemRepository extends Repository<FeedbackDeliveryProblem, FeedbackDeliveryProblem.Id> {
     @Transactional
-    PlanProblem save(PlanProblem problem);
+    FeedbackDeliveryProblem save(FeedbackDeliveryProblem problem);
 
     @Query("""
-            SELECT p FROM PlanProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
+            SELECT p FROM FeedbackDeliveryProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
             ORDER BY p.id.problemId
             """)
-    List<PlanProblem> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    List<FeedbackDeliveryProblem> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Clears what the row copied out of statements. The rest of the row stays. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            UPDATE feedback_plan_problem SET places = '{}', names = '{}'
+            UPDATE feedback_delivery_problem SET places = '{}', names = '{}'
             WHERE workspace_id = :workspaceId AND item_id = ANY(CAST(:itemIds AS bigint[]))
               AND problem_id = ANY(CAST(:problemIds AS uuid[])) AND (places <> '{}' OR names <> '{}')
             """)
@@ -54,7 +54,7 @@ interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> 
     @Query("""
             SELECT p.id.problemId AS id, p.state AS state, p.version AS version, p.revision AS revision,
                 p.severity AS severity, p.places AS places, p.names AS names
-            FROM PlanProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
+            FROM FeedbackDeliveryProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
             ORDER BY p.id.problemId
             """)
     List<Values> values(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
@@ -62,7 +62,7 @@ interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> 
     @Query("""
             SELECT p.id.problemId AS finding, p.findingVersionId AS version, p.reviewId AS review, p.saidAt AS saidAt,
                 p.revision AS revision, p.severity AS severity, p.state AS state
-            FROM PlanProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
+            FROM FeedbackDeliveryProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
               AND p.id.problemId IN :findings
             """)
     List<Newest> newest(

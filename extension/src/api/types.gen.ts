@@ -2522,6 +2522,10 @@ export type CreateLlmModelRequest = {
 	 */
 	enabled?: boolean;
 	/**
+	 * The most input tokens that the provider charges for one image; omit for a model that reads no images
+	 */
+	imageTokens?: number;
+	/**
 	 * Maximum output tokens
 	 */
 	maxOutputTokens?: number;
@@ -2659,6 +2663,10 @@ export type CreateWorkspaceLlmModelRequest = {
 	 * Whether the model is active (default false)
 	 */
 	enabled?: boolean;
+	/**
+	 * The most input tokens that the provider charges for one image; omit for a model that reads no images
+	 */
+	imageTokens?: number;
 	/**
 	 * Maximum output tokens
 	 */
@@ -3773,6 +3781,62 @@ export type FeedbackDecisionReason =
 	| "INAPPROPRIATE_LOCATION"
 	| "OTHER";
 
+/**
+ * What Hephaestus plans to say on a piece of work, and what it said there.
+ */
+export type FeedbackDeliveries = {
+	/**
+	 * Whether you can say if a comment that nobody could confirm is on the work
+	 */
+	canDecide: boolean;
+	entries: Array<FeedbackDelivery>;
+	/**
+	 * It grows with each piece of news about the work
+	 */
+	n: number;
+};
+
+export type FeedbackDelivery = {
+	/**
+	 * The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment
+	 */
+	commentKey?: string;
+	/**
+	 * When they said it
+	 */
+	decidedAt?: string;
+	/**
+	 * Who said last whether an unconfirmed comment is on the work
+	 */
+	decidedBy?: string;
+	/**
+	 * The account of the person whom the feedback is for. Absent for a tool account that no person has claimed
+	 */
+	person?: number;
+	problemId: string;
+	/**
+	 * Why Hephaestus did not say it, or did not say it yet
+	 */
+	reason?: string;
+	/**
+	 * What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove
+	 */
+	removal?: FeedbackDeliveryRemoval;
+	/**
+	 * The key of the comment that Hephaestus sends now or that nobody could confirm
+	 */
+	sendKey?: string;
+	state: FeedbackDeliveryState;
+	/**
+	 * Whether nobody could confirm that the comment is on the work
+	 */
+	unsure: boolean;
+};
+
+export type FeedbackDeliveryRemoval = "AVAILABLE" | "ASKED" | "HELD" | "FAILED" | "REMOVED";
+
+export type FeedbackDeliveryState = "PLANNED" | "SAYING" | "SAID" | "CLOSED";
+
 export type FeedbackDestination = "ON_WORK" | "PRACTICE_PAGE" | "CONVERSATION";
 
 export type FeedbackDestinationCount = {
@@ -3827,62 +3891,6 @@ export type FeedbackOfChecksState =
 	| "REJECTED"
 	| "REPLACED"
 	| "FAILED";
-
-/**
- * What Hephaestus plans to say on a piece of work, and what it said there.
- */
-export type FeedbackPlan = {
-	/**
-	 * Whether you can say if a comment that nobody could confirm is on the work
-	 */
-	canDecide: boolean;
-	entries: Array<FeedbackPlanEntry>;
-	/**
-	 * The number of the plan. It grows with each piece of news
-	 */
-	n: number;
-};
-
-export type FeedbackPlanEntry = {
-	/**
-	 * The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment
-	 */
-	commentKey?: string;
-	/**
-	 * When they said it
-	 */
-	decidedAt?: string;
-	/**
-	 * Who said last whether an unconfirmed comment is on the work
-	 */
-	decidedBy?: string;
-	/**
-	 * The account of the person whom the feedback is for. Absent for a tool account that no person has claimed
-	 */
-	person?: number;
-	problemId: string;
-	/**
-	 * Why Hephaestus did not say it, or did not say it yet
-	 */
-	reason?: string;
-	/**
-	 * What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove
-	 */
-	removal?: FeedbackPlanRemoval;
-	/**
-	 * The key of the comment that Hephaestus sends now or that nobody could confirm
-	 */
-	sendKey?: string;
-	state: FeedbackPlanEntryState;
-	/**
-	 * Whether nobody could confirm that the comment is on the work
-	 */
-	unsure: boolean;
-};
-
-export type FeedbackPlanEntryState = "PLANNED" | "SAYING" | "SAID" | "CLOSED";
-
-export type FeedbackPlanRemoval = "AVAILABLE" | "ASKED" | "HELD" | "FAILED" | "REMOVED";
 
 export type FeedbackPreference = {
 	id: string;
@@ -6306,7 +6314,7 @@ export type LinkedProvider = {
 	type?: string;
 };
 
-export type LlmApiProtocol = "anthropic-messages" | "openai-completions" | "openai-responses";
+export type LlmApiProtocol = "openai-completions";
 
 export type LlmAuthMode = "BEARER" | "API_KEY";
 
@@ -6553,6 +6561,10 @@ export type LlmModel = {
 	 * Model id
 	 */
 	id: number;
+	/**
+	 * The most input tokens that the provider charges for one image; null for a model that gets no images
+	 */
+	imageTokens?: number;
 	/**
 	 * Token limits the model runs with, each with its source
 	 */
@@ -11856,6 +11868,10 @@ export type UpdateLlmModelRequest = {
 	 */
 	clearDataHandling?: boolean;
 	/**
+	 * True clears the image tokens, so the model gets no images
+	 */
+	clearImageTokens?: boolean;
+	/**
 	 * True clears the admin's maximum output, so the provider's value applies
 	 */
 	clearMaxOutputTokens?: boolean;
@@ -11879,6 +11895,10 @@ export type UpdateLlmModelRequest = {
 	 * Active toggle (off = existing settings stop working)
 	 */
 	enabled?: boolean;
+	/**
+	 * The most input tokens that the provider charges for one image
+	 */
+	imageTokens?: number;
 	/**
 	 * Maximum output tokens
 	 */
@@ -12078,6 +12098,10 @@ export type UpdateWorkspaceLlmModelRequest = {
 	 */
 	clearDataHandling?: boolean;
 	/**
+	 * True clears the image tokens, so the model gets no images
+	 */
+	clearImageTokens?: boolean;
+	/**
 	 * True clears the admin's maximum output, so the provider's value applies
 	 */
 	clearMaxOutputTokens?: boolean;
@@ -12101,6 +12125,10 @@ export type UpdateWorkspaceLlmModelRequest = {
 	 * Active toggle
 	 */
 	enabled?: boolean;
+	/**
+	 * The most input tokens that the provider charges for one image
+	 */
+	imageTokens?: number;
 	/**
 	 * Maximum output tokens
 	 */
@@ -13635,6 +13663,10 @@ export type WorkspaceLlmModel = {
 	 * Model id
 	 */
 	id: number;
+	/**
+	 * The most input tokens that the provider charges for one image; null for a model that gets no images
+	 */
+	imageTokens?: number;
 	/**
 	 * Token limits the model runs with, each with its source
 	 */
@@ -30800,7 +30832,7 @@ export type ListOwnItemFeedbackResponses = {
 export type ListOwnItemFeedbackResponse =
 	ListOwnItemFeedbackResponses[keyof ListOwnItemFeedbackResponses];
 
-export type GetFeedbackPlanData = {
+export type GetFeedbackDeliveriesData = {
 	body?: never;
 	path: {
 		/**
@@ -30810,10 +30842,10 @@ export type GetFeedbackPlanData = {
 		itemId: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan";
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries";
 };
 
-export type GetFeedbackPlanErrors = {
+export type GetFeedbackDeliveriesErrors = {
 	/**
 	 * You are neither the author of the work nor an admin of the workspace
 	 */
@@ -30832,16 +30864,18 @@ export type GetFeedbackPlanErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type GetFeedbackPlanError = GetFeedbackPlanErrors[keyof GetFeedbackPlanErrors];
+export type GetFeedbackDeliveriesError =
+	GetFeedbackDeliveriesErrors[keyof GetFeedbackDeliveriesErrors];
 
-export type GetFeedbackPlanResponses = {
+export type GetFeedbackDeliveriesResponses = {
 	/**
-	 * The plan
+	 * The feedback on the work
 	 */
-	200: FeedbackPlan;
+	200: FeedbackDeliveries;
 };
 
-export type GetFeedbackPlanResponse = GetFeedbackPlanResponses[keyof GetFeedbackPlanResponses];
+export type GetFeedbackDeliveriesResponse =
+	GetFeedbackDeliveriesResponses[keyof GetFeedbackDeliveriesResponses];
 
 export type SettleFeedbackSendData = {
 	body: SettleFeedbackSendRequest;
@@ -30854,7 +30888,7 @@ export type SettleFeedbackSendData = {
 		sendKey: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted";
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted";
 };
 
 export type SettleFeedbackSendErrors = {
@@ -30880,9 +30914,9 @@ export type SettleFeedbackSendError = SettleFeedbackSendErrors[keyof SettleFeedb
 
 export type SettleFeedbackSendResponses = {
 	/**
-	 * The plan after your answer
+	 * The feedback after your answer
 	 */
-	200: FeedbackPlan;
+	200: FeedbackDeliveries;
 };
 
 export type SettleFeedbackSendResponse =
@@ -30899,7 +30933,7 @@ export type RemoveFeedbackCommentData = {
 		sendKey: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal";
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal";
 };
 
 export type RemoveFeedbackCommentErrors = {
@@ -30930,9 +30964,9 @@ export type RemoveFeedbackCommentError =
 
 export type RemoveFeedbackCommentResponses = {
 	/**
-	 * The plan after your request
+	 * The feedback after your request
 	 */
-	200: FeedbackPlan;
+	200: FeedbackDeliveries;
 };
 
 export type RemoveFeedbackCommentResponse =

@@ -8,11 +8,11 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** What Hephaestus plans to say on a piece of work, and what it said there. */
-@Schema(name = "FeedbackPlan")
-public record FeedbackPlanDTO(
+@Schema(name = "FeedbackDeliveries")
+public record FeedbackDeliveriesDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The number of the plan. It grows with each piece of news")
+                description = "It grows with each piece of news about the work")
         long n,
 
         @NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -22,7 +22,7 @@ public record FeedbackPlanDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "Whether you can say if a comment that nobody could confirm is on the work")
         boolean canDecide) {
-    @Schema(name = "FeedbackPlanEntry")
+    @Schema(name = "FeedbackDelivery")
     public record Entry(
             @NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             UUID problemId,
@@ -69,7 +69,7 @@ public record FeedbackPlanDTO(
                                     + " Absent when there is no comment that Hephaestus can remove")
             Removal removal) {}
 
-    @Schema(name = "FeedbackPlanRemoval")
+    @Schema(name = "FeedbackDeliveryRemoval")
     public enum Removal {
         /** The author can ask for it. */
         AVAILABLE,
@@ -82,7 +82,7 @@ public record FeedbackPlanDTO(
         REMOVED
     }
 
-    @Schema(name = "FeedbackPlanEntryState")
+    @Schema(name = "FeedbackDeliveryState")
     public enum State {
         PLANNED,
         SAYING,

@@ -12,9 +12,11 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @ConditionalOnServerRole
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 class ItemQuestions {
     private final JdbcClient jdbc;
@@ -26,7 +28,7 @@ class ItemQuestions {
         AND NOT EXISTS (
         """ + AnswerPeople.CHECK_LEAVES + ")";
 
-    Map<UUID, ReviewCheckCountsDTO> counts(long workspace, Collection<UUID> reviews) {
+    public Map<UUID, ReviewCheckCountsDTO> counts(long workspace, Collection<UUID> reviews) {
         return jdbc
                 .sql("""
                 SELECT c.review_id,
@@ -61,7 +63,7 @@ class ItemQuestions {
     }
 
     /** Count answers separately from omissions. A question can have several of each on the same item. */
-    List<ItemReviews.Question> of(long workspace, long item, Set<UUID> reviews) {
+    public List<ItemReviews.Question> of(long workspace, long item, Set<UUID> reviews) {
         return jdbc.sql("""
                 SELECT g.review_id,k.workflow_key,g.workflow_version_id,q.question,
                     a.answered,a.not_applicable,a.inconclusive,

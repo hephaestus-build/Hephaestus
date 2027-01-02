@@ -1354,6 +1354,15 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.board_accepts_feedback(p_workspace bigint, p_review uuid, silent boolean) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.review r
+        WHERE r.id = p_review AND r.workspace_id = p_workspace AND r.audience = 'BOARD'
+          AND (r.admitted_at IS NOT NULL OR silent))
+$$;
+REVOKE ALL ON FUNCTION public.board_accepts_feedback(bigint, uuid, boolean) FROM PUBLIC, hephaestus_app;
+GRANT EXECUTE ON FUNCTION public.board_accepts_feedback(bigint, uuid, boolean) TO hephaestus_app;
+
 CREATE FUNCTION public.admit_review_feedback() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -1362,10 +1371,7 @@ BEGIN
         RAISE EXCEPTION 'the feedback record of a board that ended never changes' USING ERRCODE = '23514';
     END IF;
     IF NEW.audience = 'BOARD' THEN
-        PERFORM 1 FROM public.review r
-            WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id AND r.audience = 'BOARD'
-            AND (r.admitted_at IS NOT NULL OR NEW.state = 'SILENT');
-        IF NOT FOUND THEN
+        IF NOT public.board_accepts_feedback(NEW.workspace_id, NEW.review_id, NEW.state = 'SILENT') THEN
             RAISE EXCEPTION 'a board has a feedback record only for its own review, and feedback only after a run answered' USING ERRCODE = '23514';
         END IF;
     END IF;
@@ -1514,6 +1520,20 @@ CREATE FUNCTION public.account_in_current_organization(p_account bigint, require
 $$;
 REVOKE ALL ON FUNCTION public.account_in_current_organization(bigint,boolean) FROM PUBLIC, hephaestus_app;
 
+CREATE FUNCTION public.sweep_admitted(rule text, subject_id bigint, other_id bigint) RETURNS boolean
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    -- Hash the supplied and expected MACs before comparing their bytes.
+    SELECT EXISTS (
+        SELECT FROM lifecycle_private.sweep_key k
+        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+            'UTF8'))), 'hex'), 'UTF8'))
+            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+    );
+$$;
+REVOKE ALL ON FUNCTION public.sweep_admitted(text, bigint, bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) RETURNS SETOF public.session_person
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1535,12 +1555,7 @@ BEGIN
             RAISE EXCEPTION 'claim_person_plan_rows: the account is not claimed'
                 USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
-    ELSIF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-            concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', p_unclaimed, p_claimed,
-                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-            'UTF8'))), 'hex'), 'UTF8'))
-            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+    ELSIF NOT public.sweep_admitted('ACCOUNT_ABSORB', p_unclaimed, p_claimed) THEN
         RAISE EXCEPTION 'claim_person_plan_rows: lifecycle admission required'
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
@@ -1557,7 +1572,7 @@ BEGIN
     -- Every step of a plan takes this lock first, and writes back what it read under it. A send and a piece of news can
     -- name the account after its entry is gone.
     items := ARRAY(
-        SELECT e.item_id FROM public.feedback_plan e WHERE public.workspace_in_current_organization(e.workspace_id)
+        SELECT e.item_id FROM public.feedback_delivery e WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before
         UNION SELECT i.item_id FROM public.send_intent i
             WHERE public.workspace_in_current_organization(i.workspace_id)
@@ -1590,15 +1605,15 @@ BEGIN
         WHERE n.item_id = ANY(items);
     -- The person can have an entry for the same problem and place already. The one that is told further stays, so nothing
     -- is told twice, and the person's own one stays when both are equal. Each send keeps its own receipt.
-    UPDATE public.feedback_plan own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
-        FROM public.feedback_plan e
+    UPDATE public.feedback_delivery own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
+        FROM public.feedback_delivery e
         WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
             AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place);
     WITH pair AS (
         SELECT e.item_id, e.problem_id, e.place, told.person AS further
-        FROM public.feedback_plan e
-        JOIN public.feedback_plan own ON own.person = now_named
+        FROM public.feedback_delivery e
+        JOIN public.feedback_delivery own ON own.person = now_named
             AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place)
         CROSS JOIN LATERAL (
             SELECT one.person FROM (VALUES (own.person, own.state, own.unsure, 0), (e.person, e.state, e.unsure, 1))
@@ -1608,15 +1623,15 @@ BEGIN
         WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before
     )
-    DELETE FROM public.feedback_plan gone USING pair p
+    DELETE FROM public.feedback_delivery gone USING pair p
         WHERE (gone.item_id, gone.problem_id, gone.place) = (p.item_id, p.problem_id, p.place)
             AND gone.person IN (before, now_named) AND gone.person <> p.further;
-    UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE public.workspace_in_current_organization(e.workspace_id)
+    UPDATE public.feedback_delivery e SET person = now_named, account_id = p_claimed WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before;
     -- One voice for one point: what is told on the work now is not told in private too.
-    UPDATE public.feedback_plan own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
+    UPDATE public.feedback_delivery own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
         WHERE own.item_id = ANY(items) AND own.person = now_named AND own.place = 'PRIVATE' AND own.state = 'PLANNED'
-            AND EXISTS (SELECT FROM public.feedback_plan work
+            AND EXISTS (SELECT FROM public.feedback_delivery work
                 WHERE (work.item_id, work.problem_id, work.person, work.place)
                         = (own.item_id, own.problem_id, own.person, 'WORK')
                     AND work.state IN ('SAYING', 'SAID'));
@@ -1769,12 +1784,7 @@ BEGIN
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'delete_workflows: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
-    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-       WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-           concat_ws(':', 'person_row_sweep', 'WORKSPACE_PURGE', p_workspace, '-',
-                     pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-           'UTF8'))), 'hex'), 'UTF8'))
-           = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+    IF NOT public.sweep_admitted('WORKSPACE_PURGE', p_workspace, NULL) THEN
      RAISE EXCEPTION 'delete_workflows: lifecycle admission required'
       USING ERRCODE='object_not_in_prerequisite_state'; END IF;
     DELETE FROM public.workflow_head h WHERE h.workspace_id = p_workspace;
@@ -1870,6 +1880,13 @@ $$;
 
 ALTER FUNCTION public.erase_person_programs() OWNER TO hephaestus_owner;
 
+CREATE FUNCTION public.erase_person_moments(reader bigint, spaces bigint[]) RETURNS SETOF jsonb
+    LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    DELETE FROM public.agreed_moment t WHERE t.workspace_id=ANY(spaces) AND t.account_id=reader
+    RETURNING to_jsonb(t)
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_moments(bigint, bigint[]) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1882,31 +1899,31 @@ BEGIN
         RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
-    IF p_table IN ('feedback_plan', 'send_intent', 'item_news') THEN
+    IF p_table IN ('feedback_delivery', 'send_intent', 'item_news') THEN
         PERFORM FROM public.item_news_head h
             WHERE h.item_id IN (SELECT (r ->> 'item_id')::bigint FROM public.person_plan_rows(p_table) r)
             ORDER BY h.item_id FOR UPDATE;
     END IF;
     CASE p_table
     WHEN 'agreed_moment' THEN
-        RETURN QUERY DELETE FROM public.agreed_moment t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND t.account_id = reader RETURNING to_jsonb(t);
-    WHEN 'feedback_plan' THEN
+        RETURN QUERY SELECT * FROM public.erase_person_moments(reader,
+            ARRAY(SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization()));
+    WHEN 'feedback_delivery' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A problem that only the person was to be told goes with its entries.
-        DELETE FROM public.feedback_plan_problem p
-            WHERE p.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND EXISTS (SELECT FROM public.feedback_plan t
+        DELETE FROM public.feedback_delivery_problem p
+            WHERE public.workspace_in_current_organization(p.workspace_id)
+              AND EXISTS (SELECT FROM public.feedback_delivery t
                     WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person = ANY(people))
-                AND NOT EXISTS (SELECT FROM public.feedback_plan t
+                AND NOT EXISTS (SELECT FROM public.feedback_delivery t
                     WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person <> ALL(people));
-        DELETE FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        DELETE FROM public.feedback_delivery t WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people))));
@@ -1919,40 +1936,40 @@ BEGIN
                 depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
                 settled_by = NULLIF(t.settled_by, reader)
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.settled_by = reader
                 OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people)));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people));
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'person_quiet' THEN
-        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.sender = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
-    WHEN 'feedback_plan_ended_session' THEN
-        RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHEN 'feedback_delivery_ended_session' THEN
+        RETURN QUERY DELETE FROM public.feedback_delivery_ended_session t
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader)
             RETURNING to_jsonb(t);
     ELSE
@@ -2492,7 +2509,7 @@ CREATE FUNCTION public.keep_board_feedback_of_review() RETURNS trigger
     AS $$
 BEGIN
     -- Where the review is being deleted, nothing is found.
-    PERFORM 1 FROM public.review r WHERE r.id = OLD.review_id AND r.workspace_id = OLD.workspace_id;
+    PERFORM 1 FROM public.review_subject r WHERE r.id = OLD.review_id AND r.workspace_id = OLD.workspace_id;
     IF FOUND THEN
         RAISE EXCEPTION 'the feedback record of a board goes only with its review' USING ERRCODE = '23514';
     END IF;
@@ -2988,6 +3005,24 @@ $$;
 
 ALTER FUNCTION public.person_programs() OWNER TO hephaestus_owner;
 
+CREATE FUNCTION public.person_moments(reader bigint, spaces bigint[]) RETURNS SETOF jsonb
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT to_jsonb(t) FROM public.agreed_moment t WHERE t.workspace_id=ANY(spaces) AND t.account_id=reader
+$$;
+REVOKE ALL ON FUNCTION public.person_moments(bigint, bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.moment_due_at(p_workspace bigint, p_moment uuid) RETURNS SETOF timestamptz
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT due_at FROM public.agreed_moment WHERE workspace_id=p_workspace AND id=p_moment
+$$;
+REVOKE ALL ON FUNCTION public.moment_due_at(bigint, uuid) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.finding_recorded_at(p_workspace bigint, p_version uuid) RETURNS timestamptz
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT recorded_at FROM reviews.finding_version WHERE workspace_id=p_workspace AND id=p_version
+$$;
+REVOKE ALL ON FUNCTION public.finding_recorded_at(bigint, uuid) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -3001,13 +3036,12 @@ BEGIN
     END IF;
     CASE p_table
     WHEN 'agreed_moment' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.agreed_moment t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND t.account_id = reader;
-    WHEN 'feedback_plan' THEN
+        RETURN QUERY SELECT * FROM public.person_moments(reader,
+            ARRAY(SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization()));
+    WHEN 'feedback_delivery' THEN
         -- An answer says nothing about what Hephaestus found after it.
-        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('found_at', (SELECT v.recorded_at
-                FROM reviews.finding_version v WHERE v.id = t.finding_version_id AND v.workspace_id = t.workspace_id))
-            FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('found_at', public.finding_recorded_at(t.workspace_id, t.finding_version_id))
+            FROM public.feedback_delivery t WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.person = ANY(people);
     WHEN 'send_intent' THEN
         -- Who only said whether a text was sent is not a person whom the text is about. A removed comment has no place.
@@ -3019,11 +3053,11 @@ BEGIN
                 SELECT t.by_session = 'personal:' || t.workspace_id || '/' || reader
                     OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people))
             ) about(person)
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (about.person OR t.settled_by = reader);
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
@@ -3031,25 +3065,24 @@ BEGIN
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people)));
     WHEN 'person_quiet' THEN
         RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('due_at', m.due_at)
-            FROM public.person_quiet t JOIN public.agreed_moment m
-              ON m.workspace_id = t.workspace_id AND m.id = t.moment_id
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            FROM public.person_quiet t CROSS JOIN LATERAL public.moment_due_at(t.workspace_id, t.moment_id) m(due_at)
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.sender = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader;
-    WHEN 'feedback_plan_ended_session' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHEN 'feedback_delivery_ended_session' THEN
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_delivery_ended_session t
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader);
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
@@ -3158,20 +3191,6 @@ ALTER FUNCTION public.person_review_feedback() OWNER TO hephaestus_owner;
 
 -- Only the guarded entry points call these functions. They pass the scope that they have checked and
 -- locked. Keep the calls in lock order, including when a module has work in more than one phase.
-CREATE FUNCTION public.erasure_accounts_admitted(rule text, subject_id bigint, other_id bigint) RETURNS boolean
-LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
-    -- Hash the supplied and expected MACs before comparing their bytes.
-    SELECT EXISTS (
-        SELECT FROM lifecycle_private.sweep_key k
-        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
-                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-            'UTF8'))), 'hex'), 'UTF8'))
-            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
-    );
-$$;
-REVOKE ALL ON FUNCTION public.erasure_accounts_admitted(text, bigint, bigint) FROM PUBLIC, hephaestus_app;
-
 CREATE FUNCTION public.erasure_organizations_lock_workspace(target bigint, subject_id bigint) RETURNS void
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -3469,7 +3488,7 @@ DECLARE
     spaces bigint[];
 BEGIN
     IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
-        admitted := public.erasure_accounts_admitted(rule, subject_id, other_id);
+        admitted := public.sweep_admitted(rule, subject_id, other_id);
     END IF;
     IF rule = 'WORKSPACE_PURGE' THEN
         -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
@@ -3669,12 +3688,7 @@ CREATE FUNCTION public.reassign_review_people(claimed bigint, unclaimed bigint) 
     AS $$
 DECLARE moved integer;
 BEGIN
- IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-    WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-        concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', unclaimed, claimed,
-                  pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-        'UTF8'))), 'hex'), 'UTF8'))
-        = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+ IF NOT public.sweep_admitted('ACCOUNT_ABSORB', unclaimed, claimed) THEN
   RAISE EXCEPTION 'reassign_review_people: lifecycle admission required'
    USING ERRCODE='object_not_in_prerequisite_state'; END IF;
     IF NOT public.account_in_current_organization(claimed)
@@ -4066,12 +4080,7 @@ BEGIN
         OR (rule = 'ACCOUNT_ABSORB') <> (other_id IS NOT NULL) THEN
         RAISE EXCEPTION 'take_sessions: unknown request' USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
-                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-            'UTF8'))), 'hex'), 'UTF8'))
-            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+    IF NOT public.sweep_admitted(rule, subject_id, other_id) THEN
         RAISE EXCEPTION 'take_sessions: lifecycle admission required'
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
@@ -5976,7 +5985,7 @@ CREATE TABLE public.evidence (
     CONSTRAINT ck_evidence_use CHECK ((((use)::text = ANY ((ARRAY['CLAIM'::character varying, 'EXAMPLE'::character varying, 'QUESTION'::character varying])::text[])) AND ((problem_id IS NULL) OR ((use)::text = 'CLAIM'::text))))
 );
 
-CREATE TABLE public.feedback_plan (
+CREATE TABLE public.feedback_delivery (
     delivered_at timestamptz,
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
@@ -5993,27 +6002,27 @@ CREATE TABLE public.feedback_plan (
     elsewhere boolean NOT NULL,
     reason text,
     because character varying(16),
-    CONSTRAINT ck_feedback_plan_because CHECK (((because)::text = ANY ((ARRAY['FIXED'::character varying, 'SAID_THERE'::character varying, 'WRONG'::character varying])::text[]))),
-    CONSTRAINT ck_feedback_plan_elsewhere CHECK (((NOT elsewhere) OR ((state)::text = 'CLOSED'::text))),
-    CONSTRAINT ck_feedback_plan_held CHECK (((held IS NULL) OR ((state)::text = 'SAYING'::text))),
-    CONSTRAINT ck_feedback_plan_person CHECK (
+    CONSTRAINT ck_feedback_delivery_because CHECK (((because)::text = ANY ((ARRAY['FIXED'::character varying, 'SAID_THERE'::character varying, 'WRONG'::character varying])::text[]))),
+    CONSTRAINT ck_feedback_delivery_elsewhere CHECK (((NOT elsewhere) OR ((state)::text = 'CLOSED'::text))),
+    CONSTRAINT ck_feedback_delivery_held CHECK (((held IS NULL) OR ((state)::text = 'SAYING'::text))),
+    CONSTRAINT ck_feedback_delivery_person CHECK (
 CASE
     WHEN (account_id IS NULL) THEN starts_with(person, 'tool:'::text)
     ELSE (person = (account_id)::text)
 END),
-    CONSTRAINT ck_feedback_plan_place CHECK (((place)::text = ANY ((ARRAY['WORK'::character varying, 'PRIVATE'::character varying])::text[]))),
-    CONSTRAINT ck_feedback_plan_private CHECK ((((place)::text = 'WORK'::text) OR (account_id IS NOT NULL))),
-    CONSTRAINT ck_feedback_plan_state CHECK (((state)::text = ANY ((ARRAY['PLANNED'::character varying, 'SAYING'::character varying, 'SAID'::character varying, 'CLOSED'::character varying])::text[]))),
-    CONSTRAINT ck_feedback_plan_unsure CHECK (((NOT unsure) OR (held IS NOT NULL)))
+    CONSTRAINT ck_feedback_delivery_place CHECK (((place)::text = ANY ((ARRAY['WORK'::character varying, 'PRIVATE'::character varying])::text[]))),
+    CONSTRAINT ck_feedback_delivery_private CHECK ((((place)::text = 'WORK'::text) OR (account_id IS NOT NULL))),
+    CONSTRAINT ck_feedback_delivery_state CHECK (((state)::text = ANY ((ARRAY['PLANNED'::character varying, 'SAYING'::character varying, 'SAID'::character varying, 'CLOSED'::character varying])::text[]))),
+    CONSTRAINT ck_feedback_delivery_unsure CHECK (((NOT unsure) OR (held IS NOT NULL)))
 );
 
-CREATE TABLE public.feedback_plan_ended_session (
+CREATE TABLE public.feedback_delivery_ended_session (
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     session text NOT NULL
 );
 
-CREATE TABLE public.feedback_plan_problem (
+CREATE TABLE public.feedback_delivery_problem (
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     problem_id uuid NOT NULL,
@@ -6026,8 +6035,8 @@ CREATE TABLE public.feedback_plan_problem (
     severity character varying(8) NOT NULL,
     places text[] NOT NULL,
     names text[] NOT NULL,
-    CONSTRAINT ck_feedback_plan_problem_severity CHECK (severity IN ('MINOR', 'MAJOR', 'CRITICAL')),
-    CONSTRAINT ck_feedback_plan_problem_state CHECK (state IN ('OPEN', 'REPAIRED', 'WITHDRAWN', 'LAPSED'))
+    CONSTRAINT ck_feedback_delivery_problem_severity CHECK (severity IN ('MINOR', 'MAJOR', 'CRITICAL')),
+    CONSTRAINT ck_feedback_delivery_problem_state CHECK (state IN ('OPEN', 'REPAIRED', 'WITHDRAWN', 'LAPSED'))
 );
 
 CREATE TABLE public.feedback_preference (
@@ -8636,14 +8645,14 @@ ALTER TABLE ONLY public.evidence
 ALTER TABLE ONLY public.llm_model_price
     ADD CONSTRAINT ex_llm_model_price_no_overlap EXCLUDE USING gist (model_id WITH =, tstzrange(effective_from, effective_to) WITH &&);
 
-ALTER TABLE ONLY public.feedback_plan_ended_session
-    ADD CONSTRAINT feedback_plan_ended_session_pkey PRIMARY KEY (item_id, session);
+ALTER TABLE ONLY public.feedback_delivery_ended_session
+    ADD CONSTRAINT feedback_delivery_ended_session_pkey PRIMARY KEY (item_id, session);
 
-ALTER TABLE ONLY public.feedback_plan
-    ADD CONSTRAINT feedback_plan_pkey PRIMARY KEY (item_id, problem_id, person, place);
+ALTER TABLE ONLY public.feedback_delivery
+    ADD CONSTRAINT feedback_delivery_pkey PRIMARY KEY (item_id, problem_id, person, place);
 
-ALTER TABLE ONLY public.feedback_plan_problem
-    ADD CONSTRAINT feedback_plan_problem_pkey PRIMARY KEY (item_id, problem_id);
+ALTER TABLE ONLY public.feedback_delivery_problem
+    ADD CONSTRAINT feedback_delivery_problem_pkey PRIMARY KEY (item_id, problem_id);
 
 ALTER TABLE ONLY public.feedback_preference
     ADD CONSTRAINT feedback_preference_pkey PRIMARY KEY (id);
@@ -9593,13 +9602,13 @@ CREATE INDEX idx_evidence_writer_accounts ON public.evidence USING gin (writer_a
 
 CREATE INDEX idx_evidence_writer_keys ON public.evidence USING gin (writer_keys);
 
-CREATE INDEX idx_feedback_plan_account ON public.feedback_plan USING btree (account_id);
+CREATE INDEX idx_feedback_delivery_account ON public.feedback_delivery USING btree (account_id);
 
-CREATE INDEX idx_feedback_plan_ended_session_workspace ON public.feedback_plan_ended_session USING btree (item_id, workspace_id);
+CREATE INDEX idx_feedback_delivery_ended_session_workspace ON public.feedback_delivery_ended_session USING btree (item_id, workspace_id);
 
-CREATE INDEX idx_feedback_plan_problem_workspace ON public.feedback_plan_problem USING btree (item_id, workspace_id);
+CREATE INDEX idx_feedback_delivery_problem_workspace ON public.feedback_delivery_problem USING btree (item_id, workspace_id);
 
-CREATE INDEX idx_feedback_plan_workspace ON public.feedback_plan USING btree (item_id, workspace_id);
+CREATE INDEX idx_feedback_delivery_workspace ON public.feedback_delivery USING btree (item_id, workspace_id);
 
 CREATE INDEX idx_feedback_response_latest ON public.feedback_response USING btree (finding_id, created_at DESC, id DESC);
 
@@ -11075,20 +11084,20 @@ ALTER TABLE ONLY public.evidence
 ALTER TABLE ONLY public.evidence
     ADD CONSTRAINT sfk_evidence_finding FOREIGN KEY (problem_id, check_id, workspace_id) REFERENCES public.finding(problem_id, check_id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_plan
-    ADD CONSTRAINT sfk_feedback_plan_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.feedback_delivery
+    ADD CONSTRAINT sfk_feedback_delivery_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_plan_ended_session
-    ADD CONSTRAINT sfk_feedback_plan_ended_session_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.feedback_delivery_ended_session
+    ADD CONSTRAINT sfk_feedback_delivery_ended_session_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_plan
-    ADD CONSTRAINT sfk_feedback_plan_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.feedback_delivery
+    ADD CONSTRAINT sfk_feedback_delivery_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_plan
-    ADD CONSTRAINT sfk_feedback_plan_problem FOREIGN KEY (item_id, problem_id) REFERENCES public.feedback_plan_problem(item_id, problem_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.feedback_delivery
+    ADD CONSTRAINT sfk_feedback_delivery_problem FOREIGN KEY (item_id, problem_id) REFERENCES public.feedback_delivery_problem(item_id, problem_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_plan_problem
-    ADD CONSTRAINT sfk_feedback_plan_problem_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.feedback_delivery_problem
+    ADD CONSTRAINT sfk_feedback_delivery_problem_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.feedback_preference
     ADD CONSTRAINT sfk_feedback_preference_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
@@ -11627,17 +11636,17 @@ ALTER TABLE public.evidence ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY evidence_owner ON public.evidence TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
 
-ALTER TABLE public.feedback_plan ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feedback_delivery ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE public.feedback_plan_ended_session ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feedback_delivery_ended_session ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_plan_ended_session_owner ON public.feedback_plan_ended_session TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY feedback_delivery_ended_session_owner ON public.feedback_delivery_ended_session TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-CREATE POLICY feedback_plan_owner ON public.feedback_plan TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY feedback_delivery_owner ON public.feedback_delivery TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE public.feedback_plan_problem ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feedback_delivery_problem ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_plan_problem_owner ON public.feedback_plan_problem TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY feedback_delivery_problem_owner ON public.feedback_delivery_problem TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.feedback_preference ENABLE ROW LEVEL SECURITY;
 
@@ -12789,8 +12798,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
         AND u.provider_team_id=''
     JOIN gitlab.group_member m ON m.user_id=u.id
     JOIN gitlab."group" g ON g.id=m.group_id
-    JOIN public.workspace w ON w.id=g.workspace_id AND w.organization_id=public.current_organization()
-    WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+    WHERE public.workspace_in_current_organization(g.workspace_id)
+      AND public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
       AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
 $$;
 REVOKE ALL ON FUNCTION public.person_gitlab_groups() FROM PUBLIC;
@@ -13793,9 +13802,16 @@ ALTER TABLE public.person_quiet ADD CONSTRAINT fk_person_quiet_moment FOREIGN KE
 ALTER TABLE public.review_schedule ADD CONSTRAINT fk_review_schedule_moment FOREIGN KEY (workspace_id, moment_id)
     REFERENCES public.agreed_moment(workspace_id, id) ON DELETE CASCADE;
 
+CREATE FUNCTION public.remove_owned_moment(p_workspace bigint, p_moment uuid) RETURNS void
+    LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    DELETE FROM public.agreed_moment WHERE workspace_id=p_workspace AND id=p_moment
+$$;
+REVOKE ALL ON FUNCTION public.remove_owned_moment(bigint, uuid) FROM PUBLIC, hephaestus_app;
+GRANT EXECUTE ON FUNCTION public.remove_owned_moment(bigint, uuid) TO hephaestus_app;
+
 CREATE FUNCTION public.delete_owned_moment() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    DELETE FROM public.agreed_moment WHERE workspace_id=OLD.workspace_id AND id=OLD.moment_id;
+    PERFORM public.remove_owned_moment(OLD.workspace_id, OLD.moment_id);
     RETURN NULL;
 END $$;
 
@@ -15123,8 +15139,8 @@ CREATE FUNCTION public.workspaces_with_expired_recurring_feedback(cutoff timesta
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT f.workspace_id FROM public.recurring_feedback f
-    JOIN public.workspace w ON w.id = f.workspace_id AND w.organization_id = public.current_organization()
-    WHERE f.prepared_at <= cutoff
+    WHERE public.workspace_in_current_organization(f.workspace_id)
+      AND f.prepared_at <= cutoff
 $$;
 ALTER FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) OWNER TO hephaestus_owner;
 REVOKE ALL ON FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) FROM PUBLIC;
@@ -15595,17 +15611,17 @@ END $$;
 REVOKE ALL ON FUNCTION public.finish_organization_erasure() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.finish_organization_erasure() TO hephaestus_app;
 
-ALTER TABLE public.feedback_plan
+ALTER TABLE public.feedback_delivery
     ADD COLUMN finding_id uuid,
-    ADD CONSTRAINT sfk_feedback_plan_finding FOREIGN KEY (finding_id,workspace_id)
+    ADD CONSTRAINT sfk_feedback_delivery_finding FOREIGN KEY (finding_id,workspace_id)
         REFERENCES public.finding(id,workspace_id) ON DELETE SET NULL (finding_id);
-CREATE INDEX idx_feedback_plan_finding ON public.feedback_plan(finding_id,workspace_id) WHERE finding_id IS NOT NULL;
+CREATE INDEX idx_feedback_delivery_finding ON public.feedback_delivery(finding_id,workspace_id) WHERE finding_id IS NOT NULL;
 
-ALTER TABLE public.feedback_plan
+ALTER TABLE public.feedback_delivery
     ADD COLUMN finding_version_id uuid,
-    ADD CONSTRAINT sfk_feedback_plan_finding_version FOREIGN KEY (finding_version_id, workspace_id)
+    ADD CONSTRAINT sfk_feedback_delivery_finding_version FOREIGN KEY (finding_version_id, workspace_id)
         REFERENCES reviews.finding_version (id, workspace_id) ON DELETE SET NULL (finding_version_id);
-CREATE INDEX idx_feedback_plan_finding_version ON public.feedback_plan (finding_version_id, workspace_id)
+CREATE INDEX idx_feedback_delivery_finding_version ON public.feedback_delivery (finding_version_id, workspace_id)
     WHERE finding_version_id IS NOT NULL;
 
 ALTER TABLE public.board_feedback_source
@@ -15633,7 +15649,7 @@ CREATE VIEW public.finding_response WITH (security_invoker='true') AS
            r.created_at
     FROM public.feedback_response r
     JOIN public.send_intent s ON s.workspace_id = r.workspace_id AND s.intent_key = r.comment_key
-    JOIN public.feedback_plan p ON p.workspace_id = s.workspace_id AND p.item_id = s.item_id AND p.receipt = s.receipt
+    JOIN public.feedback_delivery p ON p.workspace_id = s.workspace_id AND p.item_id = s.item_id AND p.receipt = s.receipt
         AND p.place = 'WORK' AND p.account_id = r.account_id
     JOIN public.finding f ON f.workspace_id = p.workspace_id AND f.id = p.finding_id
     JOIN public.review_check c ON c.workspace_id = f.workspace_id AND c.id = f.check_id
@@ -15647,7 +15663,7 @@ CREATE VIEW public.finding_response WITH (security_invoker='true') AS
            r.created_at
     FROM public.feedback_response r
     JOIN public.send_intent s ON s.workspace_id = r.workspace_id AND s.intent_key = r.comment_key
-    JOIN public.feedback_plan p ON p.workspace_id = s.workspace_id AND p.item_id = s.item_id AND p.receipt = s.receipt
+    JOIN public.feedback_delivery p ON p.workspace_id = s.workspace_id AND p.item_id = s.item_id AND p.receipt = s.receipt
         AND p.place = 'WORK' AND p.account_id = r.account_id
     JOIN reviews.finding_version v ON v.workspace_id = p.workspace_id AND v.id = p.finding_version_id
     WHERE r.created_at >= v.recorded_at;
@@ -15655,29 +15671,34 @@ ALTER VIEW public.finding_response OWNER TO hephaestus_owner;
 GRANT SELECT ON public.finding_response TO hephaestus_app;
 
 -- An answer to a comment can repeat what the comment explained, so it goes with the last Finding of the comment.
+CREATE FUNCTION public.finding_remains(p_workspace bigint, p_finding uuid, p_version uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.finding f WHERE f.id=p_finding AND f.workspace_id=p_workspace)
+        OR EXISTS (SELECT FROM reviews.finding_version v WHERE v.id=p_version AND v.workspace_id=p_workspace)
+$$;
+REVOKE ALL ON FUNCTION public.finding_remains(bigint, uuid, uuid) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.delete_response_of_gone_findings() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     -- A new plan for the same problem also clears the Finding, and then the Finding is still there.
-    IF EXISTS (SELECT 1 FROM public.finding f WHERE f.id = OLD.finding_id AND f.workspace_id = OLD.workspace_id)
-        OR EXISTS (SELECT 1 FROM reviews.finding_version v
-            WHERE v.id = OLD.finding_version_id AND v.workspace_id = OLD.workspace_id) THEN
+    IF public.finding_remains(OLD.workspace_id, OLD.finding_id, OLD.finding_version_id) THEN
         RETURN NULL;
     END IF;
     DELETE FROM public.feedback_response r USING public.send_intent s
     WHERE s.workspace_id = OLD.workspace_id AND s.item_id = OLD.item_id AND s.receipt = OLD.receipt
       AND r.workspace_id = s.workspace_id AND r.comment_key = s.intent_key
       AND public.workspace_in_current_organization(r.workspace_id)
-      AND NOT EXISTS (SELECT 1 FROM public.feedback_plan p WHERE p.workspace_id = OLD.workspace_id
+      AND NOT EXISTS (SELECT 1 FROM public.feedback_delivery p WHERE p.workspace_id = OLD.workspace_id
           AND p.item_id = OLD.item_id AND p.receipt = OLD.receipt
           AND num_nonnulls(p.finding_id, p.finding_version_id) > 0);
     RETURN NULL;
 END $$;
 ALTER FUNCTION public.delete_response_of_gone_findings() OWNER TO hephaestus_owner;
 REVOKE ALL ON FUNCTION public.delete_response_of_gone_findings() FROM PUBLIC, hephaestus_app;
-CREATE TRIGGER feedback_plan_finding_gone AFTER UPDATE OF finding_id, finding_version_id ON public.feedback_plan FOR EACH ROW
+CREATE TRIGGER feedback_delivery_finding_gone AFTER UPDATE OF finding_id, finding_version_id ON public.feedback_delivery FOR EACH ROW
     WHEN (num_nonnulls(OLD.finding_id, OLD.finding_version_id) > 0
           AND num_nonnulls(NEW.finding_id, NEW.finding_version_id) = 0 AND OLD.receipt IS NOT NULL)
     EXECUTE FUNCTION public.delete_response_of_gone_findings();
@@ -15688,17 +15709,17 @@ CREATE FUNCTION public.workspaces_with_expired_comment_response(cutoff timestamp
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT r.workspace_id FROM public.feedback_response r
-    JOIN public.workspace w ON w.id = r.workspace_id AND w.organization_id = public.current_organization()
-    WHERE r.comment_key IS NOT NULL AND r.created_at <= cutoff
+    WHERE public.workspace_in_current_organization(r.workspace_id)
+      AND r.comment_key IS NOT NULL AND r.created_at <= cutoff
       AND NOT EXISTS (SELECT 1 FROM public.finding_response f WHERE f.workspace_id = r.workspace_id AND f.id = r.id)
 $$;
 ALTER FUNCTION public.workspaces_with_expired_comment_response(timestamptz) OWNER TO hephaestus_owner;
 REVOKE ALL ON FUNCTION public.workspaces_with_expired_comment_response(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.workspaces_with_expired_comment_response(timestamptz) TO hephaestus_app;
 
-CREATE TRIGGER trg_feedback_receipt_deleted_exports AFTER DELETE ON public.feedback_plan FOR EACH ROW EXECUTE FUNCTION public.account_export_receipt_changed();
+CREATE TRIGGER trg_feedback_receipt_deleted_exports AFTER DELETE ON public.feedback_delivery FOR EACH ROW EXECUTE FUNCTION public.account_export_receipt_changed();
 
-CREATE TRIGGER trg_feedback_receipt_changed_exports AFTER UPDATE ON public.feedback_plan FOR EACH ROW
+CREATE TRIGGER trg_feedback_receipt_changed_exports AFTER UPDATE ON public.feedback_delivery FOR EACH ROW
     WHEN ((OLD.account_id, OLD.finding_id, OLD.finding_version_id, OLD.state, OLD.delivered_at, OLD.took_back,
            OLD.receipt)
           IS DISTINCT FROM (NEW.account_id, NEW.finding_id, NEW.finding_version_id, NEW.state, NEW.delivered_at,

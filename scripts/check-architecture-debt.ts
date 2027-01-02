@@ -101,7 +101,6 @@ export function baselineCount(
 			"learning-workflows.txt",
 			"server-tables.txt",
 			"server-database.txt",
-			"webapp-structure.txt",
 		].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
@@ -153,7 +152,6 @@ const SHRINKS_FROM_ITS_FIRST_VERSION = new Set([
 	"learning-workflows.txt",
 	"server-tables.txt",
 	"server-database.txt",
-	"webapp-structure.txt",
 ]);
 
 // Read the first-parent history once for the map and all lists, oldest version first.

@@ -33,7 +33,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
     int stopOpenFeedback(long workspaceId, UUID reviewId);
 
     String RECEIPTS = """
-        FROM feedback_plan p
+        FROM feedback_delivery p
         JOIN reviews.finding_version v ON v.workspace_id=p.workspace_id AND v.id=p.finding_version_id
         JOIN review r ON r.workspace_id=v.workspace_id AND r.id=v.review_id
         WHERE p.workspace_id=:workspaceId

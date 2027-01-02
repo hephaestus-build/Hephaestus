@@ -27,7 +27,7 @@ const areas = { competencies, entryLink: storyLink, state: { status: "ready" as 
 
 const readiness = {
 	workspaceName: "Acme",
-	readiness: { blocker: null, events: ["change.opened", "review.submitted"] },
+	readiness: { blocker: null, events: ["pull_request.opened", "pull_request.review_submitted"] },
 	...firstReviewLinks({ workspaceSlug: "acme", isAdmin: false, returnTo: "/w/acme/profile" }),
 } satisfies ProfilePageProps["readiness"];
 

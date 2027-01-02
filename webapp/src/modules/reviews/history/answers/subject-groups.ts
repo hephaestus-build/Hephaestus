@@ -95,7 +95,8 @@ export function noLongerApplies({ status, before }: RecordedCheck): boolean {
 }
 
 /**
- * An answer below what the question expects, no answer where one was due, a question that applied in
+ * An answer below what the question expects, no answer where one was due, a status that this build
+ * does not name, a question that applied in
  * the review before and no longer does, a Finding that is still active, and everything that a person
  * said or changed.
  */
@@ -103,7 +104,7 @@ function needsALook(asked: AskedCheck): boolean {
 	const { check, findings } = asked;
 	const interpretation = interpretationOf(asked);
 	return (
-		check.status === "INCONCLUSIVE" ||
+		(check.status !== "ANSWERED" && check.status !== "NOT_APPLICABLE") ||
 		noLongerApplies(check) ||
 		interpretation === "NOT_MET" ||
 		interpretation === "PARTLY_MET" ||

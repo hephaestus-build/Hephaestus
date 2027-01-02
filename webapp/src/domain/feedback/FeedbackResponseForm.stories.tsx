@@ -1,6 +1,8 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
+
 import { ADMINS_CAN_READ, FeedbackResponseForm } from "./FeedbackResponseForm";
 
 const REMOVE_COMMENT_CHOICE = {
@@ -17,7 +19,7 @@ const meta = preview.meta({
 		submitLabel: "Save note",
 		label: "What worked about this feedback?",
 		placeholder: "Optional: what helped, or what you did",
-		adminsCanRead: true,
+		readers: ADMINS_CAN_READ,
 		onSave: fn(),
 		onCancel: fn(),
 	},
@@ -47,9 +49,9 @@ export const Optional = meta.story({
 	},
 });
 
-/** A change of an answer that admins cannot read does not say that they can. */
+/** A change of an answer that nobody else can read names no readers. */
 export const ClosedToAdmins = meta.story({
-	args: { adminsCanRead: false },
+	args: { readers: undefined },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: args.label })).toBeVisible();
 		await expect(canvas.queryByText(ADMINS_CAN_READ)).toBeNull();
@@ -60,12 +62,16 @@ export const ClosedToAdmins = meta.story({
 export const RemoveComment = meta.story({
 	args: {
 		label: "Why do you disagree?",
+		readers: WORK_READERS_SEE_REASON,
 		name: "Why you disagree",
 		placeholder: "Note (optional)",
 		submitLabel: "Save disagreement",
 		removal: REMOVE_COMMENT_CHOICE,
 	},
 	play: async ({ args, canvas }) => {
+		await expect(
+			canvas.getByRole("textbox", { name: "Why do you disagree?" }),
+		).toHaveAccessibleDescription("Everyone who can open this work sees your reason.");
 		const choice = await canvas.findByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
 		await expect(choice).not.toBeChecked();
 		await expect(choice).toHaveAccessibleDescription(REMOVE_COMMENT_CHOICE.description);

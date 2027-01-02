@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions.TakeBack
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.PointsOnWork.Points;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDeliveriesDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions.TakeBack;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDeliveriesDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;

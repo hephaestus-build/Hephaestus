@@ -17,8 +17,11 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 class LearningEntryLookup implements LearningEntries {
     private static final String PUBLISHED = """
@@ -48,6 +51,10 @@ class LearningEntryLookup implements LearningEntries {
 
     @Override
     public List<Entry> withIds(long workspaceId, Collection<Long> ids) {
+        return named(workspaceId, ids);
+    }
+
+    private List<Entry> named(long workspaceId, Collection<Long> ids) {
         return published(" AND e.id=ANY(:wanted)", workspaceId)
                 .param("wanted", ids.toArray(Long[]::new))
                 .query(LearningEntryLookup::entry)
@@ -157,7 +164,7 @@ class LearningEntryLookup implements LearningEntries {
                 .param("named", named.toArray(Long[]::new))
                 .query((row, _) -> row.getLong("id"))
                 .list();
-        var entries = withIds(workspaceId, ids).stream().collect(Collectors.toMap(Entry::id, Function.identity()));
+        var entries = named(workspaceId, ids).stream().collect(Collectors.toMap(Entry::id, Function.identity()));
         return ids.stream().map(entries::get).filter(Objects::nonNull).toList();
     }
 
@@ -177,6 +184,7 @@ class LearningEntryLookup implements LearningEntries {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Entry> holdOutcome(long workspaceId, String key) {
         return jdbc.sql("""
                 SELECT id FROM public.learning_entry
@@ -186,7 +194,7 @@ class LearningEntryLookup implements LearningEntries {
                 .param("key", key)
                 .query(Long.class)
                 .optional()
-                .flatMap(id -> withIds(workspaceId, List.of(id)).stream().findFirst());
+                .flatMap(id -> named(workspaceId, List.of(id)).stream().findFirst());
     }
 
     private JdbcClient.StatementSpec published(String which, long workspaceId) {

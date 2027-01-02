@@ -58,7 +58,7 @@ class Together implements TogetherCalls {
     private final OwnerScope owners;
     private final ItemPlans plans;
     private final PersonalFeedback.Delivery delivery;
-    private final PlanEntryRepository entries;
+    private final FeedbackDeliveryRepository entries;
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
@@ -304,7 +304,8 @@ class Together implements TogetherCalls {
     private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
         if (!items.readableByAi(workspaceId, Set.of(itemId)).contains(itemId)) return;
         Picture plan = plans.picture(workspaceId, itemId).seenBy(People.person(person));
-        var taken = entries.of(workspaceId, itemId).stream().collect(Collectors.toMap(PlanEntry::key, entry -> entry));
+        var taken = entries.of(workspaceId, itemId).stream()
+                .collect(Collectors.toMap(FeedbackDelivery::key, entry -> entry));
         var newest = plans.newest(
                 workspaceId, itemId, keys.stream().map(EntryKey::problem).toList());
         var versions = newest.values().stream().map(ItemPlans.Newest::version).toList();

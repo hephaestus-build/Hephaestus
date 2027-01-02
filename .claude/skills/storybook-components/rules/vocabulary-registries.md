@@ -2,8 +2,8 @@
 
 ## 1. One canonical registry per enum, and no component defines its own copy
 
-The unit is the **enum**, not the file: `webapp/src/components/practice-vocabulary/review-status-defs.ts`
-correctly holds two registries for two different enums (`REVIEW_STATUS_DEFS`, `SUMMARY_POST_DEFS`). Each is
+The unit is the **enum**, not the file: `webapp/src/domain/reviews/review-status-defs.ts`
+correctly holds registries for different enums (`REVIEW_STATUS_DEFS`, `REVIEW_PRACTICE_STATUS_DEFS`). Each is
 `{ label, icon, badgeVariant, description }` per value, as a **total `Record` over the generated wire
 union**, so a value the server adds fails `typecheck:webapp` rather than rendering blank. Badges, facet
 options, select items and empty states all read that one entry.
@@ -39,7 +39,7 @@ Three copies of one vocabulary exist, and the third is lower-cased inline.
 Adding a fourth enum value then updates nine call sites and silently misses one.
 
 Use an **override table with a stated invariant** for lane-specific wording.
-`webapp/src/areas/reviews/vocabulary/delivery-state-defs.test.ts` checks that the label
+`webapp/src/modules/mentoring/conversations/delivery-state-defs.test.ts` checks that the label
 for withdrawn `READY` feedback begins with the base label.
 The comment in `delivery-state-defs.ts` states the invariant:
 

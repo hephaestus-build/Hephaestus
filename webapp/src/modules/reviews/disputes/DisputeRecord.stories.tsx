@@ -3,6 +3,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { daysBefore } from "@/stories/story-clock";
 
@@ -26,7 +27,7 @@ const disputeForm = (
 		label="What is not right?"
 		placeholder="Say what the Check missed or got wrong"
 		submitLabel="Send"
-		adminsCanRead={false}
+		readers={WORK_READERS_SEE_REASON}
 		onSave={fn()}
 		onCancel={fn()}
 	/>
@@ -51,7 +52,7 @@ export const Writing = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("form", { name: "Dispute this Check" })).toBeVisible();
-		await expect(canvas.getByText(/Everyone who can read this Review can see this/u)).toBeVisible();
+		await expect(canvas.getByText(WORK_READERS_SEE_REASON)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Dispute" })).not.toBeInTheDocument();
 	},
 });

@@ -104,11 +104,11 @@ export const WithoutCounts = meta.story({
 		await expect(rows[0]).toHaveTextContent("No checks yet");
 		await expect(rows[1]).toHaveTextContent("It ran past the time it is allowed and was stopped.");
 		await expect(rows[2]).toHaveTextContent(
-			/^Personal review.*Checks from personal reviews stay private\.$/u,
+			/^Personal review.*Counts leave out personal reviews\.$/u,
 		);
 		await expect(rows[3]).toHaveTextContent(WITHHELD_CONTENT.HIDDEN);
 		await expect(rows[4]).toHaveTextContent(
-			"It ran past the time it is allowed and was stopped. Checks from personal reviews stay private.",
+			"It ran past the time it is allowed and was stopped. Counts leave out personal reviews.",
 		);
 	},
 });

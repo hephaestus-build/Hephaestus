@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,8 +15,8 @@ export interface FeedbackResponseFormProps {
 	label: string;
 	placeholder: string;
 	submitLabel: string;
-	/** Whether the workspace admins can read what the person writes here. An older answer stays closed to them. */
-	adminsCanRead: boolean;
+	/** Who can read what the person writes here, in one sentence. Absent where nobody else can. */
+	readers?: ReactNode;
 	/** A rating can still be saving when its note opens. */
 	disabled?: boolean;
 	pending?: boolean;
@@ -32,7 +32,7 @@ export interface FeedbackResponseFormProps {
  * **Use it** under feedback, after the person chose a response that takes text.
  * **Not for** a message to Hephaestus: that is the conversation. Not for an admin's mark on a Check: that has its own dialog.
  *
- * It says who can read the text before the person writes: "Your workspace admins can read this." Cancel
+ * `readers` says who can read the text before the person sends it. Cancel
  * discards the draft and keeps the earlier response. `removal` offers to remove the comment on the work,
  * and only where the disagreement affects one. `pending` keeps the focus of the button.
  */
@@ -41,7 +41,7 @@ export function FeedbackResponseForm({
 	label,
 	placeholder,
 	submitLabel,
-	adminsCanRead,
+	readers,
 	pending = false,
 	disabled = false,
 	removal,
@@ -74,7 +74,7 @@ export function FeedbackResponseForm({
 					placeholder={placeholder}
 					autoComplete="off"
 				/>
-				{adminsCanRead && <FieldDescription>{ADMINS_CAN_READ}</FieldDescription>}
+				{readers !== undefined && <FieldDescription>{readers}</FieldDescription>}
 			</Field>
 			{removal !== undefined && (
 				<Field orientation="horizontal">

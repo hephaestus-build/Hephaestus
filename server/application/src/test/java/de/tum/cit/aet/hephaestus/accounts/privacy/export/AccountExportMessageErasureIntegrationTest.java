@@ -230,7 +230,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             ownerScope.keepWorkspaceJob(check.getWorkspaceId());
             assertThat(jdbc.update("""
-                    UPDATE feedback_plan SET owes = true
+                    UPDATE feedback_delivery SET owes = true
                     WHERE workspace_id = ? AND finding_id = ?
                     """, check.getWorkspaceId(), finding)).isOne();
         });

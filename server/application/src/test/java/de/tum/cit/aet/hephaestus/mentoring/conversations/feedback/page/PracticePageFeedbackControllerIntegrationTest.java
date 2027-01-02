@@ -36,13 +36,13 @@ class PracticePageFeedbackControllerIntegrationTest extends AbstractFeedbackInte
                 ON CONFLICT (item_id) DO NOTHING
                 """, itemId, workspace.getId());
         owner.update("""
-                INSERT INTO feedback_plan_problem
+                INSERT INTO feedback_delivery_problem
                     (item_id, workspace_id, problem_id, state, version, revision,
                      finding_version_id, review_id, said_at, severity, places, names)
                 VALUES (?, ?, ?, 'OPEN', 1, 'r1', gen_random_uuid(), gen_random_uuid(), now(), 'MAJOR', '{}', '{}')
                 """, itemId, workspace.getId(), problem);
         owner.update("""
-                INSERT INTO feedback_plan
+                INSERT INTO feedback_delivery
                     (item_id, workspace_id, problem_id, person, account_id, place, state, owes, took_back, unsure,
                      elsewhere)
                 VALUES (?, ?, ?, ?, ?, 'WORK', 'PLANNED', false, false, false, false)
@@ -58,7 +58,7 @@ class PracticePageFeedbackControllerIntegrationTest extends AbstractFeedbackInte
                 .json("[]");
 
         assertThat(owner.queryForList("""
-                        SELECT state FROM feedback_plan
+                        SELECT state FROM feedback_delivery
                         WHERE item_id = ? AND problem_id = ? AND receipt IS NULL AND delivered_at IS NULL
                         """, String.class, itemId, problem)).containsExactly("PLANNED");
     }

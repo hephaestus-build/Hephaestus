@@ -1,5 +1,13 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
-import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import {
+	type ComponentProps,
+	type ComponentType,
+	type ReactNode,
+	type RefObject,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { loginProvider } from "@/domain/accounts/login";
 
@@ -218,7 +226,7 @@ export function InstancePersonDataPage({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>Find a person</CardTitle>
+					<CardTitle render={<h2>Find a person</h2>} />
 					<CardDescription>
 						Verify the requester through your privacy procedure first. Hephaestus matches only exact
 						account IDs and provider user IDs, never names, logins or email addresses.
@@ -445,7 +453,13 @@ function isProcessed({ state }: PersonDataRequest) {
 	return state !== "PREVIEW" && state !== "EXPIRED";
 }
 
-function RequestHeader({ request }: { request: PersonDataRequest }) {
+function RequestHeader({
+	request,
+	headingRef,
+}: {
+	request: PersonDataRequest;
+	headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
 	const processed = isProcessed(request);
 	const doneStores = request.stores.filter((store) => store.state === "DONE").length;
 	const storeCount = storeCountOf(request);
@@ -459,15 +473,19 @@ function RequestHeader({ request }: { request: PersonDataRequest }) {
 
 	return (
 		<CardHeader>
-			<CardTitle>
-				{waitingForWrites && "Waiting for earlier changes to finish"}
-				{waitingForReplies && "Waiting until the replies are deleted"}
-				{waitingForAnswer && "Data erased, new copies need your answer"}
-				{!waitingForWrites &&
-					!waitingForReplies &&
-					!waitingForAnswer &&
-					REQUEST_STATE_TITLES[request.state]}
-			</CardTitle>
+			<CardTitle
+				render={
+					<h2 ref={headingRef} tabIndex={-1}>
+						{waitingForWrites && "Waiting for earlier changes to finish"}
+						{waitingForReplies && "Waiting until the replies are deleted"}
+						{waitingForAnswer && "Data erased, new copies need your answer"}
+						{!waitingForWrites &&
+							!waitingForReplies &&
+							!waitingForAnswer &&
+							REQUEST_STATE_TITLES[request.state]}
+					</h2>
+				}
+			/>
 			<CardDescription>
 				{processed
 					? `Done in ${doneStores} of ${storeCount}. `
@@ -505,8 +523,8 @@ function RequestCard({
 	state: Extract<InstancePersonDataPageState, { status: "ready" }>;
 	providers: PersonDataProvider[];
 }) {
-	const [eraseOpen, setEraseOpen] = useState(false);
-	const { request, pendingAction } = state;
+	const { request } = state;
+	const headingRef = useRef<HTMLHeadingElement>(null);
 	const actionConflict = problemStatusOf(state.actionError) === 409;
 	const actionError =
 		state.actionError === undefined ? null : (
@@ -525,7 +543,7 @@ function RequestCard({
 
 	return (
 		<Card>
-			<RequestHeader request={request} />
+			<RequestHeader request={request} headingRef={headingRef} />
 			<CardContent className="space-y-6">
 				<AlertRegion>{actionConflict && actionError}</AlertRegion>
 				{!actionConflict && actionError}
@@ -638,30 +656,55 @@ function RequestCard({
 					</CollapsibleContent>
 				</Collapsible>
 				{canErase && (
-					<div className="flex flex-wrap items-center gap-2">
-						{request.state === "PREVIEW" && <DeliverButton state={state} />}
-						<Button
-							pending={pendingAction === "erase"}
-							variant="destructive"
-							disabled={pendingAction !== undefined}
-							onClick={() => setEraseOpen(true)}
-						>
-							{pendingAction === "erase" && "Starting erasure…"}
-							{pendingAction !== "erase" &&
-								(request.state === "FAILED" ? "Resume erasure…" : "Erase data…")}
-						</Button>
-					</div>
+					<RequestActions
+						state={state}
+						names={request.scope ? namesOf(AccountRef, request.scope, providerById) : []}
+						externalDeliveryCount={adminCopies.length}
+						headingRef={headingRef}
+					/>
 				)}
-				<InstancePersonDataEraseDialog
-					open={eraseOpen}
-					onOpenChange={setEraseOpen}
-					resume={request.state === "FAILED"}
-					names={request.scope ? namesOf(AccountRef, request.scope, providerById) : []}
-					externalDeliveryCount={adminCopies.length}
-					onConfirm={state.onErase}
-				/>
 			</CardContent>
 		</Card>
+	);
+}
+
+/** The actions of a request that an erasure can still change. They leave when the erasure starts. */
+function RequestActions({
+	state,
+	names,
+	externalDeliveryCount,
+	headingRef,
+}: Pick<ComponentProps<typeof InstancePersonDataEraseDialog>, "names" | "externalDeliveryCount"> & {
+	state: Extract<InstancePersonDataPageState, { status: "ready" }>;
+	headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+	const [eraseOpen, setEraseOpen] = useState(false);
+	const keepFocus = useFocusOnLeave(headingRef);
+	const { request, pendingAction } = state;
+	return (
+		<>
+			<div ref={keepFocus} className="flex flex-wrap items-center gap-2">
+				{request.state === "PREVIEW" && <DeliverButton state={state} />}
+				<Button
+					pending={pendingAction === "erase"}
+					variant="destructive"
+					disabled={pendingAction !== undefined}
+					onClick={() => setEraseOpen(true)}
+				>
+					{pendingAction === "erase" && "Starting erasure…"}
+					{pendingAction !== "erase" &&
+						(request.state === "FAILED" ? "Resume erasure…" : "Erase data…")}
+				</Button>
+			</div>
+			<InstancePersonDataEraseDialog
+				open={eraseOpen}
+				onOpenChange={setEraseOpen}
+				resume={request.state === "FAILED"}
+				names={names}
+				externalDeliveryCount={externalDeliveryCount}
+				onConfirm={state.onErase}
+			/>
+		</>
 	);
 }
 

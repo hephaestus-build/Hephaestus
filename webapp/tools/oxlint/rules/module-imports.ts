@@ -1,6 +1,6 @@
 import path from "node:path";
 import { defineRule } from "@oxlint/plugins";
-import { baseline, project } from "../../../../scripts/web-modules.ts";
+import { project } from "../../../../scripts/web-modules.ts";
 
 const root = path.resolve(import.meta.dirname, "../../../..");
 let workspace: ReturnType<typeof project> | undefined;
@@ -22,9 +22,7 @@ export const moduleImports = defineRule({
 				}
 				workspace ??= project(root);
 				for (const reason of workspace.inspect(file, context.sourceCode.text).violations) {
-					if (!baseline.includes(reason)) {
-						context.report({ node, messageId: "boundary", data: { reason } });
-					}
+					context.report({ node, messageId: "boundary", data: { reason } });
 				}
 			},
 		};

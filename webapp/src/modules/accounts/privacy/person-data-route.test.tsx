@@ -101,8 +101,25 @@ describe("person data route", () => {
 			externalCopiesRemoved: false,
 			externalCopiesUnconfirmed: false,
 		});
-		await screen.findByText("Erasure in progress");
+		const started = await screen.findByRole("heading", { name: "Erasure in progress" });
+		// The button that opened the dialog is gone, so the focus moves to what the page now says.
+		await expect.poll(() => document.activeElement).toBe(started);
 		expect(screen.queryByRole("button", { name: "Erase data…" })).toBeNull();
+	});
+
+	it("keeps the focus on the preview button while the preview opens", async () => {
+		serve([]);
+		server.use(http.post("*/admin/person-data/preview", () => HttpResponse.json(preview([]))));
+		renderRouteAt("/admin/person-data");
+		const user = userEvent.setup();
+		await user.type(
+			await screen.findByLabelText(/account id/iu, undefined, ROUTE_RENDER_WAIT),
+			"42",
+		);
+		const button = screen.getByRole("button", { name: "Preview data" });
+		await user.click(button);
+		await screen.findByRole("button", { name: "Erase data…" });
+		expect(document.activeElement).toBe(button);
 	});
 
 	it("says why an erasure was refused, keeps the preview, and drops that when delivery works", async () => {

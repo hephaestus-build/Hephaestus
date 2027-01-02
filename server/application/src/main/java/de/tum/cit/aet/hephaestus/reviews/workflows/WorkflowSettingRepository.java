@@ -51,6 +51,10 @@ class WorkflowSettingRepository {
     /** A Workflow that was never on, such as a draft, has no setting yet. */
     @Transactional(readOnly = true)
     public List<Setting> all(long workspaceId) {
+        return read(workspaceId);
+    }
+
+    private List<Setting> read(long workspaceId) {
         return jdbc.sql("""
                 SELECT h.workflow_key,coalesce(v.runtime_package->'graph'->>'name',h.workflow_key) AS name,
                   v.review_on->>'item' AS item_kind,h.off_version_id IS NULL AS is_on,h.turned_off_at,
@@ -104,7 +108,7 @@ class WorkflowSettingRepository {
                 .param("workflow", workflow)
                 .query(Integer.class)
                 .optional();
-        return all(workspaceId).stream()
+        return read(workspaceId).stream()
                 .filter(one -> one.key().equals(workflow))
                 .findFirst();
     }

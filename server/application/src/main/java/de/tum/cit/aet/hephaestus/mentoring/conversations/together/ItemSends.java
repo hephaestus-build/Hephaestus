@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ItemSends {
     private final PlanLock locks;
-    private final PlanEntryRepository entryRows;
+    private final FeedbackDeliveryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final SendPassRepository passes;
     private final FindingWriters writers;
@@ -116,7 +116,7 @@ public class ItemSends {
             return again(step, known);
         }
         for (EntryKey key : request.covers()) {
-            PlanEntry entry = step.entries.get(key);
+            FeedbackDelivery entry = step.entries.get(key);
             if (entry == null) {
                 return step.refuse(Reason.UNKNOWN);
             }
@@ -148,10 +148,11 @@ public class ItemSends {
             return new Refused<>(Reason.STALE, step.n(), step.since(request.by(), request.seen()));
         }
         List<List<String>> parts = new ArrayList<>();
-        List<Problem> problems =
-                step.problems.values().stream().map(PlanProblem::problem).toList();
+        List<Problem> problems = step.problems.values().stream()
+                .map(FeedbackDeliveryProblem::problem)
+                .toList();
         for (EntryKey key : request.covers()) {
-            PlanProblem problem = step.problems.get(key.problem());
+            FeedbackDeliveryProblem problem = step.problems.get(key.problem());
             List<String> telling = request.kind() == Intent.Kind.TELL
                     ? AboutText.tells(problems, problem == null ? null : problem.problem(), key, request)
                     : List.of();
@@ -176,7 +177,7 @@ public class ItemSends {
                 writers.of(workspaceId, findings(step, request.covers(), findings)),
                 restsOn(workspaceId, itemId, request)));
         for (EntryKey key : request.covers()) {
-            PlanEntry entry = Objects.requireNonNull(step.entries.get(key));
+            FeedbackDelivery entry = Objects.requireNonNull(step.entries.get(key));
             entry.saying(request.key());
             if (request.kind() == Intent.Kind.TELL) {
                 var finding = findings.get(key);
@@ -221,7 +222,7 @@ public class ItemSends {
     private static Set<UUID> findings(PlanLock.Step step, List<EntryKey> covers, Map<EntryKey, UUID> named) {
         Set<UUID> findings = new HashSet<>(named.values());
         for (EntryKey key : covers) {
-            PlanEntry entry = step.entries.get(key);
+            FeedbackDelivery entry = step.entries.get(key);
             if (entry != null && entry.getFindingVersionId() != null) findings.add(entry.getFindingVersionId());
         }
         return findings;
@@ -362,7 +363,7 @@ public class ItemSends {
 
     private static void giveReason(PlanLock.Step step, SendIntent intent, String reason) {
         for (EntryKey covered : intent.covered()) {
-            PlanEntry entry = step.entries.get(covered);
+            FeedbackDelivery entry = step.entries.get(covered);
             if (entry != null && entry.getState() == Entry.State.PLANNED) {
                 entry.reason(reason);
             }
@@ -406,7 +407,7 @@ public class ItemSends {
         }
         intent.state(Intent.State.UNCERTAIN);
         for (EntryKey covered : intent.covered()) {
-            PlanEntry entry = step.entries.get(covered);
+            FeedbackDelivery entry = step.entries.get(covered);
             if (entry != null && key.equals(entry.getHeld())) {
                 entry.unsure();
             }
@@ -469,7 +470,7 @@ public class ItemSends {
         List<String> touches = touches(intent);
         if (intent.wish()) {
             for (EntryKey covered : intent.covered()) {
-                PlanEntry entry = step.entries.get(covered);
+                FeedbackDelivery entry = step.entries.get(covered);
                 if (entry == null) {
                     continue;
                 }
@@ -489,7 +490,7 @@ public class ItemSends {
         List<EntryKey> covers = intent.covered();
         List<List<String>> parts = intent.told();
         for (int i = 0; i < covers.size(); i++) {
-            PlanEntry entry = step.entries.get(covers.get(i));
+            FeedbackDelivery entry = step.entries.get(covers.get(i));
             if (entry == null || !key.equals(entry.getHeld())) {
                 continue;
             }
@@ -514,7 +515,7 @@ public class ItemSends {
         if (intent == null) {
             return List.of();
         }
-        Map<EntryKey, PlanEntry> entries = new LinkedHashMap<>();
+        Map<EntryKey, FeedbackDelivery> entries = new LinkedHashMap<>();
         entryRows.of(workspaceId, itemId).forEach(entry -> entries.put(entry.key(), entry));
         Set<String> touches = PlanLock.touchesOf(entries, intent.covered(), intent.grounds());
         return locks.unread(workspaceId, itemId, intent.getBy(), intent.getSeen()).stream()

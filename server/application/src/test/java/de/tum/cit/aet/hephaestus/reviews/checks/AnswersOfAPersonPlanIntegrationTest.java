@@ -1,9 +1,7 @@
-package de.tum.cit.aet.hephaestus.reviews.runs.checks;
+package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckSummaryRepository;
-import de.tum.cit.aet.hephaestus.reviews.checks.CriterionAnswersRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSummaries.Scope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;

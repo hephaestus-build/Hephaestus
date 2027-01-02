@@ -7,11 +7,17 @@ import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { ReviewDetail, ReviewRequestOutcome, WorkAction } from "@/api/types.gen";
+import type {
+	ReviewAnswers,
+	ReviewDetail,
+	ReviewRequestOutcome,
+	WorkAction,
+} from "@/api/types.gen";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { itemTrace } from "@/mocks/fixtures/review-items";
 import { practiceCounts } from "@/mocks/fixtures/review-overview";
 import {
+	personalReview,
 	reviewDetail,
 	reviewDetailCompleted,
 	workspacePractices,
@@ -376,6 +382,46 @@ it("shows the answer of this practice test only while the trial read allows it",
 	expect(requestsTo(`/calibration/tests/${id}`)).toHaveLength(2);
 });
 
+it("shows the answers of a personal review to an admin, and none once the work is closed to them", async () => {
+	const { id } = reviewDetailCompleted;
+	const path = { workspaceSlug: "acme", reviewId: id };
+	const question = "Does the change say why?";
+	const answers = {
+		criteria: [
+			{
+				key: "reason",
+				question,
+				subjectType: "pull_request",
+				form: "RUBRIC",
+				options: [],
+				complete: true,
+				checks: [],
+				notChecked: [],
+			},
+		],
+		findings: [],
+	} satisfies ReviewAnswers;
+	server.use(
+		http.get(`*/workspaces/acme/practices/reviews/${id}`, () =>
+			HttpResponse.json(personalReview(reviewDetailCompleted)),
+		),
+		http.get(`*/workspaces/acme/practices/reviews/${id}/answers`, () => HttpResponse.json(answers)),
+	);
+	const { queryClient } = renderRouteAtWithRouter(`${REVIEWS}?detail=review:${id}`);
+	await screen.findByText(question, {}, ROUTE_RENDER_WAIT);
+
+	server.use(
+		http.get(`*/workspaces/acme/practices/reviews/${id}/answers`, () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+	);
+	await act(async () => {
+		await queryClient.invalidateQueries({ queryKey: cachedReadKey("getReviewAnswers", path) });
+	});
+	await screen.findByText("Only people who can open this work can read the answers.");
+	expect(screen.queryByText(question)).toBeNull();
+});
+
 async function openCall(detail: typeof agentCall) {
 	const reviewId = reviewDetailCompleted.id;
 	const base = `*/workspaces/acme/evaluation/traces/reviews/${reviewId}/calls`;
@@ -565,7 +611,7 @@ describe("the way to a review an accepted ask created", () => {
 		screen.getByText("We could not request the review");
 		expect(screen.queryByRole("note")).toBeNull();
 
-		// The refused ask is over, so the action asks again. From the keyboard it is the third of the menu.
+		// The refused ask is over, so the action asks again. From the keyboard it is the second of the menu.
 		const menu = await rowMenuOf(work);
 		await userEvent.click(menu);
 		await waitFor(async () => {
@@ -575,12 +621,12 @@ describe("the way to a review an accepted ask created", () => {
 		await userEvent.keyboard("{Escape}");
 		const before = listReads().length;
 		menu.focus();
-		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}{Enter}");
+		await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 		// While the answer is out, the menu that asked keeps the focus, and its action says it is asking.
 		expect(document.activeElement).toBe(menu);
-		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}");
+		await userEvent.keyboard("{Enter}{ArrowDown}");
 		const asking = await requestItem();
 		expect(asking.textContent).toContain("Requesting review…");
 		expect(asking.getAttribute("aria-disabled")).toBe("true");

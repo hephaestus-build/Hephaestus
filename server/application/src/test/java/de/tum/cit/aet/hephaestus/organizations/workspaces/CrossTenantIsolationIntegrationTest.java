@@ -116,7 +116,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TenantData tenantA;
     private TenantData tenantB;
 
-    private record TenantData(String practiceSlug, UUID practiceCheckId, UUID feedbackId, UUID turnId) {}
+    private record TenantData(String practiceSlug, UUID reviewId, UUID feedbackId, UUID turnId) {}
 
     @BeforeEach
     void provisionTwoTenants() {
@@ -160,7 +160,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var entry = new EntryKey(finding.requireProblemId(), People.person(author), Place.PRIVATE);
         data.found(check, finding, ItemPlans.Told.inPrivate(entry.person()));
         data.answer(check.getWorkspaceId(), author, check.getItemId(), entry, words, together, sessions);
-        return new TenantData(slug, check.getId(), finding.getId(), UUID.randomUUID());
+        return new TenantData(slug, check.getReviewId(), finding.getId(), UUID.randomUUID());
     }
 
     /** A private answer needs work that its tool still shows: a stored thread in a channel that agreed. */
@@ -352,15 +352,15 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Nested
-    @DisplayName("Problems")
-    class Checks {
+    @DisplayName("Reviews")
+    class Reviews {
 
         @Test
         @WithMentorUser
-        void listReturnsOnlyOwnWorkspaceChecks() {
+        void listReturnsOnlyOwnWorkspaceReviews() {
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/practices/checks", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/practices/reviews", workspaceA.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -369,40 +369,36 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.content.length()")
                     .isEqualTo(1)
                     .jsonPath("$.content[0].id")
-                    .isEqualTo(tenantA.practiceCheckId().toString());
+                    .isEqualTo(tenantA.reviewId().toString());
         }
 
+        /** The person can open the work of both workspaces, so only the workspace check can refuse. */
         @Test
         @WithMentorUser
-        void detailIsScopedToWorkspace() {
-            expectDetailStatus("/practices/checks/{key}", tenantA.practiceCheckId())
-                    .isOk()
-                    .expectBody(Void.class);
-            expectDetailStatus("/practices/checks/{key}", tenantB.practiceCheckId())
+        void answersAndFindingsAreScopedToWorkspace() {
+            expectFinding(workspaceA, tenantA);
+            expectFinding(workspaceB, tenantB);
+            expectDetailStatus("/practices/reviews/{key}/answers", tenantB.reviewId())
                     .isNotFound()
                     .expectBody(Void.class);
         }
 
-        @Test
-        @WithMentorUser
-        void adviceOnTheDetailReadComesOnlyFromThisWorkspace() {
-
+        private void expectFinding(Workspace workspace, TenantData tenant) {
             webTestClient
                     .get()
                     .uri(
-                            "/workspaces/{slug}/practices/checks/{key}",
-                            workspaceA.getWorkspaceSlug(),
-                            tenantA.practiceCheckId())
+                            "/workspaces/{slug}/practices/reviews/{key}/answers",
+                            workspace.getWorkspaceSlug(),
+                            tenant.reviewId())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$.feedback[*].id")
-                    .value(ids -> assertThat(ids)
-                            .asInstanceOf(InstanceOfAssertFactories.LIST)
-                            .contains(tenantA.feedbackId().toString())
-                            .doesNotContain(tenantB.feedbackId().toString()));
+                    .jsonPath("$.findings.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.findings[0].versionId")
+                    .isEqualTo(tenant.feedbackId().toString());
         }
     }
 

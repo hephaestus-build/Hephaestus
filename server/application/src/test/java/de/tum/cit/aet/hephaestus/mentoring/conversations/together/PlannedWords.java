@@ -32,13 +32,13 @@ public record PlannedWords(long itemId, UUID problemId) {
                 ON CONFLICT (item_id) DO NOTHING
                 """, item, workspace);
         owner.update("""
-                INSERT INTO feedback_plan_problem
+                INSERT INTO feedback_delivery_problem
                     (item_id, workspace_id, problem_id, state, version, revision,
                      finding_version_id, review_id, said_at, severity, places, names)
                 VALUES (?, ?, ?, 'OPEN', 1, 'r1', gen_random_uuid(), gen_random_uuid(), now(), 'MINOR', '{src/Login.java:12}', '{people-maya}')
                 """, item, workspace, problem);
         owner.update("""
-                INSERT INTO feedback_plan
+                INSERT INTO feedback_delivery
                     (item_id, workspace_id, problem_id, person, place, state, receipt, owes, took_back, unsure, elsewhere)
                 VALUES (?, ?, ?, 'tool:7', 'WORK', 'SAID', 'comment-1', false, false, false, false)
                 """, item, workspace, problem);
@@ -49,7 +49,7 @@ public record PlannedWords(long itemId, UUID problemId) {
     public boolean forgotten() {
         var problem = owner().queryForMap("""
                 SELECT cardinality(p.places) + cardinality(p.names) AS words, p.state, p.version, h.n
-                FROM feedback_plan_problem p JOIN item_news_head h ON h.item_id = p.item_id
+                FROM feedback_delivery_problem p JOIN item_news_head h ON h.item_id = p.item_id
                 WHERE p.item_id = ? AND p.problem_id = ?
                 """, itemId, problemId);
         assertThat(problem).containsEntry("state", "OPEN").containsEntry("version", 1);
@@ -57,7 +57,7 @@ public record PlannedWords(long itemId, UUID problemId) {
                 .as("an erasure of words is no news")
                 .isEqualTo(3);
         assertThat(owner().queryForList(
-                                "SELECT state || ' ' || receipt FROM feedback_plan WHERE item_id = ? AND problem_id = ?",
+                                "SELECT state || ' ' || receipt FROM feedback_delivery WHERE item_id = ? AND problem_id = ?",
                                 String.class,
                                 itemId,
                                 problemId))

@@ -120,7 +120,7 @@ class SessionWakesTest {
             assertThat(look.root()).isEqualTo(wake.cause());
             assertThat(look.key()).isEqualTo(wake.id().toString());
             assertThat(look.revision()).isEqualTo(new AnotherLook.Revision.Observed(new ProviderVersion("head")));
-            assertThat(look.question()).contains("reply", "f1", "c1", "before");
+            assertThat(look.question()).contains("reply", "f1", "before");
             assertThat(call.getArgument(1, BooleanSupplier.class).getAsBoolean())
                     .isTrue();
             return new AnotherLook.Answer.Asked(UUID.randomUUID());

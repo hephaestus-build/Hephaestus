@@ -469,7 +469,6 @@ jobs:
               - 'scripts/lib/web-imports.ts'
               - 'scripts/lib/module-graph.ts'
               - 'architecture/modules.tsv'
-              - 'server/application/src/test/resources/architecture/webapp-structure.txt'
               - 'server/application/src/main/java/**/*Controller.java'
               - 'runtime/src/**'
               - 'runtime/test/**'

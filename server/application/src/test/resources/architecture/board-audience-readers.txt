@@ -13,7 +13,6 @@ EndedVersionRepository#checkIds ALL_ROWS NEVER_SERVED the withdrawal job deletes
 EvidenceRepository#findByWorkspaceIdAndProblemIdInOrderByCheckIdAscOrdinalAsc ALL_ROWS NEVER_SERVED admission asks whether every earlier quote of a problem is gone from the newer copy of the same work; it serves no row
 EvidenceRepository#findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc CHECKED_IN_JAVA quotes of checks that the caller already admitted or writes: presentation, proofs, the check route, the lines of what a capture left out. A run learns the quotes of the earlier problems of its own item, and a board has its own item
 EvidenceRepository#findProblemQuotes ALL_ROWS NEVER_SERVED source authorization and erasure read the source and the path of the quotes of checks they hold; no quote text, never shown
-ItemReviewRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog$1#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
 PracticesPersonDataCatalog$1#select ALL_ROWS NEVER_SERVED the selection of a check names the account that the check is about, so that an admitted erasure expires the exports of that account; an export leaves out the account of another person (CapturedPersonDataContributor); ids only
@@ -63,15 +62,12 @@ ReviewItemRepository#findByWorkspaceIdAndReviewIdIn CHECKED_IN_JAVA source autho
 ReviewItemRepository#findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc ONE_REVIEW the pairs of one review that the caller writes or already let the reader read: closure, recorder, termination, trials (never BOARD), reused checks, the agent's attempt
 ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEXT ReviewAssignmentQueryService.recorded returns a review's status, stop reason and the developer's own assignment counts by process state (judged, reused, withheld, pending), no text and no outcome; retained reads only runs that BoardAudience.shown admits
 ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair before they change it
-ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a BOARD review the reader may not read
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews that the person requested, that name them, that have checks about them or that copied their work; ids only
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
-ReviewRepository#ownItems CHECKED_IN_JAVA its SQL applies BoardAudience.REVIEW_Q on the review of the member's work before the limit
 ReviewRepository#readCopies ALL_ROWS NEVER_SERVED the access check asks whether each earlier review stored a check; the answer holds only the ids of copies
 ReviewTargetRepository#receipts ALL_ROWS NEVER_SERVED source authorization reads the custody of the checks it holds; never shown
-RunHistoryRepository#outcomes CHECKED_IN_JAVA RunSummaries.summary answers only an admin for a review with SHOWN content, and ownSummary only the person of a personal review
 FindingRepository#findByWorkspaceIdAndProblemIdIn CHECKED_IN_JAVA the check route and review lineage show only the findings of checks that findIdsForStaff returned
 FindingRepository#findByWorkspaceIdAndCheckIdIn ALL_ROWS NEVER_SERVED no production caller; CheckAdmissionIntegrationTest reads the findings that the admission wrote
 FindingRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA DeliveredFeedback admits only the checks that CheckVisibilityPolicy.permitsShown permits and verifies the delivery and finding

@@ -31,7 +31,7 @@ final class CourseTrace {
             "moments",
                     "SELECT id,workspace_id,run_id,destination,cause_id,due_at,item_id,workflow_id,step,reached_by,delivered FROM agreed_moment",
             "plan",
-                    "SELECT workspace_id,item_id,problem_id,state,held,owes,took_back,unsure,reason,delivered_at FROM feedback_plan",
+                    "SELECT workspace_id,item_id,problem_id,state,held,owes,took_back,unsure,reason,delivered_at FROM feedback_delivery",
             "actions",
                     "SELECT id,workspace_id,kind,operation,state,attempts,stop_reason,write_started_at,ended_at FROM agent_action",
             "intents",

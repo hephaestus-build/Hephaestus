@@ -13,7 +13,7 @@ Each principle rests on a page of the [Apple Human Interface Guidelines](https:/
 We apply the reasons, not Apple's visual style.
 Words follow the [writing standard](../docs/contributor/simplified-technical-english.mdx) and the [product vocabulary](../docs/contributor/practice-feedback-language.mdx).
 
-Use [page labels](src/lib/navigation-labels.ts) for the same destination in the sidebar, search, and the page title.
+Use [page labels](src/domain/navigation/navigation-labels.ts) for the same destination in the sidebar, search, and the page title.
 Keep command IDs stable. Add other search terms to the command’s keywords.
 If two consoles have the same page name, show the scope where the reader cannot see the console heading.
 Use a description for a consequence, a permission, or a next step that the label cannot explain.
@@ -191,7 +191,7 @@ For example, both consoles can show an audit table. It still belongs in `src/mod
 | `integrations/<tool>/` | Native names, marks, previews, citations and connection controls for one tool |
 | `modules/<module>/<part>/` | The views, data hooks, cache rules, permissions and actions for one task |
 | `site/` | Public pages |
-| `app/`, `routes/` | Startup, the shell, URL state, access checks and pages that combine areas |
+| `app/`, `routes/` | Startup, the shell, URL state, access checks and pages that combine modules |
 
 Use the [module and part names](../architecture/modules.tsv) for new code in `src/modules/`.
 [ADR 0208](../docs/decisions/0208-the-web-app-groups-code-by-module-and-part.md) gives the import rules.
@@ -449,7 +449,7 @@ Check: the docgen output lists each story file. An entry with no component is a 
 | Patterns | An interaction that several features share |
 | Domain | A shared product concept, such as a person or a Review |
 | Integrations | The controls, marks and views of one tool |
-| Areas | Pages, panels and dialogs by module and part |
+| Modules | Pages, panels and dialogs by module and part |
 | Site | Public pages |
 | App | The application shell, sidebar and commands |
 
@@ -457,7 +457,7 @@ In Library, search by name, export or review ID. Select **Compare themes** to se
 Keep the review ID when you rename or move a component.
 
 In Workflows, **Tasks** links to specific states for a member, a workspace admin or an instance admin.
-**Reuse** connects a primitive to a pattern and a product example. **Areas** lists entry points.
+**Reuse** connects a primitive to a pattern and a product example. **Modules** lists entry points.
 On a component docs page, **Built with** and **Used by** follow direct imports between documented modules at Storybook startup.
 They omit indirect uses, type imports, routes and modules without their own stories.
 
@@ -467,7 +467,7 @@ Add a task name in [story-groups.ts](src/stories/story-groups.ts) only when a ne
 Restart Storybook after you move a shared file or change its task.
 
 Keep a page with the parts it uses. Add the `page` tag to a product story that presents the main view of a route and `drawer-level` to a detail level.
-These [Storybook filters](https://storybook.js.org/docs/writing-stories/tags) let a reader inspect one kind across all areas.
+These [Storybook filters](https://storybook.js.org/docs/writing-stories/tags) let a reader inspect one kind across all modules.
 A route can compose a screen without a page component. Test access and URL changes at the route.
 
 Storybook derives the group from the path. Keep fixtures and stories beside their owner.
@@ -481,7 +481,7 @@ Each row needs evidence. Fix a failed task before adding another copy of a compo
 | --- | --- | --- |
 | Can a reader find the control? | Search by name and browse by task. Both paths lead to one set of examples. | [Storybook hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy) |
 | Can a reader choose what to reuse? | Show the rule the pattern adds and one real caller. A change to the primitive reaches that caller. | [GOV.UK patterns](https://design-system.service.gov.uk/patterns/) and [Carbon patterns](https://carbondesignsystem.com/patterns/overview/) |
-| Can a reader see the whole task? | Start with the page, open the relevant part and follow the outcome. Keep steps that cross areas in Workflows. | [Atomic design](https://atomicdesign.bradfrost.com/chapter-2/) and [Storybook pages](https://storybook.js.org/docs/writing-stories/build-pages-with-storybook) |
+| Can a reader see the whole task? | Start with the page, open the relevant part and follow the outcome. Keep steps that cross modules in Workflows. | [Atomic design](https://atomicdesign.bradfrost.com/chapter-2/) and [Storybook pages](https://storybook.js.org/docs/writing-stories/build-pages-with-storybook) |
 | Can each role act? | Try the same action as an allowed and a denied user. Keep names and icons consistent across pages. | [WCAG consistent identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) |
 | Can the reader recover? | Exercise loading, empty, stale and error states that the API permits. Retry, cancel and check focus after dismissal. Test the narrow view and both themes. | [Storybook interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing) |
 
@@ -489,7 +489,7 @@ For a navigation study, give people the task without the name of its menu. Recor
 [Tree testing](https://www.nngroup.com/articles/tree-testing/) measures whether people can find it. Automated checks only verify the paths and the interaction.
 
 ### Write a story
-[Foundations](src/components/design-system/Foundations.mdx) and [Library](src/components/design-system/Library.mdx) use [MDX](https://storybook.js.org/docs/writing-docs/mdx) to show tested stories at the available width.
+[Foundations](src/components/design-system/Basics.mdx) and [Library](src/components/design-system/Library.mdx) use [MDX](https://storybook.js.org/docs/writing-docs/mdx) to show tested stories at the available width.
 Search the library by task, name or exported part. For example, `SearchInput` opens under Input Group.
 Put each new primitive in [one task group](src/stories/primitive-groups.ts).
 
@@ -917,7 +917,7 @@ Mount it closed and open it one layout effect later.
 
 ## Status vocabularies
 
-Every enum a practice surface renders goes in `domain/`, or in the one area that uses it, next to its user.
+Every enum a practice surface renders goes in `domain/`, or in the one part that uses it, next to its user.
 It is a `StatusDefs` and renders through `StatusBadge`. The icon is required and unique within its enum because badge variants
 collapse, and colour alone fails WCAG 2.2 SC 1.4.1. **Nothing else may hold words, a colour or an icon for an enum value**.
 A bare `<Badge>` next to a registry badge reads as the same family.

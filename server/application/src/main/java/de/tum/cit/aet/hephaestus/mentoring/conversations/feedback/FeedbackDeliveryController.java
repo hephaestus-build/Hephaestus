@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDeliveriesDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.SettleFeedbackSendRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -29,22 +29,22 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @WorkspaceScopedController
 @TeamOnly
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-@RequestMapping("/practices/items/{itemId}/feedback-plan")
-@Tag(name = "Feedback plan", description = "What Hephaestus says on a piece of work")
+@RequestMapping("/practices/items/{itemId}/feedback-deliveries")
+@Tag(name = "Feedback deliveries", description = "What Hephaestus says on a piece of work")
 @RequiredArgsConstructor
 @ConditionalOnServerRole
-class FeedbackPlanController {
-    private final FeedbackPlans plans;
+class FeedbackDeliveryController {
+    private final FeedbackDeliveries plans;
 
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
-            operationId = "getFeedbackPlan",
+            operationId = "getFeedbackDeliveries",
             summary = "Read what Hephaestus says on a piece of work",
             description =
                     "What is planned, sent or left out on the work itself. What a personal session tells a person in private is"
                             + " not part of it.")
-    @ApiResponse(responseCode = "200", description = "The plan")
+    @ApiResponse(responseCode = "200", description = "The feedback on the work")
     @ApiResponse(
             responseCode = "403",
             description = "You are neither the author of the work nor an admin of the workspace",
@@ -53,7 +53,7 @@ class FeedbackPlanController {
             responseCode = "404",
             description = "The workspace has no such work",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    FeedbackPlanDTO getFeedbackPlan(WorkspaceContext workspace, @PathVariable long itemId) {
+    FeedbackDeliveriesDTO getFeedbackDeliveries(WorkspaceContext workspace, @PathVariable long itemId) {
         return plans.read(workspace.id(), itemId, PersonAct.fromPrincipal().requireSelf());
     }
 
@@ -65,7 +65,7 @@ class FeedbackPlanController {
             description =
                     "Hephaestus never repeats a comment that it could not confirm. Your answer ends the wait. The first"
                             + " answer stays.")
-    @ApiResponse(responseCode = "200", description = "The plan after your answer")
+    @ApiResponse(responseCode = "200", description = "The feedback after your answer")
     @ApiResponse(
             responseCode = "403",
             description = "You are neither the author of the work nor an admin of the workspace",
@@ -74,7 +74,7 @@ class FeedbackPlanController {
             responseCode = "404",
             description = "The workspace has no such work, or the work has no such comment",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    FeedbackPlanDTO settleFeedbackSend(
+    FeedbackDeliveriesDTO settleFeedbackSend(
             WorkspaceContext workspace,
             @PathVariable long itemId,
             @PathVariable String sendKey,
@@ -92,7 +92,7 @@ class FeedbackPlanController {
                     "Hephaestus removes the whole comment, also when it says more than one thing. The removal waits while"
                             + " Hephaestus sends nothing. Nobody can bring the comment back. A repeated request changes"
                             + " nothing, except that it tries a failed removal again.")
-    @ApiResponse(responseCode = "200", description = "The plan after your request")
+    @ApiResponse(responseCode = "200", description = "The feedback after your request")
     @ApiResponse(
             responseCode = "403",
             description = "You are not the author of the work",
@@ -105,7 +105,7 @@ class FeedbackPlanController {
             responseCode = "409",
             description = "Hephaestus is changing the comment, or it cannot remove it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    FeedbackPlanDTO removeFeedbackComment(
+    FeedbackDeliveriesDTO removeFeedbackComment(
             WorkspaceContext workspace, @PathVariable long itemId, @PathVariable String sendKey) {
         return plans.remove(
                 workspace.id(), itemId, sendKey, PersonAct.fromPrincipal().requireSelf());

@@ -42,7 +42,7 @@ interface SessionItemReadRepository extends Repository<SessionItemRead, SessionI
             SELECT h.item_id, COALESCE(r.n, 0) FROM item_news_head h
             LEFT JOIN session_item_read r ON r.item_id = h.item_id AND r.session = :session
             WHERE h.workspace_id = :workspaceId AND h.n > COALESCE(r.n, 0)
-              AND EXISTS (SELECT FROM feedback_plan e
+              AND EXISTS (SELECT FROM feedback_delivery e
                           WHERE e.item_id = h.item_id AND e.workspace_id = h.workspace_id AND e.account_id = :accountId)
             ORDER BY h.item_id
             """)

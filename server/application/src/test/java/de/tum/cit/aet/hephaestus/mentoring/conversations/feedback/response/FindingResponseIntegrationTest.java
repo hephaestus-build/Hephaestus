@@ -73,11 +73,11 @@ class FindingResponseIntegrationTest extends BaseIntegrationTest {
         other = data.commentAt(second, AT);
         comment = "comment:" + one;
         owner.update(
-                "UPDATE feedback_plan SET receipt=? WHERE workspace_id=? AND finding_version_id=?",
+                "UPDATE feedback_delivery SET receipt=? WHERE workspace_id=? AND finding_version_id=?",
                 comment,
                 workspace,
                 other);
-        owner.update("UPDATE feedback_plan SET finding_id=NULL WHERE workspace_id=?", workspace);
+        owner.update("UPDATE feedback_delivery SET finding_id=NULL WHERE workspace_id=?", workspace);
     }
 
     @Test
@@ -122,7 +122,7 @@ class FindingResponseIntegrationTest extends BaseIntegrationTest {
         var answer = answer(comment, null, "HELPFUL");
         // A new plan clears the Finding of the row, and the Finding stays.
         owner.update(
-                "UPDATE feedback_plan SET finding_version_id=NULL WHERE workspace_id=? AND finding_version_id=?",
+                "UPDATE feedback_delivery SET finding_version_id=NULL WHERE workspace_id=? AND finding_version_id=?",
                 workspace,
                 one);
         assertThat(count(answer)).isOne();

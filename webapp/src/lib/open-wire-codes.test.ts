@@ -8,7 +8,7 @@ it("decodes future enum and label codes with the generated schemas", () => {
 		params: { place: { type: "future-param-kind" } },
 		text: "A new notice is available.",
 	};
-	expect(zInterpretation.parse("MOSTLY_MET")).toBe("MOSTLY_MET");
+	expect(zInterpretation.parse("EXCEEDED")).toBe("EXCEEDED");
 	expect(zIntegrationFamily.parse("PLANNING")).toBe("PLANNING");
 	expect(zLabel.parse(label)).toStrictEqual(label);
 });

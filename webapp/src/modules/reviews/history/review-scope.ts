@@ -3,7 +3,7 @@ import { hasText } from "@/lib/text";
 /** The lists that the scope narrows. Checks and Findings read all work of the last 90 days. */
 export type ReviewTab = "reviews" | "feedback";
 
-/** The time orders every list offers: when its rows were created or recorded, either way round. */
+/** The time orders the reviews and the feedback offer: when its rows were created or recorded, either way round. */
 export const TIME_ORDERS = ["NEWEST", "OLDEST"] as const;
 
 export type TimeOrder = (typeof TIME_ORDERS)[number];
@@ -19,7 +19,7 @@ export interface ReviewScope {
 	/** The record above was tracked from the menu of a row, not filtered by (`review-selection.ts`). */
 	selected?: true;
 	/**
-	 * The time order every list shares. It orders and does not narrow, so it is no scope facet: the
+	 * The time order both lists share. It orders and does not narrow, so it is no scope facet: the
 	 * tab's Reset keeps it, and only "Clear scope" puts it back to newest first.
 	 */
 	order?: TimeOrder;

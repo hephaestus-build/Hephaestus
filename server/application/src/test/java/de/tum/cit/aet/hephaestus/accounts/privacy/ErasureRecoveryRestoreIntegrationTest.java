@@ -2054,9 +2054,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private static final List<String> GONE_WITH_THE_PERSON = List.of(
             "evaluation_case",
             "workflow_conversation",
-            "feedback_plan",
-            "feedback_plan_ended_session",
-            "feedback_plan_problem",
+            "feedback_delivery",
+            "feedback_delivery_ended_session",
+            "feedback_delivery_problem",
             "item_news",
             "person_quiet",
             "send_intent",
@@ -2065,16 +2065,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             "session_person");
 
     @Test
-    void shouldEraseAgainTheFeedbackPlanTheCasesAndTheDecisionsOfAPerson() throws Exception {
+    void shouldEraseAgainTheFeedbackDeliveriesTheCasesAndTheDecisionsOfAPerson() throws Exception {
         long account = signedInMember(persistUser("restore-planned-" + System.nanoTime()));
         long other = signedInMember(persistUser("restore-planned-colleague-" + System.nanoTime()));
         var author = identityOf(persistUser("restore-planned-author-" + System.nanoTime()));
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970300L);
-        theirs.seedFeedbackPlan(workspace.getId(), plannedItem(), account);
+        theirs.seedFeedbackDelivery(workspace.getId(), plannedItem(), account);
         theirs.seedWorkflowWork(account, workspace.getId(), author, mapper);
         var unrelated = new PersonErasureAllStoresFixture(jdbc, 970400L);
         long itemOfOther = plannedItem();
-        unrelated.seedFeedbackPlan(workspace.getId(), itemOfOther, other);
+        unrelated.seedFeedbackDelivery(workspace.getId(), itemOfOther, other);
         unrelated.seedWorkflowWork(other, workspace.getId(), author, mapper);
         UUID shared = problemOfTwo(itemOfOther, account, other);
         var before = theirs.snapshot();
@@ -2119,7 +2119,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long account = signedInMember(persistUser("erase-sending-" + System.nanoTime()));
         long item = plannedItem();
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970500L);
-        theirs.seedFeedbackPlan(workspace.getId(), item, account);
+        theirs.seedFeedbackDelivery(workspace.getId(), item, account);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update(
                 "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=? AND intent_key=?",
@@ -2167,7 +2167,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRejectAnOldPreviewWhenACommentArrivesAfterIt() {
         long account = signedInMember(persistUser("erase-old-preview-" + System.nanoTime()));
         long item = plannedItem();
-        new PersonErasureAllStoresFixture(jdbc, 970700L).seedFeedbackPlan(workspace.getId(), item, account);
+        new PersonErasureAllStoresFixture(jdbc, 970700L).seedFeedbackDelivery(workspace.getId(), item, account);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update(
                 "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=? AND intent_key=?",
@@ -2211,13 +2211,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var owner = PostgreSQLTestContainer.ownerJdbc();
         UUID problem = UUID.randomUUID();
         owner.update("""
-                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,
+                INSERT INTO feedback_delivery_problem(item_id,workspace_id,problem_id,state,version,revision,
                     finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
                     gen_random_uuid(),now(),'MINOR',ARRAY['7:9:src/Trips.java'],ARRAY['exportTrips'])
                 """, item, workspace.getId(), problem);
         for (long person : List.of(first, second))
             owner.update("""
-                    INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
+                    INSERT INTO feedback_delivery(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
                         unsure,elsewhere) VALUES (?,?,?,CAST(? AS text),?,'PRIVATE','PLANNED',false,false,false,false)
                     """, item, workspace.getId(), problem, Long.toString(person), person);
         return problem;
@@ -2226,14 +2226,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private String problemOf(UUID problem) {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
-                        "SELECT to_jsonb(p)::text FROM feedback_plan_problem p WHERE problem_id=?",
+                        "SELECT to_jsonb(p)::text FROM feedback_delivery_problem p WHERE problem_id=?",
                         String.class,
                         problem));
     }
 
     private List<@Nullable Long> toldAbout(UUID problem) {
         return PostgreSQLTestContainer.ownerJdbc()
-                .queryForList("SELECT account_id FROM feedback_plan WHERE problem_id=?", Long.class, problem);
+                .queryForList("SELECT account_id FROM feedback_delivery WHERE problem_id=?", Long.class, problem);
     }
 
     private long plannedItem() {

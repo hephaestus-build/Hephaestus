@@ -252,7 +252,7 @@ public class ReviewIntegrationData {
         fixtureSql.write(rows -> {
             owners.keepWorkspaceJob(ws);
             int delivered = rows.update("""
-                UPDATE feedback_plan SET delivered_at=?
+                UPDATE feedback_delivery SET delivered_at=?
                 WHERE workspace_id=? AND finding_version_id=? AND place='WORK' AND state='SAID'
                 """, Timestamp.from(at), ws, version);
             if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
@@ -273,7 +273,7 @@ public class ReviewIntegrationData {
             owners.keepWorkspaceJob(ws);
             findings.flush();
             int delivered = rows.update("""
-                UPDATE feedback_plan SET delivered_at=?
+                UPDATE feedback_delivery SET delivered_at=?
                 WHERE workspace_id=? AND finding_version_id=? AND place='WORK' AND state='SAID'
                 """, Timestamp.from(at), ws, finding);
             if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
@@ -387,7 +387,9 @@ public class ReviewIntegrationData {
                         problem,
                         version,
                         Arrays.stream(people)
-                                .map(told -> Long.valueOf(told.person()))
+                                // Somebody who cannot sign in has a prefix before the number of the account.
+                                .map(told -> Long.valueOf(
+                                        told.person().substring(told.person().indexOf(':') + 1)))
                                 .toList()),
                 "comment",
                 "1",
@@ -462,7 +464,7 @@ public class ReviewIntegrationData {
                     jdbc,
                     ws,
                     () -> jdbc.sql("""
-                    UPDATE feedback_plan SET finding_id=finding_version_id
+                    UPDATE feedback_delivery SET finding_id=finding_version_id
                     WHERE workspace_id=:ws AND finding_version_id=:finding
                     """)
                             .param("ws", ws)

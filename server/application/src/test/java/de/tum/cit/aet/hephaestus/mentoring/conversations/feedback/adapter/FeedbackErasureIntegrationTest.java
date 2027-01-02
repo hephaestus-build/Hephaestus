@@ -89,7 +89,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> plans.hold(workspace, told.itemId()),
                 () -> fixtureRows.update(
-                        "UPDATE feedback_plan_problem SET names = '{people-jonas}' WHERE item_id = ?", told.itemId()));
+                        "UPDATE feedback_delivery_problem SET names = '{people-jonas}' WHERE item_id = ?",
+                        told.itemId()));
         var late = CompletableFuture.runAsync(OrganizationJobs.capture(() ->
                 transactions.executeWithoutResult(status -> erasure.forgetWords(
                         workspace, new FeedbackErasure.Sighted(List.of(told.itemId()), List.of(told.problemId()))))));

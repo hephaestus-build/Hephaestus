@@ -1,2 +1,0 @@
-# debt: shrink-only
-# Remove a line when its area takes the file or removes the import.

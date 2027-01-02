@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseSearch } from "@/lib/router-search";
+import { reviewDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { deferred } from "@/test/async";
@@ -42,7 +43,12 @@ const SCOPE_QUERY = new URLSearchParams(SCOPE).toString();
 beforeEach(() => {
 	// jsdom needs an IntersectionObserver stub for paged lists.
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
-	server.use(...reviewHandlers());
+	server.use(
+		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${SCOPE.reviewId}`, () =>
+			HttpResponse.json(reviewDetail({ id: SCOPE.reviewId })),
+		),
+		...reviewHandlers(),
+	);
 });
 
 /**

@@ -80,7 +80,6 @@ const figmaInputsOfTheWebapp = new Set([
 // Server files the webapp's tests, stories and checks read, so they cannot drift from them unseen. Keep in
 // step with the `webapp` filter in `cicd.yml`.
 const serverInputsOfTheWebapp = [
-	/^server\/application\/src\/test\/resources\/architecture\/webapp-structure\.txt$/u,
 	/^server\/application\/src\/main\/java\/.*Controller\.java$/u,
 	/^server\/application\/src\/main\/resources\/learning\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,

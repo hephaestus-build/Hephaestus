@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { FeedbackPlanEntry, RunEvent, RunSummary } from "@/api/types.gen";
+import type { FeedbackDelivery, RunEvent, RunSummary } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import closed from "@/mocks/fixtures/closed-issue-workflow.json";
 import graph from "@/mocks/fixtures/default-workflow.json";
@@ -361,7 +361,7 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 function commentPage(
 	answer: () => Response,
 	canDecide = true,
-	entry: FeedbackPlanEntry = unconfirmed,
+	entry: FeedbackDelivery = unconfirmed,
 ) {
 	const sent: unknown[] = [];
 	server.use(
@@ -372,11 +372,11 @@ function commentPage(
 			HttpResponse.json({ ...view, graph, version: "420" }),
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
+		http.get("*/workspaces/acme/practices/items/:item/feedback-deliveries", () =>
 			HttpResponse.json({ n: 1, entries: [entry], canDecide }),
 		),
 		http.put(
-			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
+			"*/workspaces/acme/practices/items/:item/feedback-deliveries/sends/:key/posted",
 			async ({ request, params }) => {
 				sent.push({ item: params.item, key: params.key, body: await request.json() });
 				return answer();
@@ -392,7 +392,7 @@ const unconfirmed = {
 	state: "SAYING",
 	unsure: true,
 	sendKey: "send-1",
-} satisfies FeedbackPlanEntry;
+} satisfies FeedbackDelivery;
 
 it("asks whether an unconfirmed comment is on the work and shows who answered", async () => {
 	const sent = commentPage(() =>
@@ -405,7 +405,7 @@ it("asks whether an unconfirmed comment is on the work and shows who answered", 
 					unsure: false,
 					decidedBy: "Lena Okafor",
 					decidedAt: end,
-				} satisfies FeedbackPlanEntry,
+				} satisfies FeedbackDelivery,
 			],
 			canDecide: true,
 		}),
@@ -442,7 +442,7 @@ const removable = {
 	unsure: false,
 	commentKey: "comment-1",
 	removal: "AVAILABLE",
-} satisfies FeedbackPlanEntry;
+} satisfies FeedbackDelivery;
 
 async function askForRemoval() {
 	await userEvent.click(
@@ -457,12 +457,12 @@ it("asks for the removal of a comment and says that it runs", async () => {
 	let asked: unknown;
 	server.use(
 		http.put(
-			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/removal",
+			"*/workspaces/acme/practices/items/:item/feedback-deliveries/sends/:key/removal",
 			({ params }) => {
 				asked = { item: params.item, key: params.key };
 				return HttpResponse.json({
 					n: 2,
-					entries: [{ ...removable, removal: "ASKED" } satisfies FeedbackPlanEntry],
+					entries: [{ ...removable, removal: "ASKED" } satisfies FeedbackDelivery],
 					canDecide: true,
 				});
 			},
@@ -483,7 +483,7 @@ it("keeps the button and says why a comment cannot be removed now", async () => 
 	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }), true, removable);
 	const detail = "Hephaestus is changing this comment. Try again in a minute.";
 	server.use(
-		http.put("*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/removal", () =>
+		http.put("*/workspaces/acme/practices/items/:item/feedback-deliveries/sends/:key/removal", () =>
 			HttpResponse.json({ status: 409, detail }, { status: 409 }),
 		),
 	);
@@ -510,7 +510,7 @@ it("shows nothing about the comments to a reader who may not see them", async ()
 			HttpResponse.json({ ...view, graph, version: "420" }),
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () => {
+		http.get("*/workspaces/acme/practices/items/:item/feedback-deliveries", () => {
 			asked = true;
 			return HttpResponse.json({ status: 403 }, { status: 403 });
 		}),
