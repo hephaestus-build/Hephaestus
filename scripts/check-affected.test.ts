@@ -261,7 +261,7 @@ await test("selects the webapp for the server resources its tests and stories re
 	for (const file of [
 		...serverInputsOfTheWebapp,
 		...serverAliasesOfTheWebapp,
-		"server/application/src/test/resources/architecture/target-modules.tsv",
+		"architecture/modules.tsv",
 		"server/application/src/test/resources/architecture/webapp-structure.txt",
 		"server/application/src/main/java/de/tum/cit/aet/hephaestus/notifications/subscriptions/NotificationPreferencesController.java",
 	]) {

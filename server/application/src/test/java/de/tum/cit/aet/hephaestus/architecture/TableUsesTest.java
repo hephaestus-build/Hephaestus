@@ -22,10 +22,10 @@ import org.springframework.data.repository.Repository;
 @Tag("architecture")
 class TableUsesTest {
     private static final ServerParts MODULES = ServerParts.parse(List.of(
-            "# server\tplatform\tstorage\t-",
-            "# server\taccounts\taccount\tplatform",
-            "# server\tlearning\tmaterial\tplatform accounts",
-            "# server\tmentoring\tsessions\tplatform accounts learning"));
+            "platform\t-\tplatform",
+            "accounts\tplatform\taccounts",
+            "learning\tplatform accounts\tlearning",
+            "mentoring\tplatform accounts learning\tmentoring"));
 
     private static final Schema SCHEMA = new Schema(
             Map.of(
@@ -165,8 +165,7 @@ class TableUsesTest {
 
     @Test
     void shouldRefuseContextReadingWorkspaceRows() {
-        var modules = ServerParts.parse(
-                List.of("# server\torganizations\tworkspaces\t-", "# server\tcontext\tentities\torganizations"));
+        var modules = ServerParts.parse(List.of("organizations\t-\torganizations", "context\torganizations\tcontext"));
         var schema = new Schema(
                 Map.of("workspace", name("organizations.workspaces"), "membership", name("organizations.workspaces")),
                 Map.of("Workspace", "workspace"));

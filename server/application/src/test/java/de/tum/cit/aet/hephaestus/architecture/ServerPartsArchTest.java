@@ -79,9 +79,28 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldRejectInvalidRowsAndRequireDirectDependencies() {
+        var root = "first\t-\tFirst";
+        for (var row : List.of(
+                root,
+                "# comment",
+                "bad\tfirst\t",
+                "bad\tfirst\tBad\textra",
+                "second\tunknown\tSecond",
+                "second\tsecond\tSecond",
+                "first/part\t-\tBad",
+                "second\tfirst  first\tBad")) {
+            assertThatThrownBy(() -> ServerParts.parse(List.of(root, row))).isInstanceOf(IllegalStateException.class);
+        }
+        var modules = ServerParts.parse(List.of(root, "second\tfirst\tSecond", "third\tsecond\tThird"));
+        assertThat(modules.isBelow("first", "third")).isFalse();
+        assertThat(modules.isBelow("second", "third")).isTrue();
+    }
+
+    @Test
     void shouldRequirePartsAndNamedModuleEntries() {
-        var parts =
-                ServerParts.parse(List.of("# server\tprofile\tgoals preferences\t-", "# entry\tprofile/Profiles.java"));
+        var parts = ServerParts.parse(List.of(
+                "profile\t-\tProfile", "profile/goals\tprofile\tGoals", "profile/Profiles.java\tprofile\tEntry"));
         var entry = Path.of("profile/Profiles.java");
         assertThat(parts.misplaced(List.of(entry, Path.of("profile/goals/Goal.java"))))
                 .isEmpty();

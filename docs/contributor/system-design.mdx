@@ -181,7 +181,11 @@ All modules are closed. The architecture tests check their declared dependencies
 
 The [context map](#context-map) lists the modules of the server, and [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) gives their order and the rules for the borders.
 
-The `# server` rows of `server/application/src/test/resources/architecture/target-modules.tsv` hold this order, and the parts of each module from low to high.
+Each row of `architecture/modules.tsv` gives a path, its direct dependencies and its purpose.
+Separate the fields with tabs and the dependencies with spaces. Use `-` for no dependencies.
+Declare each dependency before its caller. A part can use the external dependencies of its module.
+For example, `notifications/delivery` can use `notifications/subscriptions`, and the reverse dependency is forbidden.
+
 `ModulithVerificationTest` checks the modules, and `ServerPartsArchTest.shouldOnlyUseLowerServerParts` checks the parts.
 `server-parts.txt` lists the uses of a higher part and the folders that are no part yet. Remove a line when its use goes away.
 

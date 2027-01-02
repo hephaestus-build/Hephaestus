@@ -488,6 +488,7 @@ val testInventories =
         databaseInventories.mapValues { "database" }
 
 tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("../architecture/modules.tsv"))
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()

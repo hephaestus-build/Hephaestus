@@ -193,7 +193,7 @@ For example, both consoles can show an audit table. It still belongs in `src/are
 | `site/` | Public pages |
 | `app/`, `routes/` | Startup, the shell, URL state, access checks and pages that combine areas |
 
-Use the [module and part names](../server/application/src/test/resources/architecture/target-modules.tsv) in the `# web` rows.
+Use the [module and part names](../architecture/modules.tsv) for new code in `src/modules/`.
 [ADR 0208](../docs/decisions/0208-the-web-app-groups-code-by-module-and-part.md) gives the import rules.
 Keep the sidebar, shortcuts and command palette in `app/shell/`.
 Use the shared navigation terms in `domain/navigation/` for the same destination in different places.

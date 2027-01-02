@@ -5,6 +5,7 @@ import { type ESTree, parseSync, Visitor } from "vite-plus";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its areas and pattern groups.
 import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
 import { BASELINE_DIRECTORY, storeEntry } from "./lib/architecture-baselines.ts";
+import { moduleGraph } from "./lib/module-graph.ts";
 
 import {
 	webSource as SOURCE,
@@ -16,50 +17,21 @@ import {
 } from "./lib/web-imports.ts";
 
 const architecture = path.resolve(import.meta.dirname, "..", BASELINE_DIRECTORY);
-const partsByArea = new Map<string, Set<string>>();
-const domains = new Set<string>();
-const allowedParts = new Map<string, Set<string>>();
-const allowedModules = new Map<string, Set<string>>();
-for (const line of readFileSync(path.join(architecture, "target-modules.tsv"), "utf8").split(
-	/\r?\n/u,
-)) {
-	const [kind, name, folders, shared] = line.split("\t");
-	if (kind === "# server" && name !== undefined && folders !== undefined && shared !== undefined) {
-		const lower = new Set<string>();
-		for (const group of folders.split(" ")) {
-			const peers = group.split(",");
-			for (const spec of peers) {
-				const [part = "", ...uses] = spec.split("+");
-				allowedParts.set(`${name}/${part}`, new Set([...lower, ...uses]));
-			}
-			for (const spec of peers) {
-				lower.add(spec.split("+")[0] ?? "");
-			}
-		}
-		allowedModules.set(name, new Set(shared.split(" ")));
-	}
-	if (
-		kind !== "# web" ||
-		name === undefined ||
-		folders === undefined ||
-		shared === undefined ||
-		name === "module"
-	) {
-		continue;
-	}
-	partsByArea.set(name, new Set(folders.split(" ")));
-	if (shared !== "-") {
-		for (const folder of shared.split(" ")) {
-			if (domains.has(folder)) {
-				throw new Error(`Two owners for domain/${folder}`);
-			}
-			domains.add(folder);
-		}
-	}
-}
+const moduleEdges = moduleGraph(
+	readFileSync(path.resolve(import.meta.dirname, "../architecture/modules.tsv"), "utf8"),
+);
 const areas = new Set(productAreas.map(({ id }) => id));
-if (areas.size !== partsByArea.size || [...areas].some((area) => !partsByArea.has(area))) {
-	throw new Error("The Storybook areas and target-modules.tsv must agree.");
+const webOwners = new Set(
+	[...moduleEdges.keys()]
+		.filter((name) => name.startsWith("areas/"))
+		.map((name) => name.split("/")[1]),
+);
+if (areas.size !== webOwners.size || [...areas].some((area) => !webOwners.has(area))) {
+	throw new Error("The Storybook areas and architecture/modules.tsv must agree.");
+}
+
+export function upwardImport(owner: string, other: string) {
+	return owner !== other && moduleEdges.get(owner)?.has(other) !== true;
 }
 
 const level = new Map(
@@ -105,10 +77,10 @@ const moduleRoute = /^modules\/.+\.route\.tsx?$/u;
 
 function modulePlacement(file: string) {
 	const [, owner = "", part = "", ...rest] = file.split("/");
-	if (part === "routes.ts" && rest.length === 0 && partsByArea.has(owner)) {
+	if (part === "routes.ts" && rest.length === 0 && moduleEdges.has(owner)) {
 		return null;
 	}
-	if (rest.length === 0 || partsByArea.get(owner)?.has(part) !== true) {
+	if (rest.length === 0 || !moduleEdges.has(`${owner}/${part}`)) {
 		return `${file} has no module part`;
 	}
 	if (rest.slice(0, -1).some((name) => byKind.has(name))) {
@@ -124,10 +96,10 @@ function placement(file: string) {
 	if (tree === "modules") {
 		return modulePlacement(file);
 	}
-	if (tree === "areas" && (child === undefined || partsByArea.get(owner)?.has(part) !== true)) {
+	if (tree === "areas" && (child === undefined || !moduleEdges.has(`areas/${owner}/${part}`))) {
 		return `${file} has no area part`;
 	}
-	if (tree === "domain" && (!domains.has(owner) || !part)) {
+	if (tree === "domain" && (!moduleEdges.has(`domain/${owner}`) || !part)) {
 		return `${file} has no domain owner`;
 	}
 	if (tree === "integrations" && !part) {
@@ -620,7 +592,7 @@ function forbiddenPart(
 		return true;
 	}
 	if (owner !== other) {
-		return entry !== "shared" || allowedModules.get(owner)?.has(other) !== true;
+		return entry !== "shared" || upwardImport(owner, other);
 	}
 	if (part === destination) {
 		if (part === "integrations" && folder !== entry) {
@@ -628,7 +600,7 @@ function forbiddenPart(
 		}
 		return false;
 	}
-	return allowedParts.get(`${owner}/${part}`)?.has(destination) !== true;
+	return upwardImport(`${owner}/${part}`, `${other}/${destination}`);
 }
 
 function forbidden(

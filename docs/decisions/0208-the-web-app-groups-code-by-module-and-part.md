@@ -27,7 +27,7 @@ A generic control cannot choose the label or the link for it.
 ## Decision
 
 Use option 3. The [design guide](../../webapp/DESIGN.md#layers) maps each responsibility to a folder.
-The [module list](../../server/application/src/test/resources/architecture/target-modules.tsv) gives each web area its parts and shared subjects.
+The [module list](../../architecture/modules.tsv) gives each web area its parts and shared subjects.
 
 - Put a feature in `src/areas/<module>/<part>/`. Keep management views in the part that owns the task.
 - Keep queries, mutations, cache rules and local state in the part. Separate reads can have different access or retry rules.

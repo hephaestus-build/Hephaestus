@@ -467,7 +467,8 @@ jobs:
               - 'scripts/check-webapp-areas.ts'
               - 'scripts/web-modules.ts'
               - 'scripts/lib/web-imports.ts'
-              - 'server/application/src/test/resources/architecture/target-modules.tsv'
+              - 'scripts/lib/module-graph.ts'
+              - 'architecture/modules.tsv'
               - 'server/application/src/test/resources/architecture/webapp-structure.txt'
               - 'server/application/src/main/java/**/*Controller.java'
               - 'runtime/src/**'
@@ -550,6 +551,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
             server:
+              - 'architecture/modules.tsv'
               - 'runtime/**'
               - 'scripts/*-course.ts'
               - 'scripts/lib/slack-turn.ts'
