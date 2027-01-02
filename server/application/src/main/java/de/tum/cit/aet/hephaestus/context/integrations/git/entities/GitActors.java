@@ -28,7 +28,8 @@ public class GitActors {
 
     /** A capture has the original spelling. A push can omit the name, the address or both. */
     @Nullable
-    Stored actor(long repository, long server, String sha, Credit credit, boolean host, boolean capture, boolean push) {
+    Stored actor(long repository, long server, String sha, Credit credit, boolean fromHost, boolean capture, boolean push) {
+        boolean host = fromHost;
         Actor supplied = credit.actor();
         var previous = jdbc.sql("""
                 SELECT a.id, a.name, a.email, a.erased, c.git_details_captured_at IS NOT NULL AS captured,
@@ -159,12 +160,13 @@ public class GitActors {
 
     private void store(
             long commitId,
-            @Nullable Long userId,
+            @Nullable Long suppliedUser,
             String role,
             @Nullable String name,
             String email,
             int ordinal,
             boolean host) {
+        Long userId = suppliedUser;
         var origin = jdbc.sql("""
             SELECT r.id, r.server_id, c.sha FROM git.commit c JOIN git.repository r ON r.id = c.repository_id
             WHERE c.id = ?

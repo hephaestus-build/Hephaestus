@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Comparator;
 import java.util.List;
@@ -21,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"git.repository_history", "git.actor", "git.actor_account", "git.commit", "git.commit_file"})
-public class GitPersonDataCatalog implements PersonDataCatalog.WorkStores {
+public class GitPersonDataCatalog implements PersonDataCatalog.WorkStores, PersonDataCatalog.ProviderStores {
     private static final String WRITTEN = """
             SELECT ca.commit_id FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id
             WHERE l.until IS NULL AND l.user_id=ANY(:users) AND ca.role IN ('AUTHOR','CO_AUTHOR')
@@ -31,6 +32,20 @@ public class GitPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final ObjectMapper mapper;
     private final CommitEmailErasure commitEmails;
     private final StoredWorkReader stored;
+
+    /** The commit export includes its roles and parents. Erasing an actor also removes its account question. */
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(
+                new ProviderTable("git.repository", List.of("id"), List.of("server_id")),
+                new ProviderTable("git.actor", List.of("id"), List.of("repository_id")),
+                new ProviderTable("git.actor_account", List.of("id"), List.of("actor_id", "user_id")),
+                new ProviderTable("git.account_question", List.of("id"), List.of("actor_id", "repository_id")),
+                new ProviderTable("git.commit", List.of("id"), List.of("repository_id")),
+                new ProviderTable("git.commit_actor", List.of("id"), List.of("commit_id", "actor_id")),
+                new ProviderTable("git.commit_parent", List.of("commit_id", "ordinal"), List.of("commit_id")),
+                new ProviderTable("git.commit_file", List.of("id"), List.of("commit_id")));
+    }
 
     @Override
     public List<PersonDataContributor> contributors() {
