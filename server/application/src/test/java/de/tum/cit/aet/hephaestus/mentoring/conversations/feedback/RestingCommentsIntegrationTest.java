@@ -162,7 +162,8 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry()).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, true);
         assertThat(plans.since(ws, item, Sessions.shared(item), before))
                 .extracting(News::what)
-                .containsExactly("removed: the comment that must go");
+                .as("the session hears that the removal starts and that it ended, and no person is named")
+                .containsExactly("Hephaestus removes one of its comments", "removed: the comment that must go");
         assertThat(restingPlaces(colleague)).isEmpty();
         assertThat(eraseResting(colleague)).isEqualTo(1);
         assertThat(restingRows(colleague).rows()).isEmpty();
