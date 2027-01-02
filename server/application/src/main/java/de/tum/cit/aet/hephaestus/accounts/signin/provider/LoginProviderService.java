@@ -369,7 +369,8 @@ public class LoginProviderService implements SystemSecretOwner {
     public void seedFromEnvOnStartup() {
         // Sorted by registration id for deterministic seeding when two entries collide on (type,
         // baseUrl).
-        Set<String> seededInstances = new HashSet<>();
+        record Instance(LoginProvider.ProviderType type, ServerAddress server) {}
+        Set<Instance> seededInstances = new HashSet<>();
         long methods = authProperties.loginProviders().entrySet().stream()
                 .filter(entry -> entry.getValue() != null
                         && entry.getValue().configured()
@@ -439,8 +440,9 @@ public class LoginProviderService implements SystemSecretOwner {
             // One login app per SCM instance (uq on type+base_url): skip a
             // duplicate so a misconfiguration
             // can't crash startup on a constraint violation.
-            if (!seededInstances.add(seed.type() + "|" + baseUrl)
-                    || repository.existsByTypeAndBaseUrl(seed.type(), baseUrl)) {
+            var address = ServerAddress.forProvider(seed.type().name(), baseUrl);
+            if (!seededInstances.add(new Instance(seed.type(), address))
+                    || repository.existsByTypeAndBaseUrl(seed.type(), address)) {
                 log.warn(
                         "auth.login-provider: skipping seed '{}' — a {} provider" + " for {} already exists",
                         id,

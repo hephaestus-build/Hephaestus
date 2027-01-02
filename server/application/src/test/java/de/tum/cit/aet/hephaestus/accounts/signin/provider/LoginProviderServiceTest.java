@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
@@ -259,7 +260,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.existsByRegistrationId(any())).thenReturn(false);
         // A row for this (type, base_url) already exists (e.g. an admin added it, or a prior id) — the
         // uniqueness guard must skip rather than crash startup on a constraint violation.
-        when(repository.existsByTypeAndBaseUrl(LoginProvider.ProviderType.GITLAB, "https://gitlab.lrz.de"))
+        when(repository.existsByTypeAndBaseUrl(
+                        LoginProvider.ProviderType.GITLAB, ServerAddress.of("https://gitlab.lrz.de")))
                 .thenReturn(true);
 
         service(Map.of("gitlab-lrz", gitlabSeed("client-id", "secret", "https://gitlab.lrz.de", "GitLab LRZ")))

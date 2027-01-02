@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.List;
@@ -43,9 +44,9 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
     void acquireProvidersLock();
 
     /** One login app per SCM instance (uq on {@code type + base_url}) — guards seeding against duplicates. */
-    boolean existsByTypeAndBaseUrl(LoginProvider.ProviderType type, String baseUrl);
+    boolean existsByTypeAndBaseUrl(LoginProvider.ProviderType type, ServerAddress baseUrl);
 
-    Optional<LoginProvider> findByTypeAndBaseUrl(LoginProvider.ProviderType type, String baseUrl);
+    Optional<LoginProvider> findByTypeAndBaseUrl(LoginProvider.ProviderType type, ServerAddress baseUrl);
 
     List<LoginProvider> findByTypeAndServerIdIn(LoginProvider.ProviderType type, List<Long> serverIds);
 

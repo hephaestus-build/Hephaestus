@@ -67,7 +67,8 @@ public class PersonDataAdminController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(resolver.providers().stream()
-                        .map(p -> new PersonDataProviderDTO(p.id(), p.type(), p.serverUrl()))
+                        .map(p -> new PersonDataProviderDTO(
+                                p.id(), p.type(), p.server().value()))
                         .toList());
     }
 

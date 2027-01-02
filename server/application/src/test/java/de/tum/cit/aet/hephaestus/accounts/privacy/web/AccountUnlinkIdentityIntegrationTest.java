@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -306,7 +307,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         var turnedOff = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-disabled");
         String token = tokenFor(account);
         var other = loginProviders
-                .findByTypeAndBaseUrl(LoginProvider.ProviderType.GITLAB, "https://gitlab.com")
+                .findByTypeAndBaseUrl(LoginProvider.ProviderType.GITLAB, ServerAddress.of("https://gitlab.com"))
                 .orElseThrow();
         other.setEnabled(false);
         loginProviders.saveAndFlush(other);
@@ -573,7 +574,9 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
 
     private Identity seedLink(Account account, IdentityProviderType type, String serverUrl, String subject) {
         var loginType = LoginProvider.ProviderType.valueOf(type.name());
-        if (loginProviders.findByTypeAndBaseUrl(loginType, serverUrl).isEmpty()) {
+        if (loginProviders
+                .findByTypeAndBaseUrl(loginType, ServerAddress.forProvider(loginType.name(), serverUrl))
+                .isEmpty()) {
             var login = new LoginProvider();
             login.setRegistrationId(type.name().toLowerCase(Locale.ROOT));
             login.setType(loginType);
