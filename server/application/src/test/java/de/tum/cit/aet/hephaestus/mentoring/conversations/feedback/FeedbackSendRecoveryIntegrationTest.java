@@ -1470,6 +1470,27 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .containsExactly("1");
     }
 
+    @Test
+    void shouldHoldAPurgeWhileASendWritesAndNotWhileItWaitsForItsNextReadback() {
+        long workspaceId = workspace.getId();
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspaceId, feedbackId);
+        provider.readback = LookupPresence.UNKNOWN;
+        var transaction = new TransactionTemplate(transactionManager);
+
+        assertThat(custody.unsettledComments(workspaceId)).containsExactly(feedbackId);
+        assertThatCode(() -> transaction.executeWithoutResult(status -> custody.requireNoneRunning(workspaceId)))
+                .as("the send waits for its next readback")
+                .doesNotThrowAnyException();
+
+        due();
+        claimSend(feedbackId);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> custody.requireNoneRunning(workspaceId)))
+                .as("an attempt has the send")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+    }
+
     private long leaveTheCommentUnsettled() {
         prepare(false);
         provider.summaryFailure = Failure.AFTER_CREATE;
