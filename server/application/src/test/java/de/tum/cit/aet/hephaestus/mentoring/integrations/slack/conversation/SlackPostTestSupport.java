@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
@@ -36,7 +37,7 @@ public final class SlackPostTestSupport {
                                 context.getBean(ErasureReplyRecord.class),
                                 context.getBean(MeterRegistry.class)),
                         mock(SlackChannelActivation.class),
-                        MentoringSwitchFixtures.allOn())
+                        List.of(MentoringSwitchFixtures.allOn()))
                 .adapter(SlackMessageAdapter.REMOVE);
     }
 }

@@ -494,9 +494,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         // Hephaestus can always correct and remove what it wrote itself.
         if (source.undo() || dispatcher(source).declaration(source.action()).operation() == Operation.EDIT) return null;
         var message = message(source);
-        var now = permissions.stream()
-                .map(permission -> permission.hold(message))
-                .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
+        var now = SendPermission.hold(permissions, message);
         if (now.off() != null) return now.off().reason();
         return Objects.equals(payload.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
     }
@@ -510,9 +508,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     }
 
     private SendPermission.Answer ask(SendPermission.Message message) {
-        return permissions.stream()
-                .map(permission -> permission.ask(message))
-                .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
+        return SendPermission.ask(permissions, message);
     }
 
     private SendPermission.Answer ask(Principal owner, boolean direct, boolean findings) {

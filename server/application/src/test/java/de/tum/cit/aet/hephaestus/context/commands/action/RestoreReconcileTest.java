@@ -543,7 +543,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveServerId(anyString(), anyString())).thenReturn(1L);
         var notices = new SlackNoticeActions(
-                actions, revisions, mapper, providers, mock(MessageTeams.class), MentoringSwitchFixtures.allOn());
+                actions,
+                revisions,
+                mapper,
+                providers,
+                mock(MessageTeams.class),
+                List.of(MentoringSwitchFixtures.allOn()));
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 

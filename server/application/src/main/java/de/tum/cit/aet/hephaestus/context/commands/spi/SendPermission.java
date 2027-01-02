@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.commands.spi;
 
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -59,4 +60,14 @@ public interface SendPermission {
      * before this answer or after the start of the write.
      */
     Answer hold(Message message);
+
+    /** What all of {@code modules} say together. */
+    static Answer ask(List<SendPermission> modules, Message message) {
+        return modules.stream().map(module -> module.ask(message)).reduce(Answer.FREE, Answer::and);
+    }
+
+    /** {@link #hold(Message)} by all of {@code modules} together. */
+    static Answer hold(List<SendPermission> modules, Message message) {
+        return modules.stream().map(module -> module.hold(message)).reduce(Answer.FREE, Answer::and);
+    }
 }

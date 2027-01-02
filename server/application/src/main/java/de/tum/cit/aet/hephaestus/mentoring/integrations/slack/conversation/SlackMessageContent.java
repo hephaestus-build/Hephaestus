@@ -27,13 +27,13 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConse
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,7 +58,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final OutboundEgressGuard egressGuard;
     private final SlackReplyRemoval removals;
     private final SlackChannelActivation activation;
-    private final MentoringPermission permission;
+    private final List<SendPermission> permissions;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
     /** The recorded address of the first attempt, even if the person has moved to another DM. */
@@ -106,7 +106,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         if (notice.always()) return null;
         var permit = notice.permit();
         if (permit == null) return ActionStopReason.OFF_MEANWHILE;
-        var now = permission.hold(new SendPermission.Message(workspaceId, permit.connectionId(), true, false));
+        var now = SendPermission.hold(
+                permissions, new SendPermission.Message(workspaceId, permit.connectionId(), true, false));
         if (now.off() != null) return now.off().reason();
         return Objects.equals(permit.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
     }

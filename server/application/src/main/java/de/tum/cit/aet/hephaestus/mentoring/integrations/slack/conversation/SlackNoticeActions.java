@@ -11,13 +11,13 @@ import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +38,7 @@ public class SlackNoticeActions {
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
     private final MessageTeams teams;
-    private final MentoringPermission permission;
+    private final List<SendPermission> permissions;
 
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
@@ -95,7 +95,8 @@ public class SlackNoticeActions {
         return teams.findActive(workspaceId)
                 .map(team -> team.connection().connectionId())
                 .map(connection -> {
-                    var answer = permission.ask(new SendPermission.Message(workspaceId, connection, true, false));
+                    var answer = SendPermission.ask(
+                            permissions, new SendPermission.Message(workspaceId, connection, true, false));
                     return new SlackNotice.Permit(connection, answer.off() == null ? answer.timesOff() : null);
                 })
                 .orElse(null);

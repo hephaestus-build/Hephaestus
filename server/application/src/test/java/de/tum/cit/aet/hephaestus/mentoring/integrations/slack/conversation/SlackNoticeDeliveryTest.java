@@ -86,7 +86,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 EgressGuards.open(),
                 mock(SlackReplyRemoval.class),
                 mock(SlackChannelActivation.class),
-                permission);
+                List.of(permission));
         adapter = content.adapter(SlackMessageAdapter.NOTICE);
     }
 

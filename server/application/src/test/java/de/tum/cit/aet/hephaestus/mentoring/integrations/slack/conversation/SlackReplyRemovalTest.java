@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion.Outcome
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -64,7 +65,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         EgressGuards.open(),
                         new SlackReplyRemoval(beans.getBeanProvider(SlackReplyDeletion.class), erasures, meters),
                         mock(SlackChannelActivation.class),
-                        MentoringSwitchFixtures.allOn())
+                        List.of(MentoringSwitchFixtures.allOn()))
                 .adapter(SlackMessageAdapter.REMOVE);
     }
 
