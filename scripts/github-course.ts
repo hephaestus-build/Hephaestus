@@ -417,6 +417,9 @@ function reply(route: string, raw: string): unknown {
 		case "GET /app/installations": {
 			return [];
 		}
+		case "GET /app/hook/deliveries": {
+			return [];
+		}
 		case "GET /app": {
 			return { id: 1, slug: "course", name: "Course", owner: account };
 		}

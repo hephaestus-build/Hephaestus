@@ -94,7 +94,7 @@ async function connectSlackApp(owner: Person, place: string) {
 	const id = asString(landing.searchParams.get("connectionId"), "connected Slack app");
 	const connection = `${place}/connections/${id}`;
 	const permissions = asRecord(
-		await owner.json("GET", `${connection}/token`),
+		await owner.json("GET", `${connection}/check`),
 		"checked permissions",
 	);
 	assert.equal(permissions.accepted, true);
@@ -354,7 +354,7 @@ export function recordSlack(port: number) {
 			const seen = await calls();
 			return seen.find((c) => c.method === "auth.revoke" && c.error === null && c.authorized);
 		});
-		const after = await owner.request("GET", `${connection}/token`);
+		const after = await owner.request("GET", `${connection}/check`);
 		assert.equal(after.status, 404);
 		const removed = await owner.request("GET", detail);
 		assert.equal(removed.status, 404, "disconnected thread is gone");
