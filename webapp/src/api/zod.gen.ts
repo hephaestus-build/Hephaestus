@@ -9602,7 +9602,7 @@ export const zFollowedItemTrace = z.object({
 	runs: z.array(zRunSummary),
 });
 
-export const zOwnItemTrace = z.object({
+export const zOwnItemReview = z.object({
 	checks: z.array(zCheckList),
 	events: z.array(zOwnItemEvent),
 	item: zItemRef,
@@ -9665,7 +9665,7 @@ export const zProfileReviewDetail = z.object({
 	feedback: z.array(zOwnFeedbackRef),
 	practiceOutcomes: zOutcomeVector,
 	review: zReviewRef,
-	trace: zOwnItemTrace,
+	trace: zOwnItemReview,
 });
 
 export const zReviewLineageNode = z.object({
@@ -11877,7 +11877,7 @@ export const zWorkspaceRef = z.object({
  */
 export const zWorkInWorkspace = z.object({
 	context: zReviewContext,
-	trace: zOwnItemTrace.optional(),
+	trace: zOwnItemReview.optional(),
 	traceUnavailable: z.boolean(),
 	workspace: zWorkspaceRef,
 });

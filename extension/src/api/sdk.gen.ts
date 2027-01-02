@@ -572,6 +572,12 @@ import type {
 	GetEmailStatusData,
 	GetEmailStatusErrors,
 	GetEmailStatusResponses,
+	GetEvaluationTraceCallData,
+	GetEvaluationTraceCallErrors,
+	GetEvaluationTraceCallResponses,
+	GetEvaluationTraceLineageData,
+	GetEvaluationTraceLineageErrors,
+	GetEvaluationTraceLineageResponses,
 	GetEvidenceData,
 	GetEvidenceErrors,
 	GetEvidenceResponses,
@@ -632,12 +638,12 @@ import type {
 	GetIntegrationCatalogData,
 	GetIntegrationCatalogErrors,
 	GetIntegrationCatalogResponses,
+	GetItemEvaluationTraceData,
+	GetItemEvaluationTraceErrors,
+	GetItemEvaluationTraceResponses,
 	GetItemFactsData,
 	GetItemFactsErrors,
 	GetItemFactsResponses,
-	GetItemTraceData,
-	GetItemTraceErrors,
-	GetItemTraceResponses,
 	GetJwksData,
 	GetJwksErrors,
 	GetJwksResponses,
@@ -686,12 +692,12 @@ import type {
 	GetMentoringSettingsData,
 	GetMentoringSettingsErrors,
 	GetMentoringSettingsResponses,
+	GetMyEvaluationTraceData,
+	GetMyEvaluationTraceErrors,
+	GetMyEvaluationTraceResponses,
 	GetMyPersonData,
 	GetMyPersonErrors,
 	GetMyPersonResponses,
-	GetMyReviewData,
-	GetMyReviewErrors,
-	GetMyReviewResponses,
 	GetMyRunPageData,
 	GetMyRunPageErrors,
 	GetMyRunPageResponses,
@@ -740,9 +746,9 @@ import type {
 	GetOwnGroupStandingsData,
 	GetOwnGroupStandingsErrors,
 	GetOwnGroupStandingsResponses,
-	GetOwnItemTraceData,
-	GetOwnItemTraceErrors,
-	GetOwnItemTraceResponses,
+	GetOwnItemEvaluationTraceData,
+	GetOwnItemEvaluationTraceErrors,
+	GetOwnItemEvaluationTraceResponses,
 	GetOwnMembershipData,
 	GetOwnMembershipErrors,
 	GetOwnMembershipResponses,
@@ -830,23 +836,20 @@ import type {
 	GetReviewAnswersData,
 	GetReviewAnswersErrors,
 	GetReviewAnswersResponses,
-	GetReviewCallData,
-	GetReviewCallErrors,
-	GetReviewCallResponses,
 	GetReviewCheckData,
 	GetReviewCheckErrors,
 	GetReviewCheckResponses,
 	GetReviewData,
 	GetReviewErrors,
+	GetReviewEvaluationTraceData,
+	GetReviewEvaluationTraceErrors,
+	GetReviewEvaluationTraceResponses,
 	GetReviewFeedbackData,
 	GetReviewFeedbackErrors,
 	GetReviewFeedbackResponses,
 	GetReviewHealthData,
 	GetReviewHealthErrors,
 	GetReviewHealthResponses,
-	GetReviewLineageData,
-	GetReviewLineageErrors,
-	GetReviewLineageResponses,
 	GetReviewOverviewData,
 	GetReviewOverviewErrors,
 	GetReviewOverviewResponses,
@@ -866,9 +869,6 @@ import type {
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
-	GetReviewTraceData,
-	GetReviewTraceErrors,
-	GetReviewTraceResponses,
 	GetSlackInsightsData,
 	GetSlackInsightsErrors,
 	GetSlackInsightsResponses,
@@ -1010,6 +1010,9 @@ import type {
 	ListEmergencyWorkspacesData,
 	ListEmergencyWorkspacesErrors,
 	ListEmergencyWorkspacesResponses,
+	ListEvaluationTraceCallsData,
+	ListEvaluationTraceCallsErrors,
+	ListEvaluationTraceCallsResponses,
 	ListFailedEventsData,
 	ListFailedEventsErrors,
 	ListFailedEventsResponses,
@@ -1211,9 +1214,6 @@ import type {
 	ListReviewBatchesData,
 	ListReviewBatchesErrors,
 	ListReviewBatchesResponses,
-	ListReviewCallsData,
-	ListReviewCallsErrors,
-	ListReviewCallsResponses,
 	ListReviewChecksData,
 	ListReviewChecksErrors,
 	ListReviewChecksResponses,
@@ -9932,6 +9932,174 @@ export const archiveOrReopen = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Trace reviews of an item
+ */
+export const getItemEvaluationTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetItemEvaluationTraceData, ThrowOnError>,
+): RequestResult<GetItemEvaluationTraceResponses, GetItemEvaluationTraceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetItemEvaluationTraceResponses,
+		GetItemEvaluationTraceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}",
+		...options,
+	});
+
+/**
+ * Trace your checks from an item review
+ */
+export const getOwnItemEvaluationTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnItemEvaluationTraceData, ThrowOnError>,
+): RequestResult<
+	GetOwnItemEvaluationTraceResponses,
+	GetOwnItemEvaluationTraceErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetOwnItemEvaluationTraceResponses,
+		GetOwnItemEvaluationTraceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}/mine",
+		...options,
+	});
+
+/**
+ * Trace an item, review, check, problem or feedback
+ */
+export const getEvaluationTraceLineage = <ThrowOnError extends boolean = false>(
+	options: Options<GetEvaluationTraceLineageData, ThrowOnError>,
+): RequestResult<
+	GetEvaluationTraceLineageResponses,
+	GetEvaluationTraceLineageErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetEvaluationTraceLineageResponses,
+		GetEvaluationTraceLineageErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/lineage",
+		...options,
+	});
+
+/**
+ * Read a review of your work and its runs
+ */
+export const getMyEvaluationTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyEvaluationTraceData, ThrowOnError>,
+): RequestResult<GetMyEvaluationTraceResponses, GetMyEvaluationTraceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMyEvaluationTraceResponses,
+		GetMyEvaluationTraceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/mine/{reviewId}",
+		...options,
+	});
+
+/**
+ * Follow a review from its event to the comments on the work
+ *
+ * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ */
+export const getReviewEvaluationTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewEvaluationTraceData, ThrowOnError>,
+): RequestResult<GetReviewEvaluationTraceResponses, GetReviewEvaluationTraceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetReviewEvaluationTraceResponses,
+		GetReviewEvaluationTraceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * List the calls of a review
+ *
+ * Lists calls with their state and the workflow phases the reader may see.
+ */
+export const listEvaluationTraceCalls = <ThrowOnError extends boolean = false>(
+	options: Options<ListEvaluationTraceCallsData, ThrowOnError>,
+): RequestResult<ListEvaluationTraceCallsResponses, ListEvaluationTraceCallsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListEvaluationTraceCallsResponses,
+		ListEvaluationTraceCallsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls",
+		...options,
+	});
+
+/**
+ * Open a review call
+ *
+ * Shows the answer, refusals, failure and log when the reader can open the captured work.
+ */
+export const getEvaluationTraceCall = <ThrowOnError extends boolean = false>(
+	options: Options<GetEvaluationTraceCallData, ThrowOnError>,
+): RequestResult<GetEvaluationTraceCallResponses, GetEvaluationTraceCallErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetEvaluationTraceCallResponses,
+		GetEvaluationTraceCallErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls/{callId}",
+		...options,
+	});
+
+/**
  * List this workspace's failed events
  */
 export const listFailedEvents = <ThrowOnError extends boolean = false>(
@@ -11645,24 +11813,6 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/my-reviews",
-		...options,
-	});
-
-/**
- * Read a review of your work and its runs
- */
-export const getMyReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetMyReviewData, ThrowOnError>,
-): RequestResult<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}",
 		...options,
 	});
 
@@ -13386,24 +13536,6 @@ export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Trace your checks from an item review
- */
-export const getOwnItemTrace = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnItemTraceData, ThrowOnError>,
-): RequestResult<GetOwnItemTraceResponses, GetOwnItemTraceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnItemTraceResponses, GetOwnItemTraceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace",
-		...options,
-	});
-
-/**
  * List your reviews of an item
  */
 export const listOwnItemReviews = <ThrowOnError extends boolean = false>(
@@ -13422,24 +13554,6 @@ export const listOwnItemReviews = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews",
-		...options,
-	});
-
-/**
- * Trace reviews of an item
- */
-export const getItemTrace = <ThrowOnError extends boolean = false>(
-	options: Options<GetItemTraceData, ThrowOnError>,
-): RequestResult<GetItemTraceResponses, GetItemTraceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetItemTraceResponses, GetItemTraceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/trace",
 		...options,
 	});
 
@@ -14141,24 +14255,6 @@ export const getReviewHealth = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Trace an item, review, check, problem or feedback
- */
-export const getReviewLineage = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewLineageData, ThrowOnError>,
-): RequestResult<GetReviewLineageResponses, GetReviewLineageErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewLineageResponses, GetReviewLineageErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/lineage",
-		...options,
-	});
-
-/**
  * Count practice reviews, checks and feedback in a time range
  *
  * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, checks by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
@@ -14323,46 +14419,6 @@ export const getReviewAnswers = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the calls of a review
- *
- * Lists calls with their state and the workflow phases the reader may see.
- */
-export const listReviewCalls = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewCallsData, ThrowOnError>,
-): RequestResult<ListReviewCallsResponses, ListReviewCallsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListReviewCallsResponses, ListReviewCallsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls",
-		...options,
-	});
-
-/**
- * Open a review call
- *
- * Shows the answer, refusals, failure and log when the reader can open the captured work.
- */
-export const getReviewCall = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewCallData, ThrowOnError>,
-): RequestResult<GetReviewCallResponses, GetReviewCallErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewCallResponses, GetReviewCallErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}",
-		...options,
-	});
-
-/**
  * Cancel a practice review
  */
 export const cancelReview = <ThrowOnError extends boolean = false>(
@@ -14377,26 +14433,6 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
-		...options,
-	});
-
-/**
- * Follow a review from its event to the comments on the work
- *
- * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
- */
-export const getReviewTrace = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewTraceData, ThrowOnError>,
-): RequestResult<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
 		...options,
 	});
 

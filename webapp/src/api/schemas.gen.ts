@@ -16022,7 +16022,7 @@ export const OwnItemEventSchema = {
 	required: ["displayName", "name", "occurredAt"],
 } as const;
 
-export const OwnItemTraceSchema = {
+export const OwnItemReviewSchema = {
 	type: "object",
 	properties: {
 		checks: {
@@ -19711,7 +19711,7 @@ export const ProfileReviewDetailSchema = {
 			$ref: "#/components/schemas/ReviewRef",
 		},
 		trace: {
-			$ref: "#/components/schemas/OwnItemTrace",
+			$ref: "#/components/schemas/OwnItemReview",
 		},
 	},
 	required: ["checks", "feedback", "practiceOutcomes", "review", "trace"],
@@ -30221,7 +30221,7 @@ export const WorkInWorkspaceSchema = {
 			$ref: "#/components/schemas/ReviewContext",
 		},
 		trace: {
-			$ref: "#/components/schemas/OwnItemTrace",
+			$ref: "#/components/schemas/OwnItemReview",
 			description: "The trace of the caller's latest own review, if one exists and could be read",
 		},
 		traceUnavailable: {

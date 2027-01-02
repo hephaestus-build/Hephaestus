@@ -8292,7 +8292,7 @@ export type OwnItemEvent = {
 	occurredAt: string;
 };
 
-export type OwnItemTrace = {
+export type OwnItemReview = {
 	checks: Array<CheckList>;
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
@@ -9755,7 +9755,7 @@ export type ProfileReviewDetail = {
 	feedback: Array<OwnFeedbackRef>;
 	practiceOutcomes: OutcomeVector;
 	review: ReviewRef;
-	trace: OwnItemTrace;
+	trace: OwnItemReview;
 };
 
 export type ProfileReviewRef = {
@@ -14251,7 +14251,7 @@ export type WorkInWorkspace = {
 	/**
 	 * The trace of the caller's latest own review, if one exists and could be read
 	 */
-	trace?: OwnItemTrace;
+	trace?: OwnItemReview;
 	/**
 	 * The trace could not be read, so its absence does not mean there is no review
 	 */
@@ -28824,6 +28824,278 @@ export type ArchiveOrReopenResponses = {
 
 export type ArchiveOrReopenResponse = ArchiveOrReopenResponses[keyof ArchiveOrReopenResponses];
 
+export type GetItemEvaluationTraceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}";
+};
+
+export type GetItemEvaluationTraceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetItemEvaluationTraceError =
+	GetItemEvaluationTraceErrors[keyof GetItemEvaluationTraceErrors];
+
+export type GetItemEvaluationTraceResponses = {
+	/**
+	 * OK
+	 */
+	200: ItemTrace;
+};
+
+export type GetItemEvaluationTraceResponse =
+	GetItemEvaluationTraceResponses[keyof GetItemEvaluationTraceResponses];
+
+export type GetOwnItemEvaluationTraceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query: {
+		reviewId: string;
+	};
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}/mine";
+};
+
+export type GetOwnItemEvaluationTraceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnItemEvaluationTraceError =
+	GetOwnItemEvaluationTraceErrors[keyof GetOwnItemEvaluationTraceErrors];
+
+export type GetOwnItemEvaluationTraceResponses = {
+	/**
+	 * OK
+	 */
+	200: FollowedItemTrace;
+};
+
+export type GetOwnItemEvaluationTraceResponse =
+	GetOwnItemEvaluationTraceResponses[keyof GetOwnItemEvaluationTraceResponses];
+
+export type GetEvaluationTraceLineageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		kind: LineageKind;
+		itemId?: string;
+		reviewId?: string;
+		checkId?: string;
+		problemId?: string;
+		feedbackId?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/lineage";
+};
+
+export type GetEvaluationTraceLineageErrors = {
+	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetEvaluationTraceLineageError =
+	GetEvaluationTraceLineageErrors[keyof GetEvaluationTraceLineageErrors];
+
+export type GetEvaluationTraceLineageResponses = {
+	/**
+	 * The lineage
+	 */
+	200: ReviewLineage;
+};
+
+export type GetEvaluationTraceLineageResponse =
+	GetEvaluationTraceLineageResponses[keyof GetEvaluationTraceLineageResponses];
+
+export type GetMyEvaluationTraceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/mine/{reviewId}";
+};
+
+export type GetMyEvaluationTraceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyEvaluationTraceError =
+	GetMyEvaluationTraceErrors[keyof GetMyEvaluationTraceErrors];
+
+export type GetMyEvaluationTraceResponses = {
+	/**
+	 * OK
+	 */
+	200: FollowedItemTrace;
+};
+
+export type GetMyEvaluationTraceResponse =
+	GetMyEvaluationTraceResponses[keyof GetMyEvaluationTraceResponses];
+
+export type GetReviewEvaluationTraceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}";
+};
+
+export type GetReviewEvaluationTraceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewEvaluationTraceError =
+	GetReviewEvaluationTraceErrors[keyof GetReviewEvaluationTraceErrors];
+
+export type GetReviewEvaluationTraceResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewTrace;
+};
+
+export type GetReviewEvaluationTraceResponse =
+	GetReviewEvaluationTraceResponses[keyof GetReviewEvaluationTraceResponses];
+
+export type ListEvaluationTraceCallsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls";
+};
+
+export type ListEvaluationTraceCallsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListEvaluationTraceCallsError =
+	ListEvaluationTraceCallsErrors[keyof ListEvaluationTraceCallsErrors];
+
+export type ListEvaluationTraceCallsResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewCalls;
+};
+
+export type ListEvaluationTraceCallsResponse =
+	ListEvaluationTraceCallsResponses[keyof ListEvaluationTraceCallsResponses];
+
+export type GetEvaluationTraceCallData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+		callId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls/{callId}";
+};
+
+export type GetEvaluationTraceCallErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetEvaluationTraceCallError =
+	GetEvaluationTraceCallErrors[keyof GetEvaluationTraceCallErrors];
+
+export type GetEvaluationTraceCallResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewCallDetail;
+};
+
+export type GetEvaluationTraceCallResponse =
+	GetEvaluationTraceCallResponses[keyof GetEvaluationTraceCallResponses];
+
 export type ListFailedEventsData = {
 	body?: never;
 	path: {
@@ -31831,41 +32103,6 @@ export type ListMyReviewsResponses = {
 };
 
 export type ListMyReviewsResponse = ListMyReviewsResponses[keyof ListMyReviewsResponses];
-
-export type GetMyReviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}";
-};
-
-export type GetMyReviewErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetMyReviewError = GetMyReviewErrors[keyof GetMyReviewErrors];
-
-export type GetMyReviewResponses = {
-	/**
-	 * OK
-	 */
-	200: FollowedItemTrace;
-};
-
-export type GetMyReviewResponse = GetMyReviewResponses[keyof GetMyReviewResponses];
 
 export type ListMyRunEventsData = {
 	body?: never;
@@ -34895,43 +35132,6 @@ export type RemoveFeedbackCommentResponses = {
 export type RemoveFeedbackCommentResponse =
 	RemoveFeedbackCommentResponses[keyof RemoveFeedbackCommentResponses];
 
-export type GetOwnItemTraceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		itemId: string;
-	};
-	query: {
-		reviewId: string;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace";
-};
-
-export type GetOwnItemTraceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnItemTraceError = GetOwnItemTraceErrors[keyof GetOwnItemTraceErrors];
-
-export type GetOwnItemTraceResponses = {
-	/**
-	 * OK
-	 */
-	200: FollowedItemTrace;
-};
-
-export type GetOwnItemTraceResponse = GetOwnItemTraceResponses[keyof GetOwnItemTraceResponses];
-
 export type ListOwnItemReviewsData = {
 	body?: never;
 	path: {
@@ -34970,41 +35170,6 @@ export type ListOwnItemReviewsResponses = {
 
 export type ListOwnItemReviewsResponse =
 	ListOwnItemReviewsResponses[keyof ListOwnItemReviewsResponses];
-
-export type GetItemTraceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		itemId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/trace";
-};
-
-export type GetItemTraceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetItemTraceError = GetItemTraceErrors[keyof GetItemTraceErrors];
-
-export type GetItemTraceResponses = {
-	/**
-	 * OK
-	 */
-	200: ItemTrace;
-};
-
-export type GetItemTraceResponse = GetItemTraceResponses[keyof GetItemTraceResponses];
 
 export type ListPracticeReleasesData = {
 	body?: never;
@@ -36323,51 +36488,6 @@ export type GetReviewHealthResponses = {
 
 export type GetReviewHealthResponse = GetReviewHealthResponses[keyof GetReviewHealthResponses];
 
-export type GetReviewLineageData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		kind: LineageKind;
-		itemId?: string;
-		reviewId?: string;
-		checkId?: string;
-		problemId?: string;
-		feedbackId?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/reviews/lineage";
-};
-
-export type GetReviewLineageErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewLineageError = GetReviewLineageErrors[keyof GetReviewLineageErrors];
-
-export type GetReviewLineageResponses = {
-	/**
-	 * The lineage
-	 */
-	200: ReviewLineage;
-};
-
-export type GetReviewLineageResponse = GetReviewLineageResponses[keyof GetReviewLineageResponses];
-
 export type GetReviewOverviewData = {
 	body?: never;
 	path: {
@@ -36716,77 +36836,6 @@ export type GetReviewAnswersResponses = {
 
 export type GetReviewAnswersResponse = GetReviewAnswersResponses[keyof GetReviewAnswersResponses];
 
-export type ListReviewCallsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls";
-};
-
-export type ListReviewCallsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewCallsError = ListReviewCallsErrors[keyof ListReviewCallsErrors];
-
-export type ListReviewCallsResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewCalls;
-};
-
-export type ListReviewCallsResponse = ListReviewCallsResponses[keyof ListReviewCallsResponses];
-
-export type GetReviewCallData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-		callId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}";
-};
-
-export type GetReviewCallErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewCallError = GetReviewCallErrors[keyof GetReviewCallErrors];
-
-export type GetReviewCallResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewCallDetail;
-};
-
-export type GetReviewCallResponse = GetReviewCallResponses[keyof GetReviewCallResponses];
-
 export type CancelReviewData = {
 	body?: never;
 	path: {
@@ -36829,41 +36878,6 @@ export type CancelReviewResponses = {
 };
 
 export type CancelReviewResponse = CancelReviewResponses[keyof CancelReviewResponses];
-
-export type GetReviewTraceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace";
-};
-
-export type GetReviewTraceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewTraceError = GetReviewTraceErrors[keyof GetReviewTraceErrors];
-
-export type GetReviewTraceResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewTrace;
-};
-
-export type GetReviewTraceResponse = GetReviewTraceResponses[keyof GetReviewTraceResponses];
 
 export type GetOwnPracticeStandingsData = {
 	body?: never;

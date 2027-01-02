@@ -3,11 +3,11 @@
 import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
-import { getReviewTraceResponseTransformer } from "../transformers.gen";
+import { getReviewEvaluationTraceResponseTransformer } from "../transformers.gen";
 import type {
-	GetReviewTraceData,
-	GetReviewTraceErrors,
-	GetReviewTraceResponses,
+	GetReviewEvaluationTraceData,
+	GetReviewEvaluationTraceErrors,
+	GetReviewEvaluationTraceResponses,
 } from "../types.gen";
 
 /**
@@ -15,11 +15,15 @@ import type {
  *
  * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
  */
-export const getReviewTrace = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewTraceData, ThrowOnError>,
-): RequestResult<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError>({
-		responseTransformer: getReviewTraceResponseTransformer,
+export const getReviewEvaluationTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewEvaluationTraceData, ThrowOnError>,
+): RequestResult<GetReviewEvaluationTraceResponses, GetReviewEvaluationTraceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetReviewEvaluationTraceResponses,
+		GetReviewEvaluationTraceErrors,
+		ThrowOnError
+	>({
+		responseTransformer: getReviewEvaluationTraceResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",
@@ -27,6 +31,6 @@ export const getReviewTrace = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
+		url: "/workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}",
 		...options,
 	});

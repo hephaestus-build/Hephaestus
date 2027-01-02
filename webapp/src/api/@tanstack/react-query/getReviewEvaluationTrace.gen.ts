@@ -4,30 +4,30 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { createQueryKey } from "../react-query.gen";
 import type { Options } from "../../sdk.gen";
-import { getReviewTrace } from "../../sdk/getReviewTrace.gen";
+import { getReviewEvaluationTrace } from "../../sdk/getReviewEvaluationTrace.gen";
 import type {
-	GetReviewTraceData,
-	GetReviewTraceError,
-	GetReviewTraceResponse,
+	GetReviewEvaluationTraceData,
+	GetReviewEvaluationTraceError,
+	GetReviewEvaluationTraceResponse,
 } from "../../types.gen";
 
-export const getReviewTraceQueryKey = (options: Options<GetReviewTraceData>) =>
-	createQueryKey("getReviewTrace", options, false, ["Practice review trace"]);
+export const getReviewEvaluationTraceQueryKey = (options: Options<GetReviewEvaluationTraceData>) =>
+	createQueryKey("getReviewEvaluationTrace", options, false, ["Evaluation traces"]);
 
 /**
  * Follow a review from its event to the comments on the work
  *
  * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
  */
-export const getReviewTraceOptions = (options: Options<GetReviewTraceData>) =>
+export const getReviewEvaluationTraceOptions = (options: Options<GetReviewEvaluationTraceData>) =>
 	queryOptions<
-		GetReviewTraceResponse,
-		GetReviewTraceError,
-		GetReviewTraceResponse,
-		ReturnType<typeof getReviewTraceQueryKey>
+		GetReviewEvaluationTraceResponse,
+		GetReviewEvaluationTraceError,
+		GetReviewEvaluationTraceResponse,
+		ReturnType<typeof getReviewEvaluationTraceQueryKey>
 	>({
 		queryFn: async ({ queryKey, signal }) => {
-			const { data } = await getReviewTrace({
+			const { data } = await getReviewEvaluationTrace({
 				...options,
 				...queryKey[0],
 				signal,
@@ -35,5 +35,5 @@ export const getReviewTraceOptions = (options: Options<GetReviewTraceData>) =>
 			});
 			return data;
 		},
-		queryKey: getReviewTraceQueryKey(options),
+		queryKey: getReviewEvaluationTraceQueryKey(options),
 	});

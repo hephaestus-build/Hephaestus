@@ -429,6 +429,14 @@ export {
 	getDataExportStatusQueryKey,
 } from "./react-query/getDataExportStatus.gen";
 export { getEmailStatusOptions, getEmailStatusQueryKey } from "./react-query/getEmailStatus.gen";
+export {
+	getEvaluationTraceCallOptions,
+	getEvaluationTraceCallQueryKey,
+} from "./react-query/getEvaluationTraceCall.gen";
+export {
+	getEvaluationTraceLineageOptions,
+	getEvaluationTraceLineageQueryKey,
+} from "./react-query/getEvaluationTraceLineage.gen";
 export { getEvidenceOptions, getEvidenceQueryKey } from "./react-query/getEvidence.gen";
 export { getFeedbackCardOptions, getFeedbackCardQueryKey } from "./react-query/getFeedbackCard.gen";
 export {
@@ -487,8 +495,11 @@ export {
 	getIntegrationCatalogOptions,
 	getIntegrationCatalogQueryKey,
 } from "./react-query/getIntegrationCatalog.gen";
+export {
+	getItemEvaluationTraceOptions,
+	getItemEvaluationTraceQueryKey,
+} from "./react-query/getItemEvaluationTrace.gen";
 export { getItemFactsOptions, getItemFactsQueryKey } from "./react-query/getItemFacts.gen";
-export { getItemTraceOptions, getItemTraceQueryKey } from "./react-query/getItemTrace.gen";
 export { getJwksOptions, getJwksQueryKey } from "./react-query/getJwks.gen";
 export {
 	getLastChangeReviewOptions,
@@ -550,8 +561,11 @@ export {
 	getMentoringSettingsOptions,
 	getMentoringSettingsQueryKey,
 } from "./react-query/getMentoringSettings.gen";
+export {
+	getMyEvaluationTraceOptions,
+	getMyEvaluationTraceQueryKey,
+} from "./react-query/getMyEvaluationTrace.gen";
 export { getMyPersonOptions, getMyPersonQueryKey } from "./react-query/getMyPerson.gen";
-export { getMyReviewOptions, getMyReviewQueryKey } from "./react-query/getMyReview.gen";
 export { getMyRunPageOptions, getMyRunPageQueryKey } from "./react-query/getMyRunPage.gen";
 export { getMyRunStepOptions, getMyRunStepQueryKey } from "./react-query/getMyRunStep.gen";
 export {
@@ -604,7 +618,10 @@ export {
 	getOwnGroupStandingsOptions,
 	getOwnGroupStandingsQueryKey,
 } from "./react-query/getOwnGroupStandings.gen";
-export { getOwnItemTraceOptions, getOwnItemTraceQueryKey } from "./react-query/getOwnItemTrace.gen";
+export {
+	getOwnItemEvaluationTraceOptions,
+	getOwnItemEvaluationTraceQueryKey,
+} from "./react-query/getOwnItemEvaluationTrace.gen";
 export {
 	getOwnMembershipOptions,
 	getOwnMembershipQueryKey,
@@ -698,17 +715,16 @@ export {
 	getReviewAnswersOptions,
 	getReviewAnswersQueryKey,
 } from "./react-query/getReviewAnswers.gen";
-export { getReviewCallOptions, getReviewCallQueryKey } from "./react-query/getReviewCall.gen";
 export { getReviewCheckOptions, getReviewCheckQueryKey } from "./react-query/getReviewCheck.gen";
+export {
+	getReviewEvaluationTraceOptions,
+	getReviewEvaluationTraceQueryKey,
+} from "./react-query/getReviewEvaluationTrace.gen";
 export {
 	getReviewFeedbackOptions,
 	getReviewFeedbackQueryKey,
 } from "./react-query/getReviewFeedback.gen";
 export { getReviewHealthOptions, getReviewHealthQueryKey } from "./react-query/getReviewHealth.gen";
-export {
-	getReviewLineageOptions,
-	getReviewLineageQueryKey,
-} from "./react-query/getReviewLineage.gen";
 export {
 	getReviewOverviewOptions,
 	getReviewOverviewQueryKey,
@@ -727,7 +743,6 @@ export {
 	getReviewTabCountsQueryKey,
 } from "./react-query/getReviewTabCounts.gen";
 export { getReviewTimingOptions, getReviewTimingQueryKey } from "./react-query/getReviewTiming.gen";
-export { getReviewTraceOptions, getReviewTraceQueryKey } from "./react-query/getReviewTrace.gen";
 export {
 	getSlackInsightsOptions,
 	getSlackInsightsQueryKey,
@@ -872,6 +887,10 @@ export {
 	listEmergencyWorkspacesOptions,
 	listEmergencyWorkspacesQueryKey,
 } from "./react-query/listEmergencyWorkspaces.gen";
+export {
+	listEvaluationTraceCallsOptions,
+	listEvaluationTraceCallsQueryKey,
+} from "./react-query/listEvaluationTraceCalls.gen";
 export {
 	listFailedEventsInfiniteOptions,
 	listFailedEventsInfiniteQueryKey,
@@ -1176,7 +1195,6 @@ export {
 	listReviewBatchesOptions,
 	listReviewBatchesQueryKey,
 } from "./react-query/listReviewBatches.gen";
-export { listReviewCallsOptions, listReviewCallsQueryKey } from "./react-query/listReviewCalls.gen";
 export {
 	listReviewChecksInfiniteOptions,
 	listReviewChecksInfiniteQueryKey,

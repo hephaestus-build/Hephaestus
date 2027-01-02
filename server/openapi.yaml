@@ -46,6 +46,7 @@ tags:
 - description: Global contributor information
   name: Contributors
 - name: Conversation
+- name: Evaluation traces
 - description: The copy on the work of your own practice feedback
   name: Feedback Card
 - description: Recipient responses to delivered practice feedback
@@ -116,10 +117,6 @@ tags:
   name: Practice feedback
 - description: Asking for a review of a piece of work by hand
   name: Practice review requests
-- description: "Why each practice did or did not run on one piece of work, and the\
-    \ steps of a review. An admin or owner of the workspace reads them. A member reads\
-    \ only the trace of the results about their own work."
-  name: Practice review trace
 - description: "Workspace-admin access to reviews, results, and feedback delivery\
     \ history"
   name: Practice reviews
@@ -15459,6 +15456,352 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - Conversation
+  /workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}:
+    get:
+      operationId: getItemEvaluationTrace
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemTrace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Trace reviews of an item
+      tags:
+      - Evaluation traces
+  /workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}/mine:
+    get:
+      operationId: getOwnItemEvaluationTrace
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedItemTrace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Trace your checks from an item review
+      tags:
+      - Evaluation traces
+  /workspaces/{workspaceSlug}/evaluation/traces/lineage:
+    get:
+      operationId: getEvaluationTraceLineage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: kind
+        required: true
+        schema:
+          $ref: "#/components/schemas/LineageKind"
+      - in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: reviewId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: checkId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: problemId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: feedbackId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewLineage"
+          description: The lineage
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Trace an item, review, check, problem or feedback"
+      tags:
+      - Evaluation traces
+  /workspaces/{workspaceSlug}/evaluation/traces/mine/{reviewId}:
+    get:
+      operationId: getMyEvaluationTrace
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedItemTrace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a review of your work and its runs
+      tags:
+      - Evaluation traces
+  /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}:
+    get:
+      description: "Each planned practice with its check or the reason why it has\
+        \ none, and the feedback that rests on the checks. A personal review and a\
+        \ review whose work may not be read any more have a state and a day, and no\
+        \ content. How a person reacted to feedback is private and is never part of\
+        \ the answer."
+      operationId: getReviewEvaluationTrace
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewTrace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Follow a review from its event to the comments on the work
+      tags:
+      - Evaluation traces
+  /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls:
+    get:
+      description: Lists calls with their state and the workflow phases the reader
+        may see.
+      operationId: listEvaluationTraceCalls
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCalls"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the calls of a review
+      tags:
+      - Evaluation traces
+  /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}/calls/{callId}:
+    get:
+      description: "Shows the answer, refusals, failure and log when the reader can\
+        \ open the captured work."
+      operationId: getEvaluationTraceCall
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: callId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCallDetail"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Open a review call
+      tags:
+      - Evaluation traces
   /workspaces/{workspaceSlug}/failed-events:
     get:
       operationId: listFailedEvents
@@ -19090,47 +19433,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: "List reviews of your work, including reviews in progress"
-      tags:
-      - my-reviews
-  /workspaces/{workspaceSlug}/my-reviews/{reviewId}:
-    get:
-      operationId: getMyReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FollowedItemTrace"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a review of your work and its runs
       tags:
       - my-reviews
   /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/events:
@@ -22895,54 +23197,6 @@ paths:
       summary: Have a comment on your work removed
       tags:
       - Feedback plan
-  /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace:
-    get:
-      operationId: getOwnItemTrace
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: itemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FollowedItemTrace"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Trace your checks from an item review
-      tags:
-      - Practice review trace
   /workspaces/{workspaceSlug}/practices/items/{itemId}/reviews:
     get:
       operationId: listOwnItemReviews
@@ -22999,48 +23253,6 @@ paths:
       summary: List your reviews of an item
       tags:
       - item
-  /workspaces/{workspaceSlug}/practices/items/{itemId}/trace:
-    get:
-      operationId: getItemTrace
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: itemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ItemTrace"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Trace reviews of an item
-      tags:
-      - Practice review trace
   /workspaces/{workspaceSlug}/practices/releases:
     get:
       operationId: listPracticeReleases
@@ -24965,83 +25177,6 @@ paths:
       summary: Show current practice review health problems
       tags:
       - Practice reviews
-  /workspaces/{workspaceSlug}/practices/reviews/lineage:
-    get:
-      operationId: getReviewLineage
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: kind
-        required: true
-        schema:
-          $ref: "#/components/schemas/LineageKind"
-      - in: query
-        name: itemId
-        required: false
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: reviewId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: checkId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: problemId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: feedbackId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewLineage"
-          description: The lineage
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Evidence no longer available
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Trace an item, review, check, problem or feedback"
-      tags:
-      - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/overview:
     get:
       description: "In total, over time and by practice. Reviews count by when they\
@@ -25590,98 +25725,6 @@ paths:
       summary: Read the answers of a review
       tags:
       - Review answers
-  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls:
-    get:
-      description: Lists calls with their state and the workflow phases the reader
-        may see.
-      operationId: listReviewCalls
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewCalls"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the calls of a review
-      tags:
-      - Practice review trace
-  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}:
-    get:
-      description: "Shows the answer, refusals, failure and log when the reader can\
-        \ open the captured work."
-      operationId: getReviewCall
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: callId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewCallDetail"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Open a review call
-      tags:
-      - Practice review trace
   /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel:
     post:
       operationId: cancelReview
@@ -25731,52 +25774,6 @@ paths:
       summary: Cancel a practice review
       tags:
       - Practice reviews
-  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace:
-    get:
-      description: "Each planned practice with its check or the reason why it has\
-        \ none, and the feedback that rests on the checks. A personal review and a\
-        \ review whose work may not be read any more have a state and a day, and no\
-        \ content. How a person reacted to feedback is private and is never part of\
-        \ the answer."
-      operationId: getReviewTrace
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewTrace"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Follow a review from its event to the comments on the work
-      tags:
-      - Practice review trace
   /workspaces/{workspaceSlug}/practices/standings:
     get:
       description: "Returns each practice's standing, direction, supporting checks,\
@@ -44798,7 +44795,7 @@ components:
       - displayName
       - name
       - occurredAt
-    OwnItemTrace:
+    OwnItemReview:
       type: object
       properties:
         checks:
@@ -47724,7 +47721,7 @@ components:
         review:
           $ref: "#/components/schemas/ReviewRef"
         trace:
-          $ref: "#/components/schemas/OwnItemTrace"
+          $ref: "#/components/schemas/OwnItemReview"
       required:
       - checks
       - feedback
@@ -56452,7 +56449,7 @@ components:
         context:
           $ref: "#/components/schemas/ReviewContext"
         trace:
-          $ref: "#/components/schemas/OwnItemTrace"
+          $ref: "#/components/schemas/OwnItemReview"
           description: "The trace of the caller's latest own review, if one exists\
             \ and could be read"
         traceUnavailable:
