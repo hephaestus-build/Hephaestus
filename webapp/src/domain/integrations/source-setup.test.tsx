@@ -114,8 +114,11 @@ describe("the repositories fact from the progress of a connection", () => {
 
 it("shows ready channels and collections without asking for a repository", () => {
 	const rows = sourceSetupRows(
-		["SLACK", "OUTLINE"].map((provider) => ({
-			reference: exampleReference({ provider, kind: "tool", id: provider, title: provider }),
+		[
+			{ provider: "SLACK", title: "Slack" },
+			{ provider: "OUTLINE", title: "Outline" },
+		].map(({ provider, title }) => ({
+			reference: exampleReference({ provider, kind: "tool", id: provider, title }),
 			active: true,
 			usable: true,
 			selected: true,
