@@ -264,9 +264,9 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                                 .orElse(null)));
     }
 
-    static ItemMembers checks(PullRequest pull, @Nullable HeadCheckRuns runs) {
+    static ItemMembers checks(PullRequest pull, @Nullable HeadCheckRuns stored) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
-        if (runs != null && !head.equals(runs.sha())) runs = null;
+        var runs = stored != null && head.equals(stored.sha()) ? stored : null;
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "sha", head);
         Member.field(fields, "mergeStateStatus", pull.getMergeStateStatus());
