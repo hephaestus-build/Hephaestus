@@ -2948,12 +2948,13 @@ END IS TRUE)))),
 );
 
 CREATE VIEW public.run_usage WITH (security_invoker = true) AS
- SELECT workspace_id, id, review_id, source_id, source_type, source_attempt, job_type,
-        runtime_call, runtime_attempt->>'role' AS session_role, runtime_attempt->>'end' AS attempt_end,
-        started_at, dispatched_at, ended_at, call_state, model, input_tokens, cache_read_tokens,
+ SELECT workspace_id, id, review_id, source_id, source_attempt,
+        runtime_call, runtime_attempt->>'end' AS attempt_end,
+        started_at, dispatched_at, ended_at, model, input_tokens, cache_read_tokens,
         output_tokens, pricing_state, cost_usd
  FROM public.llm_usage_event
- WHERE workspace_id IS NOT NULL;
+ WHERE workspace_id IS NOT NULL AND review_id IS NOT NULL
+   AND job_type = 'RUNTIME_REVIEW' AND runtime_call IS NOT NULL;
 
 REVOKE ALL ON public.run_usage FROM hephaestus_app;
 GRANT SELECT ON public.run_usage TO hephaestus_app;

@@ -90,13 +90,22 @@ class PublishedViewsDatabaseTest {
 
         execute(first, """
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
-                                            runtime_attempt,occurred_at,started_at)
+                                            runtime_attempt,occurred_at,started_at,runtime_call)
                 VALUES (gen_random_uuid(),978001,'RUNTIME_SESSION','CONVERSATION_TURN',gen_random_uuid(),
-                        'CHAT','{"role":"personal","end":"usable"}',now(),now())
+                        'CHAT','{"role":"personal","end":"usable"}',now(),now(),'session-call');
+                INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
+                                            runtime_attempt,occurred_at,started_at,runtime_call,review_id)
+                SELECT gen_random_uuid(),workspace_id,'RUNTIME_REVIEW','REVIEW_JOB',gen_random_uuid(),
+                       'CHAT','{"end":"usable"}',now(),now(),'review-call',id
+                FROM review WHERE workspace_id=978001 AND item_id=978006
                 """);
-        String usage = "SELECT concat_ws('|',workspace_id,session_role,attempt_end) FROM run_usage";
-        assertThat(column(first, usage)).containsExactly("978001|personal|usable");
+        String usage = "SELECT concat_ws('|',workspace_id,runtime_call,attempt_end) FROM run_usage";
+        assertThat(column(first, usage)).containsExactly("978001|review-call|usable");
         assertThat(column(second, usage)).isEmpty();
+        assertThat(column(first, """
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='run_usage'
+                """)).doesNotContain("session_role");
         assertReadOnly(first, "run_usage");
     }
 
