@@ -78,8 +78,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                                             false,
                                             false),
                                     PartType.COMMIT,
-                                    Declared.text("One commit from base to head, by its SHA")
-                                            .written(),
+                                    Declared.text("One commit from base to head, by its SHA"),
                                     PartType.FILE,
                                     new Declared(
                                             "One file at the head commit, by its path. Search the files to find one.",

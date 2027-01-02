@@ -89,8 +89,7 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                                     PartType.CHANGED_FILE,
                                     CHANGED_FILE,
                                     PartType.COMMIT,
-                                    Declared.text("One commit from base to head, by its SHA")
-                                            .written(),
+                                    Declared.text("One commit from base to head, by its SHA"),
                                     PartType.FILE,
                                     FILE,
                                     PartType.CI_JOB,

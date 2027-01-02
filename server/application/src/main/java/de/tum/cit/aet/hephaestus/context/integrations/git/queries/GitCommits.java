@@ -25,7 +25,11 @@ import org.eclipse.jgit.lib.ObjectId;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** The comparison fixes membership. A force push can leave unrelated commits linked to the same change. */
+/**
+ * The comparison fixes membership. A force push can leave unrelated commits linked to the same change.
+ * Only a confirmed no-account answer permits a commit without a byline. An unknown author or missing time
+ * leaves the list incomplete. Linked co-authors and committers remain writers in either case.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -56,7 +60,9 @@ public class GitCommits {
         boolean incomplete = false;
         for (var commit : details.reversed()) {
             var people = writers.get(commit.sha());
-            if (people == null || commit.changedFiles() != commit.fileChanges().size()) {
+            if (people == null
+                    || commit.authoredAt() == null
+                    || commit.changedFiles() != commit.fileChanges().size()) {
                 incomplete = true;
                 continue;
             }
@@ -72,7 +78,7 @@ public class GitCommits {
     }
 
     /** One commit: its message as the words, and the files that it changed as a field. */
-    static ItemContent.Part part(CommitDetails commit, String version, PersonIdentity author) {
+    static ItemContent.Part part(CommitDetails commit, String version, @Nullable PersonIdentity author) {
         var fields = new HashMap<String, String>();
         fields.put("parentCount", Integer.toString(commit.parentShas().size()));
         var files = new StringBuilder();
@@ -93,7 +99,7 @@ public class GitCommits {
                         ItemContent.Format.TEXT,
                         CommitMessages.withoutTrailerAddresses(commit.rawMessage()))
                 .fields(fields);
-        return part.by(author, null, commit.authoredAt());
+        return author == null ? part : part.by(author, null, commit.authoredAt());
     }
 
     public Answer open(Range range, Address address) {

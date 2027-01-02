@@ -58,15 +58,21 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Answer;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommitAuthors;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressLink;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressOwner;
@@ -2016,6 +2022,120 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private void refuse(Account account) {
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", account.getId());
+    }
+
+    @Autowired
+    private GitAccountQuestionRepository gitQuestions;
+
+    @Autowired
+    private CommitIdentityResolutionService gitAnswers;
+
+    @Autowired
+    private GitCommitAuthors gitAuthors;
+
+    private static final String AUTHOR_EMAIL = "writer@example.test";
+
+    private Commit commitWithoutAccount(Fixture fixture, ItemRef pull) {
+        var commit = commit(fixture, "c", null, null);
+        contributors.upsertContributor(commit.getId(), null, "AUTHOR", "Ada", AUTHOR_EMAIL, 0);
+        contains(pull, commit.getId());
+        return commit;
+    }
+
+    private long askForAuthor(Fixture fixture) {
+        long repository = fixture.repository().id();
+        gitQuestions.queueUnlinkedPeople(
+                List.of(repository), true, Instant.now().plusSeconds(86400));
+        return gitQuestions.findPendingEmails(repository, 1, true).getFirst().getId();
+    }
+
+    private void answerForAuthor(Fixture fixture, Answer answer) {
+        gitAnswers.apply(
+                askForAuthor(fixture),
+                fixture.repository().id(),
+                fixture.repository().serverId(),
+                AUTHOR_EMAIL,
+                answer);
+    }
+
+    private Map<String, GitCommitAuthors.Authors> readAuthors(Fixture fixture, Commit commit) {
+        var key = new RepositoryKey(
+                fixture.workspace().getId(), fixture.repository().id());
+        var details = new CommitDetails(
+                commit.getSha(),
+                "Subject",
+                null,
+                "Name in clone",
+                AUTHOR_EMAIL,
+                Instant.EPOCH,
+                "Committer",
+                "",
+                Instant.EPOCH,
+                0,
+                0,
+                0,
+                List.of(),
+                List.of(),
+                "Subject");
+        return gitAuthors.authors(key, List.of(details));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldWithholdAnUnlinkedAuthorsChangeWhenACoAuthorChoseNoAi(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pull = recordedPullRequest(fixture);
+        var commit = commitWithoutAccount(fixture, pull);
+        answerForAuthor(fixture, new Answer.NoAccount());
+        var other = memberWithNoAi(fixture);
+        contributors.upsertContributor(commit.getId(), other.getId(), "CO_AUTHOR", "Bea", "other@example.test", 1);
+
+        assertThat(readAuthors(fixture, commit))
+                .containsEntry(commit.getSha(), new GitCommitAuthors.Authors(null, Set.of(identityOf(fixture, other))));
+        assertThat(sourceAccess.partlyWithheld(List.of(pull), SourceReadAudience.PROCESSING))
+                .containsExactly(pull);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldLeaveACommitIncompleteWhenTheHostDoesNotAnswer(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var commit = commitWithoutAccount(fixture, recordedPullRequest(fixture));
+        assertThat(readAuthors(fixture, commit)).isEmpty();
+        answerForAuthor(fixture, new Answer.NoAccount());
+        assertThat(readAuthors(fixture, commit)).containsKey(commit.getSha());
+
+        long question = askForAuthor(fixture);
+        assertThat(readAuthors(fixture, commit)).isEmpty();
+        gitAnswers.miss(question, 0, 1);
+        assertThat(readAuthors(fixture, commit)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldApplyNoAiOnTheFirstReadAfterTheHostLinksAnAuthor(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pull = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        var commit = commitWithoutAccount(fixture, pull);
+        answerForAuthor(fixture, new Answer.NoAccount());
+        assertThat(readAuthors(fixture, commit))
+                .containsEntry(commit.getSha(), new GitCommitAuthors.Authors(null, Set.of()));
+        assertThat(sourceAccess.partlyWithheld(List.of(pull), SourceReadAudience.PROCESSING))
+                .isEmpty();
+
+        answerForAuthor(fixture, new Answer.Account(refusing.getId(), refusing.getNativeId()));
+        var writer = identityOf(fixture, refusing);
+        assertThat(readAuthors(fixture, commit))
+                .containsEntry(commit.getSha(), new GitCommitAuthors.Authors(writer, Set.of(writer)));
+        assertThat(sourceAccess.partlyWithheld(List.of(pull), SourceReadAudience.PROCESSING))
+                .containsExactly(pull);
     }
 
     private ProviderUser memberWithNoAi(Fixture fixture) {

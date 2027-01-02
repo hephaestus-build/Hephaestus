@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,6 +43,64 @@ class GitPartsTest extends BaseUnitTest {
 
     @TempDir
     Path root;
+
+    @Test
+    void shouldLeaveAFailedLookupIncompleteAndReadOnlyAConfirmedUnlinkedAuthorWithoutAByline() {
+        var key = new RepositoryKey(1, 2);
+        String base = "b".repeat(40);
+        String sha = "a".repeat(40);
+        var commit = new CommitDetails(
+                sha,
+                "Subject",
+                null,
+                "Name in clone",
+                "hidden@example.org",
+                Instant.EPOCH,
+                "Committer",
+                "other@example.org",
+                Instant.EPOCH,
+                0,
+                0,
+                0,
+                List.of(),
+                List.of(base),
+                "Subject");
+        var git = mock(GitRepositoryManager.class);
+        when(git.isEnabled()).thenReturn(true);
+        doAnswer(call -> {
+                    Consumer<CommitDetails> accept = call.getArgument(3);
+                    accept.accept(commit);
+                    return null;
+                })
+                .when(git)
+                .forEachCommitBetween(eq(key), eq(base), eq(sha), any());
+        var authors = mock(GitCommitAuthors.class);
+        var reader = new GitCommits(git, authors);
+        var range = new GitCommits.Range(key, base, sha);
+        var address = Address.item("github.pull_request", "3").at(sha).parts(PartType.COMMIT);
+        var other = new PersonIdentity(1, "7", null);
+        when(authors.authors(key, List.of(commit)))
+                .thenReturn(Map.of())
+                .thenReturn(Map.of(sha, new GitCommitAuthors.Authors(null, Set.of())))
+                .thenReturn(Map.of(sha, new GitCommitAuthors.Authors(null, Set.of(other))))
+                .thenReturn(Map.of(sha, new GitCommitAuthors.Authors(other, Set.of(other))));
+
+        assertThat(reader.open(range, address)).isEqualTo(Gap.INCOMPLETE);
+        var noAccount = (Content) reader.open(range, address);
+        assertThat(noAccount.gap()).isEmpty();
+        assertThat(noAccount.writers()).isEmpty();
+        var part = noAccount.value().parts().getFirst();
+        assertThat(part.by()).isNull();
+        assertThat(part.content()).isEqualTo("Subject");
+        assertThat(part.fields()).containsOnly(Map.entry("parentCount", "1"));
+        var coAuthor = (Content) reader.open(range, address);
+        assertThat(coAuthor.writers()).containsExactly(other);
+        var linked = (Content) reader.open(range, address);
+        assertThat(linked.writers()).containsExactly(other);
+        assertThat(Objects.requireNonNull(linked.value().parts().getFirst().by())
+                        .writer())
+                .isEqualTo(other);
+    }
 
     @Test
     void aDifferentReviewerInvalidatesTheSearchHitEvenWhenTheWordsMatch() {
