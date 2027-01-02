@@ -528,6 +528,31 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNull();
     }
 
+    /** The erasure deletes what is queued when it runs, so an email that is queued later must not bring the actor back. */
+    @Test
+    void shouldStoreNoReferenceToAnActorWhoseErasureStartedBeforeTheEmailIsQueued() {
+        long actor = verified(
+                Objects.requireNonNull(persistInstanceAdmin("Leaving actor").getId()));
+        long target =
+                verified(Objects.requireNonNull(persistAccount("Kept target").getId()));
+        var leaving = accountRepository.findById(actor).orElseThrow();
+        AccountFixtures.moveTo(leaving, Account.Status.DELETING);
+        accountRepository.save(leaving);
+        var change = RoleChangedEvent.instanceAdmin(target, false, true, actor, Instant.now());
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> events.publishEvent(change));
+
+        var notice = mapper.readValue(
+                Objects.requireNonNull(jdbc.queryForObject(
+                        """
+                        SELECT payload -> 'event' FROM agent_action
+                        WHERE subject_account_id=? AND payload #>> '{event,change,changeId}'=?
+                        """, String.class, target, change.changeId().toString())),
+                RoleChangeEmailRequested.class);
+        assertThat(notice.change().actorAccountId()).isNull();
+        assertThat(notice.change().actorAnonymized()).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldNameBlockedActorsAndAffectedAccountsInAnotherAdministratorsNotice(boolean blockActor) {

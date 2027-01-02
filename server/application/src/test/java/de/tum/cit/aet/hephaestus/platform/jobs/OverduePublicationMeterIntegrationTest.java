@@ -3,18 +3,24 @@ package de.tum.cit.aet.hephaestus.platform.jobs;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.jobs.RegistryProbeConfiguration.ProbeEvent;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.modulith.events.core.EventSerializer;
 
 class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
 
@@ -27,6 +33,33 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    @Autowired
+    private EventSerializer serializer;
+
+    @UnboundEntryPoint
+    @Test
+    void aFailedCountPreservesTheLastOverdueValue() throws SQLException {
+        String type = "OfflineProbe" + UUID.randomUUID().toString().replace("-", "");
+        String listener = "de.example." + type + ".on(de.example.ProbeEvent)";
+        try (var registry = new SimpleMeterRegistry()) {
+            OverduePublicationMeter counts;
+            try (var connection = Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+                var isolated = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                counts = new OverduePublicationMeter(new EventPublicationStore(isolated, serializer), registry);
+                publication(listener, Instant.now().minus(Duration.ofHours(2)), "FAILED");
+                counts.measure();
+            }
+            counts.measure();
+            assertThat(registry.get(OverduePublicationMeter.EVENT_PUBLICATIONS_OVERDUE)
+                            .tag("listener", type + ".on")
+                            .gauge()
+                            .value())
+                    .isEqualTo(1.0);
+        } finally {
+            jdbc.update("DELETE FROM event_publication WHERE listener_id = ?", listener);
+        }
+    }
 
     @UnboundEntryPoint
     @Test
