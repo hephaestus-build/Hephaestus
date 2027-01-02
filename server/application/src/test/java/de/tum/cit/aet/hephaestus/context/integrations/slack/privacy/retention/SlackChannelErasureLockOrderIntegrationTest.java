@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings;
@@ -63,7 +64,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 jdbc,
                 ROUNDS,
                 hold -> transactions.executeWithoutResult(status -> {
-                    erasure.erase(workspaceId, "C-ERASED", Instant.now());
+                    erasure.erase(workspaceId, "C-ERASED", Instant.now(), EventSteps.untracked());
                     erasedAfterHandoff.set(committed(handoffXid.get()));
                     hold.run();
                 }),

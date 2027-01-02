@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
@@ -208,7 +209,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(channel(CHANNEL).getMembersReadAt()).isNull();
 
         Instant erased = Instant.now();
-        erasure.erase(workspace, CHANNEL, erased);
+        erasure.erase(workspace, CHANNEL, erased, EventSteps.untracked());
         assertThat(stored(CHANNEL)).isEmpty();
         // The restored list is erased again.
         owner.update(

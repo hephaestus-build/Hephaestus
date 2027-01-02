@@ -1178,7 +1178,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .seedThread(workspace.getId(), "C-erased", "1700000003.000300", "1700000003.000300", 1, "{}");
         var backup = Backup.of(jdbc, workspace.getId());
         // The admin's revoke: the same erasure that Slack's channel_deleted runs.
-        channelErasure.erase(workspace.getId(), "C-erased", Instant.now());
+        channelErasure.erase(workspace.getId(), "C-erased", Instant.now(), EventSteps.untracked());
         assertThat(slackRows("C-erased")).isZero();
         String recorded =
                 Objects.requireNonNull(fixtureRows.queryForObject("""
@@ -1229,7 +1229,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         sessions.saidAfterALook(workspace.getId(), ownerAccount, looked);
         var backup = Backup.of(jdbc, workspace.getId());
 
-        channelErasure.erase(workspace.getId(), "C-erased", deletedInSlack);
+        channelErasure.erase(workspace.getId(), "C-erased", deletedInSlack, EventSteps.untracked());
 
         assertThat(sessions.of(workspace.getId(), ownerAccount)).containsExactly(SessionStores.UNRELATED);
         String recorded =

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
@@ -870,7 +871,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
         private boolean erase(Erasure erasure, long ws) {
             switch (erasure) {
-                case CHANNEL -> channelErasure.erase(ws, "C1", Instant.now());
+                case CHANNEL -> channelErasure.erase(ws, "C1", Instant.now(), EventSteps.untracked());
                 case RETENTION ->
                     assertThat(retention.purgeWorkspaceBefore(ws, Instant.now()))
                             .isPositive();

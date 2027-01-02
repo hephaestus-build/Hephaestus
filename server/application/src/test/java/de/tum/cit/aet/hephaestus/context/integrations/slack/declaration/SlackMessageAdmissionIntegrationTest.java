@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
@@ -534,8 +535,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var storing =
                 hold(() -> assertThat(arrive("EvRevoking", "CREVOKING", event)).isTrue());
 
-        var revoked = CompletableFuture.runAsync(
-                () -> inWorkspace(() -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now())));
+        var revoked = CompletableFuture.runAsync(() -> inWorkspace(
+                () -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now(), EventSteps.untracked())));
         storing.commitAfter(revoked, () -> assertThat(revoked).isNotDone());
         revoked.get(20, TimeUnit.SECONDS);
 

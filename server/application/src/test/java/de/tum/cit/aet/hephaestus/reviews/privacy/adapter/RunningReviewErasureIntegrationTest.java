@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -249,7 +250,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 () -> {
                     if (reason == ItemErasure.Reason.TOO_OLD)
                         retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
-                    else channels.erase(workspace, "C-OLD", Instant.now());
+                    else channels.erase(workspace, "C-OLD", Instant.now(), EventSteps.untracked());
                     return true;
                 },
                 "ORDER BY v.id FOR UPDATE");

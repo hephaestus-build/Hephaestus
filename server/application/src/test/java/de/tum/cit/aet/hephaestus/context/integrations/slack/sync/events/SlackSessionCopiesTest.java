@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEventRepository;
@@ -127,7 +128,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
         history(event(ConsentState.PENDING, ACTIVE.minusSeconds(60)), event(ConsentState.ACTIVE, ACTIVE));
         when(mentors.forgetLooks(7L, ACTIVE)).thenReturn(THROUGH);
 
-        channelErasure.erase(7L, "C1", ERASED);
+        channelErasure.erase(7L, "C1", ERASED, EventSteps.untracked());
 
         assertThat(recorded.get("copiesErasedThrough")).isEqualTo(THROUGH);
     }
@@ -136,7 +137,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     void shouldEndNoLookForAChannelThatCollectedNothing() {
         history(event(ConsentState.PENDING, ACTIVE));
 
-        channelErasure.erase(7L, "C1", ERASED);
+        channelErasure.erase(7L, "C1", ERASED, EventSteps.untracked());
         channelErasure.replay(7L, "C1", ERASED, ERASED, false);
 
         assertThat(recorded.get("copiesErasedThrough")).isEqualTo(ERASED);
@@ -163,7 +164,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
         history(event(ConsentState.PENDING, ACTIVE), event(ConsentState.ACTIVE, activated));
         when(mentors.forgetLooks(7L, activated)).thenReturn(THROUGH);
 
-        channelErasure.erase(7L, "C1", ERASED);
+        channelErasure.erase(7L, "C1", ERASED, EventSteps.untracked());
         verify(mentors).forgetLooks(7L, activated);
         channelErasure.replay(
                 7L,
