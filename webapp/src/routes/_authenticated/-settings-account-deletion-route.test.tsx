@@ -106,7 +106,7 @@ describe("account deletion on the settings page", () => {
 
 		await confirmDeletion();
 
-		await screen.findByText("We could not delete your account. Try again.");
+		await screen.findByText("We could not delete your account");
 		expect(assigned).toStrictEqual([]);
 		await expect(signInPageNotice()).resolves.toBeNull();
 	});

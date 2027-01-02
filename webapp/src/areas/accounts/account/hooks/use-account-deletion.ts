@@ -6,7 +6,12 @@ import { deleteCurrentUser } from "@/api/sdk.gen";
 import type { DeleteAccountSettingProps } from "@/areas/accounts/account/settings/DeleteAccountSetting";
 import { signInChoice } from "@/domain/integrations/login";
 import { panelState } from "@/lib/panel-state";
-import { isProblemType, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	isProblemType,
+	problemDetailOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { recordAccountDeleted } from "@/runtime/auth/account-deleted-notice";
@@ -66,7 +71,7 @@ export function useAccountDeletion({
 				setChallenge(stepUp);
 				return;
 			}
-			toast.error("We could not delete your account. Try again.");
+			toast.error("We could not delete your account", { description: problemDetailOf(error) });
 		},
 	});
 	return {

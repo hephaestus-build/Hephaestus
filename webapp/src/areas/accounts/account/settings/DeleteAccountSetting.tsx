@@ -176,8 +176,8 @@ export function DeleteAccountSetting({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Delete your account?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This signs you out on all devices and permanently deletes your account at once. Nobody
-							can undo this. To confirm, enter{" "}
+							This signs you out on all devices and starts the permanent deletion of your account.
+							Nobody can undo this. To confirm, enter{" "}
 							<span className="font-medium text-foreground">{DELETE_CONFIRM_PHRASE}</span> below.
 						</AlertDialogDescription>
 					</AlertDialogHeader>

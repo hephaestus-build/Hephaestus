@@ -47,9 +47,9 @@ function openDeleteDialog() {
 	fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 }
 
-function problem(status: number, type: string) {
+function problem(status: number, type: string, detail?: string) {
 	return HttpResponse.json(
-		{ status, type },
+		{ status, type, detail },
 		{ status, headers: { "Content-Type": "application/problem+json" } },
 	);
 }
@@ -194,20 +194,23 @@ describe("useAccountDeletion", () => {
 	it("signs out when only the recovery copy of the accepted deletion is pending", async () => {
 		const onAccountDeleted = await submitDelete(() => problem(503, problemType("journal-pending")));
 		await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledOnce());
-		expect(screen.queryByText("We could not delete your account. Try again.")).toBeNull();
+		expect(screen.queryByText("We could not delete your account")).toBeNull();
 		expect(recentAccountDeletionNotice()).toBe("account-erasure-pending");
 	});
 
-	it("keeps the session when the server refuses because a copy is in progress", async () => {
-		const onAccountDeleted = await submitDelete(() => problem(409, "about:blank"));
-		await screen.findByText("We could not delete your account. Try again.");
+	it("keeps the session and gives the reason when the server refuses the deletion", async () => {
+		const onAccountDeleted = await submitDelete(() =>
+			problem(409, "about:blank", "Remove the account’s administrator roles first."),
+		);
+		await screen.findByText("We could not delete your account");
+		await screen.findByText("Remove the account’s administrator roles first.");
 		expect(onAccountDeleted).not.toHaveBeenCalled();
 		expect(recentAccountDeletionNotice()).toBeUndefined();
 	});
 
 	it("keeps the session when the server returns an unrelated 503", async () => {
 		const onAccountDeleted = await submitDelete(() => problem(503, "about:blank"));
-		await screen.findByText("We could not delete your account. Try again.");
+		await screen.findByText("We could not delete your account");
 		expect(onAccountDeleted).not.toHaveBeenCalled();
 		expect(recentAccountDeletionNotice()).toBeUndefined();
 	});
