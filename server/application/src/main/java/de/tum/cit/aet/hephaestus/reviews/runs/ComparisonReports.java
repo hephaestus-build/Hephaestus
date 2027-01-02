@@ -57,11 +57,7 @@ class ComparisonReports {
             if (cost != null && !usage.includesUpperBound()) measured.put(id, cost);
         });
         return new Report(
-                savedCase,
-                first.getCreatedAt(),
-                ids,
-                Map.copyOf(measured),
-                costs.reviewModels(ws, Set.copyOf(ids)));
+                savedCase, first.getCreatedAt(), ids, Map.copyOf(measured), costs.reviewModels(ws, Set.copyOf(ids)));
     }
 
     List<UUID> reviewIds(long ws, long owner, UUID comparison) {

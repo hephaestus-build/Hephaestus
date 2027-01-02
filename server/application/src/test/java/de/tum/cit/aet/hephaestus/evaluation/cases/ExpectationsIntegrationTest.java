@@ -108,8 +108,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 work,
                 new Expectations.Answer(version, CheckOutcome.MET, "A private explanation.", 0));
         long revision = Objects.requireNonNull(original.current()).revision();
-        var request = new TextErasure.Request(
-                UUID.randomUUID(), workspace, new PersonScope(first, List.of(), List.of()));
+        var request =
+                new TextErasure.Request(UUID.randomUUID(), workspace, new PersonScope(first, List.of(), List.of()));
         var words = new ArrayList<String>();
         text.collect(request, words::add);
         assertThat(words).containsExactly("A private explanation.");
