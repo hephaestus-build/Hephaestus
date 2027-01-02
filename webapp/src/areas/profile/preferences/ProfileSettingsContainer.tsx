@@ -16,7 +16,7 @@ import type { LearningGoal, Profile } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
-import { signInChoice } from "@/domain/integrations/login";
+import { signInChoice } from "@/domain/accounts/login";
 import { readRetry } from "@/lib/panel-state";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
