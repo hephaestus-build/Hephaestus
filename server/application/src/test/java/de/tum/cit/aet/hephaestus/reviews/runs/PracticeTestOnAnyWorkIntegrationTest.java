@@ -58,7 +58,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -418,11 +417,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Test
     void shouldExportAndEraseTheCaseWithItsOwner(
-            @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
+            @Autowired List<PersonDataCatalog> catalogs, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
         var person = new PersonScope(tried.admin(), List.of(), List.of());
-        var store = store(captures, "evaluation_case");
+        var store = store(catalogs, "evaluation_case");
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
@@ -434,8 +433,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         assertThat(storedCases(tried)).isZero();
     }
 
-    private static PersonDataCatalog.Store store(PersonDataCatalog catalog, String name) {
-        return catalog.contributors().stream()
+    private static PersonDataCatalog.Store store(List<PersonDataCatalog> catalogs, String name) {
+        return catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
                 .filter(c -> c.store().equals(name))
                 .map(PersonDataCatalog.Store.class::cast)
                 .findFirst()

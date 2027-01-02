@@ -26,7 +26,6 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         UUID known = new UUID(0, 1);
         UUID result = new UUID(0, 3);
         var person = new PersonScope(7L, List.of(), List.of()).withEvidence(List.of(known), List.of());
-        var cases = mock(CasePersonDataCatalog.class);
         var people = mock(ReviewPeoplePersonDataCatalog.class);
         var reviewers = stores(
                 "review_person",
@@ -39,16 +38,14 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
                 "evaluator_output_actor");
         when(people.contributors()).thenReturn(reviewers);
         var occasions = mock(ReviewOccasionPersonDataCatalog.class);
-        var stores = stores("evaluation_case");
         var unattributed = mock(UnattributedChecks.class);
         var occasion = stores("review_occasion");
-        when(cases.contributors()).thenReturn(stores);
         when(occasions.contributors()).thenReturn(occasion);
         when(unattributed.of(person)).thenReturn(Set.of(result));
         var reviews = new ReviewsDataOwner(
                 new PersonDataRows(),
                 new ObjectMapper(),
-                new ReviewStores[] {cases, people, occasions},
+                new ReviewStores[] {people, occasions},
                 unattributed,
                 mock(BoardReviewExportAdapter.class));
 

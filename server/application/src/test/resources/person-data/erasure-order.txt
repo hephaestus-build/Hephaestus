@@ -1,7 +1,7 @@
 # The order in which a person's erasure runs the stores, with the module that owns each. A step commits before the next one starts.
 # A new store gets its line where its rows must go. Do not move a line without the reason why the later step cannot need the earlier rows.
 EVALUATION workflow_conversation
-REVIEWS evaluation_case
+EVALUATION evaluation_case
 REVIEWS review_target
 WORK artifact
 ACCOUNTS event_publication

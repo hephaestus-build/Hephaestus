@@ -36,7 +36,7 @@ final class ErasureOrder {
             // Count files before the deletion of a capture cascades to them.
             new Step(Owner.EVALUATION, "workflow_conversation"),
             // Remove captures while the reviews still identify the copies of the person.
-            new Step(REVIEWS, "evaluation_case"),
+            new Step(Owner.EVALUATION, "evaluation_case"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
             new Step(WORK, "artifact"),

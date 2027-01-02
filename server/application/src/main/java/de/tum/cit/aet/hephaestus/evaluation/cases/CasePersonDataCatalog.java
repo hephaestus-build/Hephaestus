@@ -1,24 +1,24 @@
-package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ReviewStores;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationCleanup;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialLocks;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.CaseAbsorption;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -37,7 +37,8 @@ import tools.jackson.databind.ObjectMapper;
     "case_expectation.about_account_id",
     "case_expectation.changed_by"
 })
-public class CasePersonDataCatalog implements ReviewStores {
+public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption {
+    private final TrialLocks locks;
     private final ObjectProvider<CalibrationCleanup> calibration;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
@@ -45,12 +46,14 @@ public class CasePersonDataCatalog implements ReviewStores {
     private final RecordedScmWork recordedWork;
 
     public CasePersonDataCatalog(
+            TrialLocks locks,
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
+        this.locks = locks;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
@@ -62,14 +65,16 @@ public class CasePersonDataCatalog implements ReviewStores {
         return List.of(new Cases());
     }
 
-    void eraseOwnedCases(long account) {
+    @Override
+    public void eraseOwnedCases(long account) {
         calibration.ifAvailable(c -> c.account(account));
         var scope = new PersonScope(account, List.of(), List.of());
         var cases = new Cases();
         cases.erase(cases.select(scope), scope);
     }
 
-    boolean hasOwnedCases(long account) {
+    @Override
+    public boolean hasOwnedCases(long account) {
         var scope = new PersonScope(account, List.of(), List.of());
         return !new Cases().select(scope).rows().isEmpty();
     }
@@ -111,23 +116,9 @@ public class CasePersonDataCatalog implements ReviewStores {
         @Override
         public long erase(PersonDataSelection selection, PersonScope person) {
             if (selection.rows().isEmpty()) return 0;
-            // One order across the selection, including trials that another admin owns. Never take a late
-            // lock out of order. An erasure that encounters a new link retries with a fresh transaction.
-            var selected = selection.rows().stream()
+            locks.hold(selection.rows().stream()
                     .map(key -> UUID.fromString(key.columns().get("id")))
-                    .toArray();
-            var locked =
-                    CasePersonDataCatalog.this.jdbc.queryForList("""
-                SELECT r.id FROM review r
-                JOIN public.evaluation_case_reviews(?) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
-                ORDER BY r.id FOR UPDATE OF r
-                """, UUID.class, new SqlArrayValue("uuid", selected));
-            var current = CasePersonDataCatalog.this.jdbc.queryForList(
-                    "SELECT review_id FROM public.evaluation_case_reviews(?)",
-                    UUID.class,
-                    new SqlArrayValue("uuid", selected));
-            if (!Set.copyOf(locked).containsAll(current))
-                throw new ConcurrencyFailureException("The trials of the selected cases changed.");
+                    .toList());
             long count = 0;
             for (var entry : selection.rows().stream()
                     .collect(Collectors.groupingBy(
