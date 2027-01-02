@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountStandings;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -28,13 +30,20 @@ class GetReviewFeedbackTool implements McpTool {
     private final FeedbackReadService service;
     private final CheckReaders readers;
     private final WorkReadAccess work;
+    private final AccountStandings accounts;
     private final JsonMapper mapper;
     private final McpSchema.Tool definition;
 
-    GetReviewFeedbackTool(FeedbackReadService service, CheckReaders readers, WorkReadAccess work, JsonMapper mapper) {
+    GetReviewFeedbackTool(
+            FeedbackReadService service,
+            CheckReaders readers,
+            WorkReadAccess work,
+            AccountStandings accounts,
+            JsonMapper mapper) {
         this.service = service;
         this.readers = readers;
         this.work = work;
+        this.accounts = accounts;
         this.mapper = mapper;
         this.definition = McpTools.readTool(
                 mapper,
@@ -87,6 +96,11 @@ class GetReviewFeedbackTool implements McpTool {
                         "body",
                         "response",
                         "finding"));
+        var person = feedback.person();
+        // The client gives its AI model what it reads.
+        if (person != null
+                && !accounts.withNoAi(List.of(Long.parseLong(person.accountId())))
+                        .isEmpty()) fields.put("response", null);
         return McpTools.detail(mapper, fields, arguments);
     }
 }

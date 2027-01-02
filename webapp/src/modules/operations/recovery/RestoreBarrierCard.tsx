@@ -129,7 +129,7 @@ export function RestoreBarrierCard({
 					}
 				/>
 				<CardDescription>
-					After a restore, Hephaestus pauses delivery, new reviews and model calls. It checks with
+					After a restore, Hephaestus pauses delivery, new reviews and model calls. It checks with{" "}
 					{githubName}, {gitlabName}, and {slackName} to avoid sending duplicates.
 				</CardDescription>
 				{state.status === "ready" && (

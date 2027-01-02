@@ -33,12 +33,14 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -107,7 +109,8 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
     private TransactionTemplate transactions;
 
     @Test
-    void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding(@Autowired CheckRepository checks) {
+    void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding(@Autowired CheckRepository checks)
+            throws Exception {
         databaseTestUtils.cleanDatabase();
         var scenario = monitored.of(data.scenario());
         long ws = scenario.workspace().getId();
@@ -273,11 +276,13 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .isEqualTo("DISAGREE");
     }
 
-    private void assertDisputes(String root, String token, long ws, long author, UUID finding) {
+    private void assertDisputes(String root, String token, long ws, long author, UUID finding) throws Exception {
         // Two clicks at the same time open one Dispute.
         try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sent = new ArrayList<Future<?>>();
             for (int click = 0; click < 4; click++)
-                clicks.submit(() -> put(root, token, finding, "It is tested elsewhere."));
+                sent.add(clicks.submit(() -> put(root, token, finding, "It is tested elsewhere.")));
+            for (var click : sent) click.get();
         }
         disagree(root, token, finding, "It is tested elsewhere.");
         assertDisagrees(root, token, finding);

@@ -82,8 +82,10 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
                     VALUES (?,'PRACTICE','small-change','ACTIVE',
                             nextval(pg_get_serial_sequence('learning_entry_version','id')))
                     RETURNING id,workspace_id,current_version_id)
-                INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,type,number,name,summary,published_at)
-                SELECT current_version_id,workspace_id,id,'PRACTICE',1,'Small change','Keep it small.',now() FROM entry
+                INSERT INTO learning_entry_version(
+                    id,workspace_id,learning_entry_id,type,source,number,name,summary,page,published_at)
+                SELECT current_version_id,workspace_id,id,'PRACTICE','PAGE',1,
+                    'Small change','Keep it small.','One change.',now() FROM entry
                 """, ws);
         prefer(author, "practice", "small-change", "Show me an example");
         prefer(author, "item", Long.toString(item), "Be brief here");

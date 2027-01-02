@@ -40,6 +40,11 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional
 public class Profiles {
+    /** The shared session of an item reads the preferences of each person, so no person can fill it with their text. */
+    static final int MAX_TEXT = 4000;
+
+    private static final int MAX_TARGET = 255;
+
     private final FeedbackPreferenceRepository preferences;
     private final LearningEntries learning;
     private final OwnNoteRepository notes;
@@ -141,6 +146,7 @@ public class Profiles {
     /** One preference for one target. The ID is for a new one. */
     private void put(UUID id, long account, @Nullable String kind, @Nullable String target, String words) {
         requireTarget(kind, target);
+        requireLength(words);
         var one = preference(account, kind, target)
                 .orElseGet(() -> new FeedbackPreference(id, account, kind, target, words));
         one.change(words);
@@ -149,8 +155,15 @@ public class Profiles {
 
     private static void requireTarget(@Nullable String kind, @Nullable String target) {
         if ((kind == null) != (target == null)
-                || (kind != null && kind.isBlank())
-                || (target != null && target.isBlank())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+                || (kind != null && (kind.isBlank() || kind.length() > MAX_TARGET))
+                || (target != null && (target.isBlank() || target.length() > MAX_TARGET)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+
+    private static void requireLength(String text) {
+        if (text.length() > MAX_TEXT)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Your text is longer than 4,000 characters. Shorten it and save again.");
     }
 
     public ProfileDTO removePreference(UUID id) {
@@ -170,6 +183,7 @@ public class Profiles {
     }
 
     public ProfileDTO saveNewNote(AddOwnNoteDTO value) {
+        requireLength(value.text());
         long account = lockOwn();
         var note = notes.findByAccountId(account).orElse(null);
         if (note == null) notes.saveAndFlush(new OwnNote(UUID.randomUUID(), account, value.text()));
@@ -178,6 +192,7 @@ public class Profiles {
     }
 
     public ProfileDTO saveNote(UUID id, SaveOwnNoteDTO value) {
+        requireLength(value.text());
         long account = lockOwn();
         var note = note(account, id).orElseThrow(Profiles::changed);
         if (note.getRevision() != value.revision()) throw changed();

@@ -39,6 +39,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,6 +139,28 @@ class ReviewAnswersRepository {
                 .param("id", id)
                 .query((row, _) -> new Disputed(row.getLong(1), row.getBoolean(2)))
                 .list();
+    }
+
+    /** Who wrote the reason of a dispute, and who wrote the reason of its decision. */
+    record Writers(@Nullable Long author, @Nullable Long decider) {}
+
+    public Map<UUID, Writers> writers(long workspace, Collection<UUID> disputes) {
+        if (disputes.isEmpty()) return Map.of();
+        return jdbc
+                .sql("""
+                SELECT d.id,d.created_by_id,d.decided_by_id FROM reviews.dispute d
+                WHERE d.workspace_id=:workspace AND d.id IN (:disputes)
+                """)
+                .param("workspace", workspace)
+                .param("disputes", disputes)
+                .query((row, _) -> Map.entry(
+                        row.getObject("id", UUID.class),
+                        new Writers(
+                                row.getObject("created_by_id", Long.class),
+                                row.getObject("decided_by_id", Long.class))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     public boolean isOwnDispute(long workspace, UUID dispute, long account) {

@@ -29,10 +29,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -159,6 +161,27 @@ class ProfilesTest {
             assertThat(one.id()).isEqualTo(id);
             assertThat(one.words()).isEqualTo("Long");
         });
+    }
+
+    @Test
+    void shouldRefuseATextThatIsTooLongFromThePageAndFromASession() {
+        var longest = "a".repeat(Profiles.MAX_TEXT);
+        var tooLong = longest + "a";
+        profiles.savePreference(new SaveFeedbackPreferenceDTO(null, null, longest));
+        verify(preferences).saveAndFlush(any());
+
+        for (ThrowingCallable refused : List.<ThrowingCallable>of(
+                () -> profiles.savePreference(new SaveFeedbackPreferenceDTO(null, null, tooLong)),
+                () -> profiles.savePreference(new SaveFeedbackPreferenceDTO("item", tooLong, "Short")),
+                () -> profiles.savePreferenceFromSession(7, null, null, "call", tooLong),
+                () -> profiles.saveNewNote(new AddOwnNoteDTO(tooLong)),
+                () -> profiles.saveNote(UUID.randomUUID(), new SaveOwnNoteDTO(1, tooLong))))
+            assertThatThrownBy(refused)
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(preferences).saveAndFlush(any());
+        verify(notes, never()).saveAndFlush(any());
     }
 
     @Test

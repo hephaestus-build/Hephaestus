@@ -50,14 +50,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @OwnerScope.StoredOwnerOperation
 class StaffReviewReadCostIntegrationTest extends StaffCheckReads implements ServiceWorkspace {
     private static final String WORKFLOW = "review-comments";
-    private static final String QUESTION = """
-        {"key":"clarity-%1$d","question":"Is comment %1$d clear?",
-         "expectation":"Say what to change.","instructions":"Judge the comment.",
-         "subject":"comment","responsible":{"scope":"SUBJECT","role":"author"},
-         "basis":[{"kind":"PRACTICE","practice":"%2$s"}],"learning":["%2$s"],"form":"RUBRIC","options":[
-           {"key":"unclear","label":"Unclear","description":"It does not.","interpretation":"NOT_MET"},
-           {"key":"clear","label":"Clear","description":"It does.","interpretation":"MET"}]}
-        """;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -190,7 +182,14 @@ class StaffReviewReadCostIntegrationTest extends StaffCheckReads implements Serv
 
     private PublishedCriteria.Published publish(int version, int count) {
         String questions = IntStream.rangeClosed(1, count)
-                .mapToObj(i -> QUESTION.formatted(i, scenario.practice().key()))
+                .mapToObj(i -> """
+        {"key":"clarity-%1$d","question":"Is comment %1$d clear?",
+         "expectation":"Say what to change.","instructions":"Judge the comment.",
+         "subject":"comment","responsible":{"scope":"SUBJECT","role":"author"},
+         "basis":[{"kind":"PRACTICE","practice":"%2$s"}],"learning":["%2$s"],"form":"RUBRIC","options":[
+           {"key":"unclear","label":"Unclear","description":"It does not.","interpretation":"NOT_MET"},
+           {"key":"clear","label":"Clear","description":"It does.","interpretation":"MET"}]}
+        """.formatted(i, scenario.practice().key()))
                 .collect(Collectors.joining(","));
         return published.publish(workspace, WORKFLOW, version, """
             {"name":"Review comments","reads":[{"partType":"comment","required":true}],"criteria":[%s]}

@@ -111,7 +111,6 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -193,9 +192,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private PrivacyJournal journal;
-
-    @Autowired
-    private PublishedCriteria published;
 
     @Autowired
     private Removals removals;

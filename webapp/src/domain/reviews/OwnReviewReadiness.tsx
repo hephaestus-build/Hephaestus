@@ -1,7 +1,7 @@
 import { CircleSlashIcon, MessageSquareTextIcon } from "lucide-react";
 
 import type { MemberReviewReadiness } from "@/api/types.gen";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useWorkOptions } from "@/domain/items/work-options";
 
 import { blockedReview, type OwnReviewLinks } from "./own-review-blockers";
@@ -38,12 +38,10 @@ export function OwnReviewReadiness({
 				<CircleSlashIcon />
 				<AlertTitle>{title}</AlertTitle>
 				<AlertDescription>
-					<div className="flex flex-col items-start gap-2">
-						<p>{description}</p>
-						{notes}
-						{action}
-					</div>
+					<p>{description}</p>
+					{notes}
 				</AlertDescription>
+				{action && <AlertAction>{action}</AlertAction>}
 			</Alert>
 		);
 	}

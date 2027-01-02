@@ -6,6 +6,7 @@ import { RunDetailContainer } from "@/app/reviews/RunDetailContainer";
 import { useLiveReview } from "@/app/reviews/use-live-review";
 import { useRunTraces } from "@/app/reviews/use-run-traces";
 import { panelState } from "@/lib/panel-state";
+import { problemStatusOf } from "@/lib/problem-detail";
 import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
 import { CommentsOnWorkContainer } from "@/modules/mentoring/conversations/feedback/delivery/CommentsOnWorkContainer";
 import { ReviewAnswersContainer } from "@/modules/reviews/history/answers/ReviewAnswersContainer";
@@ -33,6 +34,16 @@ export function LiveReviewContent({
 	const live = useLiveReview(address);
 	const traces = useRunTraces(address, live);
 	const itemId = live.review?.item.id;
+	// Somebody else's review, whose answers the reader can still see.
+	const notOwn = problemStatusOf(live.personal.error) === 404;
+	const summary = (
+		// A review without workflow runs is a reading column, also on a wide page.
+		<div className="max-w-3xl">
+			<OwnReviewSummary
+				state={panelState(live.personal, ({ review }) => ({ status: "ready", review }))}
+			/>
+		</div>
+	);
 	return (
 		<LiveReviewContainer
 			{...address}
@@ -53,6 +64,7 @@ export function LiveReviewContent({
 			detail={(open) => <RunDetailContainer {...address} {...open} traces={traces} />}
 			answers={
 				<ReviewAnswersContainer
+					fallback={fallback === undefined && notOwn ? summary : undefined}
 					workspaceSlug={workspaceSlug}
 					reviewId={reviewId}
 					isAdmin={isAdmin}
@@ -64,16 +76,7 @@ export function LiveReviewContent({
 					)}
 				/>
 			}
-			fallback={
-				fallback ?? (
-					// A review without workflow runs is a reading column, also on a wide page.
-					<div className="max-w-3xl">
-						<OwnReviewSummary
-							state={panelState(live.personal, ({ review }) => ({ status: "ready", review }))}
-						/>
-					</div>
-				)
-			}
+			fallback={fallback ?? (notOwn ? null : summary)}
 			place={place}
 			onPlaceChange={onPlaceChange}
 		/>

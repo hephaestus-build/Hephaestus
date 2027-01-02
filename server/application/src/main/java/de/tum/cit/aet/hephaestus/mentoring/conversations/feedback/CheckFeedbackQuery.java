@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.OwnItemFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckComment;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackRefDTO;
@@ -15,17 +14,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** The same confirmed message backs the author's card, Check and evidence preview. */
+/** The same confirmed message backs the author's card and Check. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class CheckFeedbackQuery implements CheckFeedback, CheckComment {
+class CheckFeedbackQuery implements CheckFeedback {
     private final DeliveredFeedback delivered;
     private final FeedbackResponseService responses;
 
@@ -74,17 +72,5 @@ class CheckFeedbackQuery implements CheckFeedback, CheckComment {
                 card.at(),
                 response,
                 card.onWork() ? List.of(card.copy()) : List.of());
-    }
-
-    @Override
-    public Optional<Summary> summary(long workspaceId, long developerId, UUID reviewId, long itemId, UUID checkId) {
-        return delivered.read(workspaceId, developerId).stream()
-                .filter(DeliveredFeedback.Card::onWork)
-                .filter(card -> card.origin().checks().contains(checkId)
-                        && reviewId.equals(card.origin().reviewId())
-                        && card.delivery().item() == itemId)
-                .filter(card -> !card.text().isBlank() && card.text().length() <= 8192)
-                .map(card -> new Summary(card.text(), card.at(), card.at()))
-                .findFirst();
     }
 }

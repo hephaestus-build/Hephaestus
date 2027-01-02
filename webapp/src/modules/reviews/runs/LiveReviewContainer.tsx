@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, useState, type ReactElement, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { repeatMyRun, stopMyReview } from "@/api/sdk.gen";
 import type { RunSummary } from "@/api/types.gen";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
@@ -59,7 +59,7 @@ export interface LiveReviewContainerProps extends LiveReviewAddress {
 	comments: (review: LiveReviewData) => ReactNode;
 	detail: (open: OpenSelection) => ReactNode;
 	/** Shown for a review without a workflow run that the reader may see. */
-	fallback: ReactElement;
+	fallback: ReactNode;
 	/** The place that the address names. Without it the page keeps the place itself. */
 	place?: ReviewPlace;
 	onPlaceChange?: (place: ReviewPlace) => void;

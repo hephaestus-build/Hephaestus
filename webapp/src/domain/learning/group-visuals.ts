@@ -4,7 +4,7 @@ import { CircleDashed, type LucideIcon } from "lucide-react";
 
 import { hasText } from "@/lib/text";
 
-import { PracticeGroupIcon } from "@/components/icons/concept-icons";
+import { pickedGroupIcon } from "./competency-icons";
 
 /**
  * Said under a table of colored group names: the color names the group and carries no rating. The
@@ -90,8 +90,8 @@ export function groupMark({
 	return { Icon, ink: groupInk(pill) };
 }
 
-/** A group as the developer surfaces draw it: the one group icon, in the group's color. */
-export function getGroupVisual(_icon?: string | null, color?: string | null): GroupVisual {
+/** A group with the icon and the color that a workspace admin picked for it. */
+export function getGroupVisual(icon?: string | null, color?: string | null): GroupVisual {
 	const pill = pillFor(color) ?? SLATE_PILL;
-	return { Icon: PracticeGroupIcon, pill };
+	return { Icon: pickedGroupIcon(icon), pill };
 }

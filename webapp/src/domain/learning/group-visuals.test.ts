@@ -1,13 +1,12 @@
-import { Folder } from "lucide-react";
+import { Folder, Rocket } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
-import { PracticeGroupIcon } from "@/components/icons/concept-icons";
 import { getGroupVisual, groupInk, PILL, UNASSIGNED_GROUP_VISUAL } from "./group-visuals";
 
 describe("groupVisuals", () => {
-	it("draws every group with the one group icon and keeps the admin-set color", () => {
+	it("draws a group with the icon and the color that an admin picked", () => {
 		const visual = getGroupVisual("Rocket", "fuchsia");
-		expect(visual.Icon).toBe(PracticeGroupIcon);
+		expect(visual.Icon).toBe(Rocket);
 		expect(visual.pill).toBe(PILL.fuchsia);
 	});
 

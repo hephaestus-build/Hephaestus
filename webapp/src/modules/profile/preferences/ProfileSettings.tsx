@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
 
 import type { FeedbackPreference, Profile } from "@/api/types.gen";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
@@ -10,6 +10,7 @@ import {
 import { ChangeFailedAlert } from "@/components/patterns/status/ChangeFailedAlert";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { type ProfileText, type SavedText, wordsOf } from "./profile-text";
 
@@ -35,6 +36,10 @@ export interface ProfileSettingsProps {
 
 /** What a person tells Hephaestus about themselves: how they want feedback, and one note. */
 export function ProfileSettings({ state, onWrite, onRemove }: ProfileSettingsProps) {
+	const preferencesHeading = useRef<HTMLHeadingElement>(null);
+	const noteHeading = useRef<HTMLHeadingElement>(null);
+	const leavePreference = useFocusOnLeave(preferencesHeading);
+	const leaveNote = useFocusOnLeave(noteHeading);
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -54,6 +59,7 @@ export function ProfileSettings({ state, onWrite, onRemove }: ProfileSettingsPro
 			{ready !== undefined && ready.failed !== null && <ChangeFailedAlert error={ready.failed} />}
 			<TextGroup
 				title="How you want feedback"
+				headingRef={preferencesHeading}
 				description="Hephaestus follows this when it writes to you, also in comments that your team reads. Your team does not see these words. It still tells you about a serious problem."
 				empty="You have not said how you want feedback."
 				add={
@@ -67,12 +73,14 @@ export function ProfileSettings({ state, onWrite, onRemove }: ProfileSettingsPro
 						key={preference.id}
 						text={{ kind: "preference", saved: preference }}
 						description={scopeOf(preference)}
+						deleteRef={leavePreference}
 						{...actions}
 					/>
 				))}
 			/>
 			<TextGroup
 				title="About you"
+				headingRef={noteHeading}
 				description="One note in your own words, such as what you know well and what is new to you."
 				empty="You have not written about yourself."
 				add={
@@ -87,6 +95,7 @@ export function ProfileSettings({ state, onWrite, onRemove }: ProfileSettingsPro
 								<TextRow
 									key={profile.note.id}
 									text={{ kind: "note", saved: profile.note }}
+									deleteRef={leaveNote}
 									{...actions}
 								/>,
 							])
@@ -114,6 +123,7 @@ function Add({ label, onClick }: { label: string; onClick: () => void }) {
 
 interface TextGroupProps {
 	title: string;
+	headingRef: Ref<HTMLHeadingElement>;
 	description: string;
 	/** What the group says when it holds no text. */
 	empty: string;
@@ -140,9 +150,11 @@ interface TextRowProps extends Pick<ProfileSettingsProps, "onWrite" | "onRemove"
 	text: SavedText;
 	description?: string;
 	pendingId?: string;
+	/** Keeps the focus in the group after the row leaves. */
+	deleteRef: Ref<HTMLButtonElement>;
 }
 
-function TextRow({ text, description, pendingId, onWrite, onRemove }: TextRowProps) {
+function TextRow({ text, description, pendingId, deleteRef, onWrite, onRemove }: TextRowProps) {
 	const label = wordsOf(text);
 	const name = text.kind === "note" ? "your note" : label;
 	return (
@@ -154,6 +166,7 @@ function TextRow({ text, description, pendingId, onWrite, onRemove }: TextRowPro
 			<EditDeleteActions
 				name={name}
 				disabled={pendingId !== undefined}
+				deleteRef={deleteRef}
 				onEdit={() => onWrite(text)}
 				onDelete={() => onRemove(text)}
 			/>

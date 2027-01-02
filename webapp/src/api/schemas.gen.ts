@@ -15838,6 +15838,13 @@ export const ProblemDetailSchema = {
 		type: {
 			$ref: "#/components/schemas/ProblemType",
 		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		updatedBy: {
+			$ref: "#/components/schemas/AccountRef",
+		},
 		what: {
 			type: "string",
 		},

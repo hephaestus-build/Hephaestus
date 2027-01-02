@@ -4,6 +4,19 @@ export type ClientOptions = {
 	baseUrl: `${string}://${string}/api` | (string & {});
 };
 
+export type AccountRef = {
+	avatarUrl?: string;
+	displayName?: string;
+	id: string;
+	identities: Array<ProviderIdentityRef>;
+	status: AccountStatus;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type AccountStatus = string;
+
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
 /**
@@ -526,6 +539,8 @@ export type ProblemDetail = {
 	status: number;
 	title: string;
 	type?: ProblemType;
+	updatedAt?: string;
+	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
 };
@@ -538,6 +553,10 @@ export type ProblemType = string;
 export type ProviderFact = {
 	code: string;
 	name: string;
+};
+
+export type ProviderIdentityRef = {
+	reference: ProviderReference;
 };
 
 export type ProviderNoun = {

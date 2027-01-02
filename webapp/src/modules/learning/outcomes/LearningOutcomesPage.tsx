@@ -98,7 +98,7 @@ export function LearningOutcomesPage({
 					<section
 						key={competency.key}
 						aria-labelledby={`learning-${competency.key}`}
-						className="grid gap-x-8 gap-y-3 @3xl/surface:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+						className="grid items-start gap-x-8 gap-y-3 @3xl/surface:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
 					>
 						<div className="flex gap-3">
 							<CompetencyMark icon={competency.icon} color={competency.color} />
@@ -133,7 +133,7 @@ export function LearningOutcomesPage({
 				{others.length > 0 && (
 					<section
 						aria-labelledby="learning-others"
-						className="grid gap-x-8 gap-y-3 @3xl/surface:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+						className="grid items-start gap-x-8 gap-y-3 @3xl/surface:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
 					>
 						<h2 id="learning-others" className="text-base font-semibold">
 							More to learn

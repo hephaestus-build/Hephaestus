@@ -8453,6 +8453,8 @@ export type ProblemDetail = {
 	status: number;
 	title: string;
 	type?: ProblemType;
+	updatedAt?: string;
+	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
 };

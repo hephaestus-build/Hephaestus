@@ -4141,32 +4141,6 @@ export const zProbeLlmConnectionRequest = z.object({
  */
 export const zProblemType = z.string();
 
-export const zProblemDetail = z.object({
-	callbackError: z.string().optional(),
-	declaredTier: z.string().optional(),
-	detail: z.string().optional(),
-	errors: z.record(z.string(), z.array(z.string())).optional(),
-	instance: z.string().optional(),
-	label: zLabel.optional(),
-	maxAgeSeconds: z.int().optional(),
-	reason: z.string().optional(),
-	refusal: z.string().optional(),
-	requestId: z
-		.string()
-		.regex(/^[0-9a-f]{32}$/)
-		.optional(),
-	retryAfterSeconds: z.int().optional(),
-	slackError: z.string().optional(),
-	status: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	title: z.string(),
-	type: zProblemType.optional(),
-	what: z.string().optional(),
-	withheldReason: z.string().optional(),
-});
-
 /**
  * Your profile: how you want feedback, and what you wrote about yourself
  */
@@ -8220,6 +8194,34 @@ export const zOutlineGroupMember = z.object({
 export const zCursorPageDtoOutlineGroupMember = z.object({
 	content: z.array(zOutlineGroupMember),
 	nextCursor: z.string().optional(),
+});
+
+export const zProblemDetail = z.object({
+	callbackError: z.string().optional(),
+	declaredTier: z.string().optional(),
+	detail: z.string().optional(),
+	errors: z.record(z.string(), z.array(z.string())).optional(),
+	instance: z.string().optional(),
+	label: zLabel.optional(),
+	maxAgeSeconds: z.int().optional(),
+	reason: z.string().optional(),
+	refusal: z.string().optional(),
+	requestId: z
+		.string()
+		.regex(/^[0-9a-f]{32}$/)
+		.optional(),
+	retryAfterSeconds: z.int().optional(),
+	slackError: z.string().optional(),
+	status: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	title: z.string(),
+	type: zProblemType.optional(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	updatedBy: zAccountRef.optional(),
+	what: z.string().optional(),
+	withheldReason: z.string().optional(),
 });
 
 /**

@@ -963,6 +963,8 @@ One level shows each entry of Learning: `LearningEntryLevel`.
 The level and `CompetencyList` know nothing of Reviews. `entryEvidenceParts` and `CompetencyEvidenceList` give them the counts, the questions and the Findings.
 A screen names an entry by its type, such as "Competency" or "Practice". Take the name and the icon from `learning-entry.ts`. Do not write "learning entry".
 
+A competency has its own icon and color. Take both from `getGroupVisual`.
+
 - An outcome starts with its questions. Then "Try this" offers activities and resources, in the order of the workspace.
 - An activity starts with what to do, and then says how a person notices that it worked.
 - An activity or a resource without a question or a Finding says nothing about Reviews. Nothing is missing there.

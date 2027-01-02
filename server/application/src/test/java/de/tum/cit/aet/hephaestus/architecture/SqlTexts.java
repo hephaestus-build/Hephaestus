@@ -50,10 +50,6 @@ final class SqlTexts {
                     + "|WITH(?:\\s+RECURSIVE)?\\s+\\w+[^\"]*?\\sAS\\b|VALUES\\s*\\().*",
             Pattern.DOTALL);
     private static final Set<String> QUERY_ANNOTATIONS = Set.of("Query", "NativeQuery");
-    /** Hibernate reads these, and checks each of them only when it runs. */
-    private static final Set<String> ENTITY_QUERIES =
-            Set.of("createQuery", "createSelectionQuery", "createMutationQuery");
-
     private static final Set<String> RUNNERS =
             Set.of("sql", "createNativeQuery", "createNativeMutationQuery", "prepareStatement");
     private static final Set<String> SAME_TEXT = Set.of("formatted", "strip", "stripTrailing", "stripIndent", "trim");
@@ -184,19 +180,19 @@ final class SqlTexts {
                         new TreeScanner<Boolean, String>() {
                             @Override
                             public Boolean visitBinary(BinaryTree plus, String name) {
-                                return plus.getKind() == Kind.PLUS
+                                return (plus.getKind() == Kind.PLUS
                                                 && Stream.of(plus.getLeftOperand(), plus.getRightOperand())
                                                         .anyMatch(one ->
-                                                                one.toString().equals(name))
+                                                                one.toString().equals(name)))
                                         || Boolean.TRUE.equals(super.visitBinary(plus, name));
                             }
 
                             @Override
                             public Boolean visitMethodInvocation(MethodInvocationTree inner, String name) {
-                                return Set.of("formatted", "append").contains(called(inner))
+                                return (Set.of("formatted", "append").contains(called(inner))
                                                 && inner.getArguments().stream()
                                                         .anyMatch(one ->
-                                                                one.toString().equals(name))
+                                                                one.toString().equals(name)))
                                         || Boolean.TRUE.equals(super.visitMethodInvocation(inner, name));
                             }
 
@@ -306,7 +302,7 @@ final class SqlTexts {
             }
             // The receiver adds the rest of the statement.
             if (above instanceof NewClassTree
-                    || above instanceof MethodInvocationTree call && joins(unit, call, whole.getLeaf())) texts = null;
+                    || (above instanceof MethodInvocationTree call && joins(unit, call, whole.getLeaf()))) texts = null;
             statements.add(new Statement(
                     name(whole),
                     texts == null
