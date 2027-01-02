@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.privacy.connections;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.StoredAccount;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccounts;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccounts.StoredAccount;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasedNamespaces;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceErasure;
@@ -42,7 +42,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     private final IdentityProviderLookup providers;
     private final WorkspaceNamespaceErasure workspaces;
     private final RecordedConnections sources;
-    private final ConnectionRepository connections;
+    private final ConnectionAccounts connections;
     private final ErasedNamespaces namespaces;
 
     @Override

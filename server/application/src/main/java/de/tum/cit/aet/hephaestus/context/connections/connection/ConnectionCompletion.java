@@ -158,7 +158,7 @@ public class ConnectionCompletion {
                 .filter(connection -> providerAccountId.equals(connection.getProviderAccountId()))
                 .toList();
         if (matches.size() > 1) throw new IllegalStateException("The provider account matches several connections");
-        Optional<Connection> known = ConnectionRepository.unique(matches);
+        Optional<Connection> known = ConnectionSources.unique(matches);
         if (ConnectAttempts.selectsInstallation(attempt.kind())
                 || known.isEmpty()
                 || known.get().getState() != ConnectionState.ACTIVE)

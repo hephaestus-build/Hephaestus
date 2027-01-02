@@ -67,7 +67,6 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
     /** The other calls of this server, by package and with the reason. None uses the connection of a workspace. */
     private static final Map<String, String> BESIDE = Map.of(
             "ai", "calls AI models with the key of the model, and reads the exchange rates of their prices",
-            "accounts.sessions.config", "builds the HTTP clients for sign-in",
             "context.connections.integrations.calls.client",
                     "reads the public profile of a person without a workspace token",
             "accounts.signin", "signs a person in with the person's own token",

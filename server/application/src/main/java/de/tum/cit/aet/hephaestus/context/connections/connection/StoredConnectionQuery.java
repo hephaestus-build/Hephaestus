@@ -36,7 +36,7 @@ public class StoredConnectionQuery {
 
     /** The connection that is active now. */
     public Optional<StoredConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return ConnectionRepository.unique(active(workspaceId, kind));
+        return ConnectionSources.unique(active(workspaceId, kind));
     }
 
     /** All active connections of this tool, including independent accounts on the same server. */
@@ -66,7 +66,7 @@ public class StoredConnectionQuery {
         var matches = webhooks.holders(target, webhookId).stream()
                 .filter(holder -> route.equals(holder.route()))
                 .toList();
-        return ConnectionRepository.unique(matches)
+        return ConnectionSources.unique(matches)
                 .flatMap(holder ->
                         findActive(new WorkspaceConnectionRef(kind, holder.workspaceId(), null, holder.connectionId())))
                 // A reconnect, also at another address, replaces the fencing token as it forgets the webhook. So the
@@ -84,7 +84,7 @@ public class StoredConnectionQuery {
     public Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind) {
         var rows = findWithData(workspaceId, kind);
         var active = rows.stream().filter(ConnectionView::active).toList();
-        var selected = active.isEmpty() ? rows.stream().findFirst() : ConnectionRepository.unique(active);
+        var selected = active.isEmpty() ? rows.stream().findFirst() : ConnectionSources.unique(active);
         return selected.flatMap(connection -> connections.findStored(workspaceId, kind, connection.id()));
     }
 

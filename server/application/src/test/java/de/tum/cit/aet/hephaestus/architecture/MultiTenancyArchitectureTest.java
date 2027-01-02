@@ -19,7 +19,11 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationOrInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementController;
+import de.tum.cit.aet.hephaestus.accounts.account.web.AccountBootstrapController;
+import de.tum.cit.aet.hephaestus.accounts.account.web.AccountWebController;
+import de.tum.cit.aet.hephaestus.accounts.identities.web.IdentityProviderDiscoveryController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
+import de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
 import de.tum.cit.aet.hephaestus.context.connections.connection.WorkspaceCreationController;
@@ -297,6 +301,11 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     private static final List<Class<?>> OUTSIDE_ANY_WORKSPACE = List.of(
             // A person's own account and settings, the same in every workspace.
             AccountController.class,
+            AccountWebController.class,
+            AccountExportController.class,
+            // The first instance administrator and the available sign-in methods precede workspace selection.
+            AccountBootstrapController.class,
+            IdentityProviderDiscoveryController.class,
             AccountAiChoiceController.class,
             // Who runs the server and its support resources: instance values that every signed-in person reads,
             // also before they join a workspace.
@@ -657,7 +666,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // dispatched to it fail; no workspace is party to the event.
                                         "WorkerDisconnectedEvent",
                                         "ContextRefreshedEvent", // Spring lifecycle, no workspace needed
-                                        // accounts.auth (ADR 0017): authentication is USER/SYSTEM-scoped, never
+                                        // Sign-in (ADR 0017): authentication is USER/SYSTEM-scoped, never
                                         // workspace-scoped (same rationale as the @WorkspaceAgnostic auth controllers
                                         // exempted below). These Spring Security login events drive auth.login metrics
                                         // in AuthLoginEventMetrics and carry no workspace by design.

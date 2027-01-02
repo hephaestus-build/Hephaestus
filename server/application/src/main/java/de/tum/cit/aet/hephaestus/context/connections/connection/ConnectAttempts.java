@@ -32,7 +32,7 @@ public class ConnectAttempts {
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
                 .toList();
         if (active.size() > 1) throw superseded();
-        return ConnectionRepository.unique(active)
+        return ConnectionSources.unique(active)
                 .map(row -> new ConnectAttempt(
                         workspaceId, kind, issuedAt, actorAccountId, row.getId(), row.getLifecycleGeneration()))
                 .orElseGet(() ->

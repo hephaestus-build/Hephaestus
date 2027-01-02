@@ -131,7 +131,7 @@ class StoredConnectionLocks implements ConnectionLocks, RepositorySourceLocks {
 
     private Optional<LockedConnection> lockActive(long workspaceId, IntegrationKind kind, @Nullable Long connectionId) {
         shareWorkspace(workspaceId);
-        return ConnectionRepository.unique(connections.lockActiveGrants(workspaceId, kind.name(), connectionId))
+        return ConnectionSources.unique(connections.lockActiveGrants(workspaceId, kind.name(), connectionId))
                 .map(row -> new LockedConnection(
                         new ConnectionFencingToken(
                                 row.getId(), kind, row.getLifecycleGeneration(), row.getCredentialsGeneration()),

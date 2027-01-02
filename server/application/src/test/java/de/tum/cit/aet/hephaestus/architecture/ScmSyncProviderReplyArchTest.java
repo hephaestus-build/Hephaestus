@@ -34,7 +34,6 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
                 "context/integrations/github/entities/items",
                 "context/integrations/gitlab/entities/items",
                 "operations/contributors",
-                "operations/integrations/github",
                 "context/integrations/github/queries/contributors",
                 "context/commands/scm",
                 "context/integrations/github/commands",

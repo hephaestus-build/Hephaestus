@@ -132,7 +132,10 @@ void test("a changed repository selects the database tests, and a class that onl
 		changes(main("context/entities/items/scm/domain/repository/Repository.java")),
 		false,
 	);
-	assert.equal(changes(main("accounts/auth/CookieRequestRepository.java")), false);
+	assert.equal(
+		changes(main("accounts/signin/oauth/CookieOAuth2AuthorizationRequestRepository.java")),
+		false,
+	);
 });
 
 void test("a changed repository of any package selects the check of every repository, also above the time budget", () => {

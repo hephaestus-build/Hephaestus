@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@WorkspaceAgnostic("A provider user belongs to a server and can appear in more than one workspace")
 @Transactional(readOnly = true)
 public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long>, ProviderPeople {
     interface IdentityProfileView {
