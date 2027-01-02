@@ -157,6 +157,23 @@ class DefinerFunctionAllowlistDatabaseTest {
                 .hasMessageContaining("public.evaluation_owners");
     }
 
+    @Test
+    void shouldRejectAnUnsubscribeWithoutTheTokenMatch() throws SQLException {
+        var probe = TestDatabaseCleanup.copyDatabase("hephaestus_unscoped_unsubscribe", INSTALLED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
+            jdbc(connection).execute("""
+                    CREATE OR REPLACE FUNCTION public.unsubscribe_email(p_token text) RETURNS bigint
+                    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                        UPDATE public.notification_subscription SET enabled = false, version = version + 1
+                        WHERE enabled AND unsubscribe_token_hash IS NOT NULL RETURNING account_id
+                    $$
+                    """);
+        }
+        assertThatThrownBy(() -> assertOrganizationGuards(probe))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("public.unsubscribe_email");
+    }
+
     private static void assertOrganizationGuards(TestDatabase database) throws SQLException {
         try (var connection = connect(database)) {
             var functions = jdbc(connection).queryForList("""
@@ -180,6 +197,11 @@ class DefinerFunctionAllowlistDatabaseTest {
                         .replaceAll("\\s+", " ");
                 var guard = assertThat(body).as("organization guard in %s", name);
                 switch (name) {
+                    // An email link has no session. Only the matching token can disable the subscription.
+                    case "public.unsubscribe_email" ->
+                        guard.startsWith(" update public.notification_subscription set enabled = false,")
+                                .endsWith(
+                                        " where enabled and unsubscribe_token_hash = encode(sha256(convert_to(p_token, 'utf8')), 'hex') returning account_id ");
                     // The callback must identify the workspace owner before it can bind it.
                     case "public.runtime_workspace_organization" ->
                         guard.contains(
