@@ -41,7 +41,7 @@ const example = {
 		text: "When do we run the capacity rehearsal?",
 		filter: "capacity rehearsal",
 		kind: "outline.document",
-		part: "body",
+		partType: "text",
 		title,
 		answer: "The capacity rehearsal starts on Thursday morning.",
 		link: origin + documentPath,
@@ -52,7 +52,6 @@ const example = {
 	comment: "Explain why the default limit is ten.",
 	objection: "The next paragraph explains how the limit protects the queue.",
 	correction: "The next paragraph explains the limit. I missed that.",
-	discussion: "comments",
 	context: "We measured this limit during the June trial.",
 } as const;
 const createdAt = new Date(Date.now() - 60_000).toISOString();
@@ -348,10 +347,9 @@ async function course() {
 	const open = asRecord(await owner.json("GET", `${docs}/${item}`), "Work page");
 	assert.equal(asRecord(open.document, "document").text, document.text);
 	await configureCourse(owner, place, port, {
-		kind: "document",
+		itemKind: "document",
 		event: "new_version",
-		sources: ["docs.document.core", "docs.document.comments"],
-		criteria: "Explain why the document recommends this fallback value.",
+		page: "Explain why the document recommends this fallback value.",
 	});
 	await askCourseQuestion(owner, place, example.question);
 	await takePart(owner, place, endpoint);

@@ -3,20 +3,18 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroup;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackLocation;
-import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewFeedbackSort;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
@@ -32,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -64,7 +63,10 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService versions;
 
     @Autowired
-    private PracticeGroupRepository groups;
+    private PublishedCriteria published;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private ReviewIntegrationData.Scenario scenario;
     private final List<UUID> ids = new ArrayList<>();
@@ -88,7 +90,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
+    void shouldKeepTheKindAndToolOfRemovedWorkAcrossPages() {
         long workspaceId = scenario.workspace().getId();
         assertThat(reviewed).hasSize(2);
         for (var item : reviewed) {
@@ -106,7 +108,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                FeedbackLocation.GITHUB,
+                "GITHUB",
                 null,
                 null,
                 null,
@@ -197,7 +199,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         var middle = recordedFeedback(onPractice, 11);
         recordedFeedback(scenario, 12);
         var newest = recordedFeedback(onPractice, 13);
-        versions.append(practice, DefinitionTestFixtures.definition("Another title", "Other criteria."), null);
+        published.practice(workspaceId, "filtered", "Another title", "Other words.");
 
         for (var filter : List.of(
                 filter("filtered", null, ReviewFeedbackSort.NEWEST),
@@ -210,8 +212,8 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                     .extracting(ReviewFeedbackDTO::id)
                     .containsExactly(oldest);
             assertThat(feedback.count(workspaceId, filter)).isEqualTo(3);
-            assertThat(feedback.locations(workspaceId, filter))
-                    .extracting(ReasonCountDTO::count)
+            assertThat(feedback.destinations(workspaceId, filter))
+                    .extracting(FeedbackDestinationCountDTO::count)
                     .containsExactly(3);
         }
         assertThat(feedback.list(workspaceId, filter("filtered", null, ReviewFeedbackSort.OLDEST), PageRequest.of(0, 2))
@@ -223,7 +225,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 filter(scenario.practice().getSlug(), "filtered-group", ReviewFeedbackSort.NEWEST))) {
             assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2)).getTotalElements())
                     .isZero();
-            assertThat(feedback.locations(workspaceId, none)).isEmpty();
+            assertThat(feedback.destinations(workspaceId, none)).isEmpty();
         }
     }
 
@@ -248,16 +250,19 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private Practice groupedPractice() {
-        var group = new PracticeGroup();
-        group.setWorkspaceId(scenario.workspace().getId());
-        group.setSlug("filtered-group");
-        group.setName("Filtered group");
+        long workspaceId = scenario.workspace().getId();
+        long practice = published.practice(workspaceId, "filtered", "Words.");
+        long competency = published.competency(workspaceId, "filtered-group");
+        jdbc.update("""
+            INSERT INTO learning_link(workspace_id,from_id,from_type,to_id,to_type,position)
+            VALUES (?,?,'PRACTICE',?,'COMPETENCY',0)
+            """, workspaceId, practice, competency);
         return versions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
+                workspaceId,
                 "filtered",
                 PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
-                groups.saveAndFlush(group).getId(),
+                null,
                 0,
                 null));
     }

@@ -7,17 +7,20 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.notifications.delivery.AccountSecurityEmailListener;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +32,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Import(CapturingMailTestConfiguration.class)
@@ -53,6 +58,41 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
+
+    @Autowired
+    private AccountSecurityEmailListener listener;
+
+    @Test
+    @UnboundEntryPoint
+    void erasureCannotLockTheAccountUntilTheSecurityNoticeCommits() {
+        // The publisher supplies its organization to the listener and to both transactions.
+        fixtureSql.first().bind().run(this::checkAccountLock);
+    }
+
+    private void checkAccountLock() {
+        long id = Objects.requireNonNull(account(Account.Status.ACTIVE).getId());
+        var change =
+                new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now());
+        var erasure = new TransactionTemplate(transactions);
+        erasure.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // Keep the listener transaction open while a second connection tries to lock the same account.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            AopTestUtils.<AccountSecurityEmailListener>getUltimateTargetObject(listener)
+                    .on(change);
+            erasure.executeWithoutResult(
+                    other -> assertThat(lockableAccounts(id)).isEmpty());
+            tx.setRollbackOnly();
+        });
+        erasure.executeWithoutResult(other -> assertThat(lockableAccounts(id)).containsExactly(id));
+    }
+
+    private List<Long> lockableAccounts(long id) {
+        return fixtureRows
+                .queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE SKIP LOCKED", Long.class, id)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
 
     @BeforeEach
     void allowDelivery() {

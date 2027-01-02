@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
+import de.tum.cit.aet.hephaestus.testconfig.CriterionRows;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -25,6 +27,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -41,8 +44,8 @@ final class PersonErasureAllStoresFixture {
             "artifact_dependency",
             "review_target",
             "run_event",
-            "comment_placement",
             "account_export",
+            "notification_subscription",
             "github.repository_access",
             "slack.direct_message_grant",
             "figma.file",
@@ -65,6 +68,7 @@ final class PersonErasureAllStoresFixture {
             "slack.channel_member",
             "personal_message_delivery",
             "personal_message_place",
+            "recurring_feedback",
             "slack.team_member",
             "board_feedback",
             "workflow_decision",
@@ -87,15 +91,7 @@ final class PersonErasureAllStoresFixture {
     private final List<SeededRow> seeded = new ArrayList<>();
     private final List<String> insertedSingletons = new ArrayList<>();
 
-    record Subject(
-            long account,
-            long user,
-            long provider,
-            long workspace,
-            UUID review,
-            UUID job,
-            UUID result,
-            UUID feedback) {}
+    record Subject(long account, long user, long provider, long workspace, UUID review, UUID job, UUID result) {}
 
     private record SeededRow(String table, Map<String, Object> keys) {}
 
@@ -207,45 +203,6 @@ final class PersonErasureAllStoresFixture {
                 CANARY.getBytes(StandardCharsets.UTF_8));
         row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
         singletonAttribution("instance_llm_settings", "updated_by_account_id", account);
-        UUID disclosure = UUID.randomUUID();
-        row(
-                "research_disclosure",
-                "id",
-                disclosure,
-                "workspace_id",
-                workspace,
-                "created_by_account_id",
-                account,
-                "content_sha256",
-                "a".repeat(64),
-                "purpose",
-                "RESEARCH_PARTICIPATION",
-                "schema_name",
-                "hephaestus.research-dataset",
-                "schema_version",
-                1,
-                "created_at",
-                now,
-                "window_from",
-                Timestamp.from(Instant.now().minusSeconds(86400)),
-                "window_to",
-                now,
-                "cutoff_at",
-                now,
-                "use_until",
-                later);
-        row(
-                "research_disclosure_subject",
-                "disclosure_id",
-                disclosure,
-                "workspace_id",
-                workspace,
-                "account_id",
-                account,
-                "grant_decision_id",
-                996010L,
-                "participant_key",
-                "p_" + "a".repeat(26));
         row(
                 "slack.channel",
                 "workspace_id",
@@ -576,7 +533,26 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         UUID finding = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM finding WHERE check_id=? AND workspace_id=?", UUID.class, person.result(), workspace));
-        row("feedback_response", "workspace_id", workspace, "feedback_id", finding, "comment", CANARY);
+        row(
+                "feedback_response",
+                "workspace_id",
+                workspace,
+                "account_id",
+                account,
+                "finding_id",
+                finding,
+                "comment",
+                CANARY);
+        row(
+                "recurring_feedback",
+                "workspace_id",
+                workspace,
+                "account_id",
+                account,
+                "criterion_id",
+                CriterionRows.add(workspace),
+                "text",
+                CANARY);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id=? AND workspace_id=?",
                 UUID.class,
@@ -651,20 +627,6 @@ final class PersonErasureAllStoresFixture {
         }
         seedWorkflowDecision(person);
         seedLearningVersion(person);
-        row(
-                "text_source",
-                "workspace_id",
-                workspace,
-                "feedback_id",
-                person.feedback(),
-                "check_id",
-                person.result(),
-                "problem_id",
-                problemId,
-                "person_account_id",
-                account,
-                "ordinal",
-                1);
         long practice = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT practice_id FROM review_check WHERE id=? AND workspace_id=?",
                 Long.class,
@@ -675,60 +637,6 @@ final class PersonErasureAllStoresFixture {
         personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
-        UUID copyId = jdbc
-                .query(
-                        "SELECT id FROM feedback_copy WHERE feedback_id=? AND workspace_id=? ORDER BY position LIMIT 1",
-                        (rows, index) -> Objects.requireNonNull(rows.getObject(1, UUID.class)),
-                        person.feedback(),
-                        workspace)
-                .stream()
-                .findFirst()
-                .orElse(null);
-        if (copyId == null) {
-            copyId = UUID.randomUUID();
-            row(
-                    "feedback_copy",
-                    "id",
-                    copyId,
-                    "workspace_id",
-                    workspace,
-                    "feedback_id",
-                    person.feedback(),
-                    "kind",
-                    "SUMMARY",
-                    "position",
-                    0,
-                    "created_at",
-                    Timestamp.from(Instant.now()));
-            row(
-                    "comment_placement",
-                    "workspace_id",
-                    workspace,
-                    "copy_id",
-                    copyId,
-                    "owner_id",
-                    person.feedback(),
-                    "wanted",
-                    "PRESENT",
-                    "seen",
-                    "NOTHING",
-                    "state",
-                    "PLANNED");
-        }
-        row(
-                "feedback_decision",
-                "workspace_id",
-                workspace,
-                "feedback_id",
-                person.feedback(),
-                "actor_account_id",
-                account,
-                "action",
-                "WITHDRAW",
-                "reason",
-                CANARY,
-                "note",
-                CANARY);
     }
 
     /** After the import. The database refuses to store a pipeline for an author already marked as erased. */
@@ -963,13 +871,15 @@ final class PersonErasureAllStoresFixture {
                 person.result(),
                 workspace);
         seeded.add(new SeededRow("review_check", Map.of("id", result)));
+        BoardAnswerRows.store(
+                JdbcClient.create(owner), workspace, review, item, version.toString(), "1", CANARY, now.toInstant());
         UUID boardFeedback = UUID.randomUUID();
         owner.update("""
                 INSERT INTO board_feedback(id, workspace_id, board_id, review_id, request_id, body, created_at)
                 VALUES (?, ?, ?, ?, gen_random_uuid(), ?, now())
                 """, boardFeedback, workspace, work, review, CANARY);
         owner.update("""
-                INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, version_id, cited)
+                INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, board_version_id, cited)
                 VALUES (?, 0, ?, ?, FALSE)
                 """, boardFeedback, workspace, version);
         seeded.add(new SeededRow("board_feedback", Map.of("id", boardFeedback)));
@@ -1060,8 +970,9 @@ final class PersonErasureAllStoresFixture {
                 item,
                 workspace);
         owner.update("""
-                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,serious,
-                    places,names) VALUES (?,?,?,'OPEN',1,'A',true,false,ARRAY['7::' || ? || '.md'],ARRAY[?])
+                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,
+                    finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
+                    gen_random_uuid(),now(),'MINOR',ARRAY['7::' || ? || '.md'],ARRAY[?])
                 """, item, workspace, problem, CANARY, CANARY);
         owner.update("""
                 INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
@@ -1936,8 +1847,8 @@ final class PersonErasureAllStoresFixture {
                 """, workspace, check, CANARY, account, CANARY, account);
         owner.update("""
                 WITH quote AS (
-                    INSERT INTO reviews.evidence(id,workspace_id,check_id,ordinal,kind,item_id,version,quote)
-                    SELECT gen_random_uuid(),workspace_id,id,0,'LOCATION',item_id,item_version,?
+                    INSERT INTO reviews.evidence(id,workspace_id,check_id,ordinal,kind,item_id,version,quote,quoted)
+                    SELECT gen_random_uuid(),workspace_id,id,0,'LOCATION',item_id,item_version,?,true
                     FROM reviews.review_check WHERE workspace_id=? AND id=? RETURNING id,workspace_id
                 )
                 INSERT INTO reviews.evidence_person(workspace_id,evidence_id,account_id)
@@ -1967,13 +1878,13 @@ final class PersonErasureAllStoresFixture {
     /** A text that the person started and last saved as an administrator. */
     private void seedLearningVersion(Subject person) {
         Long entry = owner.queryForObject(
-                "INSERT INTO learning_entry(workspace_id,kind,key) VALUES (?,'PRACTICE',?) RETURNING id",
+                "INSERT INTO learning_entry(workspace_id,type,key) VALUES (?,'PRACTICE',?) RETURNING id",
                 Long.class,
                 person.workspace(),
                 "all-stores-" + person.account());
         owner.update(
-                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,created_by_id,"
-                        + "updated_by_id) VALUES (?,?,1,'Small changes','Why',?,?)",
+                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,source,number,name,summary,created_by_id,"
+                        + "updated_by_id) VALUES (?,?,'PRACTICE','PAGE',1,'Small changes','Why',?,?)",
                 person.workspace(),
                 entry,
                 person.account(),
@@ -2122,8 +2033,6 @@ final class PersonErasureAllStoresFixture {
                     assertThat(artifact.path("object_version").isNull()).isTrue();
                 });
             }
-            if (row.table().equals("comment_placement"))
-                assertThat(remaining).as("erased comment").isEmpty();
             if (row.table().equals("board_feedback"))
                 assertThat(remaining)
                         .as("feedback that rests on an erased version")

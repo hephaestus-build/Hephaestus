@@ -86,12 +86,19 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                 finding.requireProblemId(),
                 Objects.requireNonNull(scenario.account().getId()).toString(),
                 Place.WORK);
-        var intent = mock(Intent.class);
-        when(intent.covers()).thenReturn(List.of(entry));
+        var intent = new Intent(
+                "comment",
+                "shared:" + check.getItemId(),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(List.of("summary")),
+                List.of(),
+                1,
+                Intent.State.CONFIRMED,
+                null,
+                receipt);
         var original = mock(IntegrationActions.Original.class);
-        when(original.findings())
-                .thenReturn(
-                        Set.of(new Finding(check.getId().toString(), id.toString(), new ProviderVersion("version-1"))));
+        when(original.findings()).thenReturn(Set.of(new Finding(id.toString(), new ProviderVersion("version-1"))));
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
         when(comments.delivered(workspace, check.getItemId()))
                 .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));

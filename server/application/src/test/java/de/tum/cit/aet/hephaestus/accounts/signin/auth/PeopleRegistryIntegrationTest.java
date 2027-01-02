@@ -301,6 +301,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var finding = findings.findSeen(newer.getWorkspaceId(), List.of(newer.getId()))
                 .getFirst();
         ReviewIntegrationData.comment(
+                fixtureSql,
                 plans,
                 sends,
                 newer.getWorkspaceId(),
@@ -326,7 +327,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(delivery -> {
                     assertThat(delivery.receipt()).isEqualTo("retained-copy");
-                    assertThat(delivery.finding()).isEqualTo(finding.getId());
+                    assertThat(delivery.findingVersion()).isEqualTo(finding.getId());
                     assertThat(delivery.key().person()).isEqualTo(People.person(targetId));
                 });
         assertThat(plans.delivered(newer.getWorkspaceId(), sourceId)).isEmpty();

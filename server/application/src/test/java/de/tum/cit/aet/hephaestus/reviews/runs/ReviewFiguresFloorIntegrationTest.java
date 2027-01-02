@@ -43,10 +43,6 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     @FixtureSql.Rows
-    private JdbcClient jdbc;
-
-    @Autowired
-    @FixtureSql.Rows
     private JdbcClient fixtureRows;
 
     @Autowired
@@ -62,7 +58,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithholdZeroCountsAlongWithOtherCountsInAWithheldGroup() {
-        reviewWithFeedback(scenario, CheckOutcome.MET, DAY.plusSeconds(3600));
+        reviewWithFeedback(scenario, DAY.plusSeconds(3600));
 
         var overview = body("/overview" + ONE_DAY);
 
@@ -100,32 +96,28 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveTheOverviewFiguresForFiveReviewsInAPeriod() {
-        IntStream.range(0, 5)
-                .forEach(i ->
-                        reviewWithFeedback(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
+        IntStream.range(0, 5).forEach(i -> reviewWithFeedback(data.onOtherWork(scenario), DAY.plusSeconds(3600L + i)));
 
         var overview = body("/overview" + ONE_DAY);
 
         assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(5);
         assertThat(overview.at("/reviews/failed").isInt()).isTrue();
         assertThat(overview.at("/reviews/failed").asInt()).isZero();
-        assertThat(overview.at("/checks/met").asInt()).isEqualTo(5);
-        assertThat(overview.at("/checks/notMet").asInt()).isZero();
+        assertThat(overview.at("/checks/notMet").asInt()).isEqualTo(5);
+        assertThat(overview.at("/checks/met").asInt()).isZero();
         assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
         assertThat(overview.at("/feedback/delivered").asInt()).isEqualTo(5);
         assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(5);
         assertThat(overview.at("/buckets/0/checks").asInt()).isEqualTo(5);
         assertThat(overview.at("/buckets/0/feedback").asInt()).isEqualTo(5);
-        assertThat(overview.at("/practices/0/checks/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/practices/0/checks/notMet").asInt()).isEqualTo(5);
         assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isEqualTo(5);
     }
 
     /** Two windows that differ by one review give its outcome away, so each counted check is one staff can open. */
     @Test
     void shouldKeepAPersonalCheckOutOfEveryFigureThatCouldGiveItsOutcomeAway() {
-        IntStream.range(0, 5)
-                .forEach(i ->
-                        reviewWithFeedback(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
+        IntStream.range(0, 5).forEach(i -> reviewWithFeedback(data.onOtherWork(scenario), DAY.plusSeconds(3600L + i)));
         var before = body("/overview" + ONE_DAY);
 
         var at = DAY.plusSeconds(7200);
@@ -136,17 +128,20 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                     personal,
                     CheckMarkKind.INCORRECT,
                     Objects.requireNonNull(scenario.account().getId()));
-            new BoardReviewRows(jdbc)
-                    .feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "DELIVERED", null, true);
+            data.commentAt(personal, at);
         });
         var after = body("/overview" + ONE_DAY);
 
-        for (var figure : List.of("/checks", "/resultsMarkedIncorrect", "/practices", "/buckets/0/checks"))
-            assertThat(after.at(figure)).as(figure).isEqualTo(before.at(figure));
-        assertThat(after.at("/checks/met").asInt()).isEqualTo(5);
+        for (var figure : List.of(
+                "/checks",
+                "/resultsMarkedIncorrect",
+                "/practices",
+                "/buckets/0/checks",
+                "/feedback",
+                "/buckets/0/feedback")) assertThat(after.at(figure)).as(figure).isEqualTo(before.at(figure));
+        assertThat(after.at("/checks/notMet").asInt()).isEqualTo(5);
+        assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(5);
         assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
-        assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
-        assertThat(after.at("/buckets/0/feedback").asInt()).isEqualTo(10);
     }
 
     /** A zero in a row of four reviews tells what none of them found, so personal reviews must not lift the row. */
@@ -195,19 +190,6 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/buckets/0/checks").isNull()).isTrue();
         assertThat(overview.at("/practices/0/checks/met").asInt()).isEqualTo(5);
         assertThat(overview.at("/practices/0/checks/notMet").isNull()).isTrue();
-    }
-
-    @Test
-    void shouldCountResultsByTheReviewsBehindThemAndNotByTheirNumber() {
-        var check = review(scenario, CheckOutcome.MET, DAY.plusSeconds(3600));
-        var rows = new BoardReviewRows(jdbc);
-        IntStream.range(0, 5)
-                .forEach(i -> rows.feedback(check.getReviewId(), check, "PRACTICE_PAGE", "DELIVERED", null, true));
-
-        var overview = body("/overview" + ONE_DAY);
-
-        assertThat(overview.at("/feedback").isNull()).isTrue();
-        assertThat(overview.at("/buckets/0/feedback").isNull()).isTrue();
     }
 
     @Test
@@ -398,13 +380,11 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 .param("accepted", Timestamp.from(accepted))
                 .param("id", check.getReviewId())
                 .update();
-        var rows = new BoardReviewRows(jdbc);
-        rows.postedCopy(check, rows.feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true));
     }
 
-    private void reviewWithFeedback(Scenario of, CheckOutcome outcome, Instant at) {
-        var check = review(of, outcome, at);
-        new BoardReviewRows(jdbc).feedback(check.getReviewId(), check, "PRACTICE_PAGE", "DELIVERED", null, true);
+    /** A review that found a problem, and the comment on the work about it. */
+    private void reviewWithFeedback(Scenario of, Instant at) {
+        data.commentAt(review(of, CheckOutcome.NOT_MET, at), at);
     }
 
     private Scenario otherPractice(String slug) {

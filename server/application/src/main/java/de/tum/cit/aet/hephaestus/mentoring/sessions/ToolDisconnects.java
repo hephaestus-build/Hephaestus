@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.RecurringFeedbackTexts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
@@ -52,6 +53,7 @@ public class ToolDisconnects {
     private final CopyEnds copies;
     private final SessionWords words;
     private final AnotherLook reviews;
+    private final RecurringFeedbackTexts recurring;
     private final PersonalSessionAbsorption absorption;
 
     /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
@@ -217,9 +219,12 @@ public class ToolDisconnects {
                 SessionEnds.names(event.items()));
     }
 
+    /** A personal session can save recurring feedback until it is told, so this feedback goes once more at the end. */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(PersonWorkErased event) {
+        recurring.forget(event.workspaceId(), event.looked());
         endLooks(event.workspaceId(), event.since(), copies.until(), event.looked());
+        recurring.forget(event.workspaceId(), event.looked());
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

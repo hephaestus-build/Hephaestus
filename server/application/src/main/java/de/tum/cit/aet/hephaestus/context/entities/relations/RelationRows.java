@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.relations;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Destination;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations.Target;
 import java.util.HashSet;
@@ -23,13 +25,35 @@ import org.springframework.transaction.annotation.Transactional;
 public class RelationRows {
     private final JdbcClient jdbc;
 
+    /**
+     * The columns keep their names until the form of a relation is decided. {@code from_part} and {@code to_part}
+     * hold the part type, and nothing for the item itself. {@code from_member} and {@code to_member} hold the key of
+     * the part. {@code from_place} holds the key of the part that states the relation when the source is a part
+     * type, and {@code to_place} the node of a frame.
+     */
+    static String type(Address address) {
+        return address.partType().map(PartType::wire).orElse("");
+    }
+
+    /** A row has the version of the part that states it. An item can be in a version of its own beside that. */
+    private static @Nullable String version(Address root) {
+        return root.partType().isPresent() ? root.version().orElse(null) : null;
+    }
+
+    private static Address address(
+            String kind, String item, String type, @Nullable String key, @Nullable String version) {
+        var address = Address.item(kind, item);
+        if (!type.isEmpty())
+            address = key == null ? address.parts(PartType.of(type)) : address.part(PartType.of(type), key);
+        return version == null ? address : address.at(version);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         long item = Long.parseLong(source.item());
         if (relation.equals("parent")) {
-            if (targets.size() > 1
-                    || !Set.of("description", "body").contains(source.part())
-                    || source.member().isPresent()) throw new IllegalArgumentException("Expected one issue parent");
+            if (targets.size() > 1 || source.partType().isPresent())
+                throw new IllegalArgumentException("Expected one issue parent");
             if (!targets.isEmpty()) {
                 long parent = Long.parseLong(targets.getFirst().address().item());
                 if (wouldCycle(workspaceId, connectionId, item, parent)) return false;
@@ -49,8 +73,8 @@ public class RelationRows {
                     AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
                 RETURNING coalesce(to_item_id,0)
                 """)
-                .params(workspaceId, connectionId, item, relation, source.part())
-                .param(source.member().orElse(null))
+                .params(workspaceId, connectionId, item, relation, type(source))
+                .param(source.partKey().orElse(null))
                 .query(Long.class)
                 .set();
         if (targets.isEmpty()) return !previous.isEmpty();
@@ -65,17 +89,18 @@ public class RelationRows {
                     SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id
                         AND c.connection_id=?)
                 """)
-                .params(connectionId, item, relation, source.part())
-                .param(source.member().orElse(null))
+                .params(connectionId, item, relation, type(source))
+                .param(source.partKey().orElse(null))
                 .params(
                         source.version().orElseThrow(),
                         new SqlArrayValue("bigint", ids.toArray()),
                         text(targets, t -> t.address().kind()),
-                        text(targets, t -> t.address().part()),
-                        text(targets, t -> t.address().member().orElse(null)),
-                        text(targets, t -> t.place().orElse(null)),
+                        text(targets, t -> type(t.address())),
+                        text(targets, t -> t.address().partKey().orElse(null)),
+                        // A node of a design is a part, so no target names a place inside a part.
+                        text(targets, t -> null),
                         text(targets, t -> t.address().version().orElse(null)),
-                        text(targets, Target::sourcePlace),
+                        text(targets, Target::from),
                         workspaceId,
                         relation,
                         connectionId)
@@ -126,7 +151,7 @@ public class RelationRows {
             int written = jdbc.sql("""
                     INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
                         from_place,version,to_part)
-                    SELECT a.workspace_id,a.connection_id,a.item_id,?,b.item_id,'description',?,?,'description'
+                    SELECT a.workspace_id,a.connection_id,a.item_id,?,b.item_id,'',?,?,''
                     FROM item_connection a JOIN item_connection b ON b.workspace_id=a.workspace_id
                         AND b.connection_id=a.connection_id AND b.server_id=a.server_id
                     WHERE a.workspace_id=? AND a.connection_id=? AND a.item_id=? AND b.item_id=?
@@ -205,7 +230,8 @@ public class RelationRows {
             """).params(workspace, connection, item, part).update();
     }
 
-    public record Pending(Destination target, String sourcePlace) {}
+    /** @param from the key of the part that has the link */
+    public record Pending(Destination target, String from) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void pending(long workspace, long connection, Address source, Pending waiting) {
@@ -215,11 +241,15 @@ public class RelationRows {
                                           from_place,to_link,to_part,to_member,to_place,to_version)
                 VALUES (?,?,?,'mentions',?,?,?,?,?,?,?,?,?)
                 """)
-                .params(workspace, connection, Long.parseLong(source.item()), source.part())
-                .param(source.member().orElse(null))
-                .params(source.version().orElseThrow(), waiting.sourcePlace(), to.key(), to.part())
-                .param(to.member().orElse(null))
-                .param(to.place().orElse(null))
+                .params(workspace, connection, Long.parseLong(source.item()), type(source))
+                .param(source.partKey().orElse(null))
+                .params(
+                        source.version().orElseThrow(),
+                        waiting.from(),
+                        to.key(),
+                        to.part().map(part -> part.partType().wire()).orElse(""))
+                .param(to.part().map(ItemContent.PartRef::partKey).orElse(null))
+                .param((String) null)
                 .param(to.version().orElse(null))
                 .update();
     }
@@ -243,30 +273,30 @@ public class RelationRows {
     public boolean unresolved(long workspace, long connection, Address source) {
         return jdbc.sql("""
             SELECT EXISTS(SELECT 1 FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=?
-                AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
+                AND (?='' OR (from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)))
                 AND (CAST(? AS text) IS NULL OR version=?) AND to_link IS NOT NULL)
             """)
-                .params(workspace, connection, Long.parseLong(source.item()), source.part())
-                .param(source.member().orElse(null))
-                .param(source.version().orElse(null))
-                .param(source.version().orElse(null))
+                .params(workspace, connection, Long.parseLong(source.item()), type(source), type(source))
+                .param(source.partKey().orElse(null))
+                .param(version(source))
+                .param(version(source))
                 .query(Boolean.class)
                 .single();
     }
 
-    public record Edge(
-            long connectionId, Address source, String sourcePlace, Address target, Optional<String> targetPlace) {}
+    /** @param from the key of the part of the source that states the relation, or the name of a fact of the item */
+    public record Edge(long connectionId, Address source, String from, Address target) {}
 
     @Transactional(readOnly = true)
     public List<Edge> links(long workspaceId, long connectionId, Follow query) {
         var root = query.root();
         var direction = query.incoming() ? """
-                AND r.to_item_id=:item AND t.kind=:kind AND r.to_part=:part
-                AND r.to_member IS NOT DISTINCT FROM CAST(:member AS text)
+                AND r.to_item_id=:item AND t.kind=:kind
+                AND (:part='' OR (r.to_part=:part AND r.to_member IS NOT DISTINCT FROM CAST(:member AS text)))
                 AND (CAST(:version AS text) IS NULL OR r.to_version IS NULL OR r.to_version=:version)
                 """ : """
-                AND r.from_item_id=:item AND s.kind=:kind AND r.from_part=:part
-                AND r.from_member IS NOT DISTINCT FROM CAST(:member AS text)
+                AND r.from_item_id=:item AND s.kind=:kind
+                AND (:part='' OR (r.from_part=:part AND r.from_member IS NOT DISTINCT FROM CAST(:member AS text)))
                 AND (CAST(:version AS text) IS NULL OR r.version=:version)
                 AND r.connection_id=:connection
                 """;
@@ -282,25 +312,27 @@ public class RelationRows {
                 .param("relation", query.relation())
                 .param("item", Long.parseLong(root.item()))
                 .param("kind", root.kind())
-                .param("part", root.part())
-                .param("member", root.member().orElse(null))
-                .param("version", root.version().orElse(null))
-                .query((row, index) -> new Edge(
-                        row.getLong("connection_id"),
-                        new Address(
-                                row.getString("source_kind"),
-                                row.getString("from_item_id"),
-                                row.getString("from_part"),
-                                Optional.ofNullable(row.getString("from_member")),
-                                Optional.of(row.getString("version"))),
-                        row.getString("from_place"),
-                        new Address(
-                                row.getString("target_kind"),
-                                row.getString("to_item_id"),
-                                row.getString("to_part"),
-                                Optional.ofNullable(row.getString("to_member")),
-                                Optional.ofNullable(row.getString("to_version"))),
-                        Optional.ofNullable(row.getString("to_place"))))
+                .param("part", type(root))
+                .param("member", root.partKey().orElse(null))
+                .param("version", version(root))
+                .query((row, index) -> {
+                    var target = address(
+                            row.getString("target_kind"),
+                            row.getString("to_item_id"),
+                            row.getString("to_part"),
+                            row.getString("to_member"),
+                            row.getString("to_version"));
+                    return new Edge(
+                            row.getLong("connection_id"),
+                            address(
+                                    row.getString("source_kind"),
+                                    row.getString("from_item_id"),
+                                    row.getString("from_part"),
+                                    row.getString("from_member"),
+                                    row.getString("version")),
+                            row.getString("from_place"),
+                            target);
+                })
                 .list();
     }
 }

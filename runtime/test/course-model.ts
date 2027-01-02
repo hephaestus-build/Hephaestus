@@ -23,41 +23,11 @@ const request = z.object({
 	),
 	tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
 });
-const evidence = z.object({
-	evidence: z.array(
-		z.object({
-			pages: z.array(
-				z.object({
-					source: z.string(),
-					revision: z.string(),
-					lines: z.array(z.tuple([z.number(), z.string()])),
-				}),
-			),
-		}),
-	),
-});
-const recheckInput = z.object({
-	instruction: z.string(),
-	evidence: z.array(z.object({ receipt: z.object({ pin: z.object({ work: z.string() }) }) })),
-});
-const reply = z.object({
-	result: z.object({
-		receipt: z.object({
-			status: z.literal("complete"),
-			query: z.object({
-				op: z.literal("open"),
-				part: z.enum(["discussion", "comments"]),
-				member: z.string(),
-			}),
-		}),
-		pages: z.array(z.object({ lines: z.array(z.tuple([z.number(), z.string()])) })),
-	}),
-});
 export interface CourseQuestion {
 	text: string;
 	filter: string;
 	kind: string;
-	part: string;
+	partType: string;
 	title: string;
 	answer: string;
 	link: string;
@@ -73,7 +43,7 @@ const found = z.object({ state: z.literal("candidates"), items: z.array(hit) });
 const opened = z.object({
 	state: z.literal("opened"),
 	item: z.string(),
-	part: z.string(),
+	partType: z.string(),
 	content: z.array(z.object({ content: z.string() })),
 });
 
@@ -87,7 +57,7 @@ function questionModel(question: CourseQuestion) {
 		},
 		text: question.text,
 		answer({ messages, tools, stream }: z.infer<typeof request>) {
-			const { kind, filter, part, title, answer, link } = question;
+			const { kind, filter, partType, title, answer, link } = question;
 			if (stage === "question") {
 				stage = "find";
 				return completion(stream, tools, { name: "find", args: { kind, filter } });
@@ -107,12 +77,12 @@ function questionModel(question: CourseQuestion) {
 				assert.ok(match);
 				item = match.item;
 				stage = "open";
-				return completion(stream, tools, { name: "open", args: { item: match.item, part } });
+				return completion(stream, tools, { name: "open", args: { item: match.item, partType } });
 			}
 			assert.equal(stage, "open");
 			const read = opened.parse(value);
 			assert.equal(read.item, item);
-			assert.equal(read.part, part);
+			assert.equal(read.partType, partType);
 			assert.ok(read.content.some((row) => row.content.includes(answer)));
 			stage = "done";
 			return completion(stream, tools, { name: "reply", args: { text: `${answer} ${link}` } });
@@ -129,44 +99,46 @@ export interface CourseExample {
 	objection: string;
 	comment: string;
 	correction: string;
-	discussion: "discussion" | "comments";
 	/** Words from a comment that the first Review must receive. */
 	context?: string;
 	frameImage?: string;
+	/** A part type that the request does not show. The model opens it before it answers. */
+	open?: string;
 	/** What the author says in private before the review, with its reason, and what Hephaestus saves of it. */
 	preference?: { said: string; reason: string; words: string };
 }
 
-function review(example: CourseExample, prompt: string, recheck: boolean) {
-	const { explanation: description, passage: code, comment, correction } = example;
-	assert.ok(prompt.includes("Explain the fallback") && prompt.includes(example.title));
-	const quote = recheck ? description : code;
-	const outcome = recheck ? "MET" : "NOT_MET";
-	const summary = recheck ? correction : comment;
-	const claim = recheck
-		? { statement: description }
-		: { statement: "The fallback for `limit` needs an explanation.", severity: "MAJOR" };
-	if (prompt.startsWith("{")) {
-		const reads = evidence.parse(JSON.parse(prompt));
-		for (const { source, revision, lines } of reads.evidence.flatMap((read) => read.pages)) {
-			const match = lines.find(([, text]) => text.includes(quote));
-			if (match) {
-				const [line, text] = match;
-				const quotes = [{ source, revision, from: line, to: line, quote: text }];
-				const observations = [{ kind: "observed", ...claim, quotes }];
-				return {
-					kind: "check",
-					judgment: { outcome, summary, [recheck ? "evidence" : "findings"]: observations },
-				};
-			}
+/** The page under its number that holds these words, and the whole line with them. */
+function quoteOf(prompt: string, words: string) {
+	for (const page of prompt.split(/^\[page (?=\d+\] )/mu).slice(1)) {
+		const quote = page.split("\n").find((line, i) => i > 0 && line.includes(words));
+		if (quote !== undefined) {
+			return { page: Number.parseInt(page, 10), quote: quote.trimStart() };
 		}
-	} else {
-		const pages = prompt.split(/^=== Page /mu).slice(1);
-		const page = pages.findIndex((text) => text.includes(quote)) + 1;
-		assert.ok(page > 0);
-		return { outcome, summary, observations: [{ page, quote, ...claim }] };
 	}
 	throw new Error("Missing evidence for the recorded answer");
+}
+
+/** The answer to the question of the workspace's own practice, before and after the objection of the author. */
+function review(example: CourseExample, prompt: string, recheck: boolean) {
+	assert.ok(prompt.includes("“Explain the fallback”") && prompt.includes(example.title));
+	const question = "follows-the-practice";
+	assert.ok(prompt.includes(`## ${question}: `));
+	const quotes = [quoteOf(prompt, recheck ? example.explanation : example.passage)];
+	const answer = { subject: 1, question, applies: true, quotes };
+	if (recheck) {
+		return { answers: [{ ...answer, option: "yes" }], findings: [] };
+	}
+	const finding = {
+		n: 1,
+		kind: "NEGATIVE",
+		subject: 1,
+		statement: "The fallback for `limit` needs an explanation.",
+		why: example.comment,
+		severity: "MAJOR",
+		quotes,
+	};
+	return { answers: [{ ...answer, option: "no", findings: [1] }], findings: [finding] };
 }
 
 function say(
@@ -260,7 +232,7 @@ export class CourseModel {
 	get stage() {
 		return this.question && this.question.stage !== "done" ? this.question.stage : this.reviewStage;
 	}
-	private reviewStage: "review" | "image" | "comment" | "recheck" | "objection" | "edit" | "done" =
+	private reviewStage: "review" | "open" | "comment" | "recheck" | "objection" | "edit" | "done" =
 		"review";
 	failed = false;
 	private entry?: string;
@@ -275,46 +247,55 @@ export class CourseModel {
 		assert.equal(this.stage, "done");
 	}
 
-	private judge(inputs: string[], pixels: string[]) {
-		const [first, second] = inputs;
-		assert.ok(first !== undefined);
-		if (this.reviewStage === "review" && this.example.context !== undefined) {
-			assert.ok(first.includes(this.example.context));
+	/** What the first answer needs and the request does not show. */
+	private get unseen() {
+		const { frameImage, open, place } = this.example;
+		if (frameImage !== undefined) {
+			return { partType: "node", partKey: place, as: "picture" };
 		}
-		if (this.reviewStage === "review" && this.example.frameImage !== undefined) {
-			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
-			const item = reads[0]?.receipt.pin.work;
-			assert.ok(item !== undefined && item.length > 0 && first.includes(this.example.place));
-			this.reviewStage = "image";
-			return { name: "open", args: { item, part: "image", member: this.example.place } };
-		}
-		if (this.reviewStage === "review" || this.reviewStage === "image") {
-			if (this.reviewStage === "image") {
-				assert.ok(this.example.frameImage !== undefined);
-				assert.deepEqual(pixels, [`data:image/png;base64,${this.example.frameImage}`]);
+		return open === undefined ? undefined : { partType: open };
+	}
+
+	private judge(first: string, prompt: string, pixels: string[]) {
+		const item = /"item":"(?<id>[^"]+)","partTypes":\[/u.exec(first)?.groups?.id;
+		assert.ok(item !== undefined);
+		if (this.reviewStage === "review") {
+			if (this.example.context !== undefined) {
+				assert.ok(first.includes(this.example.context));
 			}
-			const args = review(this.example, first, false);
+			if (this.unseen) {
+				assert.ok(first.includes(this.unseen.partKey ?? this.unseen.partType));
+				this.reviewStage = "open";
+				return { name: "open", args: { item, ...this.unseen } };
+			}
+		}
+		if (this.reviewStage === "review" || this.reviewStage === "open") {
+			const { frameImage } = this.example;
+			assert.deepEqual(
+				pixels,
+				frameImage === undefined ? [] : [`data:image/png;base64,${frameImage}`],
+			);
+			const args = review(this.example, prompt, false);
 			this.reviewStage = "comment";
 			return { name: "respond", args };
 		}
-		const { instruction, evidence: reads } = recheckInput.parse(JSON.parse(first));
-		const member = /Read reply (?<member>\S+) in thread /u.exec(instruction)?.groups?.member;
-		const item = reads[0]?.receipt.pin.work;
-		assert.ok(member !== undefined && item !== undefined);
-		if (this.reviewStage === "recheck") {
+		const partKey = /Read reply (?<key>\S+) in thread /u.exec(first)?.groups?.key;
+		assert.ok(partKey !== undefined);
+		const reply = new RegExp(`^\\[page \\d+\\] ${RegExp.escape(partKey)}\\b`, "mu");
+		if (this.reviewStage === "recheck" && !reply.test(first)) {
 			this.reviewStage = "objection";
-			return { name: "open", args: { item, part: this.example.discussion, member } };
+			return { name: "open", args: { item, partType: "comment", partKey } };
 		}
-		assert.ok(this.reviewStage === "objection" && second !== undefined);
-		const { result } = reply.parse(JSON.parse(second));
-		assert.equal(result.receipt.query.member, member);
-		assert.equal(result.receipt.query.part, this.example.discussion);
-		assert.ok(
-			result.pages.some((page) =>
-				page.lines.some(([, line]) => line.includes(this.example.objection)),
-			),
-		);
-		const args = review(this.example, first, true);
+		assert.ok(this.reviewStage === "recheck" || this.reviewStage === "objection");
+		const { index } = reply.exec(prompt) ?? {};
+		assert.ok(index !== undefined);
+		const [, ...words] =
+			prompt
+				.slice(index)
+				.split(/\n(?=\[page |#)/u)[0]
+				?.split("\n") ?? [];
+		assert.ok(words.join("\n").includes(this.example.objection));
+		const args = review(this.example, prompt, true);
 		this.reviewStage = "edit";
 		return { name: "respond", args };
 	}
@@ -400,10 +381,17 @@ export class CourseModel {
 				: [],
 		);
 		const [first = ""] = inputs;
-		if (first.includes("# Questions\n")) {
-			return completion(stream, tools, { name: "respond", args: answers(first) });
+		if (stream) {
+			return completion(stream, tools, this.session(prompt));
 		}
-		return completion(stream, tools, stream ? this.session(prompt) : this.judge(inputs, pixels));
+		assert.ok(first.includes("# Questions\n"));
+		return completion(
+			stream,
+			tools,
+			first.includes("“Explain the fallback”")
+				? this.judge(first, prompt, pixels)
+				: { name: "respond", args: answers(first) },
+		);
 	}
 }
 

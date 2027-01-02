@@ -28,8 +28,8 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
      */
     @NativeQuery("""
         SELECT e.item_id, e.recorded_at, e.name, o.reason, o.state, r.id, r.status,
-            EXISTS (SELECT 1 FROM review_target t WHERE t.workspace_id=r.workspace_id AND t.review_id=r.id
-                AND t.reason='START_UNCONFIRMED')
+            EXISTS (SELECT 1 FROM reviews.review_workflow w WHERE w.workspace_id=r.workspace_id AND w.review_id=r.id
+                AND w.reason='START_UNCONFIRMED')
         FROM public.current_item_event e
         LEFT JOIN review_occasion o ON o.workspace_id=e.workspace_id AND o.item_id=e.item_id
           AND o.event_id=e.id AND o.item_version IS NOT DISTINCT FROM e.item_version

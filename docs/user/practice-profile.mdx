@@ -68,16 +68,18 @@ It is not a card.
 
 ## Feedback cards
 
-A card appears when reviews find problems with the same practice in at least two pieces of your work.
+A review asks questions about your work.
+A card appears when reviews answer the same question with **Not met** for at least two pieces of your work.
 The problems can differ from one piece of work to the next.
-Each practice has at most one open card.
-A newer card for the same practice replaces the open card.
+
+Each question has at most one open card, so a practice with several questions can have several cards.
+A newer card for the same question replaces the open card.
 The replaced card stays on the page only for the answer that you gave it before, or for its copy on the work.
 It shows no answer buttons, except to remove that copy.
 
 A card has these parts:
 
-- The top names the practice and shows how much work the card covers, such as *Recurring in three pull requests*.
+- The top names the practice, or the question if it does not belong to a practice. It also shows how much work the card covers, such as *Recurring in three pull requests*.
   **Why this was raised** explains what the reviews found in each piece of work.
 - **Next step** says what to try.
 - **Work reviewed for this practice** shows your recent reviewed work, oldest to newest.
@@ -108,9 +110,9 @@ The tabs list cards newest first:
 | State | What it means |
 | --- | --- |
 | **Open** | The card waits for clean work or for your response. |
-| **Resolved** | Three pieces of reviewed work in a row had no problems with the practice. Before the card resolves, any problem with that practice resets the count. |
+| **Resolved** | Reviews answered the question with **Met** for three pieces of your work in a row. Before the card resolves, a **Not met** resets the count. |
 | **Marked by you** | You selected **I fixed this** or **Does not fit my work**. Your next reviewed work confirms it, and the count of clean work continues. |
-| **Closed** | You disagreed with the card, or your workspace changed the review settings of the practice after the card was written. |
+| **Closed** | You disagreed with the card, or your workspace changed the question after the card was written. |
 | **Withdrawn** | In an earlier version of Hephaestus, a workspace admin withdrew the card because its words were wrong. It says nothing about your standing. |
 
 A resolved, marked, or closed card leaves the page 30 days after it changed state.
@@ -120,7 +122,7 @@ It accepts no response.
 [Corrections by workspace admins](./ai-code-review.mdx#corrections-by-workspace-admins) explains what workspace admins can correct.
 
 Sometimes the page cannot show the words of a card whose copy is still on the work.
-For example, newer feedback replaced the card before you answered it, or your workspace stopped sending feedback on this practice to the page.
+For example, newer feedback replaced the card before you answered it, or you can no longer open the work that it rests on.
 The card then shows only the work and **Copy on the work**, and only under **All**.
 It has no text and no next step.
 **Copy on the work** shows the state of the copy and a link to its words on the work.
@@ -188,7 +190,7 @@ Select **Open later Check** to read it.
 If the later review did not report the problem, that alone does not show that you fixed it.
 
 The timeframe beside the tabs narrows the feedback and the Checks to the last 7, 30, or 90 days, or **All time**.
-Your open card always shows.
+Your open cards always show.
 
 Practices and groups with no standing fold into one line at the end of their table.
 Select the line to see them.
@@ -259,7 +261,11 @@ To undo your answer, select it again. The card opens again.
 3. Optional: If Hephaestus also commented on your work about this point, select **Remove all comments about this feedback**.
 4. Select **Save disagreement** or, to remove the comments, **Disagree and remove**.
 
-[Your workspace admins can read your response](#who-sees-your-response), unless you answered this feedback before this version.
+Your disagreement goes to the review of each piece of work that the card rests on. The form names that work.
+Everyone who can read one of these reviews can see there that you disagreed, and your note.
+If you take the disagreement back, it also goes from these reviews.
+After a workspace admin decided about it in a review, it stays there.
+
 The card closes and moves to **Resolved and closed**.
 A disagreement does not change the Check, your standing, or your trend by itself.
 
@@ -299,13 +305,12 @@ While a disagreement stands, its note is the only note on the card.
 ### Who sees your response
 
 Your workspace admins can read your answers, your ratings and your notes, with your name.
-Other members of the workspace do not see them.
+Other members of the workspace do not see them, except for a disagreement with a card.
+A disagreement with a card stands in each review that the card rests on. Everyone who can read the review can see your name and your note there.
 The page says **Your workspace admins can read this.** where they can.
 
 An answer that you gave before this version stays closed to admins, also when you change it later.
 If you clear that answer and answer again, admins can read the new answer.
-
-If you [allow research use](./privacy.mdx#signing-in-and-choosing-research-participation), a research dataset holds those answers and ratings with a code instead of your name.
 
 Your answer keeps that point out of later comments on the work, feedback on your Practices page, and conversations.
 Feedback can still cover other points.

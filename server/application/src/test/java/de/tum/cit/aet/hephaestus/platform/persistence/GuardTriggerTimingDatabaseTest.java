@@ -23,6 +23,15 @@ import org.junit.jupiter.api.Test;
 class GuardTriggerTimingDatabaseTest {
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.ofEntries(
             Map.entry(
+                    "reviews.criterion_basis.criterion_basis_cleared",
+                    "takes the quoted words away with their source by setting NEW.quote"),
+            Map.entry(
+                    "reviews.finding_basis.finding_basis_cleared",
+                    "takes the quoted words away with their source by setting NEW.quote"),
+            Map.entry(
+                    "reviews.evidence.evidence_source",
+                    "takes the quoted words away with their source by setting NEW.quote"),
+            Map.entry(
                     "integration_app.app_server",
                     "derives NEW.native_app_type from the app or its server before the uniqueness check"),
             Map.entry(
@@ -43,9 +52,6 @@ class GuardTriggerTimingDatabaseTest {
                     "llm_model.llm_model_own_call_pool",
                     "gives the model its own call pool by setting NEW.call_pool_id"),
             Map.entry(
-                    "text_source.text_source_one_audience",
-                    "copies the facts of the result by setting NEW.practice_id, NEW.review_id and NEW.review_audience"),
-            Map.entry(
                     "workspace_llm_model.workspace_llm_model_own_call_pool",
                     "gives the model its own call pool by setting NEW.call_pool_id"),
             Map.entry("auth_event.trg_auth_event_block_mutation", "no foreign key references the table"),
@@ -61,6 +67,12 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "item_event_change.trg_item_event_change_skips_erased_user",
                     "clears an erased person by setting NEW.user_id"),
+            Map.entry(
+                    "learning_entry_version.learning_entry_version_published",
+                    "clears NEW.part_type and NEW.part_key when the item is erased, because a part is words of the item"),
+            Map.entry(
+                    "learning_goal.keep_goal_without_outcome",
+                    "keeps the chosen name as NEW.words and raises NEW.revision when the outcome goes"),
             Map.entry("git.commit.trg_keep_erased_text", "clears the message and keeps the mark on a commit"),
             Map.entry(
                     "git.commit_actor.trg_keep_erased_actor",

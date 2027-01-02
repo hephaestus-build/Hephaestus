@@ -47,12 +47,6 @@ class OrganizationIsolationDatabaseTest {
         refuse(owner, insertEvent, a.id(), a.workspace(), b.server());
         refuse(owner, insertEvent.replace("VALUES (?,?,?", "VALUES (?,NULL,?"), a.id(), b.server());
         owner.update(insertEvent, a.id(), a.workspace(), a.server());
-        String insertCopy = """
-                INSERT INTO feedback_copy_location(workspace_id, copy_id, locator, recorded_at, provider_type, server_id, subject)
-                VALUES (?,gen_random_uuid(),'copy',now(),'GITHUB',?,'42')
-                """;
-        refuse(owner, insertCopy, a.workspace(), b.server());
-        refuse(owner, insertCopy.replace("'GITHUB'", "'GITLAB'"), a.workspace(), a.server());
         assertThatThrownBy(() -> owner.update("""
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
                 SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=?
@@ -76,7 +70,6 @@ class OrganizationIsolationDatabaseTest {
         owner.update(insertItem, a.workspace(), workspaceServer);
         refuse(owner, insertItem, another, workspaceServer);
         refuse(owner, insertEvent, a.id(), another, workspaceServer);
-        refuse(owner, insertCopy, another, workspaceServer);
         refuse(owner, """
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
@@ -113,15 +106,15 @@ class OrganizationIsolationDatabaseTest {
     }
 
     @Test
-    void shouldPreviewAndEraseOnlyThisOrganizationsCopiesAndCasesEvenWhenTheOtherCaseHasATrial() {
+    void shouldPreviewAndEraseOnlyThisOrganizationsCasesEvenWhenTheOtherCaseHasATrial() {
         var database = TestDatabaseCleanup.createMigratedDatabase("organization_cases");
         var owner = PostgreSQLTestContainer.ownerJdbc(database);
         var a = organization(owner, "one.example.test");
         var b = organization(owner, "two.example.test");
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
-        long copyA = trial(owner, a, first);
-        long copyB = trial(owner, b, second);
+        trial(owner, a, first);
+        trial(owner, b, second);
         String identities = """
                 [{"providerType":"GITHUB","serverId":%d,"subject":"321"},
                  {"providerType":"GITHUB","serverId":%d,"subject":"321"}]
@@ -132,11 +125,6 @@ class OrganizationIsolationDatabaseTest {
             var tx = new TransactionTemplate(new JdbcTransactionManager(source));
             tx.executeWithoutResult(status -> {
                 bind(jdbc, "hephaestus.organization_id", a.id());
-                assertThat(jdbc.queryForList(
-                                "SELECT id FROM person_feedback_copy_locations(CAST(? AS jsonb))",
-                                Long.class,
-                                identities))
-                        .containsExactly(copyA);
                 assertThat(jdbc.queryForList(
                                 "SELECT id FROM person_evaluation_cases(NULL, CAST(? AS jsonb), '{}', '[]')",
                                 UUID.class,
@@ -161,13 +149,6 @@ class OrganizationIsolationDatabaseTest {
                                 "SELECT erase_evaluation_cases(?, ARRAY[?])", Long.class, b.workspace(), second))
                         .isZero();
                 assertThat(jdbc.queryForObject(
-                                "SELECT erase_person_feedback_copy_locations(CAST(? AS jsonb), ARRAY[?,?])",
-                                Long.class,
-                                identities,
-                                copyA,
-                                copyB))
-                        .isOne();
-                assertThat(jdbc.queryForObject(
                                 "SELECT erase_evaluation_cases(?, ARRAY[?])", Long.class, a.workspace(), first))
                         .isOne();
                 assertThat(jdbc.queryForList(
@@ -178,15 +159,13 @@ class OrganizationIsolationDatabaseTest {
                         .isEmpty();
             });
         }
-        assertThat(owner.queryForList("SELECT id FROM feedback_copy_location", Long.class))
-                .containsExactly(copyB);
         assertThat(owner.queryForList("SELECT id FROM evaluation_case", UUID.class))
                 .containsExactly(second);
         assertThat(owner.queryForList("SELECT saved_case_id FROM review WHERE saved_case_id IS NOT NULL", UUID.class))
                 .containsExactly(second);
     }
 
-    private static long trial(JdbcTemplate owner, Customer customer, UUID capture) {
+    private static void trial(JdbcTemplate owner, Customer customer, UUID capture) {
         long item = insert(owner, """
                 INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
                 VALUES (?, 'github.pull_request', ?, 'GITHUB', '123') RETURNING id
@@ -204,10 +183,6 @@ class OrganizationIsolationDatabaseTest {
                 VALUES(gen_random_uuid(),?,?,'github.pull_request','TRIAL','1','TRIAL',?,'RUNNING',now(),
                        'ITEM_REVISION','OPERATIONAL',?)
                 """, customer.workspace(), item, customer.account(), capture);
-        return insert(owner, """
-                INSERT INTO feedback_copy_location(workspace_id,copy_id,locator,recorded_at,provider_type,server_id,subject)
-                VALUES (?,gen_random_uuid(),'copy',now(),'GITHUB',?,'321') RETURNING id
-                """, customer.workspace(), customer.server());
     }
 
     @Test

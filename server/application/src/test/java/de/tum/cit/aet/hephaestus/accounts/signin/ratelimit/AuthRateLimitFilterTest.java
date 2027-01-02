@@ -173,7 +173,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("previewHostCapture", "host-submission"),
                         Map.entry("submitHostCapture", "host-submission"),
                         Map.entry("deleteHostCapture", "host-submission"),
-                        Map.entry("listHostPractices", "host-review-read"),
+                        Map.entry("listHostWorkflows", "host-review-read"),
                         Map.entry("listHostBoardReviews", "host-review-read"),
                         Map.entry("getHostBoardReview", "host-review-read"),
                         Map.entry("getBoardEvidence", "host-review-read"),
@@ -192,6 +192,12 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("listReviews", "work-read"),
                         Map.entry("listMyReviews", "work-read"),
                         Map.entry("getReview", "work-read"),
+                        Map.entry("getReviewAnswers", "work-read"),
+                        Map.entry("getReviewQuestions", "work-read"),
+                        Map.entry("listChecksOfItem", "work-read"),
+                        Map.entry("listChecksOfQuestion", "work-read"),
+                        Map.entry("listOpenFindings", "work-read"),
+                        Map.entry("getReviewComparison", "work-read"),
                         Map.entry("getReviewQueue", "work-read"),
                         Map.entry("resolveReviewContext", "work-read"),
                         Map.entry("getOwnFeedbackResponse", "work-read"),
@@ -203,6 +209,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getReviewFeedback", "work-read"),
                         Map.entry("getOwnPracticePageFeedback", "work-read"),
                         Map.entry("getOwnDeliveredWorkFeedback", "work-read"),
+                        Map.entry("listOwnItemFeedback", "work-read"),
                         Map.entry("getPracticeWorkspaceOverview", "work-read"),
                         Map.entry("getPracticeWorkspaceTiles", "work-read"),
                         Map.entry("listOwnItemReviews", "work-read"),
@@ -248,7 +255,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getOutlineComparison", "provider-call"),
                         Map.entry("getOutlineDocument", "provider-call"),
                         Map.entry("getOwnCheck", "provider-call"),
-                        Map.entry("listPracticeCases", "provider-call"),
+                        Map.entry("disputeReviewAnswer", "provider-call"),
+                        Map.entry("decideReviewDispute", "provider-call"),
                         Map.entry("listTestCases", "provider-call"),
                         Map.entry("getPracticeComparison", "provider-call"),
                         Map.entry("getPracticeTrial", "provider-call"),
@@ -310,17 +318,15 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("saveTestCase", "start-work"),
                         Map.entry("deleteTestCase", "start-work"),
                         Map.entry("setTestCaseExpectation", "start-work"),
-                        Map.entry("repeatMyCheck", "review-request"),
-                        Map.entry("savePracticeCase", "start-work"),
-                        Map.entry("editPracticeCaseNote", "start-work"),
+                        Map.entry("repeatMyRun", "review-request"),
+                        Map.entry("editTestCaseNote", "start-work"),
                         Map.entry("planPracticeComparison", "start-work"),
                         Map.entry("startPracticeComparison", "start-work"),
                         Map.entry("adminExportAuthEvents", "file-export"),
                         Map.entry("downloadPracticeFiles", "file-export"),
                         Map.entry("createReviewBatch", "start-work"),
                         Map.entry("createReviewSchedule", "start-work"),
-                        Map.entry("updateReviewSchedule", "start-work"),
-                        Map.entry("releaseResearchDataset", "file-export")));
+                        Map.entry("updateReviewSchedule", "start-work")));
     }
 
     // Spring Security and the MCP transport register these routes outside the generated API.
@@ -419,7 +425,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         "HEAD, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews",
         "GET, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
         "HEAD, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-        "GET, /api/workspaces/demo/host/practices"
+        "GET, /api/workspaces/demo/host/workflows"
     })
     void shouldLimitTheReadsOfAnEditorHostByAccount(String method, String path) throws Exception {
         authenticateAs(ACCOUNT_CANARY);

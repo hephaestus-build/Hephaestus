@@ -27,6 +27,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -43,6 +45,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private static final String CALLS = "list_review_calls";
     private static final String LIST = "list_reviews";
     private static final String CHECK = "get_review_check";
+    private static final String ANSWERS = "get_review_answers";
+    private static final String COMPARISON = "get_review_comparison";
     private static final String FEEDBACK = "get_review_feedback";
     private static final String CALL = "get_review_call";
 
@@ -196,46 +200,20 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         return scenario;
     }
 
-    private UUID feedback(ReviewCheck finding, String destination, boolean open, String words) {
-        UUID id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            SELECT :id,workspace_id,review_id,item_id,item_kind,about_account_id,:destination,'DELIVERED',:words,recorded_at,recorded_at
-              FROM review_check WHERE workspace_id=:ws AND id=:check
-            """)
-                .param("id", id)
-                .param("destination", destination)
-                .param(
-                        "words",
-                        destination.equals("CONVERSATION")
-                                ? "PRIVATE_CONVERSATION"
-                                : "The changed branch needs a guard.")
-                .param("ws", finding.getWorkspaceId())
-                .param("check", finding.getId())
-                .update();
-        bind(finding, id, 0);
-        answer(finding.getWorkspaceId(), id, open, words, now);
+    /** A comment on the work about the check, and the answer of its developer. The Finding names both. */
+    private UUID feedback(ReviewCheck check, boolean open, String words) {
+        UUID id = data.commentAt(check, now);
+        answer(check.getWorkspaceId(), id, open, words, now);
         return id;
-    }
-
-    private void bind(ReviewCheck finding, UUID id, int position) {
-        jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,problem_id,person_account_id,ordinal)
-            SELECT gen_random_uuid(),workspace_id,:feedback,check_id,problem_id,:person,:position FROM finding
-            WHERE workspace_id=:ws AND check_id=:check AND problem_id IS NOT NULL
-            """)
-                .param("ws", finding.getWorkspaceId())
-                .param("feedback", id)
-                .param("position", position)
-                .param("person", finding.getAboutAccountId())
-                .param("check", finding.getId())
-                .update();
     }
 
     private void answer(long ws, UUID feedback, boolean open, String words, Instant at) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at)
-            VALUES(gen_random_uuid(),:ws,:feedback,'DISAGREE','UNHELPFUL',:words,:open,:at)
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,usefulness,comment,
+                admins_may_read,created_at)
+            SELECT gen_random_uuid(),c.workspace_id,c.about_account_id,f.id,'DISAGREE','UNHELPFUL',:words,:open,:at
+            FROM finding f JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+            WHERE f.workspace_id=:ws AND f.id=:feedback
             """)
                 .param("ws", ws)
                 .param("feedback", feedback)
@@ -257,8 +235,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         long ws = finding.getWorkspaceId();
         recordCopies(finding);
         var call = RunCallFixtures.answered(ws, finding.getReviewId(), "judge");
-        var shared = feedback(finding, "ON_WORK", true, "This branch already handles the change.");
-        var hidden = feedback(finding, "CONVERSATION", true, "PRIVATE_CONVERSATION");
+        var shared = feedback(finding, true, "This branch already handles the change.");
+        // A comment after a personal review is not for staff.
+        var hidden =
+                feedback(data.check(data.onOtherWork(work), CheckOutcome.NOT_MET, now), true, "PRIVATE_CONVERSATION");
         String filter = "\"signal\":\"DISAGREE\",\"practiceSlug\":\"%s\""
                 .formatted(work.practice().getSlug());
         var matches = check(LIST, "{" + filter + "}");
@@ -272,17 +252,22 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var feedback = check(FEEDBACK, piece);
         assertThat(feedback.path("response").path("comment").asString())
                 .isEqualTo("This branch already handles the change.");
-        var link = feedback.path("basis").path(0);
-        String details = "{\"checkId\":\"%s\"}".formatted(link.path("checkId").asString());
+        var concluded = feedback.path("finding");
+        assertThat(concluded.path("statement").asString()).isEqualTo("A recorded problem");
+        assertThat(concluded.path("checks").path(0).path("answer").asString()).isEqualTo("No");
+        String details = "{\"checkId\":\"%s\"}".formatted(finding.getId());
         var detail = check(CHECK, details);
         var problem = detail.path("problems").path(0);
-        assertThat(problem.path("id")).isEqualTo(link.path("problemId"));
         assertThat(problem.path("citations").path(0).path("quote").asString()).isEqualTo("changed();");
         assertThat(List.of(matches, counts, feedback, detail).toString())
                 .doesNotContain("PRIVATE_CONVERSATION", hidden.toString());
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(hidden));
         String step = "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(finding.getReviewId(), call);
         assertThat(check(CALL, step).path("id").asString()).isEqualTo(call.toString());
+        String review = "{\"reviewId\":\"%s\"}".formatted(finding.getReviewId());
+        // The workflow of this review asks no questions.
+        assertThat(check(ANSWERS, review).path("findings").isArray()).isTrue();
+        assertThat(check(COMPARISON, review).path("workflows").isArray()).isTrue();
 
         jdbc.sql(
                         "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
@@ -290,6 +275,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .update();
         assertRefused(FEEDBACK, piece);
         assertRefused(CHECK, details);
+        assertRefused(ANSWERS, review);
+        assertRefused(COMPARISON, review);
         assertRefused(CALL, step);
         assertThat(check(LIST, "{\"reviewId\":\"%s\"}".formatted(finding.getReviewId()))
                         .path("reviews")
@@ -305,11 +292,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var finding = data.operationalCheck(readableWork(), CheckOutcome.NOT_MET, now);
         recordCopies(finding);
         long ws = finding.getWorkspaceId();
-        var shared = feedback(finding, "ON_WORK", true, "The guard is already present.");
-        jdbc.sql("UPDATE feedback SET body=repeat('a',20000) WHERE workspace_id=:ws AND id=:id")
-                .param("ws", ws)
-                .param("id", shared)
-                .update();
+        var shared = feedback(finding, true, "a".repeat(20000));
         var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
         var cursor = check(FEEDBACK, request).path("nextCursor").asString();
         var next = "{\"feedbackId\":\"%s\",\"cursor\":\"%s\"}".formatted(shared, cursor);
@@ -321,25 +304,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldCheckWorkOutsideTheFilterBeforeCountingAnAnswer() {
-        var finding = data.operationalCheck(readableWork(), CheckOutcome.NOT_MET, now);
-        recordCopies(finding);
-        var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
-        var filter = "\"signal\":\"DISAGREE\",\"reviewId\":\"%s\"".formatted(finding.getReviewId());
-        assertThat(check(LIST, "{" + filter + "}").path("reviews").size()).isOne();
-        // Another pull request in this workspace has no repository that can confirm access.
-        bind(data.operationalCheck(local, CheckOutcome.NOT_MET, now), shared, 1);
-        assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(shared));
-        assertThat(check(LIST, "{" + filter + "}").path("reviews").isEmpty()).isTrue();
-        assertThat(check(LIST, "{" + filter + ",\"daily\":true}").path("days").isEmpty())
-                .isTrue();
-    }
-
-    @Test
     void shouldWithholdTheAnswerFromTheSearchWhenItsEvidenceIsNoLongerReadable() {
         var finding = data.operationalCheck(readableWork(), CheckOutcome.NOT_MET, now);
         recordCopies(finding);
-        var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
+        var shared = feedback(finding, true, "This guard is already present.");
         var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
         assertThat(check(FEEDBACK, request).path("response").isObject()).isTrue();
         assertThat(check(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").size())
@@ -356,30 +324,34 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isTrue();
     }
 
-    @Test
-    void shouldKeepClosedAndForeignAnswersOutOfDetailsListsAndCounts() {
+    /** A later answer that staff may not read, or one that the person cleared, replaces the answer that staff could read. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepClosedClearedAndForeignAnswersOutOfDetailsListsAndCounts(boolean cleared) {
         var finding = data.operationalCheck(readableWork(), CheckOutcome.NOT_MET, now);
         recordCopies(finding);
-        var closed = feedback(finding, "PRACTICE_PAGE", true, "OLDER");
-        var cleared = feedback(finding, "ON_WORK", true, "CLEARED");
-        String request = "{\"feedbackId\":\"%s\"}".formatted(closed);
+        var answered = feedback(finding, true, "OLDER");
+        String request = "{\"feedbackId\":\"%s\"}".formatted(answered);
         assertThat(check(FEEDBACK, request).path("response").path("comment").asString())
                 .isEqualTo("OLDER");
         assertThat(check(LIST, "{\"signal\":\"ANSWERED\"}").path("reviews").values())
                 .extracting(row -> row.path("feedbackId").asString())
-                .containsExactlyInAnyOrder(closed.toString(), cleared.toString());
+                .containsExactly(answered.toString());
 
-        answer(finding.getWorkspaceId(), closed, false, "CLOSED_EDIT", now.plusSeconds(1));
-        jdbc.sql("""
-                INSERT INTO feedback_response(id,workspace_id,feedback_id,admins_may_read,created_at)
-                VALUES(gen_random_uuid(),:ws,:feedback,true,:at)
+        if (cleared)
+            jdbc.sql("""
+                INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,admins_may_read,created_at)
+                SELECT gen_random_uuid(),c.workspace_id,c.about_account_id,f.id,true,:at
+                FROM finding f JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+                WHERE f.workspace_id=:ws AND f.id=:feedback
                 """)
-                .param("ws", finding.getWorkspaceId())
-                .param("feedback", cleared)
-                .param("at", Timestamp.from(now.plusSeconds(1)))
-                .update();
+                    .param("ws", finding.getWorkspaceId())
+                    .param("feedback", answered)
+                    .param("at", Timestamp.from(now.plusSeconds(1)))
+                    .update();
+        else answer(finding.getWorkspaceId(), answered, false, "CLOSED_EDIT", now.plusSeconds(1));
         var foreign = data.operationalCheck(data.inAnotherWorkspace(local), CheckOutcome.NOT_MET, now);
-        var other = feedback(foreign, "ON_WORK", true, "FOREIGN");
+        var other = feedback(foreign, true, "FOREIGN");
         assertRefused(CHECK, "{\"checkId\":\"%s\"}".formatted(foreign.getId()));
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(other));
         var detail = check(FEEDBACK, request);
@@ -578,9 +550,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         membership.setRole(Membership.WorkspaceRole.MEMBER);
         memberships.save(membership);
 
-        for (String tool : List.of(QUEUE, TIMING, HEALTH, CHECK, FEEDBACK, LIST)) {
+        for (String tool : List.of(QUEUE, TIMING, HEALTH, CHECK, ANSWERS, FEEDBACK, LIST)) {
             String args = switch (tool) {
                 case CHECK -> "{\"checkId\":\"%s\"}".formatted(UUID.randomUUID());
+                case ANSWERS -> "{\"reviewId\":\"%s\"}".formatted(UUID.randomUUID());
                 case FEEDBACK -> "{\"feedbackId\":\"%s\"}".formatted(UUID.randomUUID());
                 case LIST -> "{\"signal\":\"DISAGREE\"}";
                 default -> "{}";

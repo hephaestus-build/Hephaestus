@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -87,7 +87,7 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
     public Prepared prepare(RoleChangeEmailRequested event) {
         var change = event.change();
         if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER))) {
-            return Prepared.withhold(Outcome.EXPIRED);
+            return Prepared.withhold(EmailOutcome.EXPIRED);
         }
         var affected = change.accountId() == null ? Optional.<People.AccountView>empty() : active(change.accountId());
         Long actorId = change.actorAccountId();
@@ -97,12 +97,12 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
                 ? Optional.<AccountMembershipQuery.WorkspaceView>empty()
                 : memberships.workspace(workspaceId);
         if (workspaceId != null && workspace.isEmpty()) {
-            return Prepared.withhold(Outcome.EXPIRED);
+            return Prepared.withhold(EmailOutcome.EXPIRED);
         }
         boolean self = Objects.equals(event.accountId(), change.accountId());
         var recipient = recipientAddress(event, workspaceId);
         if (recipient.isEmpty()) {
-            return Prepared.withhold(Outcome.NO_RECIPIENT);
+            return Prepared.withhold(EmailOutcome.NO_RECIPIENT);
         }
 
         String who =
@@ -139,7 +139,7 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
         model.put(
                 "reviewLabel",
                 reviews
-                        ? (workspaceId == null ? "Review the instance audit log" : "Review the workspace audit log")
+                        ? (workspaceId == null ? "Open the instance change log" : "Open the workspace change log")
                         : linksWorkspace ? "Open the workspace" : "Open Hephaestus");
         model.put("reviewPath", reviews ? "/admin/audit" : "");
         if (linksWorkspace) model.put("workspaceSlug", workspace.get().workspaceSlug());

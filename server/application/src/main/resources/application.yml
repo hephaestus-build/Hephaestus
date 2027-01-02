@@ -16,7 +16,7 @@ spring:
         # Only @ApplicationModuleListener methods get a registry row; the plain
         # @TransactionalEventListener fan-out elsewhere in the tree keeps its fire-and-forget
         # semantics. A completed row is deleted, a failed one stays until
-        # notification.NotificationRedeliveryJob resubmits it; each listener owns source eligibility or expiration.
+        # notification.PublicationRedeliveryJob resubmits it; each listener owns source eligibility or expiration.
         events:
             registry-trigger-annotation: org.springframework.modulith.events.ApplicationModuleListener
             completion-mode: delete
@@ -343,10 +343,6 @@ hephaestus:
         # Names the organisation running optional research. Unset means this deployment runs none,
         # and first-login setup and account settings then omit the question entirely.
         research-organization: ${HEPHAESTUS_RESEARCH_ORGANIZATION:}
-    research:
-        # The smallest research dataset that an export may hold (ADR 0141 decision 2). The server does not
-        # start below 20.
-        min-people: ${HEPHAESTUS_RESEARCH_MIN_PEOPLE:20}
     auth:
         issuer: ${HEPHAESTUS_AUTH_ISSUER:http://localhost:${SERVER_PORT:8080}}
         audience: ${HEPHAESTUS_AUTH_AUDIENCE:hephaestus-spa}

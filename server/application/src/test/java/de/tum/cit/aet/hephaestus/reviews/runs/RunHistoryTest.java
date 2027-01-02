@@ -58,7 +58,6 @@ class RunHistoryTest {
     private final StepDetails details = mock(StepDetails.class);
     private final RunHistoryRepository repository = mock(RunHistoryRepository.class);
     private final SavedTrialInputs trials = mock(SavedTrialInputs.class);
-    private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final StandingWorkspaceAccess workspace = mock(StandingWorkspaceAccess.class);
     private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
     private final CheckRepository checks = mock(CheckRepository.class);
@@ -73,7 +72,7 @@ class RunHistoryTest {
             details,
             checks,
             authorization,
-            new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open),
+            new RunReaders(runs, reviews, workspace, access, live, trials, work, evidence, transactions, open),
             unreadEvidence);
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
@@ -195,26 +194,16 @@ class RunHistoryTest {
     }
 
     @Test
-    void shouldRequireThePersonalReaderToOwnEveryTargetAndStillSeeAllPractices() {
+    void shouldOpenARunOfAnOwnReviewOnlyWhenItIsAboutTheReaderAlone() {
         assigned(ReviewAudience.PERSONAL, ReviewKind.ITEM);
         var personal = RunHistory.Reader.of(9, PersonActFixture.self(8), review, () -> false);
         when(workspace.isMember(9, 8)).thenReturn(true);
-        var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), Set.of(10L));
+        var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), true);
         when(live.requireOwn(9, 100, review, 8)).thenReturn(shown);
-        var target = mock(ReviewTarget.class);
-        when(target.getRunId()).thenReturn(run);
-        when(target.getPerson()).thenReturn(8L);
-        when(target.getPracticeId()).thenReturn(10L);
-        var sibling = mock(ReviewTarget.class);
-        when(sibling.getRunId()).thenReturn(run);
-        when(sibling.getPerson()).thenReturn(7L);
-        when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target, sibling));
-        assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
-        when(sibling.getPerson()).thenReturn(8L);
-        when(sibling.getPracticeId()).thenReturn(11L);
+        when(runs.people(9, review)).thenReturn(Set.of(8L, 7L));
         assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
         verifyNothingRead();
-        when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target));
+        when(runs.people(9, review)).thenReturn(Set.of(8L));
         respond("original");
         assertThat(history.step(personal, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
         when(workspace.isMember(9, 8)).thenReturn(false);
@@ -314,7 +303,7 @@ class RunHistoryTest {
     @Test
     void shouldTellOnlyStaffWhichLinkedWorkTheReadCouldNotOpen() {
         var text = """
-            {"kind":"read","input":{"op":"open","part":"issues"},"output":{}}
+            {"kind":"read","input":{"op":"open","partType":"issues"},"output":{}}
             """;
         kept(text);
         when(unreadEvidence.unread(any(), eq(review), eq(run), any(), eq("issues")))

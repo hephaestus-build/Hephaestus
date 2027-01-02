@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +32,9 @@ public abstract class ItemTextErasureParity {
     protected static final long PROVIDER = 997_601;
     protected static final long AUTHOR = 997_611;
     protected static final long REPOSITORY = 997_621;
+    private static final long WORKSPACE = 997_631;
+    private static final long CONNECTION = 997_641;
+    private static final long ITEM = 997_651;
 
     private final String tool;
     private @Nullable TestDatabase database;
@@ -100,6 +104,101 @@ public abstract class ItemTextErasureParity {
                             "SELECT " + merger + " FROM " + table + " WHERE id = ?", Long.class, id));
                 }))
                 .isEqualTo(Long.toString(AUTHOR));
+    }
+
+    /**
+     * A mark also clears what the index took from the text of the work: the words, the link keys and each mention,
+     * whatever part of the item states it.
+     */
+    protected void assertAMarkClearsTheIndexOfTheText(String table, String kind, long id) throws Exception {
+        assertThat(rolledBack(jdbc -> {
+                    jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+                    var rows = new SchemaRowSeeder(jdbc);
+                    rows.insert(
+                            "item",
+                            Map.of(
+                                    "id",
+                                    ITEM,
+                                    "workspace_id",
+                                    WORKSPACE,
+                                    "kind",
+                                    kind,
+                                    "server_id",
+                                    PROVIDER,
+                                    "source_tool",
+                                    tool,
+                                    "native_id",
+                                    Long.toString(id)));
+                    // The trigger updates a row of this transaction, so PostgreSQL checks its keys again.
+                    rows.insert("connection", connection());
+                    rows.insert(
+                            "item_connection",
+                            Map.of(
+                                    "workspace_id",
+                                    WORKSPACE,
+                                    "connection_id",
+                                    CONNECTION,
+                                    "item_id",
+                                    ITEM,
+                                    "source_tool",
+                                    tool,
+                                    "server_id",
+                                    PROVIDER));
+                    jdbc.update("""
+                            UPDATE item_connection SET words = to_tsvector('simple', 'plan'), link_keys = ARRAY['key']
+                            WHERE workspace_id = ? AND item_id = ?
+                            """, WORKSPACE, ITEM);
+                    for (String part : List.of("text", "comment"))
+                        rows.insert(
+                                "item_relation",
+                                Map.of(
+                                        "workspace_id",
+                                        WORKSPACE,
+                                        "connection_id",
+                                        CONNECTION,
+                                        "from_item_id",
+                                        ITEM,
+                                        "kind",
+                                        "mentions",
+                                        "to_link",
+                                        "a".repeat(64),
+                                        "from_part",
+                                        part,
+                                        "to_part",
+                                        ""));
+                    jdbc.execute("SET LOCAL session_replication_role = 'origin'");
+                    mark(jdbc, table, id);
+                    return Objects.requireNonNull(jdbc.queryForObject("""
+                            SELECT (SELECT count(*) FROM item_relation r
+                                    WHERE r.workspace_id = c.workspace_id AND r.from_item_id = c.item_id)
+                                || ' mentions, index cleared: ' || (c.words IS NULL AND c.link_keys IS NULL)::text
+                            FROM item_connection c WHERE c.workspace_id = ? AND c.item_id = ?
+                            """, String.class, WORKSPACE, ITEM));
+                }))
+                .isEqualTo("0 mentions, index cleared: true");
+    }
+
+    private Map<String, Object> connection() {
+        boolean gitLab = tool.equals("GITLAB");
+        var row = new HashMap<String, Object>(Map.of(
+                "id",
+                CONNECTION,
+                "workspace_id",
+                WORKSPACE,
+                "kind",
+                tool,
+                "server_id",
+                PROVIDER,
+                "state",
+                "ACTIVE",
+                "config",
+                gitLab ? "{\"mode\":\"GITLAB\"}" : "{\"mode\":\"GITHUB_PAT\"}",
+                "origin",
+                "https://tool.p6208",
+                "server_url",
+                "https://tool.p6208"));
+        if (gitLab) row.put("gitlab_group_id", 1L);
+        return row;
     }
 
     protected PersonDataCatalog.Store store(JdbcTemplate jdbc, String table) {

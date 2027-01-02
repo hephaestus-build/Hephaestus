@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -18,8 +17,6 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryComment;
@@ -29,8 +26,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
@@ -40,6 +35,7 @@ import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.StringEntry;
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -88,9 +84,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     BoardFeedbackPort.class.getName(),
                     Set.of("delivered"),
                     Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
-            new Door(DELIVERY + "FeedbackSendQueue", Set.of("queue", "follow"), Set.of(DELIVERY, MENTOR)),
-            new Door(InlineCommentWriter.class.getName(), Set.of("postPackage", "changeWords"), Set.of(DELIVERY)),
-            new Door(SummaryCommentWriter.class.getName(), Set.of("updateSummary"), Set.of(DELIVERY)),
+            new Door(
+                    InlineCommentWriter.class.getName(),
+                    Set.of("postPackage", "changeWords"),
+                    // A comment goes to the tool through the outbox only.
+                    Set.of()),
+            new Door(SummaryCommentWriter.class.getName(), Set.of("updateSummary"), Set.of()),
             // A session decides, and this is its one way to the outbox of the connected tools.
             new Door(
                     IntegrationActions.class.getName(),
@@ -630,35 +629,35 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class UnlistedSender {
-        void send(FeedbackSendQueue queue) {
-            queue.queue(mock(Feedback.class), FeedbackSendAction.POST, FeedbackSendState.PENDING);
+        void send(IntegrationActions actions) {
+            actions.startMessage(1L, 2L, UUID.randomUUID(), "fixed text", Instant.EPOCH);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class LegacyRelay {
-        public void publish(FeedbackSendQueue queue) {
-            apply(queue);
+        public void publish(IntegrationActions actions) {
+            apply(actions);
         }
 
-        public void publishLater(FeedbackSendQueue queue) {
-            Runnable later = () -> apply(queue);
+        public void publishLater(IntegrationActions actions) {
+            Runnable later = () -> apply(actions);
             later.run();
         }
 
-        private void apply(FeedbackSendQueue queue) {
-            queue.queue(mock(Feedback.class), FeedbackSendAction.POST, FeedbackSendState.PENDING);
+        private void apply(IntegrationActions actions) {
+            actions.startMessage(1L, 2L, UUID.randomUUID(), "fixed text", Instant.EPOCH);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class WorkPlaceShortcut {
-        void throughTheRelay(LegacyRelay relay, FeedbackSendQueue queue) {
-            relay.publish(queue);
+        void throughTheRelay(LegacyRelay relay, IntegrationActions actions) {
+            relay.publish(actions);
         }
 
-        void laterThroughTheRelay(LegacyRelay relay, FeedbackSendQueue queue) {
-            relay.publishLater(queue);
+        void laterThroughTheRelay(LegacyRelay relay, IntegrationActions actions) {
+            relay.publishLater(actions);
         }
 
         CopyWriteResult onTheWork(

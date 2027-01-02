@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackRefDTO;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
@@ -12,6 +11,4 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "check", propagate = false)
 public interface CheckFeedback {
     Map<UUID, List<OwnFeedbackRefDTO>> own(long workspaceId, long developerId, Collection<UUID> checkIds);
-
-    Map<UUID, String> guidance(long workspaceId, long developerId, Set<UUID> ids, QuoteAccess access);
 }

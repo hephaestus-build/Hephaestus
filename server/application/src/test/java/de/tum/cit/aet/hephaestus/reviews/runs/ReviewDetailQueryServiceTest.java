@@ -13,9 +13,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLiveDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLivePracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewWorkflowDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +36,8 @@ class ReviewDetailQueryServiceTest {
                         ReviewStatus.FAILED,
                         false,
                         ReviewStopReason.CANCELLED,
-                        List.of(new ReviewLivePracticeDTO(
-                                "tests", "Tests", ReviewPracticeStage.DONE, "SOME_REASON", 3, 3))));
+                        List.of(new ReviewWorkflowDTO("tests", "Tests", ReviewWorkflowState.WITHHELD, "SOME_REASON")),
+                        List.of()));
         var ended = mock(ReviewSummaryDTO.class);
         when(ended.contentState()).thenReturn(ReviewContentState.HIDDEN);
         var summaries = mock(ReviewSummaryQueryService.class);
@@ -60,6 +59,6 @@ class ReviewDetailQueryServiceTest {
                                 mock(ReviewOccasionRepository.class)))
                 .detailForRequester(1L, id, 2L);
 
-        assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of()));
+        assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of(), List.of()));
     }
 }

@@ -21,7 +21,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a person works on: a goal in their own words, a competency of one workspace, or both. It belongs to the account.
+ * What a person works on: a goal in their own words, an outcome of one workspace, or both. It belongs to the account.
  * Without a workspace it goes with the person to every workspace.
  */
 @Entity
@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
         name = "learning_goal",
         indexes = {
             @Index(name = "ix_learning_goal_account", columnList = "account_id"),
-            @Index(name = "ix_learning_goal_competency", columnList = "competency_id, competency_kind, workspace_id")
+            @Index(name = "ix_learning_goal_outcome", columnList = "outcome_id, outcome_kind, workspace_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -54,8 +54,8 @@ public class LearningGoal {
         }
     }
 
-    /** A competency with the name that it had when the person chose it. */
-    public record Chosen(long workspaceId, long competencyId, String name) {}
+    /** A competency or a learning outcome with the name that it had when the person chose it. */
+    public record Chosen(long workspaceId, long outcomeId, String name) {}
 
     @Id
     private UUID id;
@@ -65,19 +65,22 @@ public class LearningGoal {
     @Column(columnDefinition = "text")
     private @Nullable String words;
 
-    /** Stays when the goal loses its competency, so that no other workspace gets the goal. */
+    /**
+     * The only workspace that shows the goal. It stays without the outcome, also after the workspace is deleted, until
+     * the person keeps the goal as their own.
+     */
     private @Nullable Long workspaceId;
 
-    private @Nullable Long competencyId;
+    private @Nullable Long outcomeId;
 
-    /** If the competency is deleted, the database makes this name the words of a goal without words. */
+    /** If the workspace is deleted, the database makes this name the words of a goal without words. */
     @Column(columnDefinition = "text")
-    private @Nullable String competencyChosenAs;
+    private @Nullable String outcomeChosenAs;
 
-    /** A part of the key to the competency, so that no goal can name a practice. */
-    @Column(nullable = false, length = 16)
-    @ColumnDefault("'COMPETENCY'")
-    private String competencyKind = "COMPETENCY";
+    /** A part of the key to the outcome, so that no goal can name an activity or a resource. */
+    @Column(nullable = false, length = 32)
+    @ColumnDefault("'OUTCOME'")
+    private String outcomeKind = "OUTCOME";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "text")
@@ -98,38 +101,44 @@ public class LearningGoal {
             long accountId,
             StartedBy startedBy,
             @Nullable String words,
-            @Nullable Chosen competency,
+            @Nullable Chosen outcome,
             State state,
             Instant createdAt) {
         this.id = id;
         this.accountId = accountId;
         this.startedBy = startedBy;
         this.words = words;
-        choose(competency);
+        choose(outcome);
         this.state = state;
         this.createdAt = createdAt;
         revision = 1;
     }
 
     /** The same values change nothing, so a repeated request keeps the revision. */
-    public void change(@Nullable String newWords, @Nullable Chosen newCompetency, State newState) {
-        if (Objects.equals(words, newWords) && Objects.equals(getCompetency(), newCompetency) && state == newState)
-            return;
+    public void change(@Nullable String newWords, @Nullable Chosen newOutcome, State newState) {
+        if (Objects.equals(words, newWords) && Objects.equals(getOutcome(), newOutcome) && state == newState) return;
         words = newWords;
-        choose(newCompetency);
+        choose(newOutcome);
         state = newState;
         revision++;
     }
 
-    public @Nullable Chosen getCompetency() {
-        return workspaceId == null || competencyId == null || competencyChosenAs == null
-                ? null
-                : new Chosen(workspaceId, competencyId, competencyChosenAs);
+    /** Ends the tie to the workspace of a goal that names no outcome. */
+    public void keepAsOwn() {
+        if (outcomeId != null) throw new IllegalStateException("The goal names an outcome of its workspace");
+        workspaceId = null;
+        revision++;
     }
 
-    private void choose(@Nullable Chosen competency) {
-        if (competency != null) workspaceId = competency.workspaceId();
-        competencyId = competency == null ? null : competency.competencyId();
-        competencyChosenAs = competency == null ? null : competency.name();
+    public @Nullable Chosen getOutcome() {
+        return workspaceId == null || outcomeId == null || outcomeChosenAs == null
+                ? null
+                : new Chosen(workspaceId, outcomeId, outcomeChosenAs);
+    }
+
+    private void choose(@Nullable Chosen outcome) {
+        if (outcome != null) workspaceId = outcome.workspaceId();
+        outcomeId = outcome == null ? null : outcome.outcomeId();
+        outcomeChosenAs = outcome == null ? null : outcome.name();
     }
 }

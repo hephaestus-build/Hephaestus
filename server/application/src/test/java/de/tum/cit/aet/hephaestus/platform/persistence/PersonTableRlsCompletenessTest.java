@@ -38,7 +38,6 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     // One event of a provider changes the item of each workspace that reads it.
     private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
             "captured_work",
-            "comment_placement",
             "evidence",
             "gitlab.connected_project",
             "gitlab.workspace_group_settings",
@@ -196,6 +195,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         }
         if (table.equals("personal_message_place")
                 || table.equals("personal_message_delivery")
+                || table.equals("recurring_feedback")
                 || table.equals("slack.direct_message_grant")) {
             assertPolicies(
                     table,
@@ -215,6 +215,20 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                             new Policy(
                                     "r",
                                     "(id IN ( SELECT p.group_id FROM person_gitlab_groups() p(group_id)))",
+                                    null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("recurring_feedback_basis")) {
+            // The export leaves out the words while the erasure of a source runs, so it reads which sources they have.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy(
+                                    "r",
+                                    "(recurring_feedback_id IN ( SELECT f.id FROM recurring_feedback f WHERE (f.account_id"
+                                            + " = current_owner_account())))",
                                     null)));
             assertInvokerViews(table);
             return;

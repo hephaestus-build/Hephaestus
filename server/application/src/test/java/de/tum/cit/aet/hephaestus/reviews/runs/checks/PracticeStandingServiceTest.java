@@ -13,9 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.Freshness;
-import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeStandingCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -67,8 +65,7 @@ class PracticeStandingServiceTest {
             visibility,
             practices,
             new PracticeTrendService(new TrendProperties(), clock),
-            clock,
-            mock(CheckFeedback.class));
+            clock);
 
     @BeforeEach
     void data() {
@@ -203,12 +200,12 @@ class PracticeStandingServiceTest {
     @Test
     void shouldGiveAStoppedPracticeNoStanding() {
         add(1, CheckOutcome.MET);
-        assertThat(service.getStandings(1L, QuoteAccess.CLOSED)).hasSize(1);
+        assertThat(service.getStandings(1L)).hasSize(1);
 
         when(practices.inUse(1L))
                 .thenReturn(List.of(ReviewTestData.stopped(data.getFirst().practice())));
 
-        assertThat(service.getStandings(1L, QuoteAccess.CLOSED)).isEmpty();
+        assertThat(service.getStandings(1L)).isEmpty();
     }
 
     @Test
@@ -494,7 +491,7 @@ class PracticeStandingServiceTest {
     }
 
     private PracticeStandingDTO card() {
-        return service.getStandings(1L, QuoteAccess.CLOSED).getFirst();
+        return service.getStandings(1L).getFirst();
     }
 
     private void add(long id, CheckOutcome outcome) {

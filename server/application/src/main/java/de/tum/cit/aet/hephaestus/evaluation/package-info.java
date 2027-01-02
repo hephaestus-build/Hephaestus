@@ -1,16 +1,20 @@
-/** Evaluation traces, runs, cases and research disclosures. */
+/** Evaluation traces, runs and cases. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Evaluation",
         allowedDependencies = {
             "accounts::access",
             "accounts::auth-spi",
+            "accounts::auth-types",
             "accounts::current-account",
             "accounts::identity",
+            "accounts::mcp-call-grant",
             "accounts::mcp-spi",
+            "accounts::people",
             "ai::run-model",
             "ai::runtime",
             "context::contract",
             "context::evidence",
+            "context::evidence-capture",
             "context::items",
             "context::registry",
             "context::spi",
@@ -18,7 +22,6 @@
             "learning::practice",
             "learning::spi",
             "learning::version",
-            "mentoring::contract",
             "organizations::authorization",
             "organizations::context",
             "organizations::contract",
@@ -33,7 +36,6 @@
             "platform::tenancy",
             "platform::time",
             "platform::web",
-            "reviews::contract",
             "reviews::review",
             "reviews::run-records",
             "reviews::spi",

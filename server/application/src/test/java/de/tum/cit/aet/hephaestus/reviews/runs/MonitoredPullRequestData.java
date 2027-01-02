@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.Map;
 import java.util.Objects;
@@ -97,19 +98,15 @@ public class MonitoredPullRequestData {
     /** Another pull request through the same repository connection and author. */
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
         var first = pullOf(seed);
-        var repository = first.getRepository();
-        var place = new Place(
-                true,
-                repository.getId(),
-                repository.getServerId(),
-                repository.getNativeId(),
-                repository.getNameWithOwner(),
-                repository.getHtmlUrl());
+        var place = placeOf(first);
         return pullRequest(
                 seed,
                 place,
                 first.getAuthor(),
-                first.getNumber() + 1,
+                Objects.requireNonNull(fixtures.queryForObject(
+                        "SELECT max(number)+1 FROM github.pull_request WHERE repository_id=?",
+                        Integer.class,
+                        place.id())),
                 Objects.requireNonNull(seed.item().getActingConnectionId()));
     }
 
@@ -122,6 +119,34 @@ public class MonitoredPullRequestData {
                         .orElseThrow(),
                 pullOf(seed).getAuthor(),
                 Objects.requireNonNull(seed.item().getActingConnectionId()));
+    }
+
+    /** A second connection reads the repository of this work too. The first one stays the acting one. */
+    public long alsoThroughAnother(ReviewIntegrationData.Scenario... work) {
+        long workspaceId = work[0].workspace().getId();
+        long connection = connect(workspaceId).getId();
+        var place = placeOf(pullOf(work[0]));
+        StoredWorkFixtures.connect(jdbc, workspaceId, connection, place);
+        long root = place.select(workspaceId, connection).itemId();
+        for (var one : work)
+            WorkFixtures.supply(
+                    workspaceId,
+                    connection,
+                    one.item().getKind(),
+                    Objects.requireNonNull(one.item().getNativeId()),
+                    root);
+        return connection;
+    }
+
+    private static Place placeOf(PullRequest pull) {
+        var repository = pull.getRepository();
+        return new Place(
+                true,
+                repository.getId(),
+                repository.getServerId(),
+                repository.getNativeId(),
+                repository.getNameWithOwner(),
+                repository.getHtmlUrl());
     }
 
     private PullRequest pullOf(ReviewIntegrationData.Scenario seed) {

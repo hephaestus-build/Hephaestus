@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.CaseAbsorption;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CheckAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final PracticesPrivacyRepository rows;
-    private final CasePersonDataCatalog cases;
+    private final CaseAbsorption cases;
 
     @Override
     @Transactional

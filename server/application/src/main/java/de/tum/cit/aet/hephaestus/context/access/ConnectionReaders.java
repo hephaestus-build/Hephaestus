@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matc
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Shared;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Grants;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
@@ -28,10 +29,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -78,6 +81,28 @@ class ConnectionReaders implements ItemReaders {
     @Override
     public Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose) {
         return reader(workspaceId, connectionId, accountId, purpose, Optional.empty());
+    }
+
+    @Override
+    public Map<Long, Address> matches(long workspaceId, URI link) {
+        var rows = connections.findActiveOrNamed(workspaceId, null).stream()
+                .filter(this::usable)
+                .toList();
+        if (rows.isEmpty()) return Map.of();
+        var space = workspaces.find(workspaceId);
+        var result = new HashMap<Long, Address>();
+        for (var row : rows) {
+            String provider = row.kind().path();
+            try {
+                var grants = grants(workspaceId, row.id(), 0, Purpose.WORK, provider, () -> space, () -> row);
+                new PartReads<>(integration(provider), grants, Purpose.WORK.name(), choices)
+                        .match(link)
+                        .ifPresent(address -> result.put(row.id(), address));
+            } catch (SecurityException ignored) {
+                // A connection that this workspace cannot read gives no address.
+            }
+        }
+        return Map.copyOf(result);
     }
 
     private PartReads<?> reader(
@@ -198,8 +223,8 @@ class ConnectionReaders implements ItemReaders {
                 .orElseThrow(SecurityException::new);
     }
 
-    private void checkAudience(long workspace, long account, Purpose purpose) {
-        var space = workspaces.find(workspace).orElseThrow(SecurityException::new);
+    private void checkAudience(Optional<WorkspaceFacts> found, long workspace, long account, Purpose purpose) {
+        var space = found.orElseThrow(SecurityException::new);
         if (!space.active() || account < 0) throw new SecurityException();
         if (account == 0) {
             if (space.personal() || purpose == Purpose.PERSONAL || purpose == Purpose.VIEW || purpose == Purpose.CASE)
@@ -218,11 +243,33 @@ class ConnectionReaders implements ItemReaders {
     }
 
     private Grants grants(long workspace, long connection, long account, Purpose purpose, String provider) {
+        return grants(
+                workspace,
+                connection,
+                account,
+                purpose,
+                provider,
+                () -> workspaces.find(workspace),
+                () -> current(workspace, connection));
+    }
+
+    /**
+     * @param space the workspace, as each check must see it
+     * @param current the usable row of this connection, as each check must see it
+     */
+    private Grants grants(
+            long workspace,
+            long connection,
+            long account,
+            Purpose purpose,
+            String provider,
+            Supplier<Optional<WorkspaceFacts>> space,
+            Supplier<SourceConnectionRow> current) {
         return new Grants() {
             @Override
             public Reader check(Request request) {
-                checkAudience(workspace, account, purpose);
-                var row = current(workspace, connection);
+                checkAudience(space.get(), workspace, account, purpose);
+                var row = current.get();
                 if (!row.kind().path().equals(provider)) throw new SecurityException();
                 var origin = row.config().linkOrigin(row.kind()).orElseThrow(SecurityException::new);
                 return new Reader(

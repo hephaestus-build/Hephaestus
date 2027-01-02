@@ -22,8 +22,10 @@ void test("the model opens the decision for each question and finds it again in 
 		item: "item:123",
 		content: [
 			{
-				place: "1760000000.000100",
-				byline: { name: "Lee", version: "1" },
+				partType: "comment",
+				partKey: "1760000000.000100",
+				version: "1",
+				writer: { name: "Lee" },
 				content:
 					"We agreed to ship the smaller package. Leave the example images out of the package.",
 			},

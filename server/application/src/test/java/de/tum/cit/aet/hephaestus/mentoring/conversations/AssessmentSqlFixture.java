@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponse;
 import jakarta.persistence.NamedNativeQueries;
 import jakarta.persistence.NamedNativeQuery;
 import java.util.List;
@@ -15,7 +15,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 
 @NoRepositoryBean
-public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
+public interface AssessmentSqlFixture extends Repository<FeedbackResponse, UUID> {
     @NativeQuery("SELECT r.summary FROM review c, public.\"review_check\" r WHERE r.workspace_id = :workspaceId")
     List<String> summaries(long workspaceId);
 
@@ -47,7 +47,7 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     @NativeQuery("SELECT ALL * FROM review j WHERE j.workspace_id = :workspaceId")
     List<Object[]> wholeReviewAfterAll(long workspaceId);
 
-    @NativeQuery("SELECT j, c.id FROM review j, feedback c WHERE j.workspace_id = :workspaceId")
+    @NativeQuery("SELECT j, c.id FROM review j, feedback_response c WHERE j.workspace_id = :workspaceId")
     List<Object[]> wholeReviewInCommaJoin(long workspaceId);
 
     @NativeQuery("SELECT 'a--b', j.\"report\" FROM review j WHERE j.workspace_id = :workspaceId")

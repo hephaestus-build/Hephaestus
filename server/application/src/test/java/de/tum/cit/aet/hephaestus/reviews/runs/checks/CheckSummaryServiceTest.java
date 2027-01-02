@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckSummaryRepository.LeftOut;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckSummaryRepository.Piece;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -39,7 +38,7 @@ class CheckSummaryServiceTest extends BaseUnitTest {
                 piece(TONE, 12, 0.0, false),
                 piece(CLARITY, 13, 0.5, false),
                 piece(CLARITY, 14, 1.0, false));
-        assertThat(CheckSummaryService.own(pieces, NOW, NOW))
+        assertThat(CheckSummaryService.own(pieces, pieces))
                 .containsExactly(
                         new Summary(CLARITY, 2, 1, 0, 1, 1, null, Status.NOT_ENOUGH_YET, null),
                         new Summary(TONE, 0, 0, 1, 0, 0, null, Status.NOT_ENOUGH_YET, null));
@@ -47,14 +46,15 @@ class CheckSummaryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldTakeTheStatusFromItsOwnDaysWhateverThePeriodOfTheCounts() {
-        var old = NOW.minus(Duration.ofDays(1));
-        var pieces = Stream.concat(
-                        IntStream.range(0, 4).mapToObj(item -> piece(CLARITY, item, 1.0, false)),
-                        IntStream.range(4, 8).mapToObj(item -> new Piece(CLARITY, item, old, 0.0, false)))
+        var recent = IntStream.range(0, 4)
+                .mapToObj(item -> piece(CLARITY, item, 1.0, false))
                 .toList();
-        assertThat(CheckSummaryService.own(pieces, old, NOW))
+        var all = Stream.concat(
+                        recent.stream(), IntStream.range(4, 8).mapToObj(item -> piece(CLARITY, item, 0.0, false)))
+                .toList();
+        assertThat(CheckSummaryService.own(all, recent))
                 .containsExactly(new Summary(CLARITY, 4, 0, 4, 0, 0, null, Status.GOING_WELL, null));
-        assertThat(CheckSummaryService.own(pieces, NOW, old))
+        assertThat(CheckSummaryService.own(recent, all))
                 .containsExactly(new Summary(CLARITY, 4, 0, 0, 0, 0, null, Status.MIXED, Change.IMPROVING));
     }
 

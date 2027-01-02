@@ -287,12 +287,12 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                         workspace, negative.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                 .orElseThrow();
         var responseAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var inserted =
-                fixtureRows.update("""
-            INSERT INTO feedback_response (id,workspace_id,feedback_id,resolution,comment,created_at)
-            SELECT ?,workspace_id,id,'ADDRESSED','Added the purpose.',?
+        var inserted = fixtureRows.update(
+                """
+            INSERT INTO feedback_response (id,workspace_id,account_id,finding_id,resolution,comment,created_at)
+            SELECT ?,workspace_id,?,id,'ADDRESSED','Added the purpose.',?
               FROM finding WHERE workspace_id=? AND check_id=?
-            """, UUID.randomUUID(), Timestamp.from(responseAt), workspace, negative.getId());
+            """, UUID.randomUUID(), scenarioAccountId, Timestamp.from(responseAt), workspace, negative.getId());
         assertThat(inserted).isOne();
         assertThat(responseAt).isAfter(original.recordedAt());
         var recheckAt = responseAt.plusMillis(1);

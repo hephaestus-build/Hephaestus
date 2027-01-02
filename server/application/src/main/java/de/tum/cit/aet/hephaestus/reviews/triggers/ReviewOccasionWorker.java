@@ -147,7 +147,6 @@ public class ReviewOccasionWorker {
                     .origin(ReviewOrigin.EVENT)
                     .eventId(newest.id())
                     .claim(claim)
-                    .practiceIds(List.of())
                     .occasions(window.stream().map(ReviewOccasions.Open::name).collect(Collectors.toSet()))
                     .coalesced(window.stream()
                             .map(ReviewOccasions.Open::id)

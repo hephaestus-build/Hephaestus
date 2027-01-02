@@ -9,6 +9,7 @@
             "accounts::auth-reference",
             "accounts::identity",
             "accounts::mcp-spi",
+            "context::contract",
             "context::evidence",
             "context::items",
             "context::registry",

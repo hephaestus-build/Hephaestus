@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.CalibrationController;
 import de.tum.cit.aet.hephaestus.evaluation.runs.CalibrationOperations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.TestCaseOperations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
@@ -510,18 +509,6 @@ class CalibrationTools {
         }
     }
 
-    private static final String CASES = """
-        {"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer","minimum":1,"maximum":50},"cursor":{"type":"string"}}}
-        """;
-
-    private static final String SAVE_CASE = """
-        {"type":"object","additionalProperties":false,"required":["practiceSlug","practiceVersionId"],"properties":{"practiceSlug":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$"},"itemId":{"type":"string","pattern":"^[1-9][0-9]*$"},"itemUrl":{"type":"string","maxLength":2048}}}
-        """;
-
-    private static final String CASE = """
-        {"type":"object","additionalProperties":false,"required":["caseId"],"properties":{"caseId":{"type":"string","format":"uuid"}}}
-        """;
-
     private static final String EXPECTATION = """
         {"type":"object","additionalProperties":false,"required":["caseId","practiceVersion","why","revision"],"properties":{"caseId":{"type":"string","format":"uuid"},"practiceVersion":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"about":{"type":"object","additionalProperties":false,"required":["account","role"],"properties":{"account":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"role":{"type":"string","maxLength":64}}},"expected":{"type":"string","enum":["MET","NOT_MET","DOES_NOT_APPLY","COULD_NOT_DETERMINE"]},"why":{"type":"string","maxLength":4000},"revision":{"type":"integer","minimum":0}}}
         """;
@@ -533,90 +520,6 @@ class CalibrationTools {
     private static final String TEST_REPORT = """
         {"type":"object","additionalProperties":false,"required":["workflow","version","cases"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"cases":{"type":"array","maxItems":64,"items":{"type":"string","format":"uuid"}},"cursor":{"type":"string"}}}
         """;
-
-    @Component
-    @ConditionalOnServerRole
-    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnAgentRuntime
-    @McpToolFor(controller = CalibrationController.class, method = "listTestCases", scope = McpScope.PRACTICES_READ)
-    @RequiredArgsConstructor
-    static class TestCases implements McpTool {
-        private final CalibrationTools tools;
-
-        @Override
-        public McpSchema.Tool definition() {
-            return tools.describe(
-                    "list_test_cases",
-                    "List the test cases that you saved in this workspace, with each expected answer and its revision",
-                    CASES,
-                    null);
-        }
-
-        @Override
-        @RequireAtLeastWorkspaceAdmin
-        public McpSchema.CallToolResult call(Map<String, Object> args) {
-            int size = args.get("size") instanceof Number n ? Math.clamp(n.intValue(), 1, 50) : 20;
-            var cursor = args.containsKey("cursor") ? McpTools.requiredString(args, "cursor") : null;
-            return McpTools.result(
-                    McpTools.fields(tools.json, tools.testCases.listTestCases(workspace(), account(), cursor, size)));
-        }
-    }
-
-    @Component
-    @ConditionalOnServerRole
-    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnAgentRuntime
-    @McpToolFor(controller = CalibrationController.class, method = "saveTestCase", scope = McpScope.PRACTICES_WRITE)
-    @RequiredArgsConstructor
-    static class SaveTestCase implements McpTool {
-        private final CalibrationTools tools;
-
-        @Override
-        public McpSchema.Tool definition() {
-            return tools.describe(
-                    "save_test_case",
-                    "Save work as a test case in this workspace. Only you can open it. Give the practice version that chooses its sources, and the item ID or its address. No test starts",
-                    SAVE_CASE,
-                    McpTools.Effect.ADDS);
-        }
-
-        @Override
-        @RequireAtLeastWorkspaceAdmin
-        @AuditExempt(reason = "A test case changes no workspace settings and no review")
-        public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value =
-                    tools.testCases.saveTestCase(workspace(), account(), tools.input(args, StartTrialRequestDTO.class));
-            return tools.receipt(value, "id", "itemId", "itemVersion", "expiresAt", "expectations");
-        }
-    }
-
-    @Component
-    @ConditionalOnServerRole
-    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnAgentRuntime
-    @McpToolFor(controller = CalibrationController.class, method = "deleteTestCase", scope = McpScope.PRACTICES_WRITE)
-    @RequiredArgsConstructor
-    static class DeleteTestCase implements McpTool {
-        private final CalibrationTools tools;
-
-        @Override
-        public McpSchema.Tool definition() {
-            return tools.describe(
-                    "delete_test_case",
-                    "Delete a test case with its saved work and expected answers",
-                    CASE,
-                    McpTools.Effect.REMOVES);
-        }
-
-        @Override
-        @RequireAtLeastWorkspaceAdmin
-        @AuditExempt(reason = "A test case changes no workspace settings and no review")
-        public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var id = caseId(args);
-            tools.testCases.deleteTestCase(workspace(), account(), id);
-            return McpTools.result(Map.of("deleted", true));
-        }
-    }
 
     @Component
     @ConditionalOnServerRole

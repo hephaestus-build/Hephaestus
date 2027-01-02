@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -96,6 +97,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private PublishedCriteria published;
 
     @Autowired
     private ItemRepository items;
@@ -180,9 +184,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var reply = UUID.randomUUID();
         String comment = "I disagree with the suggested fix.";
         assertThat(rows.update("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment)
-            SELECT ?,workspace_id,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
-            """, reply, comment, workspace, check)).isOne();
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,comment)
+            SELECT ?,workspace_id,?,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
+            """, reply, base.account().getId(), comment, workspace, check))
+                .isOne();
         var author = new PersonScope(base.account().getId(), List.of(), List.of());
         var request = new TextErasure.Request(UUID.randomUUID(), workspace, author);
         var originals = new ArrayList<String>();
@@ -505,6 +510,24 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
     }
 
+    @Test
+    void aReviewShowsTheWorkOfItsSourceWithoutAnItemReference(@Autowired ReviewedWork reviews) {
+        var shown = running("slack.thread");
+        var other = running("slack.thread");
+        readAndClosed(shown);
+        readAndClosed(other);
+        var writer = linkedAuthor();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,2,?)
+                """, workspace, shown.review().getId(), SourceDependencies.writer(writer));
+        var person = new PersonScope(null, List.of(writer), List.of());
+
+        OrganizationJobs.workspace(workspace)
+                .run(() -> transactions.executeWithoutResult(
+                        status -> assertThat(reviews.of(workspace, person)).containsOnlyKeys(itemId(shown))));
+    }
+
     /** The steps and the closures of a run can quote the work that it read. */
     @Test
     void shouldDeleteTheStepsAndTheClosuresOfTheErasedThreadOnly() {
@@ -676,6 +699,12 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     private ReviewRequest request() {
+        published.use(
+                workspace,
+                PublishedCriteria.InUse.builder()
+                        .workflow(ReviewIntegrationData.WORKFLOW)
+                        .item("pull_request")
+                        .build());
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -688,7 +717,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(base.account().getId())
-                .practiceIds(List.of(base.practice().getId()))
+                .workflows(List.of(ReviewIntegrationData.WORKFLOW))
                 .build();
     }
 
@@ -702,7 +731,6 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
             AtomicReference<Runnable> unlocked,
             AtomicReference<Runnable> inTransaction) {
         var ref = productItems.require(workspace, request.itemId());
-        // Without an author, the practice of an author is withheld and the review ends at once.
         var snapshot = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, linkedAuthor(), true, false)))

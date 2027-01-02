@@ -114,6 +114,15 @@ class EmailTransportConfigurationTest {
     }
 
     @Test
+    void shouldAllowAuthenticatedSmtpWithImplicitTlsWithoutStartTls() {
+        runner.withPropertyValues(
+                        "spring.mail.host=smtp.example.org",
+                        "spring.mail.properties[mail.smtp.auth]=true",
+                        "spring.mail.properties[mail.smtp.ssl.enable]=true")
+                .run(context -> assertThat(context).hasSingleBean(JavaMailSender.class));
+    }
+
+    @Test
     void shouldAllowAuthenticatedSmtpWithRequiredStartTls() {
         runner.withPropertyValues(
                         "spring.mail.host=smtp.example.org",

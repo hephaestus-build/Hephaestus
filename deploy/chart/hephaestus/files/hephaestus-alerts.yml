@@ -486,36 +486,6 @@ groups:
         annotations:
           summary: An event or its source has waited over 30 minutes for a review check
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusFeedbackSendRetrying
-        expr: >-
-          max(practice_feedback_send_attempts{job="hephaestus"})
-          >= max(practice_feedback_send_readback_limit{job="hephaestus"}) / 2
-        for: 1m
-        labels:
-          severity: warning
-        annotations:
-          summary: A feedback send kept using at least half its readback attempt threshold for one minute
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusFeedbackSendMetricsUnavailable
-        expr: >-
-          practice_feedback_send_attempts{job="hephaestus",runtime_role="server"}
-          != practice_feedback_send_attempts{job="hephaestus",runtime_role="server"}
-          or
-          (up{job="hephaestus",runtime_role="server"} == 1
-          unless on (job, instance) practice_feedback_send_attempts{job="hephaestus",runtime_role="server"})
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: A server cannot read the attempts of feedback sends that are not DONE
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusFeedbackDeliveriesFailing
-        expr: sum by (destination) (increase(practice_feedback_settled_total{job="hephaestus",state="failed"}[1h])) >= 3
-        labels:
-          severity: warning
-        annotations:
-          summary: At least three feedback deliveries to one destination failed in one hour
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # Only a failure has this reason. not_composed also says that the rules of the workspace allowed no text.
       - alert: HephaestusFeedbackNotWritten
         expr: sum by (destination) (increase(practice_feedback_settled_total{job="hephaestus",state="withheld",reason="not_written"}[1h])) >= 3
@@ -1110,57 +1080,12 @@ groups:
         annotations:
           summary: More than a quarter of the item reviews of the last six hours did not end complete
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # Readback that cannot tell whether a copy reached the work leaves the feedback Unconfirmed: the copy may be
-      # missing, and a retry could post it twice. A proved absence is the case where a resend is safe, so it does not fire.
-      - alert: HephaestusFeedbackReadbackUnknown
-        expr: >-
-          sum by (provider) (increase(practice_feedback_readback_total{job="hephaestus",outcome="unknown"}[1d])) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: Readback could not tell whether feedback reached the work on {{ $labels.provider }}
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWorkCopyLaneBlocked
         expr: max(action_work_copy_oldest_blocked_seconds{job="hephaestus"}) > 21600
         labels:
           severity: warning
         annotations:
           summary: A due post waits for proof of a post that ended more than six hours ago
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A review that a push or a request started. The objective is 90 % within 30 minutes; more than 30 % late spends
-      # its budget three times as fast.
-      - alert: HephaestusFeedbackDeliverySlow
-        expr: >-
-          1 - sum(increase(practice_review_first_delivery_seconds_bucket{job="hephaestus",trigger=~"event|request",le="1800.0"}[6h]))
-            / sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request"}[6h])) > 0.3
-          and sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request"}[6h])) >= 4
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: More than 30 % of the reviews of the last six hours posted their first feedback later than 30 minutes after their occasion
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A copy that a review's seal sends on its own is withheld two hours after the seal, so the oldest wait ends
-      # there: this rule fires at one hour, while the copy can still post. Only a suspension by the provider makes it longer.
-      - alert: HephaestusFeedbackDeliveryStalled
-        expr: max(practice_feedback_oldest_waiting_seconds{job="hephaestus"}) > 3600
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: Feedback on the work has waited more than one hour for its first posted copy
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusFeedbackCopyDeadlinePassed
-        expr: >-
-          sum(
-            increase(practice_feedback_settled_total{job="hephaestus",destination="on_work",state="withheld",reason="deadline_passed"}[1h]) > 0
-            or (practice_feedback_settled_total{job="hephaestus",destination="on_work",state="withheld",reason="deadline_passed"} > 0
-              unless practice_feedback_settled_total{job="hephaestus",destination="on_work",state="withheld",reason="deadline_passed"} offset 1h)
-          ) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: A copy on the work was withheld because its first write did not start within two hours of its review
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
   # The exporter target itself. When its Pod cannot be created, discovery drops the target and no up series
   # remains, so the rules below stay silent. The chart renders this group only with postgresql.metrics.enabled,

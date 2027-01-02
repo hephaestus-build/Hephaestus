@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.findings.FindingWriters;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWriters;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -222,7 +222,7 @@ public class ItemSends {
         Set<UUID> findings = new HashSet<>(named.values());
         for (EntryKey key : covers) {
             PlanEntry entry = step.entries.get(key);
-            if (entry != null && entry.getFindingId() != null) findings.add(entry.getFindingId());
+            if (entry != null && entry.getFindingVersionId() != null) findings.add(entry.getFindingVersionId());
         }
         return findings;
     }

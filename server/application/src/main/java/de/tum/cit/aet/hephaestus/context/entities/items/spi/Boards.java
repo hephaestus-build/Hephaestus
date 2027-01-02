@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -24,4 +25,7 @@ public interface Boards {
      * version does not hold is absent, and so is each element of a version that is not available.
      */
     Map<String, String> labels(long workspaceId, UUID versionId, Collection<String> elementIds);
+
+    /** The codes of what a version left out of the board, such as images. Empty for a version that is not available. */
+    List<String> leftOut(long workspaceId, UUID versionId);
 }

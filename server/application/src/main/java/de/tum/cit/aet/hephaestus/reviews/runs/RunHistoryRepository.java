@@ -75,6 +75,9 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         """)
     long finished(long workspaceId, Instant from, Instant to);
 
+    @Query("SELECT a.runId FROM ReviewRun a WHERE a.workspaceId=:workspaceId AND a.reviewId=:review")
+    Set<UUID> ofReview(long workspaceId, UUID review);
+
     @Query("""
         SELECT a.runId FROM ReviewRun a WHERE a.workspaceId=:workspaceId AND a.reviewId=:review AND a.endedAt IS NULL
         """)
@@ -164,11 +167,10 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
             t.reason,t.check_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome')
         FROM review_target t LEFT JOIN review_check r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.check_id
         WHERE t.workspace_id=:workspaceId AND t.review_id=:review
-          AND (cast(:person as bigint) IS NULL OR t.person_account_id=:person)
           AND (t.closed_at IS NULL OR t.closure IS NOT NULL OR r.id IS NOT NULL)
         ORDER BY t.practice_id,t.id
         """, nativeQuery = true)
-    List<Outcome> outcomes(long workspaceId, UUID review, @Nullable Long person);
+    List<Outcome> outcomes(long workspaceId, UUID review);
 
     /** What one check of a review closed with. Practices owns the name of its practice version. */
     record Outcome(

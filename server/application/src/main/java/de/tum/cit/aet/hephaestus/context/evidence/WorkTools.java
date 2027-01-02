@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.evidence;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Byline;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Authorized;
@@ -16,7 +15,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Posted;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
@@ -44,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -61,6 +64,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -69,6 +73,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -80,8 +85,8 @@ import tools.jackson.databind.node.ObjectNode;
 public class WorkTools {
     private static final JsonMapper JSON =
             StrictJson.configure(JsonMapper.builder()).build();
-    /** The parts of a change that show the files or the commits of its repository. */
-    private static final Set<String> CODE = Set.of("repository", "change", "commits");
+    /** The part types that show the files or the commits of a repository. */
+    private static final Set<PartType> CODE = Set.of(PartType.FILE, PartType.CHANGED_FILE, PartType.COMMIT);
 
     private final JsonNode inputs;
     private final WorkReads work;
@@ -117,15 +122,20 @@ public class WorkTools {
                 .required("inputs");
     }
 
-    /** A writer is an erasure dependency. Only the result goes to the runtime. */
+    /**
+     * A writer is an erasure dependency. Only the result goes to the runtime.
+     *
+     * @param connectionId the connection that the item was read through. Submitted work has none
+     */
     public record Answer(
             JsonNode result,
             @JsonIgnore List<PersonIdentity> writers,
             @JsonIgnore List<SourceKind> sources,
             @JsonIgnore Optional<UUID> object,
-            @JsonIgnore Optional<String> fixedVersion) {
+            @JsonIgnore Optional<String> fixedVersion,
+            @JsonIgnore @Nullable Long connectionId) {
         public Answer(JsonNode result, List<PersonIdentity> writers, List<SourceKind> sources, Optional<UUID> object) {
-            this(result, writers, sources, object, Optional.empty());
+            this(result, writers, sources, object, Optional.empty(), null);
         }
 
         public Answer(JsonNode result, List<PersonIdentity> writers) {
@@ -284,7 +294,7 @@ public class WorkTools {
     }
 
     /** What people wrote where this item is discussed, for the session that answers there. */
-    public Optional<ItemParts.Messages> discussion(long workspace, long item) {
+    public Optional<ItemParts.Messages> messages(long workspace, long item) {
         try {
             return shared(workspace, item);
         } catch (SecurityException | ItemParts.AwayException unavailable) {
@@ -298,7 +308,7 @@ public class WorkTools {
                 workspace, Objects.requireNonNull(root.connectionId()), root.kind(), Long.toString(item));
         return destination
                 .reader()
-                .discussion(destination.address())
+                .messages(destination.address())
                 .filter(_ -> selected(workspace, item).equals(Optional.of(root)));
     }
 
@@ -441,9 +451,7 @@ public class WorkTools {
         return row -> all.stream()
                 .filter(reader -> Objects.equals(reader.connectionId(), row.connectionId()))
                 .findFirst()
-                .flatMap(reader -> reader.discussionPart(row.kind())
-                        .flatMap(part -> reader.discussion(new Address(
-                                row.kind(), Long.toString(row.id()), part, Optional.empty(), Optional.empty()))));
+                .flatMap(reader -> reader.messages(Address.item(row.kind(), Long.toString(row.id()))));
     }
 
     public JsonNode shared(long workspace, long item, UUID cause, String operation, JsonNode input) {
@@ -485,10 +493,13 @@ public class WorkTools {
             boolean compare) {
         var kind = read.reader().kinds().get(name);
         if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
-        var fixed = kind.parts().keySet().stream()
-                .filter(part -> !kind.independentVersions().contains(part))
-                .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision.value())))
-                .toList();
+        // The item and each part that its version fixes are read at the bound version.
+        var whole = Address.item(name, item).at(revision.value());
+        var fixed = new ArrayList<Address>();
+        fixed.add(whole);
+        kind.parts().keySet().stream()
+                .filter(type -> !kind.ownVersion(type))
+                .forEach(type -> fixed.add(whole.parts(type)));
         String token = input.path("item").asString("");
         boolean bare = token.equals(item);
         // A candidate can name the same item on a different connection. Only this import is the reviewed work.
@@ -499,10 +510,12 @@ public class WorkTools {
                 && operation.equals("follow")
                 && !descriptors.permitsFollow(
                         name,
-                        input.path("part").asString(""),
+                        input.path("partType").asString(""),
                         input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
         var opened = new ArrayList<Opened>();
-        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, opened::add, compare);
+        var connection = new AtomicReference<@Nullable Long>();
+        var answer =
+                invoke(read, rootToken ? fixed : List.of(), operation, args, opened::add, connection::set, compare);
         var part = opened.stream().findFirst();
         var writers = part.map(Opened::writers).orElse(List.of());
         var object = part.map(value -> value.reference().object());
@@ -510,20 +523,27 @@ public class WorkTools {
         // A linked item or an independent part can change while the reviewed revision stays the same.
         var fixedVersion = rootToken && (operation.equals("open") || operation.equals("search"))
                 ? fixed.stream()
-                        .filter(address ->
-                                address.part().equals(input.path("part").asString("")))
+                        .filter(address -> address.partType()
+                                .map(PartType::wire)
+                                .orElse("")
+                                .equals(input.path("partType").asString("")))
                         .findFirst()
                         .flatMap(Address::version)
                 : Optional.<String>empty();
+        // An open of the versions names no part type. It counts for the source of the versions.
+        String opens = operation.equals("open") && input.path("versions").asBoolean(false)
+                ? ReviewPart.VERSIONS
+                : input.path("partType").asString("");
         var sources = rootToken && answer.path("state").asString("").equals("opened")
-                ? descriptors.openedSources(name, input.required("part").asString())
+                ? descriptors.openedSources(name, opens)
                 : List.<SourceKind>of();
         return new Answer(
                 answer,
                 writers,
                 sources.isEmpty() ? List.of(new SourceKind("work.part")) : sources,
                 object,
-                fixedVersion);
+                fixedVersion,
+                connection.get());
     }
 
     private static JsonNode versionOf(String version) {
@@ -532,7 +552,7 @@ public class WorkTools {
 
     /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
     public JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input) {
-        return invoke(read, fixed, operation, input, _ -> {}, false);
+        return invoke(read, fixed, operation, input, _ -> {}, _ -> {}, false);
     }
 
     private JsonNode invoke(
@@ -541,6 +561,7 @@ public class WorkTools {
             String operation,
             JsonNode input,
             Consumer<Opened> onOpen,
+            Consumer<Long> onConnection,
             boolean compare) {
         if (!valid(inputs.path(operation), input)) return gap(Gap.UNSUPPORTED);
         try {
@@ -560,8 +581,8 @@ public class WorkTools {
                     var bound = new Read(reader, read.cause(), read.owner());
                     for (var ref : work.references(bound)) {
                         var address = ref.address();
-                        if (address.kind().equals(wanted) && address.member().isEmpty())
-                            held.add(new ItemParts.Located(reader.connectionId(), address, Optional.empty()));
+                        if (address.kind().equals(wanted) && address.partType().isEmpty())
+                            held.add(new ItemParts.Located(reader.connectionId(), address));
                     }
                 }
                 int end = page.offset() + page.limit();
@@ -590,29 +611,63 @@ public class WorkTools {
                             || (token.equals("item:" + id) && reader.connectionId() == root.connectionId()))
                     .findFirst()
                     .orElseThrow(SecurityException::new);
-            var part = input.required("part").asString();
+            onConnection.accept(source.connectionId());
             var declaration = source.kinds().get(kind);
             if (declaration == null) return gap(Gap.REFUSED);
-            if (!declaration.parts().containsKey(part))
-                return unknown("part", declaration.parts().keySet());
-            var member = optional(input, "member");
+            var type = optional(input, "partType").flatMap(PartType::find);
+            if (input.has("partType")
+                    && type.filter(declaration.parts()::containsKey).isEmpty())
+                return unknown(
+                        "partType",
+                        declaration.parts().keySet().stream()
+                                .map(PartType::wire)
+                                .toList());
+            var key = optional(input, "partKey");
             var version = compare ? Optional.<String>empty() : optional(input, "version");
             for (var bound : fixed) {
                 if (!bound.kind().equals(kind)
                         || !bound.item().equals(id)
-                        || !bound.part().equals(part)
-                        || (bound.member().isPresent() && !bound.member().equals(member))) continue;
-                if (bound.version().isEmpty() || (version.isPresent() && !version.equals(bound.version())))
-                    return gap(Gap.REFUSED);
-                version = bound.version();
+                        || !bound.partType().equals(type)
+                        || (bound.partKey().isPresent() && !bound.partKey().equals(key))) continue;
+                if (bound.version().isEmpty()
+                        || (version.isPresent()
+                                && !version.equals(bound.version())
+                                // A change has two ends. The bound version is its head.
+                                && !version.flatMap(ItemParts.Change::of)
+                                        .map(ItemParts.Change::head)
+                                        .equals(bound.version()))) return gap(Gap.REFUSED);
+                if (version.isEmpty()) version = bound.version();
             }
             if (operation.equals("search")) {
                 var text = input.required("text").asString();
-                if (text.isBlank() && (!text.isEmpty() || version.isEmpty())) return gap(Gap.UNSUPPORTED);
+                if (text.isBlank() && (!text.isEmpty() || version.isEmpty() || type.isEmpty() || key.isPresent()))
+                    return gap(Gap.UNSUPPORTED);
             }
             var bound = new Read(source, read.cause(), read.owner());
-            var requested = new Address(kind, id, part, member, version);
-            var prior = compare ? Optional.<WorkReads.Reference>empty() : work.previous(bound, requested);
+            Address requested;
+            try {
+                // The one parser of a reference. A tool call cannot name a member without what it is in.
+                requested = Address.of(
+                        kind,
+                        id,
+                        type.map(PartType::wire).orElse(null),
+                        key.orElse(null),
+                        operation.equals("open") ? optional(input, "field").orElse(null) : null,
+                        operation.equals("open") && input.has("location")
+                                ? JSON.treeToValue(input.path("location"), Location.class)
+                                : null,
+                        version.orElse(null));
+            } catch (IllegalArgumentException | JacksonException invalid) {
+                return gap(Gap.UNSUPPORTED);
+            }
+            boolean picture =
+                    operation.equals("open") && input.path("as").asString("").equals("picture");
+            boolean versions =
+                    operation.equals("open") && input.path("versions").asBoolean(false);
+            if (picture && versions) return gap(Gap.UNSUPPORTED);
+            var prior = compare || picture || versions
+                    ? Optional.<WorkReads.Reference>empty()
+                    : work.previous(bound, requested);
             var address = prior.map(WorkReads.Reference::address).orElse(requested);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             // The grant and the pinned revision also fix a search of its immutable parts, including an empty page.
@@ -637,11 +692,17 @@ public class WorkTools {
                             case Gap reason -> gap(reason);
                         };
                     }
-                    boolean talk =
-                            inSession(source) && source.discussionPart(kind).equals(Optional.of(part));
+                    boolean talk = !picture
+                            && !versions
+                            && inSession(source)
+                            && address.partType().equals(Optional.of(PartType.COMMENT));
                     // Before the part. So an edit between the two reads shows as a change, and never the other way.
                     var said = talk ? said(source, address) : Optional.<ItemParts.Messages>empty();
-                    var opened = prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
+                    var opened = picture
+                            ? work.picture(bound, address)
+                            : versions
+                                    ? work.versions(bound, address)
+                                    : prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
                     var answer = open(source, opened, page.offset(), token, onOpen);
                     if (talk && answer instanceof ObjectNode shown) told(shown, address, said);
                     code(source, address, answer);
@@ -650,7 +711,7 @@ public class WorkTools {
                 case "search" -> {
                     var answer = list(
                             connections,
-                            Matches.local(
+                            local(
                                     source,
                                     work.search(
                                             bound,
@@ -683,7 +744,7 @@ public class WorkTools {
         } catch (ItemParts.AwayException away) {
             // A session asks again. Without this it cannot tell a tool that is down from words that are gone.
             return gap(Gap.UNAVAILABLE).put("away", true);
-        } catch (NumberFormatException invalid) {
+        } catch (IllegalArgumentException invalid) {
             return gap(Gap.UNSUPPORTED);
         }
     }
@@ -698,7 +759,7 @@ public class WorkTools {
      */
     private void code(Authorized source, Address address, JsonNode answer) {
         if (!inSession(source)
-                || !CODE.contains(address.part())
+                || address.partType().filter(CODE::contains).isEmpty()
                 || !(answer instanceof ObjectNode shown)
                 || shown.path("state").asString("").equals("gap")) return;
         shown.put(
@@ -710,7 +771,7 @@ public class WorkTools {
 
     private static Optional<ItemParts.Messages> said(Authorized source, Address address) {
         try {
-            return source.discussion(address);
+            return source.messages(address);
         } catch (ItemParts.AwayException unavailable) {
             return Optional.empty();
         }
@@ -725,16 +786,25 @@ public class WorkTools {
             into.addObject().put("item", address.item()).put("id", UNKNOWN).put("words", "");
             return;
         }
-        var places = new HashSet<String>();
-        address.member().ifPresent(places::add);
-        answer.path("content").forEach(shown -> places.add(shown.path("place").asString("")));
+        var keys = new HashSet<String>();
+        address.partKey().ifPresent(keys::add);
+        answer.path("content").forEach(shown -> keys.add(shown.path("partKey").asString("")));
         for (var message : said.get().messages()) {
             // A comment of a submitted review belongs to its pull request. An event and a comparison name that one.
-            if (places.stream().noneMatch(place -> place.equals(message.id()) || place.startsWith(message.id() + ":")))
-                continue;
+            if (!keys.contains(message.id())) continue;
             var one = Told.of(message, null);
             into.addObject().put("item", one.item()).put("id", one.id()).put("words", one.words());
         }
+    }
+
+    private static Matches local(Authorized source, ItemParts.Candidates found) {
+        return new Matches(
+                found.items().stream()
+                        .map(address -> new ItemParts.Located(source.connectionId(), address))
+                        .toList(),
+                found.gap(),
+                found.next(),
+                found.completeAt());
     }
 
     private JsonNode find(Map<Long, Authorized> connections, JsonNode input, Page page) {
@@ -753,7 +823,7 @@ public class WorkTools {
         if (candidates.stream().anyMatch(reader -> !reader.provider().equals(first.provider())))
             return gap(Gap.UNSUPPORTED);
         var matches = candidates.size() == 1
-                ? Matches.local(first, first.find(query))
+                ? local(first, first.find(query))
                 : work.find(
                         first.workspaceId(),
                         first.provider(),
@@ -800,6 +870,33 @@ public class WorkTools {
             Optional<Gap> gap,
             int offset,
             Function<PersonIdentity, Optional<String>> accounts) {
+        if (offset == 0) {
+            if (!value.fields().isEmpty()) answer.set("fields", JSON.valueToTree(new TreeMap<>(value.fields())));
+            if (!value.people().isEmpty()) {
+                var people = answer.putArray("people");
+                for (var person : value.people()) {
+                    var entry = people.addObject().put("role", person.role());
+                    identity(accounts, person.identity(), person.name(), entry);
+                }
+            }
+            if (!value.counts().isEmpty()) {
+                var counts = answer.putObject("counts");
+                value.counts().entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey(Comparator.comparing(PartType::wire)))
+                        .forEach(count -> counts.put(count.getKey().wire(), count.getValue()));
+            }
+            // Absent means that the versions were not asked for. An empty list means that there are none.
+            value.versions().ifPresent(saved -> {
+                var versions = answer.putArray("versions");
+                for (var version : saved) {
+                    var entry = versions.addObject().put("id", version.id());
+                    if (version.time() != null) entry.put("time", version.time().toString());
+                    if (version.name() != null) entry.put("name", version.name());
+                    var author = version.author();
+                    if (author != null) identity(accounts, author, null, entry.putObject("author"));
+                }
+            });
+        }
         var content = answer.putArray("content");
         int position = 0;
         int remaining = 32 * 1024;
@@ -814,12 +911,26 @@ public class WorkTools {
                         return answer.put("cursor", Integer.toString(position)).put("gap", "incomplete");
                     }
                     var entry = content.addObject()
-                            .put("place", part.place())
-                            .put("placeName", part.placeName(answer.path("part").asString("")))
-                            .put("kind", lower(part.kind()))
+                            .put("partType", part.partType().wire())
+                            .put("partKey", part.partKey())
+                            .put("version", part.version())
+                            .put("format", lower(part.format()))
                             .put("content", text.substring(start, end));
-                    var byline = part.byline();
-                    if (byline != null) byline(accounts, byline, entry.putObject("byline"));
+                    // What the provider says about the part comes with its first passage.
+                    if (start == 0) {
+                        if (!part.fields().isEmpty())
+                            entry.set("fields", JSON.valueToTree(new TreeMap<>(part.fields())));
+                        var by = part.by();
+                        // The contract of a read has no writer without a time.
+                        if (by != null && by.time() != null) {
+                            var writer = entry.putObject("writer");
+                            identity(accounts, by.writer(), by.name(), writer);
+                            writer.put("time", by.time().toString());
+                        }
+                        if (part.parent() != null) entry.set("parent", JSON.valueToTree(part.parent()));
+                        if (part.about() != null) entry.set("about", JSON.valueToTree(part.about()));
+                        if (part.aboutNow() != null) entry.set("aboutNow", JSON.valueToTree(part.aboutNow()));
+                    }
                     remaining -= end - start;
                 }
                 start = end;
@@ -836,15 +947,15 @@ public class WorkTools {
         return answer;
     }
 
-    private static void byline(Function<PersonIdentity, Optional<String>> accounts, Byline byline, ObjectNode entry) {
-        var writer = byline.writer();
-        entry.put("serverId", Long.toString(writer.serverId()))
-                .put("subject", writer.subject())
-                .put("time", byline.time().toString())
-                .put("version", byline.version());
-        if (writer.teamId() != null) entry.put("teamId", writer.teamId());
-        if (byline.name() != null) entry.put("name", byline.name());
-        accounts.apply(writer).ifPresent(account -> entry.put("accountId", account));
+    private static void identity(
+            Function<PersonIdentity, Optional<String>> accounts,
+            PersonIdentity actor,
+            @Nullable String name,
+            ObjectNode entry) {
+        entry.put("serverId", Long.toString(actor.serverId())).put("subject", actor.subject());
+        if (actor.teamId() != null) entry.put("teamId", actor.teamId());
+        if (name != null) entry.put("name", name);
+        accounts.apply(actor).ifPresent(account -> entry.put("accountId", account));
     }
 
     private ObjectNode list(Map<Long, Authorized> connections, Matches matches) {
@@ -861,12 +972,9 @@ public class WorkTools {
             batches.computeIfAbsent(source, _ -> new HashMap<>())
                     .computeIfAbsent(match.address(), _ -> new ArrayList<>())
                     .add(item);
-            match.place()
-                    .ifPresent(place -> item.put("place", place)
-                            .put(
-                                    "placeName",
-                                    match.address().part().replace('_', ' ').replace('-', ' ')));
-            if (!match.sourcePlaces().isEmpty()) item.set("sourcePlaces", JSON.valueToTree(match.sourcePlaces()));
+            // For a relation: the parts of the item that state it, and what the provider says about it.
+            if (!match.from().isEmpty()) item.set("from", JSON.valueToTree(match.from()));
+            if (!match.fields().isEmpty()) item.set("fields", JSON.valueToTree(new TreeMap<>(match.fields())));
             items.add(item);
         }
         batches.forEach(this::names);
@@ -938,14 +1046,19 @@ public class WorkTools {
         var result = JSON.createObjectNode()
                 .put("item", reference(reader, address.item()))
                 .put("kind", address.kind())
-                .put("part", address.part())
                 .put("common", type.common())
                 .put("instructions", type.instructions())
                 .put("filterHelp", type.filterHelp());
-        result.set("parts", JSON.valueToTree(new TreeMap<>(type.parts())));
+        var types = result.putObject("partTypes");
+        type.parts().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.comparing(PartType::wire)))
+                .forEach(part -> types.put(part.getKey().wire(), part.getValue().help()));
         result.set("relations", JSON.valueToTree(relations(type)));
+        address.partType().ifPresent(v -> result.put("partType", v.wire()));
+        address.partKey().ifPresent(v -> result.put("partKey", v));
+        address.field().ifPresent(v -> result.put("field", v));
+        address.location().ifPresent(v -> result.set("location", JSON.valueToTree(v)));
         address.version().ifPresent(v -> result.put("version", v));
-        address.member().ifPresent(v -> result.put("member", v));
         return result;
     }
 
@@ -977,24 +1090,43 @@ public class WorkTools {
                 .set("valid", JSON.valueToTree(names.stream().sorted().toList()));
     }
 
+    /** The inputs are strings, booleans, numbers and one level of objects, as the schema of the runtime says. */
     private static boolean valid(JsonNode schema, JsonNode input) {
         if (!schema.isObject() || !input.isObject()) return false;
-        for (var field : schema.required("required")) if (!input.has(field.asString())) return false;
+        for (var field : schema.path("required")) if (!input.has(field.asString())) return false;
         var fields = schema.required("properties");
         for (var entry : input.properties()) {
             var rule = fields.get(entry.getKey());
             if (rule == null) return false;
             var value = entry.getValue();
-            if (rule.required("type").asString().equals("boolean")) {
-                if (!value.isBoolean()) return false;
-            } else {
-                if (!value.isString()) return false;
-                var text = value.asString();
-                if (text.codePointCount(0, text.length())
-                                > rule.required("maxLength").asInt()
-                        || (rule.has("minLength") && text.isBlank())) return false;
+            switch (rule.path("type").asString("string")) {
+                case "boolean" -> {
+                    if (!value.isBoolean()) return false;
+                }
+                case "integer" -> {
+                    if (!value.isIntegralNumber() || !value.canConvertToInt()) return false;
+                }
+                case "number" -> {
+                    if (!value.isNumber()) return false;
+                }
+                case "object" -> {
+                    if (!valid(rule, value)) return false;
+                }
+                default -> {
+                    if (!value.isString()) return false;
+                    var text = value.asString();
+                    if (text.codePointCount(0, text.length())
+                                    > rule.path("maxLength").asInt(1024)
+                            || (rule.has("minLength") && text.isBlank())
+                            || (rule.has("enum") && !contains(rule.required("enum"), text))) return false;
+                }
             }
         }
         return true;
+    }
+
+    private static boolean contains(JsonNode values, String text) {
+        for (var value : values) if (text.equals(value.asString())) return true;
+        return false;
     }
 }

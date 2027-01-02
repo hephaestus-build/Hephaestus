@@ -309,8 +309,8 @@ class ProductionSchemaContractIntegrationTest {
         assertColumnExists("integration_server", "type");
         assertIndexExists("idx_slack_thread_participants");
         assertIndexExists("idx_slack_message_ingest");
-        assertConstraintExists("ck_feedback_copy_fence");
-        assertConstraintExists("ck_feedback_withheld");
+        assertConstraintExists("ck_send_intent_state");
+        assertConstraintExists("ck_send_intent_receipt");
     }
 
     @Test

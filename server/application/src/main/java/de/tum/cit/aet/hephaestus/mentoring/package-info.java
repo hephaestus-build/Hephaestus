@@ -45,6 +45,7 @@
             "context::sync",
             "context::text",
             "learning::contract",
+            "learning::entries",
             "organizations::authority-spi",
             "organizations::authorization",
             "organizations::context",

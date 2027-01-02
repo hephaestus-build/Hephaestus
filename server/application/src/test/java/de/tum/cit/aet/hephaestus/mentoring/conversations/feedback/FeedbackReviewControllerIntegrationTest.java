@@ -84,7 +84,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         var member = data.member(ws);
         String token = "mock-jwt-member-" + member.getId();
-        for (String path : List.of(route, route + "/locations", route + "/reasons", route + "/" + id)) {
+        for (String path : List.of(route, route + "/destinations", route + "/reasons", route + "/" + id)) {
             get(path, token).expectStatus().isForbidden();
         }
         for (String role : List.of("ADMIN", "MEMBER")) {
@@ -110,7 +110,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         var first = post(data.onOtherWork(scenario), at);
         post(data.onOtherWork(scenario), at.plusSeconds(5));
         post(data.onOtherWork(scenario), at.plusSeconds(10));
-        var filter = "?from=" + at + "&to=" + at.plusSeconds(10) + "&state=DELIVERED&location=GITHUB";
+        var filter = "?from=" + at + "&to=" + at.plusSeconds(10) + "&state=DELIVERED&tool=GITHUB";
         get(route + filter + "&size=1&page=1", owner)
                 .expectStatus()
                 .isOk()
@@ -121,14 +121,14 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(first.toString())
                 .jsonPath("$.content[0].bodyPreview")
                 .isEmpty();
-        get(route + "/locations" + filter, owner)
+        get(route + "/destinations" + filter, owner)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$[0].count")
                 .isEqualTo(2);
         for (String query : List.of(
-                "location=GITLAB",
+                "tool=GITLAB",
                 "destination=CONVERSATION",
                 "partlyDelivered=true",
                 "state=WITHHELD",
@@ -155,9 +155,9 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
         long ws = scenario.workspace().getId();
         jdbc.update("""
-            INSERT INTO feedback_response (id,workspace_id,feedback_id,resolution,comment,admins_may_read,created_at)
-            VALUES (?, ?, ?, 'DISAGREE', 'This response stays private.', false, clock_timestamp())
-            """, UUID.randomUUID(), ws, id);
+            INSERT INTO feedback_response (id,workspace_id,account_id,finding_version_id,resolution,comment,admins_may_read,created_at)
+            VALUES (?, ?, ?, ?, 'DISAGREE', 'This response stays private.', false, clock_timestamp())
+            """, UUID.randomUUID(), ws, scenario.account().getId(), id);
         var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
         data.commentAt(personal, at);
         get(route, owner)

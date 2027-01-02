@@ -25,12 +25,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectMessageP
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
@@ -63,7 +63,7 @@ import tools.jackson.databind.ObjectMapper;
 class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Authority, ItemReads.Grants {
     private static final Receiver RECEIVER = new Receiver(1, 2);
     private static final Principal OWNER = new Principal(1, 2, 3, "notebook", "book", "bot");
-    private static final Finding FINDING = new Finding("check1", "finding1", new ProviderVersion("v1"));
+    private static final Finding FINDING = new Finding("finding1", new ProviderVersion("v1"));
     private static final Integration.State SEEN =
             new Integration.State(new ProviderVersion("v1"), "team", "latest", "open");
     private static final Location COMMENT = new Location("comment", "paragraph");
@@ -371,12 +371,13 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldFollowTheCommentThroughObjectionCorrectionAndLossOfAccess() {
         open();
         var links = new PartReads<>(provider.integration(), this, "read", mock());
-        var target = new ItemContent.Target(
-                new ItemParts.Address("note", "7", "body", Optional.empty(), Optional.of("v1")),
-                Optional.of("paragraph"));
+        var target = ItemParts.Address.item("note", "7")
+                .at("v1")
+                .part(PartType.TEXT, "text")
+                .at(de.tum.cit.aet.hephaestus.context.connections.integrations.Location.text("words"));
         var url = links.link(target).orElseThrow();
         assertThat(links.resolve(url)).contains(target);
-        assertThat(links.resolve(URI.create("https://elsewhere.example/7?v1#paragraph")))
+        assertThat(links.resolve(URI.create("https://elsewhere.example/7?v1#words")))
                 .isEmpty();
         assertThat(links.resolve(URI.create("https://notes.example/7?v1#gone"))).isEmpty();
         assertThat(route("opened").effect()).isEqualTo(EventRouter.Effect.REVIEW);

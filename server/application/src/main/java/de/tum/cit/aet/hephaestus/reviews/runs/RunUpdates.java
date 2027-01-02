@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Set;
@@ -28,6 +29,7 @@ class RunUpdates {
     private final RunReaders readers;
     private final ReviewRunRepository runs;
     private final ReviewTargetRepository targets;
+    private final ReviewWorkflows workflows;
     private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
 
     record Change(long workspaceId, UUID run) {}
@@ -49,9 +51,13 @@ class RunUpdates {
         return transactions.writeOfWorkspace(ws, () -> {
             var review = readers.require(reader, run);
             var row = runs.findByWorkspaceIdAndRunId(ws, run).orElseThrow();
-            long closed = targets.findByWorkspaceIdAndReviewIdOrderById(ws, review.getId()).stream()
-                    .filter(t -> run.equals(t.getRunId()) && t.getClosedAt() != null)
-                    .count();
+            long closed = review.getKind() == ReviewKind.TRIAL
+                    ? targets.findByWorkspaceIdAndReviewIdOrderById(ws, review.getId()).stream()
+                            .filter(t -> run.equals(t.getRunId()) && t.getClosedAt() != null)
+                            .count()
+                    : workflows.of(ws, review.getId()).stream()
+                            .filter(workflow -> workflow.state() != ReviewWorkflowState.OPEN)
+                            .count();
             return new Cursor(
                     row.getLastPosition(),
                     closed,

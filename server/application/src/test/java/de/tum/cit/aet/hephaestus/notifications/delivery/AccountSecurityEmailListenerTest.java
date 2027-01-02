@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Address;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -32,7 +32,7 @@ class AccountSecurityEmailListenerTest extends BaseUnitTest {
     void shouldExpireAtTwentyFourHoursWithoutReadingContact() {
         assertThat(listener.prepare(new AccountSecurityChangedEvent(
                         42L, AccountSecurityChangedEvent.Kind.IDENTITY_LINKED, NOW.minusSeconds(86400))))
-                .isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
         verifyNoInteractions(contacts, renderer);
     }
 
@@ -42,7 +42,7 @@ class AccountSecurityEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(
                         new AccountSecurityChangedEvent(42L, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, NOW)))
-                .isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+                .isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @Test

@@ -19,7 +19,6 @@ public final class PracticeChangeRefusedException extends RuntimeException {
         NOT_PUBLISHED,
         /** A draft practice comes into use with its newest version only. */
         NOT_THE_NEWEST_DRAFT,
-        MIXED_NOT_CONFIRMED,
         INCOMPATIBLE_WORKFLOW,
         /** Another practice in use has the same check of the same package, and a review runs each check once. */
         CHECK_IN_USE,

@@ -31,7 +31,6 @@ learning/version/FolderWorkflow.java | Learning. Move with the removal of the ol
 learning/version/PracticeDefinitionOptionsService.java | Learning. Move with the removal of the old practices.
 learning/version/PracticeReadSource.java | Learning. Move with the removal of the old practices.
 learning/version/PracticeReads.java | Learning. Move with the removal of the old practices.
-learning/version/PracticeReviewDigest.java | Learning. Move with the removal of the old practices.
 learning/version/PracticeWorkflowKind.java | Learning. Move with the removal of the old practices.
 learning/version/ReviewLimit.java | Learning. Move with the removal of the old practices.
 learning/version/ReviewOn.java | Learning. Move with the removal of the old practices.

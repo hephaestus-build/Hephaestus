@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchSkipReason;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -51,7 +50,6 @@ public class ReviewBatchSubmitter {
                     .kind(ReviewKind.ITEM)
                     .origin(ReviewBatchOrigins.origin(batch))
                     .batchId(batch.getId())
-                    .practiceIds(List.of())
                     .build());
         } catch (ReviewRequestRejected refusal) {
             return switch (refusal.reason()) {

@@ -24,7 +24,7 @@ import type {
 	Span,
 } from "#src/reviews/workflows/contract/kit.ts";
 import { readSchemas, type ReadName } from "#src/reviews/workflows/contract/work.ts";
-import type { CheckForm } from "./checks.ts";
+import type { CheckForm, Evidence } from "./checks.ts";
 import { decision } from "./decision.ts";
 
 // A workflow can bound its own agent. The runtime sets no bound.
@@ -134,7 +134,7 @@ const span = ({ source, revision, from, to }: Span) => ({ source, revision, from
 export function selectPages(
 	reads: Read[],
 	selection: { receipt: string; pages: { id: string; from: number; to: number }[] },
-): Read {
+): Read & { cut?: boolean } {
 	const full = reads.find((r) => r.receipt.id === selection.receipt);
 	if (!full) {
 		throw new WorkflowError("UNAVAILABLE");
@@ -155,7 +155,15 @@ export function selectPages(
 		return { ...page, from, to, text: lines(page.text), plain: lines(page.plain) };
 	});
 	const image = imageOf(full);
-	return { receipt: full.receipt, pages, ...(image ? { image } : {}) };
+	const cut = pages.some((page) => !full.pages.includes(page));
+	const facts = factsOf(full);
+	return {
+		receipt: full.receipt,
+		pages,
+		...(image ? { image } : {}),
+		...(cut ? { cut } : {}),
+		...(facts ? { facts } : {}),
+	};
 }
 const opened = readResult("open");
 function imageOf(read: Read) {
@@ -168,6 +176,29 @@ function imageOf(read: Read) {
 	const result = opened.safeParse(read.result);
 	return result.success && result.data.state === "opened" ? result.data.image : undefined;
 }
+/**
+ * What the tool says about the item itself, and how to read more of it. An open of a part repeats it, so only the open
+ * of the item gives it.
+ */
+export function factsOf(read: Evidence): Evidence["facts"] {
+	if (read.facts !== undefined || !("result" in read) || read.receipt.query.op !== "open") {
+		return read.facts;
+	}
+	const { data } = opened.safeParse(read.result);
+	if (data?.state !== "opened" || data.partType !== undefined) {
+		return;
+	}
+	const { common, title, fields, people, counts, item, partTypes } = data;
+	return {
+		kind: common,
+		title,
+		...fields,
+		people: people?.map(({ role, name }) => ({ role, name })),
+		counts,
+		item,
+		partTypes: Object.keys(partTypes),
+	};
+}
 // A diff can contain file line numbers that differ from the coordinates of the pinned evidence.
 export function numbered(read: Read) {
 	const image = imageOf(read);
@@ -176,15 +207,32 @@ export function numbered(read: Read) {
 		...(image ? { image } : {}),
 		receipt: read.receipt,
 		pages: read.pages.map(
-			({ text, plain, byline, id, path, receipt, source, revision, from, to }) => ({
+			({
+				text,
+				plain,
+				writer,
 				id,
 				path,
+				partType,
+				partKey,
+				version,
 				receipt,
 				source,
 				revision,
 				from,
 				to,
-				...(byline ? { byline: attribution(byline) } : {}),
+			}) => ({
+				id,
+				path,
+				partType,
+				partKey,
+				version,
+				receipt,
+				source,
+				revision,
+				from,
+				to,
+				...(writer ? { writer: attribution(writer) } : {}),
 				lines: text.split(/\r?\n/u).map((line, i) => [from + i, line]),
 				...(plain !== text && plain !== "" ? { marked: plain } : {}),
 			}),
@@ -488,14 +536,14 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 			({ receipt }) =>
 				(receipt.query.op === "open" ||
 					(receipt.query.op === "follow" &&
-						receipt.query.part === "description" &&
+						receipt.query.partType === undefined &&
 						receipt.query.relation === "closes" &&
 						receipt.query.incoming !== true)) &&
 				(receipt.status === "complete" ||
 					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
-				["description", "commits", "change", "closes"].includes(receipt.scope),
+				["text", "commit", "changed_file", "closes"].includes(receipt.scope),
 		) &&
-		(target.practice.required.includes("change") ||
+		(target.practice.required.includes("changed_file") ||
 			target.practice.key === "describe-what-and-why") &&
 		target.practice.required.every((scope) =>
 			initial.some(({ receipt }) => receipt.scope === scope),

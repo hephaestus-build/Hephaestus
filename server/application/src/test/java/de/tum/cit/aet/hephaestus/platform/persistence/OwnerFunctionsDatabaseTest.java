@@ -38,23 +38,31 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
  * The owner functions reach every person's rows while row-level security hides them from the application role. The
- * seeded database turns row-level security on, with no policy, for the kept places of deleted copies and the account
- * exports: the application role then reads none of their rows, as under a policy for another owner. Each test calls one
- * function as the application role on its own copy and reads the outcome as the owner.
+ * seeded database turns row-level security on, with no policy, for the account exports: the application role then reads
+ * none of their rows, as under a policy for another owner. Each test calls one function as the application role on its
+ * own copy and reads the outcome as the owner.
  */
 @Tag("database")
 class OwnerFunctionsDatabaseTest {
     /**
-     * Ada (11) and Bo (12, unclaimed) both have a kept place of a deleted copy in workspace 1, and Bo has one in
-     * workspace 2. Each has a ready export past its expiry, and Ada has one that is still valid.
+     * A published Mentoring Plan in each workspace names Bo (12, unclaimed) in every role, and the one in workspace 1
+     * also names Ada (11) as one of its people. Each has a ready export past its expiry, and Ada has one that is still
+     * valid.
      */
     private static final String SEED = """
             BEGIN;
             INSERT INTO account (id, display_name, status) VALUES (11, 'Ada', 'ACTIVE'), (12, 'Bo', 'UNCLAIMED'), (13, 'Cal', 'ACTIVE');
-            INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
-            VALUES (1, gen_random_uuid(), 'ada-1', now(), 11),
-                   (1, gen_random_uuid(), 'bo-1', now(), 12),
-                   (2, gen_random_uuid(), 'bo-2', now(), 12);
+            INSERT INTO mentoring_plan (id, workspace_id, draft, revision, audience, created_at, updated_at)
+            SELECT CAST('00000000-0000-0000-0000-00000000900' || w AS uuid), w, '{}', 1, 'NAMED_PEOPLE', now(), now()
+            FROM generate_series(1, 2) w;
+            INSERT INTO mentoring_plan_version (plan_id, number, workspace_id, document, published_at)
+            SELECT id, 1, workspace_id, '{}', now() FROM mentoring_plan;
+            UPDATE mentoring_plan SET published_version = 1;
+            INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+            SELECT id, role, 12, workspace_id, now()
+            FROM mentoring_plan, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
+            INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+            SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM mentoring_plan WHERE workspace_id = 1;
             COMMIT;
             BEGIN;
             -- A ready export is inserted only under its owner's export fence, as the export worker publishes it.
@@ -65,9 +73,14 @@ class OwnerFunctionsDatabaseTest {
                    (22, 12, 'READY', now() - interval '1 hour', '\\x01'),
                    (23, 11, 'READY', now() + interval '1 hour', '\\x01');
             COMMIT;
-            ALTER TABLE feedback_copy_location ENABLE ROW LEVEL SECURITY;
             ALTER TABLE account_export ENABLE ROW LEVEL SECURITY;
             """;
+
+    /** The people that the seeded plans name: the account, its workspace and its roles. */
+    private static final String ADA = "11 in 1: AUDIENCE";
+
+    private static final String BO_1 = "12 in 1: AUDIENCE,CONTACT,PUBLISHER";
+    private static final String BO_2 = "12 in 2: AUDIENCE,CONTACT,PUBLISHER";
 
     private static final TestDatabase SEEDED = seed();
 
@@ -90,14 +103,13 @@ class OwnerFunctionsDatabaseTest {
     void shouldPurgeTheRowsOfEveryOwnerInTheWorkspaceOnly() throws Exception {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_purge", SEEDED);
 
-        namedInPlans(database);
         changedByAda(database);
 
         sweepAsApplication(database, RowSweepRule.WORKSPACE_PURGE, 1, null);
 
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             JdbcTemplate owner = jdbc(connection);
-            assertThat(places(owner)).containsExactly("bo-2 of 12");
+            assertThat(named(owner)).containsExactly(BO_2);
             for (String table : List.of(
                     "mentoring_plan",
                     "mentoring_plan_version",
@@ -107,28 +119,6 @@ class OwnerFunctionsDatabaseTest {
                         .as(table)
                         .containsExactly(2L);
             }
-        }
-    }
-
-    /**
-     * A published plan in each workspace. Each names Bo in every role, and the one in the first workspace also names Ada
-     * as one of its people.
-     */
-    private static void namedInPlans(TestDatabase database) throws SQLException {
-        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
-            jdbc(connection).execute("""
-                    INSERT INTO mentoring_plan (id, workspace_id, draft, revision, audience, created_at, updated_at)
-                    SELECT CAST('00000000-0000-0000-0000-00000000900' || w AS uuid), w, '{}', 1, 'NAMED_PEOPLE', now(), now()
-                    FROM generate_series(1, 2) w;
-                    INSERT INTO mentoring_plan_version (plan_id, number, workspace_id, document, published_at)
-                    SELECT id, 1, workspace_id, '{}', now() FROM mentoring_plan;
-                    UPDATE mentoring_plan SET published_version = 1;
-                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
-                    SELECT id, role, 12, workspace_id, now()
-                    FROM mentoring_plan, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
-                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
-                    SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM mentoring_plan WHERE workspace_id = 1;
-                    """);
         }
     }
 
@@ -163,15 +153,10 @@ class OwnerFunctionsDatabaseTest {
     void shouldMoveTheRowsOfTheAbsorbedAccountToTheClaimingAccount() throws Exception {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_absorb", SEEDED);
 
-        namedInPlans(database);
-
         sweepAsApplication(database, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             JdbcTemplate owner = jdbc(connection);
-            assertThat(places(owner))
-                    .as("the kept places of deleted copies follow their account in every workspace")
-                    .containsExactly("ada-1 of 11", "bo-1 of 11", "bo-2 of 11");
             assertThat(owner.query(
                             "SELECT workspace_id, role, account_id FROM mentoring_plan_person ORDER BY 1, 2",
                             (rs, row) -> rs.getLong(1) + " " + rs.getString(2) + " " + rs.getLong(3)))
@@ -188,33 +173,37 @@ class OwnerFunctionsDatabaseTest {
 
     /** Two features added rows to the same rules, each with its own replacement of the whole function. */
     @Test
-    void shouldSweepTheKeptPlacesOfDeletedCopiesAndTheCapturedWorkByTheSameRules() throws Exception {
+    void shouldSweepThePeopleOfPlansAndTheCapturedWorkByTheSameRules() throws Exception {
         TestDatabase purged = TestDatabaseCleanup.copyDatabase("sweep_joined_purge", SEEDED);
         seedCaptures(purged);
 
         sweepAsApplication(purged, RowSweepRule.WORKSPACE_PURGE, 1, null);
 
-        assertThat(keptPlacesAndCaptures(purged))
+        assertThat(capturesAndNamed(purged))
                 .as("the purge takes both from its workspace and neither from another")
-                .containsExactly("work 904 of 12", "bo-2 of 12");
+                .containsExactly("work 904 of 12", BO_2);
 
         TestDatabase absorbed = TestDatabaseCleanup.copyDatabase("sweep_joined_absorb", SEEDED);
         seedCaptures(absorbed);
 
         sweepAsApplication(absorbed, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
-        assertThat(keptPlacesAndCaptures(absorbed))
-                .as("the kept places follow the claimed account, and the sweep moves no captured work")
-                .containsExactly("work 903 of 11", "work 904 of 12", "ada-1 of 11", "bo-1 of 11", "bo-2 of 11");
+        assertThat(capturesAndNamed(absorbed))
+                .as("the plans name the claiming account, and the sweep moves no captured work")
+                .containsExactly(
+                        "work 903 of 11",
+                        "work 904 of 12",
+                        "11 in 1: AUDIENCE,CONTACT,PUBLISHER",
+                        "11 in 2: AUDIENCE,CONTACT,PUBLISHER");
 
         TestDatabase expired = TestDatabaseCleanup.copyDatabase("sweep_joined_expiry", SEEDED);
         seedCaptures(expired);
 
         sweepAsApplication(expired, "SELECT public.person_row_sweep('EXPIRED_CAPTURES', NULL, NULL, now())");
 
-        assertThat(keptPlacesAndCaptures(expired))
-                .as("the expiry of captured work takes no kept place")
-                .containsExactly("work 903 of 11", "ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+        assertThat(capturesAndNamed(expired))
+                .as("the expiry of captured work takes no person of a plan")
+                .containsExactly("work 903 of 11", ADA, BO_1, BO_2);
     }
 
     /** One captured work in each workspace; the one in the second is past its expiry. */
@@ -226,14 +215,14 @@ class OwnerFunctionsDatabaseTest {
         }
     }
 
-    private static List<String> keptPlacesAndCaptures(TestDatabase database) throws SQLException {
+    private static List<String> capturesAndNamed(TestDatabase database) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             JdbcTemplate owner = jdbc(connection);
             var rows = new ArrayList<>(owner.queryForList(
                     "SELECT 'work ' || w.id || ' of ' || v.account_id FROM captured_work w"
                             + " JOIN captured_version v ON v.work_id = w.id ORDER BY w.id",
                     String.class));
-            rows.addAll(places(owner));
+            rows.addAll(named(owner));
             return rows;
         }
     }
@@ -258,13 +247,12 @@ class OwnerFunctionsDatabaseTest {
                     owner.execute("SELECT setval(pg_get_serial_sequence('workspace', 'id'), 100)");
                     space = PersonalSpaceFixtures.insert(owner, 13);
                     owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", space);
-                    insertPlace(owner, space, "cal", 13);
                     insertCase(owner, 901, 13, space, 1);
                     insertCase(owner, 902, 11, 1, 1);
                 }
                 sweepAsApplication(database, rule, space, null);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
-                    assertThat(places(jdbc(connection))).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+                    assertThat(named(jdbc(connection))).containsExactly(ADA, BO_1, BO_2);
                     assertThat(jdbc(connection).queryForList("SELECT id FROM captured_work ORDER BY id", Long.class))
                             .as("the captured work goes with its workspace alone")
                             .containsExactly(902L);
@@ -357,8 +345,6 @@ class OwnerFunctionsDatabaseTest {
                                                     + " FROM review_feedback ORDER BY review_id",
                                             String.class))
                             .containsExactly("1 11 FEEDBACK", "2 11 SILENT NEWER_REVIEW", "3 11 OPEN");
-                    // It also takes every kept place of the absorbed one.
-                    assertThat(places(jdbc(connection))).containsExactly("ada-1 of 11", "bo-1 of 11", "bo-2 of 11");
                 }
             }
         }
@@ -378,7 +364,7 @@ class OwnerFunctionsDatabaseTest {
             }
         }
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
-            assertThat(places(jdbc(connection))).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+            assertThat(named(jdbc(connection))).containsExactly(ADA, BO_1, BO_2);
         }
     }
 
@@ -418,7 +404,7 @@ class OwnerFunctionsDatabaseTest {
             assertRefused(() -> sweep(app, RowSweepRule.ACCOUNT_ABSORB, 12L, 13L));
         }
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
-            assertThat(places(jdbc(connection))).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+            assertThat(named(jdbc(connection))).containsExactly(ADA, BO_1, BO_2);
         }
     }
 
@@ -436,7 +422,7 @@ class OwnerFunctionsDatabaseTest {
                     VALUES (3, 'me--aaaaaaaaaaaaaaac', 'USER', 'Personal space', 'me--aaaaaaaaaaaaaaac', 'ACTIVE',
                         'PERSONAL', 13);
                     """);
-            insertPlace(jdbc(owner), 3, "cal", 13);
+            insertCase(jdbc(owner), 905, 13, 3, 1);
         }
         try (Connection connection = connect(PostgreSQLTestContainer.asApplication(database))) {
             var app = jdbc(connection);
@@ -461,7 +447,9 @@ class OwnerFunctionsDatabaseTest {
             connection.commit();
         }
         try (Connection owner = connect(PostgreSQLTestContainer.asOwner(database))) {
-            assertThat(places(jdbc(owner))).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+            assertThat(jdbc(owner).queryForList("SELECT id FROM captured_work", Long.class))
+                    .isEmpty();
+            assertThat(named(jdbc(owner))).containsExactly(ADA, BO_1, BO_2);
         }
     }
 
@@ -489,7 +477,7 @@ class OwnerFunctionsDatabaseTest {
             assertThat(sweep(app, RowSweepRule.WORKSPACE_PURGE, 1L, null)).isPositive();
             appConnection.commit();
 
-            assertThat(places(owner)).containsExactly("bo-2 of 12");
+            assertThat(named(owner)).containsExactly(BO_2);
         }
     }
 
@@ -543,7 +531,7 @@ class OwnerFunctionsDatabaseTest {
                 ownerConnection.commit();
                 claim.get(10, TimeUnit.SECONDS);
             }
-            assertThat(places(owner)).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+            assertThat(named(owner)).containsExactly(ADA, BO_1, BO_2);
         }
     }
 
@@ -644,19 +632,11 @@ class OwnerFunctionsDatabaseTest {
         }
     }
 
-    private static void insertPlace(JdbcTemplate owner, long workspace, String locator, long account) {
-        owner.update(
-                "INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)"
-                        + " VALUES (?, gen_random_uuid(), ?, now(), ?)",
-                workspace,
-                locator,
-                account);
-    }
-
-    /** The kept places of deleted copies, each with the account that it belongs to. */
-    private static List<@Nullable String> places(JdbcTemplate owner) {
+    /** The people that the plans name: each account in each workspace, with its roles. */
+    private static List<@Nullable String> named(JdbcTemplate owner) {
         return owner.queryForList(
-                "SELECT locator || ' of ' || person_account_id FROM feedback_copy_location ORDER BY locator",
+                "SELECT account_id || ' in ' || workspace_id || ': ' || string_agg(role, ',' ORDER BY role)"
+                        + " FROM mentoring_plan_person GROUP BY account_id, workspace_id ORDER BY account_id, workspace_id",
                 String.class);
     }
 
@@ -706,7 +686,7 @@ class OwnerFunctionsDatabaseTest {
                     .hasMessageContaining("two different accounts");
         }
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(SEEDED))) {
-            assertThat(places(jdbc(connection))).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+            assertThat(named(jdbc(connection))).containsExactly(ADA, BO_1, BO_2);
         }
     }
 
@@ -724,7 +704,7 @@ class OwnerFunctionsDatabaseTest {
                     .hasMessageContaining("only an unclaimed account is absorbed");
         }
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(SEEDED))) {
-            assertThat(places(jdbc(connection))).containsExactly("ada-1 of 11", "bo-1 of 12", "bo-2 of 12");
+            assertThat(named(jdbc(connection))).containsExactly(ADA, BO_1, BO_2);
         }
     }
 

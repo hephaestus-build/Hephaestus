@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Place;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.EvidenceCoverage.Opened;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
 import java.util.HashMap;
@@ -29,11 +28,13 @@ record ResultProof(EvidenceCoverage coverage) {
             var listed = listed();
             var all = listed.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
             var known = coverage.listed().stream()
-                    .map(one -> new Place(one.part(), one.member(), one.version()))
+                    .map(one -> new Place(one.partType(), one.partKey(), one.version()))
                     .collect(Collectors.toSet());
             for (var check : result.path("checks")) {
-                if (!exists(check.path("subject"), known) || !quotes(check) || !searched(check))
-                    return Optional.empty();
+                if (!exists(check.path("subject"), known)
+                        || !quotes(check)
+                        || (check.has("requirement") && !coverage.quote(check.path("requirement")))
+                        || !searched(check)) return Optional.empty();
             }
             for (var finding : result.path("findings")) {
                 if (!exists(finding.path("subject"), known) || !quotes(finding) || !searched(finding))
@@ -44,17 +45,25 @@ record ResultProof(EvidenceCoverage coverage) {
                     if (left.has("subject") && !exists(left.path("subject"), known)) return Optional.empty();
             }
             return Optional.of(new VerifiedResult(
-                    coverage.cited(), addresses(known), makers(known), listed, read(listed, all), digests(known)));
+                    coverage.connection(),
+                    coverage.cited(),
+                    addresses(known),
+                    coverage.searched(),
+                    makers(known),
+                    coverage.people(),
+                    listed,
+                    read(listed, all),
+                    digests(known)));
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
     }
 
     private boolean exists(JsonNode subject, Set<Place> known) {
-        if (!subject.has("part") && !subject.has("partKey"))
+        if (!subject.has("partType") && !subject.has("partKey"))
             return coverage.pin().path("revision").equals(subject.path("version"));
         return known.contains(new Place(
-                EvidenceQuery.text(subject, "part"),
+                EvidenceQuery.text(subject, "partType"),
                 EvidenceQuery.text(subject, "partKey"),
                 EvidenceQuery.text(subject, "version")));
     }
@@ -64,11 +73,19 @@ record ResultProof(EvidenceCoverage coverage) {
         return true;
     }
 
-    /** A search proves something only when the run read it to its end. */
+    /** A search proves something only when the run read it to its end, and a search for words only when it found none. */
     private boolean searched(JsonNode claim) {
         var receipts = coverage.receipts();
-        for (var receipt : claim.path("searched")) if (!receipts.contains(receipt) || !status(receipt)) return false;
+        for (var receipt : claim.path("searched"))
+            if (!receipts.contains(receipt) || !status(receipt) || foundWords(receipt)) return false;
         return true;
+    }
+
+    private static boolean foundWords(JsonNode receipt) {
+        var query = receipt.path("query");
+        return "search".equals(query.path("op").asString(""))
+                && !query.path("text").asString("").isEmpty()
+                && receipt.path("matches").asInt() > 0;
     }
 
     private static boolean status(JsonNode receipt) {
@@ -76,7 +93,7 @@ record ResultProof(EvidenceCoverage coverage) {
     }
 
     private boolean ofItem(JsonNode query) {
-        return coverage.pin().path("work").equals(query.path("item")) && !query.has("member");
+        return coverage.pin().path("work").equals(query.path("item")) && !query.has("partKey");
     }
 
     private Map<String, Set<Place>> listed() {
@@ -87,31 +104,34 @@ record ResultProof(EvidenceCoverage coverage) {
                     && ofItem(query)
                     && "search".equals(query.path("op").asString(""))
                     && "".equals(query.path("text").asString(null)))
-                parts.put(EvidenceQuery.text(query, "part"), new HashSet<>());
+                parts.put(EvidenceQuery.text(query, "partType"), new HashSet<>());
         }
         for (var one : coverage.listed()) {
-            var places = parts.get(one.part());
-            if (places != null) places.add(new Place(one.part(), one.member(), one.version()));
+            var places = parts.get(one.partType());
+            if (places != null) places.add(new Place(one.partType(), one.partKey(), one.version()));
         }
         return parts;
     }
 
-    /** A listing alone reads nothing, so its part counts only when each member was opened too. */
+    /** A listing alone reads nothing, so its part type counts only when each part was opened too. */
     private Set<String> read(Map<String, Set<Place>> listed, Set<Place> all) {
         var read = new HashSet<String>();
         for (var receipt : coverage.receipts()) {
             var query = receipt.path("query");
             if (!status(receipt) || !ofItem(query)) continue;
             switch (query.path("op").asString("")) {
-                case "open" -> read.add(EvidenceQuery.text(query, "part"));
+                // An open of the item itself names no part type.
+                case "open" -> {
+                    if (query.has("partType")) read.add(EvidenceQuery.text(query, "partType"));
+                }
                 case "follow" -> {
                     if (!query.path("incoming").asBoolean(false)) read.add(EvidenceQuery.text(query, "relation"));
                 }
                 default -> {}
             }
         }
-        var opened = coverage.openedMembers().stream()
-                .map(one -> new Place(one.part(), one.member(), one.version()))
+        var opened = coverage.openedParts().stream()
+                .map(one -> new Place(one.partType(), one.partKey(), one.version()))
                 .filter(all::contains)
                 .collect(Collectors.toSet());
         listed.forEach((part, places) -> {
@@ -124,15 +144,13 @@ record ResultProof(EvidenceCoverage coverage) {
         return opened.item().equals(coverage.pin().path("work").asString(null));
     }
 
-    /** The place of a page of the reviewed item. A whole part names the member before the place of each page. */
+    /** The place of a page of the reviewed item. Each page names the key of its part. */
     private Optional<Place> place(Opened opened, Set<Place> known) {
         if (!root(opened)) return Optional.empty();
-        String path = EvidenceQuery.text(opened.page(), "path");
+        String key = EvidenceQuery.text(opened.page(), "partKey");
         return known.stream()
-                .filter(place -> place.part().equals(opened.part())
-                        && (opened.member() == null
-                                ? path.startsWith(place.member() + ":")
-                                : opened.member().equals(place.member())))
+                .filter(place ->
+                        place.part().equals(opened.partType()) && place.member().equals(key))
                 .findFirst();
     }
 
@@ -144,15 +162,16 @@ record ResultProof(EvidenceCoverage coverage) {
                     EvidenceQuery.text(page, "source"),
                     new Address(
                             Long.parseLong(opened.item()),
+                            opened.connection(),
                             EvidenceQuery.text(root(opened) ? coverage.pin() : page, "revision"),
-                            opened.part(),
+                            opened.partType(),
                             member(opened, known)));
         }
         return addresses;
     }
 
     private @Nullable String member(Opened opened, Set<Place> known) {
-        return place(opened, known).map(Place::member).orElse(opened.member());
+        return place(opened, known).map(Place::member).orElse(opened.partKey());
     }
 
     /**
@@ -164,12 +183,10 @@ record ResultProof(EvidenceCoverage coverage) {
         var paths = new HashMap<Spot, String>();
         var seen = new HashSet<String>();
         for (var opened : coverage.pages()) {
-            var spot = new Spot(Long.parseLong(opened.item()), opened.part(), member(opened, known));
-            if (opened.member() == null ? alone(spot) || !whole(spot) : !alone(spot)) continue;
+            var spot = new Spot(Long.parseLong(opened.item()), opened.partType(), member(opened, known));
+            if (opened.partKey() == null ? alone(spot) || !whole(spot) : !alone(spot)) continue;
             if (!seen.add(EvidenceQuery.text(opened.page(), "source"))) continue;
             var path = EvidenceQuery.text(opened.page(), "path");
-            var prefix = spot.member() + ":";
-            path = path.startsWith(prefix) ? path.substring(prefix.length()) : path;
             var text = texts.computeIfAbsent(spot, _ -> new StringBuilder());
             // A long section goes on with the next page, so its place stands only where it starts.
             if (!path.equals(paths.put(spot, path)))
@@ -182,42 +199,37 @@ record ResultProof(EvidenceCoverage coverage) {
                         one -> CanonicalDigest.sha256Hex(one.getValue().toString())));
     }
 
-    /** The run opened this member by itself, to its end. */
+    /** The run opened this part by itself, to its end. */
     private boolean alone(Spot spot) {
         var item = Long.toString(spot.item());
-        return coverage.openedMembers().stream()
+        return coverage.openedParts().stream()
                 .anyMatch(one -> one.item().equals(item)
-                        && one.part().equals(spot.part())
-                        && one.member().equals(spot.member()));
+                        && one.partType().equals(spot.part())
+                        && one.partKey().equals(spot.member()));
     }
 
-    /** The run opened the whole part to its end. */
+    /** The run opened all parts of the type to their end. */
     private boolean whole(Spot spot) {
         return coverage.receipts().stream()
                 .filter(ResultProof::status)
                 .map(receipt -> receipt.path("query"))
                 .anyMatch(query -> "open".equals(query.path("op").asString(""))
-                        && !query.has("member")
+                        && !query.has("partKey")
                         && Long.toString(spot.item()).equals(query.path("item").asString(""))
-                        && spot.part().equals(query.path("part").asString("")));
+                        && spot.part().equals(query.path("partType").asString("")));
     }
 
-    /** The first byline on the pages of a place. */
+    /** The writer of each place. The first page of a part names it. */
     private Map<Place, Maker> makers(Set<Place> known) {
         var makers = new HashMap<Place, Maker>();
         for (var opened : coverage.pages()) {
-            var byline = opened.page().path("byline");
-            if (byline.isObject()) place(opened, known).ifPresent(place -> makers.putIfAbsent(place, maker(byline)));
+            var writer = opened.page().path("writer");
+            if (writer.isObject()) place(opened, known).ifPresent(place -> makers.putIfAbsent(place, maker(writer)));
         }
         return makers;
     }
 
-    private static Maker maker(JsonNode byline) {
-        return new Maker(
-                new PersonIdentity(
-                        Long.parseLong(EvidenceQuery.text(byline, "serverId")),
-                        EvidenceQuery.text(byline, "subject"),
-                        byline.has("teamId") ? EvidenceQuery.text(byline, "teamId") : null),
-                Instant.parse(EvidenceQuery.text(byline, "time")));
+    private static Maker maker(JsonNode writer) {
+        return new Maker(EvidenceCoverage.identity(writer), Instant.parse(EvidenceQuery.text(writer, "time")));
     }
 }

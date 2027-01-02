@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -43,8 +45,7 @@ interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> 
                         row.getState(),
                         row.getVersion(),
                         row.getRevision(),
-                        row.isPersonal(),
-                        row.isSerious(),
+                        !"MINOR".equals(row.getSeverity()),
                         Stream.of(row.getPlaces()).map(Where::parse).toList(),
                         List.of(row.getNames())))
                 .toList();
@@ -52,11 +53,38 @@ interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> 
 
     @Query("""
             SELECT p.id.problemId AS id, p.state AS state, p.version AS version, p.revision AS revision,
-                p.personal AS personal, p.serious AS serious, p.places AS places, p.names AS names
+                p.severity AS severity, p.places AS places, p.names AS names
             FROM PlanProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
             ORDER BY p.id.problemId
             """)
     List<Values> values(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    @Query("""
+            SELECT p.id.problemId AS finding, p.findingVersionId AS version, p.reviewId AS review, p.saidAt AS saidAt,
+                p.revision AS revision, p.severity AS severity, p.state AS state
+            FROM PlanProblem p WHERE p.workspaceId = :workspaceId AND p.id.itemId = :itemId
+              AND p.id.problemId IN :findings
+            """)
+    List<Newest> newest(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("findings") Collection<UUID> findings);
+
+    interface Newest {
+        UUID getFinding();
+
+        UUID getVersion();
+
+        UUID getReview();
+
+        Instant getSaidAt();
+
+        String getRevision();
+
+        String getSeverity();
+
+        Problem.State getState();
+    }
 
     interface Values {
         UUID getId();
@@ -67,9 +95,7 @@ interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> 
 
         String getRevision();
 
-        boolean isPersonal();
-
-        boolean isSerious();
+        String getSeverity();
 
         String[] getPlaces();
 

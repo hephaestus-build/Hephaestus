@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.disputes.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.MemberReviewScopeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -64,8 +66,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             ReviewStartService.class,
                             ReviewClosure.class,
                             ReviewFollowUp.class,
-                            OffPracticeMilestones.class,
-                            OwedPractices.class,
+                            OwedWorkflows.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
                             MemberReviewScopeAdapter.class,
@@ -117,6 +118,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ReviewEngines.class,
             CheckFreshness.class,
             ReviewOccasions.class,
+            CriterionChecks.class,
+            ReviewWorkflows.class,
+            WorkflowsInUse.class,
             SavedTrialInputs.class,
             ItemEventService.class,
             ItemIndexService.class,
@@ -142,7 +146,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewSnapshotQuery.class);
             assertThat(app).hasSingleBean(ReviewStart.class);
             assertThat(app).hasSingleBean(ReviewClosure.class);
-            assertThat(app).hasSingleBean(OffPracticeMilestones.class);
             assertThat(app).hasSingleBean(ReviewOutcomeMeters.class);
             assertThat(app).hasSingleBean(CheckViewQuery.class);
             assertThat(app).hasSingleBean(CheckPresentation.class);

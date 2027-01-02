@@ -32,8 +32,7 @@ If a Check failed a check, the review page says so. Workspace admins can see whi
 The page does not show workflow errors for personal reviews.
 [Overview figures](#overview-figures) says where they count.
 
-The **Feedback** tab lists feedback from personal reviews, but its details leave out the Checks behind it.
-When you filter that tab by one practice or group, feedback from personal reviews stays off the list.
+The **Feedback** tab lists the comments that operational reviews wrote for the work. It leaves out feedback from personal reviews.
 
 ## Read one review
 
@@ -95,8 +94,8 @@ It marks a wait of half an hour or more as long.
 The figures count whole days in UTC.
 **Today** starts at 00:00 UTC, which can differ from the day on your clock.
 
-Personal reviews count in the reviews, the feedback totals, and the review times.
-They do not count in the Checks or in the rows of the **Practices** table, because their Checks stay private.
+Personal reviews count in the reviews and the review times.
+They do not count in the Checks, in the feedback, or in the rows of the **Practices** table, because what they found stays private.
 If a workspace has only personal reviews, **Overview** shows no Checks and no practice rows.
 
 The overview withholds figures based on 1 to 4 reviews.
@@ -264,43 +263,17 @@ A developer who turns off **Comments on your work** in [their settings](./user-s
 
 ## Check delivery
 
-A comment that Hephaestus began to write can show **Delivery unconfirmed**.
-The comment can already be on the work.
+Sometimes GitHub or GitLab gives no answer, so Hephaestus does not know whether its comment arrived.
+The page of the review then asks **Is this comment on the work?**
 
-1. Open the feedback.
-2. If it shows **Check delivery**, select it.
+1. Look at the work.
+2. Select **Yes** or **No**.
 
-The check asks GitHub or GitLab again and posts nothing.
-It cannot find an earlier comment on a GitHub or GitLab issue, so that comment stays **Delivery unconfirmed**.
-While a check is possible, later reviews post no new feedback for that developer on that work.
-Hephaestus never posts a confirmed comment again.
-
-If a check did not find the comment, the feedback shows **Not found** for it and keeps **Delivery unconfirmed**.
-If Hephaestus tried to change a comment that it had posted before, and a check did not find it, the delivery failed instead.
-A person may have removed the comment, so Hephaestus does not post it again.
-There is nothing left to check, and later reviews can post new feedback.
-
-The page of a review can also ask **Is this comment on the work?**
-Look at the work, then select **Yes** or **No**.
 After **No**, Hephaestus may send the comment again.
 Only the author of the work and workspace admins see this question.
 
-After you [mark a Check incorrect](#correct-a-check), Hephaestus tries for a few minutes to take the comment back.
-Until GitHub or GitLab confirms it, the feedback says that the comment can still be on the work.
-If it still says so later, open the feedback and select **Retry removal**.
-Hephaestus then tries again to take back the comments that rest on the incorrect Check, and changes no other comment.
-
-Feedback that someone withdrew in an earlier version can still show **Retraction incomplete**.
-If it also shows **Retry removal**, select it to remove the copy again.
-The developer cannot remove the comments of such feedback with **Disagree**.
-
-A copy can also stay when the workspace now uses another GitHub or GitLab account than the one that wrote it.
-You have two ways to remove the comment:
-
-- Ask someone who can delete other people's comments in that repository or project to delete it on the work.
-- Connect the earlier account to the workspace again. Then select **Retry removal**.
-
-Hephaestus can also remove comments that an earlier version edited.
+After you [mark a Check incorrect](#correct-a-check), Hephaestus takes back or corrects the comment that rests on it.
+If the comment stays, see [Have a comment removed](#have-a-comment-removed).
 
 On **Overview**, the **Partly delivered** row counts feedback where one copy arrived and another failed or stayed unconfirmed.
 **Delivered** counts only feedback where every copy arrived.
@@ -370,30 +343,30 @@ To get feedback on a board:
 
 1. Open the Hephaestus plugin on the FigJam board, and connect your account.
 2. Select your work.
-3. Choose the workspace, check the preview, and choose the practices.
+3. Choose the workspace, check the preview, and choose the workflows.
 4. Select **Get feedback**.
 
 The plugin sends what you selected, and Hephaestus reviews that copy. Later changes to the board are not in it.
-Each copy gets one review for each set of practices.
-If you ask again for the same copy and practices, you get the same review.
+Each copy gets one review for each set of workflows.
+If you ask again for the same copy and workflows, you get the same review.
 If a review failed, stopped partway or was cancelled, you can ask again.
 Your requests count toward your hourly limit, together with your other review requests.
 
 If you did not choose what AI may process yet, or you chose **No AI**, Hephaestus refuses your request.
 Your choice also decides which model can review your copy.
 
-The plugin offers the practices for boards whose feedback Hephaestus may post on the work without a request.
-It does not offer a practice whose feedback is off, posted only on request, or kept private.
-If no practice is left, the plugin says so. An admin can add one in **Practice setup**, or change its feedback mode.
+The plugin offers each workflow that reviews boards and is on in the workspace.
+If there is none, the plugin says so.
+An admin can [check boards against a practice](./manage-learning.mdx#check-work-against-a-practice).
 
 ### Who reads the feedback
 
-The review records one Check for each practice.
+The review records a Check for each question of the workflows that you chose, and the Findings that explain them.
 Then Hephaestus writes one piece of feedback for everybody on the board.
 The plugin puts a random key on the board page.
 
 Every current member of the workspace who opens the plugin on that board can read the feedback.
-They also see the practices and the Checks behind it, also for earlier reviews, and can ask for a new review.
+They also see the Findings and the Checks behind it, also for earlier reviews, and can ask for a new review.
 It does not matter who asked for a review.
 
 A copy of a page starts without reviews.
@@ -425,8 +398,8 @@ Then each note is read with the names of its row and column.
 You can change that in the preview before you send.
 
 A review of a board does not read images, videos, embeds, widgets, drawings or stamps.
-A line beside the check says what Hephaestus did not read, such as hidden layers or images.
-When a check says that the board does not show something yet, it speaks for what the review read.
+A line below the Checks says what Hephaestus did not read, such as hidden layers or images.
+When a Check says that the board does not show something yet, it speaks for what the review read.
 Something that was not read, such as a drawing or a hidden layer, can still hold it.
 
 ### Delete what you sent
@@ -461,4 +434,4 @@ Check these causes in order:
 3. **Shared conversations** is off for the organization, the workspace or the connection. A new connection starts with it off.
 4. The work is a draft, or it is merged or closed. The feedback appears under **The work moved on**.
 5. The developer turned off **Comments on your work**.
-6. The feedback shows **Delivery unconfirmed**. See [Check delivery](#check-delivery).
+6. The review asks **Is this comment on the work?** See [Check delivery](#check-delivery).

@@ -26,40 +26,17 @@ erDiagram
         TIMESTAMPTZ changed_at "NOT NULL"
     }
 
-    ResearchDisclosure {
+    EvaluationCase {
         UUID id PK,UK
-        TIMESTAMPTZ closed_at
-        VARCHAR(16) closure
-        VARCHAR(64) content_sha256 "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        BIGINT created_by_account_id
-        TIMESTAMPTZ cutoff_at "NOT NULL"
-        INTEGER feedback_count "NOT NULL"
-        INTEGER feedback_excluded_count "NOT NULL"
-        VARCHAR(32) notice_version "NOT NULL"
-        INTEGER participant_count "NOT NULL"
-        INTEGER problem_count "NOT NULL"
-        VARCHAR(40) purpose "NOT NULL"
-        VARCHAR(255) research_organization "NOT NULL"
-        INTEGER check_count "NOT NULL"
-        VARCHAR(64) schema_name "NOT NULL"
-        INTEGER schema_version "NOT NULL"
-        TIMESTAMPTZ use_until "NOT NULL"
-        TIMESTAMPTZ window_from "NOT NULL"
-        TIMESTAMPTZ window_to "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
-    ResearchDisclosureSubject {
-        UUID id PK
-        BIGINT account_id UK
-        UUID disclosure_id FK,UK "NOT NULL"
-        BIGINT grant_decision_id
-        VARCHAR(32) participant_key UK "NOT NULL"
-        VARCHAR(24) removal_reason
-        TIMESTAMPTZ removal_required_at
-        TIMESTAMPTZ removed_at
-        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(1024) item_version "NOT NULL"
+        TIMESTAMPTZ captured_at "NOT NULL"
+        JSONB dependencies "NOT NULL"
+        VARCHAR(4000) note
+        TIMESTAMPTZ note_edited_at
+        JSONB runtime_case
     }
 
     WorkflowConversation {
@@ -74,7 +51,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    EvaluationCase["EvaluationCase · Reviews"]
+    Item["Item · Context entities"]
     PracticeVersion["PracticeVersion · Learning"]
     Workspace["Workspace · Organizations"]
 
@@ -85,8 +62,9 @@ erDiagram
     Account ||--o{ CaseExpectation : references
     PracticeVersion ||--o{ CaseExpectation : references
     Workspace ||--o{ CaseExpectation : has
-    Workspace ||--o{ ResearchDisclosure : has
-    ResearchDisclosure ||--o{ ResearchDisclosureSubject : has
+    Account ||--o{ EvaluationCase : has
+    Item ||--o{ EvaluationCase : has
+    Workspace ||--o{ EvaluationCase : has
     Account ||--o{ WorkflowConversation : has
     EvaluationCase ||--o{ WorkflowConversation : has
     Workspace ||--o{ WorkflowConversation : has
@@ -98,6 +76,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class EvaluationCase referenceEntity
+    class Item referenceEntity
     class PracticeVersion referenceEntity
     class Workspace referenceEntity

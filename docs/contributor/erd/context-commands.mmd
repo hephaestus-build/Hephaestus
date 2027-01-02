@@ -51,30 +51,6 @@ erDiagram
         BIGINT organization_id FK
     }
 
-    CommentPlacement {
-        UUID copy_id PK
-        BIGINT workspace_id PK,FK
-        UUID owner_id UK "NOT NULL"
-        VARCHAR(16) wanted "NOT NULL"
-        VARCHAR(16) seen "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(16) readback
-        VARCHAR(512) last_error
-        VARCHAR(48) stop_reason
-        TIMESTAMPTZ write_started_at
-        TIMESTAMPTZ write_sent_at
-        TEXT write_key
-        TEXT write_marker
-        TEXT external_ref UK
-        TEXT external_url
-        TEXT thread_ref
-        TEXT edited_ref
-        TEXT edited_url
-        TEXT observed_key
-        TEXT observed_marker
-        TIMESTAMPTZ posted_at
-    }
-
     EmergencyStop {
         BIGINT id PK
         BOOLEAN engaged "NOT NULL"
@@ -116,7 +92,6 @@ erDiagram
     Workspace ||--o{ AgentAction : references
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
-    Workspace ||--o{ CommentPlacement : commented_on
 
     %% Styling
     classDef primaryEntity stroke-width:2px

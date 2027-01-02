@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -27,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class Criteria {
     private final CriterionRepository rows;
     private final WorkflowVersionRepository workflows;
+    private final JsonMapper json;
 
     /**
      * @param reads what the Workflow needs, in the words of its file
@@ -42,7 +44,7 @@ public class Criteria {
     /**
      * @param words the criterion in the words of its file, without its basis
      * @param basis the words by whose right it asks. The list is empty when every source is gone
-     * @param practices the practices that it rests on or about which its answers say something
+     * @param practices the practices of the earlier model with the keys of the entries that it names
      */
     @NamedInterface(name = "version", propagate = false)
     public record Criterion(long id, long versionId, JsonNode words, JsonNode basis, Set<Long> practices) {
@@ -81,9 +83,18 @@ public class Criteria {
                         .toList()));
     }
 
+    /** Whether the workspace uses every entry that this file names. */
+    boolean canAsk(long workspace, String file) {
+        var declared = json.readTree(file).required("criteria").valueStream().toList();
+        var here = rows.entries(workspace, keys(declared));
+        return keys(declared).stream()
+                .map(here::get)
+                .allMatch(entry -> entry != null && entry.versionId() != null && !entry.archived());
+    }
+
     /**
      * Gives a new Workflow version its criteria. A criterion gets a new version only when its words, its basis or its
-     * related practices changed, so a better method keeps the earlier answers comparable. Another subject, another
+     * related learning changed, so a better method keeps the earlier answers comparable. Another subject, another
      * person who is responsible or other possible answers make it another question, whose answers never compare with
      * the earlier ones. The caller holds the catalog lock.
      */
@@ -93,20 +104,21 @@ public class Criteria {
         var newest = rows.newest(workspace, workflow).stream()
                 .collect(Collectors.toMap(one -> one.words().required("key").asString(), Function.identity()));
         var declared = file.required("criteria").valueStream().toList();
-        var practices = practices(workspace, declared);
+        var entries = rows.entries(workspace, keys(declared));
         // A question belongs to the Workflow and not to one version of it.
         workflows.addHead(workspace, workflow);
         var links = new ArrayList<CriterionRepository.Link>();
         for (var one : declared) {
             var words = (ObjectNode) one.deepCopy();
-            var basis = sources(words.remove("basis"), practices);
-            var learning = Stream.ofNullable(words.remove("learning"))
-                    .flatMap(JsonNode::valueStream)
-                    .map(slug -> named(practices, slug).id())
-                    .collect(Collectors.toSet());
             var key = words.required("key").asString();
             var before = newest.get(key);
             if (before != null && !comparable(words, before.words())) before = null;
+            var named = new Named(entries, before == null ? Set.of() : before.entries());
+            var basis = sources(words.remove("basis"), named);
+            var learning = Stream.ofNullable(words.remove("learning"))
+                    .flatMap(JsonNode::valueStream)
+                    .map(entry -> named.get(entry).versionId())
+                    .collect(Collectors.toSet());
             if (before != null
                     && words.equals(before.words())
                     && basis.equals(before.sources())
@@ -126,38 +138,43 @@ public class Criteria {
         rows.deleteAll(workspace);
     }
 
-    private Map<String, CriterionRepository.Practice> practices(long workspace, List<JsonNode> declared) {
-        var slugs = declared.stream()
+    private static Set<String> keys(List<JsonNode> declared) {
+        return declared.stream()
                 .flatMap(one -> Stream.concat(
                         one.path("basis").valueStream().map(basis -> basis.path("practice")),
                         one.path("learning").valueStream()))
                 .filter(JsonNode::isString)
                 .map(JsonNode::asString)
                 .collect(Collectors.toSet());
-        return rows.practices(workspace, slugs);
     }
 
-    private static CriterionRepository.Practice named(
-            Map<String, CriterionRepository.Practice> practices, JsonNode slug) {
-        var practice = practices.get(slug.asString());
-        if (practice == null)
-            throw new InvalidInputException("Add the practice " + slug.asString() + " to this workspace first.");
-        return practice;
+    /** @param before the entries that the question named so far. It keeps them when an admin archives them */
+    private record Named(Map<String, CriterionRepository.Entry> entries, Set<Long> before) {
+        CriterionRepository.Entry get(JsonNode key) {
+            var entry = entries.get(key.asString());
+            if (entry == null || entry.versionId() == null)
+                throw new InvalidInputException(
+                        "This workspace has no published Learning entry " + key.asString() + ".");
+            if (entry.archived() && !before.contains(entry.id()))
+                throw new InvalidInputException(
+                        key.asString() + " is archived. Use it again first, or name another one.");
+            return entry;
+        }
     }
 
     /** The basis as its rows. Absent for a question that the work itself states. */
-    private static JsonNode sources(@Nullable JsonNode declared, Map<String, CriterionRepository.Practice> practices) {
+    private static JsonNode sources(@Nullable JsonNode declared, Named named) {
         var sources = JsonNodeFactory.instance.arrayNode();
         if (declared == null) return sources;
         for (var one : declared) {
             // A rule has to be found again in its document, and no reading gives the digest of a document here yet.
             if (!one.has("practice"))
                 throw new InvalidInputException("Name a practice. A document cannot be the basis of a question yet.");
-            sources.addObject()
-                    .put(
-                            "practice",
-                            String.valueOf(
-                                    named(practices, one.required("practice")).versionId()));
+            var key = one.required("practice");
+            var entry = named.get(key);
+            if (!entry.type().equals("PRACTICE"))
+                throw new InvalidInputException(key.asString() + " is not a practice.");
+            sources.addObject().put("practice", String.valueOf(entry.versionId()));
         }
         return sources;
     }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
+import de.tum.cit.aet.hephaestus.learning.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -49,7 +50,6 @@ public class DatabaseTestUtils {
     private static final String LOCK_NOT_AVAILABLE = "55P03";
 
     private final IdentityRestrictionRepository restrictions;
-    private final JdbcTemplate jdbc;
     private final String jdbcUrl;
 
     private final OwnerScope owners;
@@ -57,14 +57,12 @@ public class DatabaseTestUtils {
 
     public DatabaseTestUtils(
             IdentityRestrictionRepository restrictions,
-            JdbcTemplate jdbc,
             Environment environment,
             OwnerScope owners,
             TransactionTemplate transactions) {
         this.owners = owners;
         this.transactions = transactions;
         this.restrictions = restrictions;
-        this.jdbc = jdbc;
         jdbcUrl = environment.getRequiredProperty("spring.datasource.url");
     }
 
@@ -91,16 +89,18 @@ public class DatabaseTestUtils {
     }
 
     /**
-     * Runs {@code creation} while the last group of the practice catalog has a slug that no workspace accepts, so the
-     * copy into a new workspace fails after it wrote other groups.
+     * Runs {@code creation} while the database refuses the last group of the practice catalog, so the copy into a new
+     * workspace fails after it wrote other groups.
      */
     public void withFailingCatalogCopy(Runnable creation) {
-        jdbc.update("INSERT INTO catalog_entry(entry_type, slug, definition, position)"
-                + " VALUES ('GROUP', 'Refused Slug', '{\"name\": \"Refused\"}', 9999)");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var groups = ShippedPractices.index().path("groups");
+        owner.execute("ALTER TABLE practice_group ADD CONSTRAINT ck_refused_copy CHECK (slug <> '"
+                + groups.path(groups.size() - 1).path("slug").asString() + "') NOT VALID");
         try {
             creation.run();
         } finally {
-            jdbc.update("DELETE FROM catalog_entry WHERE slug = 'Refused Slug'");
+            owner.execute("ALTER TABLE practice_group DROP CONSTRAINT ck_refused_copy");
         }
     }
 

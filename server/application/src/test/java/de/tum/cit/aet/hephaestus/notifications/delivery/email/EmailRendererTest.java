@@ -45,8 +45,7 @@ class EmailRendererTest extends BaseUnitTest {
         Map<String, Object> model = new HashMap<>(
                 switch (kind) {
                     case TEST_MESSAGE -> Map.of();
-                    case ACCOUNT_SECURITY_CHANGED ->
-                        Map.of("change", "A sign-in identity is now linked to your account.");
+                    case ACCOUNT_SECURITY_CHANGED -> Map.of("change", "You added a linked account.");
                     case ROLE_CHANGED ->
                         Map.of(
                                 "summary",
@@ -56,7 +55,7 @@ class EmailRendererTest extends BaseUnitTest {
                                 "advice",
                                 "If you did not expect this change, review it and change the role back.",
                                 "reviewLabel",
-                                "Review the workspace audit log",
+                                "Open the workspace change log",
                                 "reviewPath",
                                 "/admin/audit",
                                 "workspaceSlug",

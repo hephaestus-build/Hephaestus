@@ -25,15 +25,6 @@ erDiagram
         BIGINT expires_at
     }
 
-    CompetencyMaterial {
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT competency_id PK,FK
-        VARCHAR(16) competency_kind FK "NOT NULL"
-        BIGINT material_id PK,FK
-        VARCHAR(16) material_kind FK "NOT NULL"
-        INTEGER position "NOT NULL"
-    }
-
     EventPublication {
         BIGINT organization_id
         UUID id PK
@@ -66,7 +57,7 @@ erDiagram
 
     LearningCatalogEntry {
         VARCHAR(64) key PK
-        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(32) type "NOT NULL"
         JSONB content
         JSONB base
         INTEGER position
@@ -77,9 +68,10 @@ erDiagram
     LearningEntry {
         BIGINT id PK,FK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(16) kind UK "NOT NULL"
+        VARCHAR(32) type UK "NOT NULL"
+        VARCHAR(32) kind UK
         VARCHAR(64) key UK "NOT NULL"
-        INTEGER position "NOT NULL"
+        INTEGER position
         VARCHAR(64) icon
         VARCHAR(32) color
         VARCHAR(8) state "NOT NULL"
@@ -100,10 +92,18 @@ erDiagram
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         BIGINT learning_entry_id FK,UK "NOT NULL"
+        VARCHAR(32) type FK,UK "NOT NULL"
         INTEGER number UK "NOT NULL"
         VARCHAR(128) name "NOT NULL"
         VARCHAR(300) summary "NOT NULL"
         TEXT page
+        VARCHAR(300) done_when
+        SMALLINT minutes
+        VARCHAR(8) source
+        VARCHAR(2048) web_address
+        BIGINT item_id FK
+        VARCHAR(64) part_type
+        TEXT part_key
         BOOLEAN from_catalog "NOT NULL"
         VARCHAR(64) source_commit
         BIGINT created_by_id FK
@@ -112,6 +112,15 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
         INTEGER revision "NOT NULL"
         TIMESTAMPTZ published_at
+    }
+
+    LearningLink {
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT from_id PK,FK
+        VARCHAR(32) from_type FK "NOT NULL"
+        BIGINT to_id PK,FK
+        VARCHAR(32) to_type FK "NOT NULL"
+        INTEGER position "NOT NULL"
     }
 
     LearningSetting {
@@ -173,6 +182,26 @@ erDiagram
         TEXT thread
         TEXT revision "NOT NULL"
         BOOLEAN removed "NOT NULL"
+    }
+
+    RecurringFeedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        BIGINT criterion_id FK "NOT NULL"
+        VARCHAR(255) headline "NOT NULL"
+        VARCHAR(8000) text "NOT NULL"
+        VARCHAR(2000) next_step
+        TIMESTAMPTZ prepared_at "NOT NULL"
+        TIMESTAMPTZ read_at
+        UUID replaces_id FK,UK
+        ARRAY looked "NOT NULL"
+    }
+
+    RecurringFeedbackBasi {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID recurring_feedback_id PK,FK
+        UUID check_id PK,FK
     }
 
     RepositoryConnection {
@@ -651,21 +680,23 @@ erDiagram
     Connection ||--|| MentoringConnection : has
     Organization ||--|| MentoringOrganization : has
     Workspace ||--|| MentoringSetting : has
+    RecurringFeedback ||--|| RecurringFeedback : references
     Organization ||--|| ReviewOrganization : reviewed
     Membership ||--|| SlackDirectMessageGrant : references
 
     %% One-to-Many relationships
     Workspace ||--o{ ArtifactTrace : has
-    LearningEntry ||--o{ CompetencyMaterial : competency_id
-    LearningEntry ||--o{ CompetencyMaterial : material_id
     ItemEvent ||--o{ ItemEventChange : has
     Item ||--o{ ItemEventChange : has
     ProviderUser ||--o{ ItemEventChange : has
     Workspace ||--o{ LearningEntry : has
     LearningEntryVersion ||--o{ LearningEntryPicture : has
     LearningEntry ||--o{ LearningEntryVersion : has
+    Item ||--o{ LearningEntryVersion : has
     Account ||--o{ LearningEntryVersion : created_by_id
     Account ||--o{ LearningEntryVersion : updated_by_id
+    LearningEntry ||--o{ LearningLink : from_id
+    LearningEntry ||--o{ LearningLink : to_id
     Connection ||--o{ PersonalMessageDelivery : has
     Account ||--o{ PersonalMessageDelivery : references
     PersonalMessagePlace ||--o{ PersonalMessageDelivery : references
@@ -673,6 +704,9 @@ erDiagram
     Connection ||--o{ PersonalMessagePlace : has
     Account ||--o{ PersonalMessagePlace : references
     Workspace ||--o{ PersonalMessagePlace : references
+    ReviewsCriterion ||--o{ RecurringFeedback : has
+    Account ||--o{ RecurringFeedback : has
+    Workspace ||--o{ RecurringFeedback : has
     Connection ||--o{ RepositoryConnection : references
     GitRepository ||--o{ GitActor : has
     GitActor ||--o{ GitCommitActor : has
@@ -742,6 +776,8 @@ erDiagram
     %% Many-to-Many relationships
     Organization }o--o{ FirstAdmin : has
     IntegrationServer }o--o{ FirstAdmin : references
+    ReviewsReviewCheck }o--o{ RecurringFeedbackBasi : has
+    RecurringFeedback }o--o{ RecurringFeedbackBasi : has
     Account }o--o{ ReviewPerson : reviewed
     Review }o--o{ ReviewPerson : reviewed
     GitCommit }o--o{ GithubCommit : has

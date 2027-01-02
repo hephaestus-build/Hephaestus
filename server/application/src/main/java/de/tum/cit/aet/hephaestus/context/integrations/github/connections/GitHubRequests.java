@@ -136,7 +136,43 @@ public class GitHubRequests {
             @JsonProperty("created_at") @Nullable Instant createdAt,
 
             @JsonProperty("pull_request_review_id") @Nullable
-            Long pullRequestReviewId) {
+            Long pullRequestReviewId,
+
+            @Nullable String path,
+            @Nullable Integer line,
+            @JsonProperty("start_line") @Nullable Integer startLine,
+            @JsonProperty("original_line") @Nullable Integer originalLine,
+            @JsonProperty("original_start_line") @Nullable Integer originalStartLine,
+            @Nullable String side,
+            @JsonProperty("commit_id") @Nullable String commit,
+            @JsonProperty("original_commit_id") @Nullable String originalCommit) {
+        /** A message that is about no line of a file. */
+        public Message(
+                long id,
+                @Nullable Author user,
+                @Nullable String body,
+                @Nullable String content,
+                @Nullable Long parent,
+                @Nullable Instant createdAt,
+                @Nullable Long pullRequestReviewId) {
+            this(
+                    id,
+                    user,
+                    body,
+                    content,
+                    parent,
+                    createdAt,
+                    pullRequestReviewId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
         public boolean by(String account) {
             return user != null && Long.toString(user.id()).equals(account);
         }

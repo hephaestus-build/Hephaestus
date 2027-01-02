@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -113,6 +114,21 @@ public class Expectations {
         return store.findOfCases(ws, cases).stream()
                 .map(Expectations::value)
                 .collect(Collectors.groupingBy(e -> e.key().caseId()));
+    }
+
+    record AuthoredAnswer(long practiceVersionId, @Nullable CheckOutcome expected, String why) {}
+
+    /** The export holds the account binding. Read the answers under their workspace binding in a separate transaction. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Map<UUID, List<AuthoredAnswer>> authored(long ws, long account, Collection<UUID> ownedCases) {
+        owners.ofWorkspaceJob(ws);
+        return store.findOfCases(ws, ownedCases).stream()
+                .filter(row -> Long.valueOf(account).equals(row.getChangedBy()))
+                .collect(Collectors.groupingBy(
+                        CaseExpectation::getCaseId,
+                        Collectors.mapping(
+                                row -> new AuthoredAnswer(row.getDecidedAtVersionId(), row.getExpected(), row.getWhy()),
+                                Collectors.toList())));
     }
 
     private static Expectation value(CaseExpectation row) {

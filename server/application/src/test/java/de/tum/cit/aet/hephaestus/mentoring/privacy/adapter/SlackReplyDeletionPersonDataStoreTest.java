@@ -15,19 +15,12 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Which replies an erasure freezes for Hephaestus to delete (#5447 C1, #5842). */
 class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     private static final String REPLY =
             "slack:T0TEAM/D0DM/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
-    private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
-    private final PersonBindings bindings = mock(PersonBindings.class);
-    private final ExternalFeedbackPersonDataStore copies = mock(ExternalFeedbackPersonDataStore.class);
-    private final FeedbackCopyLocationPersonDataStore places =
-            new FeedbackCopyLocationPersonDataStore(jdbc, new JsonMapper(), bindings);
     private final PersonScope person = new PersonScope(42L, List.of(), List.of());
 
     @Test
@@ -35,13 +28,10 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory();
         beans.addBean("deletion", (SlackReplyDeletion)
                 (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
-        var selected = new PersonDataSelection(List.of());
-        when(copies.select(person)).thenReturn(selected);
-        when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
         var deliveries = mock(SlackDeliveries.class);
-        when(deliveries.forAccount(42L)).thenReturn(new SlackDeliveries.Status(false, List.of()));
-        var store = new SlackReplyDeletionPersonDataStore(
-                copies, places, deliveries, beans.getBeanProvider(SlackReplyDeletion.class));
+        when(deliveries.forAccount(42L))
+                .thenReturn(new SlackDeliveries.Status(false, List.of(new ExternalDelivery(7L, REPLY))));
+        var store = new SlackReplyDeletionPersonDataStore(deliveries, beans.getBeanProvider(SlackReplyDeletion.class));
 
         var frozen = store.select(person);
 
@@ -52,8 +42,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     }
 
     /**
-     * #5842: an answer in the person's own DM is frozen once, also when a feedback copy names it too. The line of a
-     * DM's unconfirmed answers is frozen for the administrator. A conversation without a DM stays with its own store.
+     * #5842: an answer in the person's own DM is frozen once. The line of a DM's unconfirmed answers is frozen for the
+     * administrator, with the count of all of them.
      */
     @Test
     void shouldFreezeEachOwnAnswerOnceAndTheLineOfTheUnconfirmedOnes() {
@@ -62,24 +52,21 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory();
         beans.addBean("deletion", (SlackReplyDeletion)
                 (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
-        var selected = new PersonDataSelection(List.of());
-        when(copies.select(person)).thenReturn(selected);
         var first = new ExternalDelivery(8L, "slack:T0TEAM/D0DM?after=1700000000.000400&answers=1");
         var second = new ExternalDelivery(8L, "slack:T0TEAM/D0DM?after=1700000000.000500&answers=1");
-        when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY), second));
-        var stored = mock(FeedbackCopyLocationPersonDataStore.class);
-        when(stored.select(person)).thenReturn(selected);
-        when(stored.externalDeliveries(selected))
-                .thenReturn(List.of(
-                        new ExternalDelivery(7L, REPLY),
-                        new ExternalDelivery(8L, other),
-                        second,
-                        new ExternalDelivery(9L, first.locator()),
-                        new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
         var actions = mock(SlackDeliveries.class);
-        when(actions.forAccount(42L)).thenReturn(new SlackDeliveries.Status(false, List.of(first)));
-        var store = new SlackReplyDeletionPersonDataStore(
-                copies, stored, actions, beans.getBeanProvider(SlackReplyDeletion.class));
+        when(actions.forAccount(42L))
+                .thenReturn(new SlackDeliveries.Status(
+                        false,
+                        List.of(
+                                new ExternalDelivery(7L, REPLY),
+                                new ExternalDelivery(7L, REPLY),
+                                new ExternalDelivery(8L, other),
+                                first,
+                                second,
+                                new ExternalDelivery(9L, first.locator()),
+                                new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003"))));
+        var store = new SlackReplyDeletionPersonDataStore(actions, beans.getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows())
                 .containsExactly(
@@ -93,14 +80,12 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     @Test
     void shouldFreezeOnlyTheLineOfTheUnconfirmedAnswersWithoutASlackConnection() {
         String line = "slack:T0TEAM/D0DM?after=1700000000.000400&answers=1";
-        var selected = new PersonDataSelection(List.of());
-        when(copies.select(person)).thenReturn(selected);
-        when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
         var actions = mock(SlackDeliveries.class);
         when(actions.forAccount(42L))
-                .thenReturn(new SlackDeliveries.Status(false, List.of(new ExternalDelivery(7L, line))));
+                .thenReturn(new SlackDeliveries.Status(
+                        false, List.of(new ExternalDelivery(7L, REPLY), new ExternalDelivery(7L, line))));
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, places, actions, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                actions, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows())
                 .containsExactly(new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", line)));
@@ -108,15 +93,12 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
 
     /** Row 18: live, so a reply that is sent after the preview does not refuse the confirmation. */
     @Test
-    void shouldBeALiveStoreBeforeTheCopiesAreDeleted() {
+    void shouldBeALiveStoreBeforeTheMessagesAreDeleted() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies,
-                places,
-                mock(SlackDeliveries.class),
-                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                mock(SlackDeliveries.class), new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.selectionMustStayUnchanged()).isFalse();
-        assertThat(TestDataOwner.position(store.store())).isLessThan(TestDataOwner.position("feedback_copy"));
+        assertThat(TestDataOwner.position(store.store())).isLessThan(TestDataOwner.position("slack_message"));
         assertThat(store.store()).isEqualTo(SlackReplyDeletion.STORE);
     }
 }

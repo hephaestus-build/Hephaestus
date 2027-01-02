@@ -133,8 +133,8 @@ const tool = z.object({ role: z.literal("tool"), content: z.string() });
 const opened = z.object({
 	state: z.literal("opened"),
 	item: id,
-	part: id,
-	member: id.optional(),
+	partType: id,
+	partKey: id,
 	version: id,
 	image: reference,
 });
@@ -149,8 +149,9 @@ function imageReads(messages: readonly unknown[]) {
 		try {
 			const result = opened.safeParse(JSON.parse(message.data.content));
 			if (result.success) {
-				const { item, part, member, version, image } = result.data;
-				reads.push({ image, input: { item, part, member, version } });
+				const { item, partType, partKey, version, image } = result.data;
+				// Only an open that asks for the picture returns one.
+				reads.push({ image, input: { item, partType, partKey, version, as: "picture" } });
 			}
 		} catch {
 			// Other tools can return plain text.

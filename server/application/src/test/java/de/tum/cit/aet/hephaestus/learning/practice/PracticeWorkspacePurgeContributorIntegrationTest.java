@@ -133,7 +133,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
                 1,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         return workspace;
     }
 

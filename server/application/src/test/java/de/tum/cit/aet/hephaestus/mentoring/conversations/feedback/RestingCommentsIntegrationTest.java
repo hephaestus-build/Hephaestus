@@ -31,12 +31,13 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.News;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlanUpdates;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackPlanPersonDataCatalog;
@@ -141,9 +142,10 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
+                List.of(PlanUpdates.said(entry.problem(), Told.onWork(entry.person()))));
         tell();
     }
 
@@ -176,6 +178,30 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(placesAboutTheAuthor())
                 .as("a later erasure of the author lists no comment that is gone")
                 .isEmpty();
+
+        var next = new EntryKey(UUID.randomUUID(), entry.person(), Place.WORK);
+        plans.reviewCompleted(
+                ws,
+                item,
+                UUID.randomUUID(),
+                "review-2",
+                "A",
+                List.of(PlanUpdates.said(next.problem(), Told.onWork(next.person()))));
+        var later = new Send(
+                "w2",
+                Sessions.shared(item),
+                Intent.Kind.TELL,
+                List.of(next),
+                List.of(),
+                plans.picture(ws, item).n(),
+                TEXT,
+                List.of(),
+                Map.of(next, TEXT),
+                Set.of());
+        assertThat(sends.send(ws, item, later)).isInstanceOf(Answer.Done.class);
+        assertThat(sends.attempt(ws, item, "w2").go())
+                .as("the erasure of a colleague does not silence the author's work")
+                .isTrue();
     }
 
     /** The erasure deletes the message in a later step, so the comment must name the person before that. */

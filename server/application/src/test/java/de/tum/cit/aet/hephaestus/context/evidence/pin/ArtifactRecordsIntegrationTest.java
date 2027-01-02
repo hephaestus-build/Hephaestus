@@ -315,7 +315,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         UUID owner = UUID.randomUUID();
         var address =
                 JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
-        address.putObject("address").put("item", "3").put("version", "v1").put("member", "docs/@author/README");
+        address.putObject("address").put("item", "3").put("version", "v1").put("partKey", "docs/@author/README");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
             jdbc.update("""
@@ -375,7 +375,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             var revised = changed.putObject("address")
                     .put("item", "3")
                     .put("version", "v2")
-                    .put("member", "docs/@author/README");
+                    .put("partKey", "docs/@author/README");
             var second = UUID.randomUUID();
             assertThat(records.begin(workspace, "other", second, null, metadata))
                     .isTrue();
@@ -388,7 +388,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                             .path("object")
                             .asString())
                     .isEqualTo(object.toString());
-            assertThat(records.previous(workspace, "TRACE", revised.deepCopy().put("member", "other")))
+            assertThat(records.previous(workspace, "TRACE", revised.deepCopy().put("partKey", "other")))
                     .isEmpty();
             records.recordRead(workspace, object, "TRACE", owner, "TRACE", address, null);
             records.release(workspace, "TRACE", owner);
@@ -496,7 +496,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
 
         var following = UUID.randomUUID();
         var reference = JsonNodeFactory.instance.objectNode();
-        reference.putObject("address").put("item", "3").put("part", "cited").put("version", "v1");
+        reference.putObject("address").put("item", "3").put("partType", "cited").put("version", "v1");
         records.recordRead(workspace, cited, "TRACE", following, "follow-up", reference, null);
         // The check restricts deletion of its Review. Its removal cascades to the Finding.
         assertThat(records.inWorkspace(workspace, () -> {
@@ -537,7 +537,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         if (name.equals("manifest")) records.retainCapture(workspace, id, "TRACE", cause, name);
         else {
-            address.putObject("address").put("item", "3").put("part", name).put("version", "v1");
+            address.putObject("address").put("item", "3").put("partType", name).put("version", "v1");
             records.recordRead(workspace, id, "TRACE", cause, name, address, null);
         }
         return id;

@@ -1011,7 +1011,6 @@
 				"privateCa",
 				"scmPrivateHosts",
 				"researchOrganization",
-				"researchMinPeople",
 				"workspaceCreationPolicy",
 				"publicUsage",
 				"pageExperienceMetrics",
@@ -1095,10 +1094,6 @@
 				"researchOrganization": {
 					"type": "string",
 					"maxLength": 300
-				},
-				"researchMinPeople": {
-					"type": "integer",
-					"minimum": 20
 				},
 				"workspaceCreationPolicy": {
 					"enum": ["ADMIN_ONLY", "SELF_SERVICE"]

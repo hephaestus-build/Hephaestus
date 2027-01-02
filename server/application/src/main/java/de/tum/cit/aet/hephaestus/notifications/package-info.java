@@ -1,7 +1,7 @@
 /**
  * Account notifications and their transports, distinct from provider integrations and practice
  * feedback delivery. Domain-event listeners live here; SMTP, templates and admin verification live
- * in {@code email}. ADR 0044 owns the delivery, privacy and expiration policy.
+ * in {@code email}. ADR 0098 owns the delivery, privacy and expiration policy.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Notifications",
@@ -22,6 +22,7 @@
             "platform::person-data",
             "platform::ratelimit",
             "platform::runtime",
+            "platform::security",
             "platform::tenancy",
             "platform::web",
         })

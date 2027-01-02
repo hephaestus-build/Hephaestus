@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.learning.version;
 
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticePackageChangesDTO;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticePackageChangesDTO.PackageRef;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,31 +19,6 @@ public final class WorkflowComparison {
     public @Nullable PracticePackageChangesDTO between(@Nullable WorkflowPin before, @Nullable WorkflowPin after) {
         if (Objects.equals(before, after)) return null;
         return differences(reference(before), reference(after), digests(before), digests(after));
-    }
-
-    /** An offered package has no workspace version until it is saved. Compare its paths and bytes instead. */
-    public @Nullable PracticePackageChangesDTO offered(@Nullable WorkflowPin before, @Nullable FolderWorkflow after) {
-        if (after == null) return between(before, null);
-        var prior = reference(before);
-        var old = digests(before);
-        var next = after.files().entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, file -> CanonicalDigest.sha256Hex(file.getValue())));
-        if (prior != null
-                && prior.key().equals(after.key())
-                && prior.practiceKey().equals(after.practice())
-                && old.equals(next)) return null;
-        return differences(prior, new PackageRef(after.key(), null, after.practice()), old, next);
-    }
-
-    /** Both sides are catalog packages. Neither has a workspace version number. */
-    public static @Nullable PracticePackageChangesDTO catalog(
-            @Nullable FolderWorkflow before, @Nullable FolderWorkflow after) {
-        if (Objects.equals(before, after)) return null;
-        return differences(
-                before == null ? null : new PackageRef(before.key(), null, before.practice()),
-                after == null ? null : new PackageRef(after.key(), null, after.practice()),
-                before == null ? Map.of() : before.files(),
-                after == null ? Map.of() : after.files());
     }
 
     private static PracticePackageChangesDTO differences(

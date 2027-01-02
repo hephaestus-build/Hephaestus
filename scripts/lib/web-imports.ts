@@ -146,6 +146,29 @@ export function requests(parsed: ReturnType<typeof parseSync>, sourceText: strin
 	return { result, computed };
 }
 
+// Spring uses the mapped method name when @Operation supplies no operationId.
+function* controllerOperations(source: string) {
+	const declarations =
+		/@(?:Get|Put|Post|Delete|Patch|Request)Mapping\b|\boperationId\s*=\s*"(?<id>\w+)"|\b(?:class|interface)\s+\w+|\bpublic\s+[\w.<>[\]?, ]+\s+(?<method>[a-z]\w*)\s*\(/gu;
+	let mapped = false;
+	let explicit = false;
+	for (const token of source.matchAll(declarations)) {
+		const { id, method } = token.groups ?? {};
+		if (id !== undefined) {
+			yield id;
+			explicit = true;
+		} else if (token[0].startsWith("@")) {
+			mapped = true;
+		} else {
+			if (method !== undefined && mapped && !explicit) {
+				yield method;
+			}
+			mapped = false;
+			explicit = false;
+		}
+	}
+}
+
 export function operationOwners(root: string) {
 	const dir = path.join(root, "server/application/src/main/java/de/tum/cit/aet/hephaestus");
 	const owners = new Map<string, string>();
@@ -156,13 +179,16 @@ export function operationOwners(root: string) {
 		if (!file.name.endsWith("Controller.java")) {
 			continue;
 		}
-		const [module, part] = path.relative(dir, file.parentPath).split(path.sep);
+		const owner = path.relative(dir, file.parentPath).split(path.sep).slice(0, 2).join("/");
 		const source = readFileSync(path.join(file.parentPath, file.name), "utf8");
-		for (const match of source.matchAll(/\boperationId\s*=\s*"(?<id>\w+)"/gu)) {
-			const id = match.groups?.id;
-			if (id !== undefined && module !== undefined && part !== undefined) {
-				owners.set(id, `${module}/${part}`);
+		for (const id of controllerOperations(source)) {
+			const previous = owners.get(id);
+			if (previous !== undefined && previous !== owner) {
+				throw new Error(
+					`Give ${id} an explicit operationId. Both ${owner} and ${previous} declare it.`,
+				);
 			}
+			owners.set(id, owner);
 		}
 	}
 	return owners;

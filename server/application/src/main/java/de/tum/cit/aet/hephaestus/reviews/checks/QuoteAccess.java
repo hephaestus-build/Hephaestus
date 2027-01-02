@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
+import java.util.Collection;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -14,15 +16,25 @@ public interface QuoteAccess {
         }
 
         @Override
-        public @Nullable String link(@Nullable Long itemId) {
-            return null;
+        public boolean mayQuote(@Nullable Long itemId, @Nullable Long connectionId) {
+            return false;
+        }
+
+        @Override
+        public Map<Long, String> links(Collection<Long> items) {
+            return Map.of();
         }
     };
 
-    /** False for a quote that names no item: nobody can say who may open it. */
+    /** Whether the reader may open the work itself. Words of it ask {@link #mayQuote}. */
     boolean mayOpen(@Nullable Long itemId);
 
-    /** The address of a quoted item in its tool, for a quote that stays closed. */
-    @Nullable
-    String link(@Nullable Long itemId);
+    /**
+     * Whether the reader may see words of this item that this connection read. Another connection to the same tool, or a
+     * connection that is gone, gives no right to them. Submitted work has no connection.
+     */
+    boolean mayQuote(@Nullable Long itemId, @Nullable Long connectionId);
+
+    /** The address of each item in its tool, also of one that stays closed. An item without an address is absent. */
+    Map<Long, String> links(Collection<Long> items);
 }

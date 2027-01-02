@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommen
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup.CommentIds;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +26,11 @@ public class GitLabCommentReferences implements CommentReferences {
     @Override
     public Set<Long> issueIds(List<DeliveredComment> receipts) {
         return noteIds(receipts.stream().map(DeliveredComment::externalRef).toList());
+    }
+
+    @Override
+    public Optional<String> fragment(String receipt) {
+        return CommentReferences.fragment(receipt, "note:", "note_");
     }
 
     public static Set<Long> noteIds(List<String> references) {

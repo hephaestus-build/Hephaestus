@@ -33,7 +33,6 @@ public class AnswerText {
     /** A quote is exact or it is gone. Every other text can lose only the words of the person. */
     private enum Field {
         EXPLANATION("review_check", "explanation", "explanation=:words"),
-        REQUIREMENT("review_check", "requirement_quote", "requirement_quote=NULL"),
         STATEMENT("finding_version", "statement", "statement=:words"),
         CONSEQUENCE("finding_version", "explanation", "explanation=:words"),
         REASON("dispute", "reason", "reason=left(:words,4000)"),
@@ -69,7 +68,7 @@ public class AnswerText {
                 WITH mine AS (
                   SELECT e.evidence_id FROM reviews.evidence_person e
                   WHERE e.workspace_id=:workspace AND (e.account_id=cast(:account AS bigint) OR e.provider_user_id IN (
-                    SELECT u.id FROM public.provider_user u
+                    SELECT u.id FROM public.provider_user_view u
                     JOIN jsonb_to_recordset(cast(:identities AS jsonb)) AS i("serverId" bigint, subject text, "teamId" text)
                       ON i."serverId"=u.server_id AND i.subject=u.provider_user_key
                         AND coalesce(i."teamId",'')=u.provider_team_id)))

@@ -179,7 +179,12 @@ public class CheckPresentation {
 
     private EvidenceCitationDTO citation(EvidenceCitation quote, QuoteAccess access) {
         var shown = json.convertValue(quote, EvidenceCitationDTO.class);
-        return access.mayOpen(quote.itemId()) ? shown : shown.withoutQuote(access.link(quote.itemId()));
+        return access.mayOpen(quote.itemId())
+                ? shown
+                : shown.withoutQuote(
+                        quote.itemId() == null
+                                ? null
+                                : access.links(List.of(quote.itemId())).get(quote.itemId()));
     }
 
     public List<CheckListDTO> lists(long workspaceId, Collection<CheckView> views, Set<UUID> permitted) {

@@ -2,15 +2,22 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
+import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailUnsubscribeLinks;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService;
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The notification module's two structural promises (ADR 0044): a notification is durable, and it
+ * The notification module's two structural promises (ADR 0098): a notification is durable, and it
  * never reaches into another module's persistence.
  */
 class NotificationArchitectureTest extends HephaestusArchitectureTest {
@@ -19,13 +26,24 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
             + "only @ApplicationModuleListener records the attempt in event_publication and is redelivered";
 
     @Test
+    void shouldKeepSubscriptionsIndependentOfDeliveryAndOfTheModuleThatRequestsMail() throws IOException {
+        var parts = ServerParts.read();
+        var subscriptions = NotificationSubscriptionService.class.getName();
+        var transport = Emails.class.getName();
+        var caller = ActionRequest.class.getName();
+        assertThat(parts.refuses(new Use(subscriptions, transport))).isTrue();
+        assertThat(parts.refuses(new Use(caller, subscriptions))).isTrue();
+        assertThat(parts.refuses(new Use(transport, subscriptions))).isFalse();
+    }
+
+    @Test
     void shouldNotUsePlainEventListeners() {
         // ArchUnit matches direct annotations, so a method carrying @ApplicationModuleListener (which is
         // meta-annotated with @TransactionalEventListener) passes this rule and the next.
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..notifications..")
+                .resideInAnyPackage("..notifications..", "..platform.jobs..")
                 .should()
                 .beAnnotatedWith(EventListener.class)
                 .because(DURABLE_LISTENERS_ONLY)
@@ -39,7 +57,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..notifications..")
+                .resideInAnyPackage("..notifications..", "..platform.jobs..")
                 .should()
                 .beAnnotatedWith(DescribedPredicate.describe(
                         "@TransactionalEventListener outside BEFORE_COMMIT",
@@ -58,7 +76,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepPersistenceOutOfEmailTransport() {
         noClasses()
                 .that()
-                .resideInAPackage("..notifications..")
+                .resideInAnyPackage("..notifications..", "..platform.jobs..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("de.tum.cit.aet.hephaestus..domain..")
@@ -67,6 +85,8 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideInAPackage("..notifications.delivery.email..")
+                .or()
+                .haveFullyQualifiedName(EmailUnsubscribeLinks.class.getName())
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("..domain..", "jakarta.persistence..", "org.springframework.data..")

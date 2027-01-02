@@ -47,7 +47,7 @@ These are separate decisions. The permission also applies to each tool that make
 This includes an update, adoption or reset that changes the version in use.
 The grant applies only to the workspace. It gives no access to instance administration.
 Model calls during a review use your AI budget.
-The client can also write what people read about a competency or a practice.
+The client can also write the outcomes, activities and resources of Learning, such as a competency or a practice.
 `save_learning_draft` saves a draft that only admins see. `publish_learning_draft` shows it to people and needs `practices:publish`.
 To go back, use `use_learning_version`.
 To stop a practice, use `set_practice_state` with `STOPPED`.
@@ -148,7 +148,7 @@ The policy refuses each of its calls, and the client must be approved again.
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
 | `practices:write` | Change practices, stop or resume them, change the review scope and pause or resume feedback. For a practice in use, edits to comment positions, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
-| `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
+| `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
 `practices:write` includes `practices:read`, so the page keeps **Read practices and reviews** selected while **Change practices** is.
@@ -175,8 +175,10 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `get_review_queue` | What runs or waits now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 8 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `practiceVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
-| `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the results and problems behind the feedback. |
+| `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the Finding behind the feedback. |
 | `get_review_check` | One Check, its practice version, problems, quotes, marks and the calls that its quotes cite when available. |
+| `get_review_answers` | The questions of one review with the answers, their evidence, the Findings and the disputes, as the page of the review shows them. The client gets them only for work that you can open. |
+| `get_review_comparison` | Compare the answers and findings of each workflow with its previous review of the same work. You must still have access to the work. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |
 | `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
 | `get_review_call` | Opens one call. For a review of repository work outside a trial, the admin must still have access to the repository. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
@@ -189,9 +191,9 @@ An empty health report means Hephaestus found no known problem. Individual revie
 ### Investigate a disagreement
 
 1. Call `list_reviews` with `signal` set to `DISAGREE`. To check a specific practice or version, add `practiceSlug` or `practiceVersionId`.
-2. Pass `feedbackId` to `get_review_feedback`. Read the answer and check each entry in `basis`.
-   An answer applies to the feedback as a whole. It need not refer to each problem.
-3. Pass the entry's `checkId` to `get_review_check`. If the entry has a `problemId`, find that ID in `problems` and read the quote in its citations.
+2. Pass `feedbackId` to `get_review_feedback`. Read the answer, and read in `finding` what the review concluded and which questions it answered.
+   An answer applies to the feedback as a whole. It need not refer to each question.
+3. Pass the `reviewId` of the feedback to `get_review_answers`. Find the question and read the quotes in its evidence.
 
 Use `UNHELPFUL` to find negative ratings, `INCORRECT` for current marks, or `NO_RESULT` to find attempts that ended without a result.
 A reference to a result from an earlier review does not count as a missing result.
@@ -207,7 +209,7 @@ If the detail changes between calls, the server refuses the cursor. Discard the 
 
 ### Read a trial
 
-A trial result has a status, two reason codes, an outcome and a next step.
+A trial result has a status, reason codes, an outcome and a next step.
 The output schema of `try_practice` and `get_practice_trial` describes each value, so the client can explain a trial to you.
 
 - **Status.** `COMPLETE`, `PARTIAL`, `FAILED` and `CANCELLED` are final. While a trial is `QUEUED` or `RUNNING`, the client reads it again with `get_practice_trial`.
@@ -226,7 +228,14 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
   A trial on a saved case reads the version of the work that the case holds, also after the work changed.
   If a person in the work changes their AI choice, save the case again before the next trial.
-- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the admin cannot open the work now or the source withholds access.
+- **Withheld detail.** When a trial has an outcome, the requester can still read it if access to the work ends.
+  The requester’s account export includes their question and the outcome code.
+  For each test case they own, it includes the expected answers and explanations they wrote.
+  It omits the report text and citations.
+  The web app and the MCP client show why the details are missing.
+  The MCP client gets `detailWithheld` set to `true`.
+  If the work or the saved case is gone, `detailWithheldReason` is `SOURCE_REMOVED`.
+  If Hephaestus cannot confirm access, the reason is `ACCESS_REQUIRED`.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.
   After that choice or the start of person erasure, Hephaestus withholds details until it clears the affected report.
@@ -234,7 +243,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   The client still gets the outcome, status and recorded reason codes.
   As with any trial that has an outcome, `nextStep` is `null`.
   Hephaestus omits the summary, explanation, `notRead`, problems and citations.
-  If a saved case is unavailable, the client cannot read the trial or its outcome.
+  The reason names neither the work nor its location.
 
 Use the result to improve the practice. It is no feedback for the person and no judgement of them.
 Your client sends what it reads to its own model provider, also text from the work.
@@ -247,15 +256,18 @@ You can try a stopped practice without a resume.
 
 ### Compare practice versions on saved work
 
-Only the admin who saves the work can use the case. Each of these tools needs `practices:write`.
+Only the admin who saves the work can use the test case.
+Use `practices:write` to save, compare or delete a test case and to read private notes.
+With `practices:read`, `list_test_cases` returns the expected answers.
+It omits private notes and their edit times. The field `noteWithheldReason` explains why.
 
-1. Use `save_practice_case` with the same practice and item as for `try_practice`.
+1. Use `save_test_case` with the same practice and item as for `try_practice`.
    The version in `practiceVersionId` determines which sources Hephaestus saves.
    Use a version whose sources include those of every version you want to compare.
    You can add a note in `note`. The client sends that note to Hephaestus.
    Hephaestus keeps it separate from the work that the check can read.
-   Keep the returned `caseRef` and check when it expires.
-   If you lose the response, use `list_practice_cases` to find your case before you save again.
+   Keep the returned `id`. Use it as `caseRef` for a comparison. Check when the test case expires.
+   If you lose the response, use `list_test_cases` to find your case before you save again.
    Pass `nextCursor` as `cursor` until `nextCursor` is null, even after an empty page.
 2. Use `plan_practice_comparison` with the case and one or two versions of the same practice.
    Check the models, the limits of the capture and the cost estimate.
@@ -268,7 +280,7 @@ Only the admin who saves the work can use the case. Each of these tools needs `p
    If the client cannot find the comparison, access can be paused. Do not start another comparison for that reason.
    Use `get_practice_trial` for each trial ID. The tests send no feedback.
 
-To remove the saved work, its note and its expected answer, use `delete_practice_case` with the `caseRef`.
+To remove the saved work, its note and its expected answer, use `delete_test_case` with the ID in `caseId`.
 You can then no longer read its comparisons.
 You cannot undo the deletion.
 

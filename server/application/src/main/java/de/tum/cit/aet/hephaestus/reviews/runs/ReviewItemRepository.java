@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
@@ -42,13 +41,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      */
     String ENDED = "(COUNT(*) FILTER(WHERE " + OPEN + ")=0 AND COUNT(*) FILTER(WHERE " + TAKEN_UP + ")>0)";
 
-    /** The items of one review by state and recorded reason, which only a withheld item has. */
-    @Query(value = """
-        SELECT state,reason,COUNT(*) AS items FROM review_item WHERE workspace_id=:ws AND review_id=:id
-        GROUP BY state,reason
-        """, nativeQuery = true)
-    List<ItemEndState> endStates(long ws, UUID id);
-
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
@@ -77,43 +69,23 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             nativeQuery = true)
     List<Holder> holders(long workspaceId, Collection<UUID> ids);
 
-    @Query(value = "SELECT DISTINCT a.account_id " + PEOPLE + """
-        JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
-        WHERE p.workspace_id=:workspaceId AND p.review_id=:reviewId
-          AND (m.job_id IS NOT NULL OR m.state<>'WITHHELD' OR m.attempted_at IS NOT NULL)
-        """, nativeQuery = true)
+    /** The people whom the review can name. A Workflow that was withheld at the start added nobody. */
+    @Query(value = "SELECT DISTINCT account_id FROM public.review_people(:workspaceId,:reviewId)", nativeQuery = true)
     List<Long> people(long workspaceId, UUID reviewId);
 
-    /** A recorded check also names its person when the original assignment did not. */
-    String OWN_PRACTICES = """
-        FROM (
-          SELECT review_id,item_id,practice_id FROM review_check WHERE workspace_id=:workspaceId AND about_account_id=:account
-          UNION ALL
-          SELECT m.review_id,m.item_id,m.practice_id
-        """ + PEOPLE + """
-          JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
-          WHERE p.workspace_id=:workspaceId AND a.account_id=:account
-        ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
-        WHERE q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q;
-
-    @Query(
-            value = "SELECT DISTINCT links.practice_id " + OWN_PRACTICES + " AND q.id=:reviewId AND q.item_id=:itemId",
-            nativeQuery = true)
-    List<Long> practicesNaming(long workspaceId, UUID reviewId, long itemId, long account);
-
-    @Query(value = "SELECT DISTINCT links.practice_id " + OWN_PRACTICES, nativeQuery = true)
-    List<Long> practicesNamingPerson(long workspaceId, long account);
-
-    /** A request for someone else's work gives a receipt, but does not make the work the requester's. */
-    @Query(
-            value = "SELECT DISTINCT q.id AS reviewId,q.item_id AS itemId,q.status,q.created_at AS createdAt "
-                    + OWN_PRACTICES + """
-                     AND links.practice_id=ANY(CAST(:enabled AS bigint[]))
-                     AND (q.created_at,q.id)<(:before,:beforeId)
-                     ORDER BY q.created_at DESC,q.id DESC LIMIT :limit
-                    """,
-            nativeQuery = true)
-    List<OwnItem> ownItems(long workspaceId, long account, Long[] enabled, Instant before, UUID beforeId, int limit);
+    /**
+     * The reviews that the person is in. A request for someone else's work gives a receipt, but does not make the work
+     * the requester's. Only a transaction of the workspace reads the people of its reviews.
+     */
+    @Query(value = """
+        SELECT q.id AS reviewId,q.item_id AS itemId,q.status,q.created_at AS createdAt FROM review q
+        WHERE q.workspace_id=:workspaceId AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
+          AND q.id IN (SELECT p.review_id FROM public.review_person p
+            WHERE p.workspace_id=:workspaceId AND p.account_id=:account)
+          AND (q.created_at,q.id)<(:before,:beforeId)
+        ORDER BY q.created_at DESC,q.id DESC LIMIT :limit
+        """, nativeQuery = true)
+    List<OwnItem> ownItems(long workspaceId, long account, Instant before, UUID beforeId, int limit);
 
     interface OwnItem {
         UUID getReviewId();
@@ -123,15 +95,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         String getStatus();
 
         Instant getCreatedAt();
-    }
-
-    interface ItemEndState {
-        String getState();
-
-        @Nullable
-        String getReason();
-
-        long getItems();
     }
 
     /** The item counts of each review on the page, per practice, in one read. */
@@ -242,21 +205,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     }
 
     @Query(value = """
-        SELECT COUNT(*) AS listed,COUNT(*) FILTER(WHERE state='JUDGED') AS judged,
-        COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld
-        FROM review_item WHERE workspace_id=:workspaceId AND review_id=:reviewId
-        """, nativeQuery = true)
-    StateCounts stateCounts(long workspaceId, UUID reviewId);
-
-    interface StateCounts {
-        long getListed();
-
-        long getJudged();
-
-        long getWithheld();
-    }
-
-    @Query(value = """
         SELECT m.practice_id FROM review_item m JOIN review q ON q.id=m.review_id AND
         q.workspace_id=m.workspace_id JOIN review_practice p ON p.review_id=m.review_id AND
         p.workspace_id=m.workspace_id AND p.practice_id=m.practice_id
@@ -276,103 +224,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         ORDER BY COALESCE(history.has_current,false),history.last_verdict ASC NULLS FIRST,m.practice_id
         """, nativeQuery = true)
     List<Long> executablePracticeIds(long workspaceId, UUID reviewId, long itemId);
-
-    /**
-     * The practices that a queued or running review of the item still has to check, with that review. A
-     * saved check stands at once, so a later occasion need not wait for its review to end.
-     */
-    @Query(value = """
-        SELECT m.practice_id AS practiceId, r.id AS reviewId, r.status AS status, r.origin AS origin,
-        CAST(r.checks->>'startedAt' AS timestamptz) AS startedAt FROM review_item m
-        JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id WHERE m.workspace_id=:workspaceId
-        AND m.item_id=:itemId AND m.state='LISTED' AND r.kind='ITEM'
-        AND r.status IN ('QUEUED','RUNNING')
-        """, nativeQuery = true)
-    List<ListedPractice> listedPractices(long workspaceId, long itemId);
-
-    interface ListedPractice {
-        long getPracticeId();
-
-        UUID getReviewId();
-
-        String getStatus();
-
-        String getOrigin();
-
-        /** When the review started running; null while it is queued. */
-        @Nullable
-        Instant getStartedAt();
-    }
-
-    /** A practice that a review of an item left unmeasured, and when that review was asked for. */
-    interface OwedPractice {
-        long getPracticeId();
-
-        Instant getAskedAt();
-    }
-
-    /**
-     * Practices whose newest review of the item withheld them for one of {@code reasons}. An ordinary cancellation leaves
-     * the previous decision in force. Erasure and an administrator's stop end the obligation, even when the item
-     * records only CANCELLED. A practice that an older review handed
-     * over as {@code REPLACED} stays owed when {@code reasons} carry {@code REPLACED} and the review that took it over
-     * withheld it for a failure, or in an earlier version because the review settings changed: that review never measured it, and those
-     * reasons are not carried on their own. A failure is any reason outside {@code deliberate}.
-     */
-    @Query(value = """
-        SELECT ranked.practice_id AS practiceId, ranked.created_at AS askedAt FROM (
-          SELECT m.practice_id, m.state, m.reason, r.created_at,
-                 row_number() OVER newest AS newest_rank,
-                 lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
-          FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
-          WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM'
-            AND (m.reason IS DISTINCT FROM 'CANCELLED' OR r.stop_reason IN ('PERSON_DATA_ERASED','CANCELLED_BY_ADMIN'))
-          WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
-        ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD'
-          AND ranked.reason IS DISTINCT FROM 'CANCELLED'
-          AND (ranked.reason IN (:reasons)
-            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.reason NOT IN (:deliberate))
-              AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
-              AND ranked.before_reason IN (:reasons)))
-        """, nativeQuery = true)
-    List<OwedPractice> lastWithheld(
-            long workspaceId, long itemId, Collection<String> reasons, Collection<String> deliberate);
-
-    /** {@link #lastWithheld(long, long, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
-    default List<OwedPractice> lastWithheld(long workspaceId, long itemId, Collection<String> reasons) {
-        return lastWithheld(workspaceId, itemId, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
-    }
-
-    /**
-     * Practices whose newest review of the item, ordinary cancellations and trials aside, is at {@code version} and withheld them for one
-     * of {@code reasons}: what that version still owes. A practice handed over as {@code REPLACED} to a review at
-     * {@code version} that withheld it for a failure, or in an earlier version because the review settings changed, is owed as well, as in
-     * {@link #lastWithheld(long, long, Collection, Collection)}.
-     */
-    @Query(value = """
-        SELECT ranked.practice_id AS practiceId, ranked.created_at AS askedAt FROM (
-          SELECT m.practice_id, m.state, m.reason, r.item_version, r.created_at,
-                 row_number() OVER newest AS newest_rank,
-                 lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
-          FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
-          WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM'
-            AND (m.reason IS DISTINCT FROM 'CANCELLED' OR r.stop_reason IN ('PERSON_DATA_ERASED','CANCELLED_BY_ADMIN'))
-          WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
-        ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD' AND ranked.item_version=:version
-          AND ranked.reason IS DISTINCT FROM 'CANCELLED'
-          AND (ranked.reason IN (:reasons)
-            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.reason NOT IN (:deliberate))
-              AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
-              AND ranked.before_reason IN (:reasons)))
-        """, nativeQuery = true)
-    List<OwedPractice> owedAtVersion(
-            long workspaceId, long itemId, String version, Collection<String> reasons, Collection<String> deliberate);
-
-    /** {@link #owedAtVersion(long, long, String, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
-    default List<OwedPractice> owedAtVersion(
-            long workspaceId, long itemId, String version, Collection<String> reasons) {
-        return owedAtVersion(workspaceId, itemId, version, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
-    }
 
     boolean existsByWorkspaceIdAndReviewIdAndStateIn(
             long workspaceId, UUID reviewId, Collection<ReviewItemState> states);

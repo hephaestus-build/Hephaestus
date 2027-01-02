@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.learning.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
@@ -142,11 +142,13 @@ public class PracticeDefinitionValidator {
         guidance(guidance.whatGoodLooksLike());
         guidance(guidance.goingWell());
         if (guidance.visual() != null) {
-            PracticeGuidanceRules.validate(guidance.visual());
+            PracticeGuidanceRules.validateVisual(
+                    guidance.visual().svg(), guidance.visual().alt());
             guidance(guidance.visual().alt());
         }
         if (guidance.guide() != null) {
-            PracticeGuidanceRules.validate(guidance.guide());
+            PracticeGuidanceRules.validateGuide(
+                    guidance.guide().markdown(), guidance.guide().figures());
             guidance(guidance.guide().markdown());
         }
     }
@@ -156,10 +158,6 @@ public class PracticeDefinitionValidator {
         for (var source : reads.sources()) {
             if (!applicable.contains(source.source())) {
                 throw new InvalidInputException("Choose read sources offered for this item kind.");
-            }
-            if (source.need() != ReadNeed.OPTIONAL
-                    && items.requireSource(source.source()).memberOnly()) {
-                throw new InvalidInputException("This source covers one part of the work. Choose Optional or Off.");
             }
         }
         if (automated && reads.sources().stream().noneMatch(source -> source.need() != ReadNeed.OPTIONAL)) {

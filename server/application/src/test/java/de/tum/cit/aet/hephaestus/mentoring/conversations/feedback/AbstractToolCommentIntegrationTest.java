@@ -23,11 +23,12 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlanUpdates;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -78,7 +79,7 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
     private ActionExecutor executor;
 
     @Autowired
-    private ApplicationContext context;
+    ApplicationContext context;
 
     @Autowired
     private ObjectMapper mapper;
@@ -143,9 +144,10 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 review,
                 version,
-                List.of(new ProblemUpdate(found.problem(), List.of(found.person()), true, false, false, null, null)));
+                List.of(PlanUpdates.said(found.problem(), Told.onWork(found.person()))));
         return found;
     }
 
@@ -172,11 +174,25 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
         return attempt(tool);
     }
 
+    /** @return whether an action waits that the executor may not take */
+    boolean holdsTheTool() {
+        return waiting().stream()
+                .anyMatch(id -> ActionTestSupport.claim(context, executor, id).isEmpty());
+    }
+
+    private List<UUID> waiting() {
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM agent_action WHERE workspace_id=? AND kind='INTEGRATION' AND state='ADMITTED'",
+                        UUID.class,
+                        ws)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
     private boolean attempt(ActionAdapter tool) {
-        var waiting = jdbc.queryForList(
-                "SELECT id FROM agent_action WHERE workspace_id=? AND kind='INTEGRATION' AND state='ADMITTED'",
-                UUID.class,
-                ws);
+        var waiting = waiting();
         if (waiting.isEmpty()) return false;
         assertThat(waiting).hasSize(1);
         assertThat(ActionTestSupport.claim(context, executor, waiting.getFirst())

@@ -1,19 +1,20 @@
 ---
-title: Practice catalog curation
-description: How the catalog that ships with Hephaestus is written, reviewed and released.
+title: Shipped practices
+description: How the practices that ship with Hephaestus are written, reviewed and released.
 ---
 
-The catalog supplies practices and practice groups that workspaces can adopt.
-Instance entries and workspace practices have separate authority and lifetimes.
+A release ships practices and practice groups. A new workspace gets a copy of all of them.
+After that, the workspace owns its copy, and a later release does not change it.
 The [product vocabulary](./practice-feedback-language.mdx#practices) owns their terms.
 
 ## Sources and ownership
 
 Bundled resources declare immutable item kind beside their authored definition.
-A local practice entry also needs an explicit kind.
+A new practice of a workspace also needs an explicit kind.
 Do not infer kind from its first event. A guidance-only practice can have no event.
 
-`catalog_entry` owns an instance entry's definition, base, order and exclusion state.
+`PracticeCatalogInstallationManager` copies the shipped practices before the creation of a workspace commits.
+`practice_settings.catalog_installed_at` records the copy, so that it occurs only once.
 A workspace practice owns its current version, group, order and feedback mode.
 `practice_version.definition` is the only authored definition.
 Database-generated name and review digest are read-only projections.
@@ -22,8 +23,6 @@ Database-generated name and review digest are read-only projections.
 
 The editor separates Review on, When, About, Reviewed by and Applies when.
 [Practices](/user/practices#create-a-practice) gives the procedure.
-The same definition shape serves both admin consoles.
-Neither console inserts scope-specific fields into shared definition components.
 
 A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, commentAtPlace and guidance.
 The `reads` field lists the sources and the required capture quality for each one.
@@ -55,49 +54,11 @@ Thus, a stop writes no version, and the review digest, the results, the feedback
 A practice in use never becomes a draft again.
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what a stop does to reviews.
 
-## Workspace adoption lifecycle
-
-The adoption preview tag covers the inherited feedback mode, its source and the choice to show a copy on the work.
-The tag for a group includes the tag for each practice.
-If the tag changes, request a new preview before adoption.
-
-Adoption copies the definition and its workflow package into the workspace.
-The workspace keeps the catalog document as the base for comparisons.
-A later catalog change gives the workspace an offer.
-The practice keeps its current version until an admin accepts a change.
-
-When an admin declines an offer, its document becomes the new base.
-The practice keeps its text and package.
-Use `includeDeclined=true` to list local differences or open an offer again.
-A reset restores the catalog definition, package and group.
-An admin can use the earlier version again to restore its definition and package.
-
-Include and exclude control whether workspaces can adopt an entry.
-Neither action rewrites existing workspace definitions or past results.
+## Order of practice groups
 
 To set the order of practice groups, send the complete list of group slugs to `PUT /workspaces/{workspaceSlug}/practice-groups/order`.
 To edit one group, use `PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}`.
 The slugs `order` and `reorder` are valid for both operations.
-
-## Release behavior
-
-The preview compares the current practice, the base and the offer.
-Choose the fields of the definition separately and the files of the workflow package together.
-The preview lists the files that the selected change adds, changes or removes.
-It also shows which practices share the package.
-Select each practice that must use the new package.
-
-The preview tag covers the offer, the choices and the selected versions.
-Send the tag in `If-Match` and the current version ID of each selected practice.
-For a reset, use the tag from a preview with `reset=true`.
-
-If the check changes, give the workspace's answer about the expectation and the reason.
-An exact offer needs no separate publication step.
-For a new combination of checks, the admin must confirm use without a test.
-The server applies all selected changes in one transaction.
-
-The instance preview shows how many active team workspaces have a copy of the practice.
-It uses no workspace version ID.
 
 ## Review identity
 
@@ -176,9 +137,7 @@ These paths make a definition current without a publication:
 - the edit on the practice page
 - an edit with the MCP tool `update_practice` that applies directly
 - the start of a draft practice with `PATCH /practice-drafts/{practiceSlug}/state`
-- a new practice that starts in use, also from the catalog
-
-An accepted catalog update and a reset to the catalog publish the version before they use it. This is also true for exactly the version of the catalog.
+- a new practice that starts in use, also a shipped one
 
 ## Workflow packages
 
@@ -199,7 +158,6 @@ When the main workflow calls another workflow by name, the server freezes the ca
 The practice definition owns the declared sources.
 
 A custom package stays fixed with its practice version.
-An adopted or reset catalog version can select the package of the catalog entry.
 The upgrade deletes packages that contain `workflow.json`.
 Their practice versions use the default workflow after the upgrade.
 When practices in the same review have equal workflow files, the review freezes one copy.
@@ -225,11 +183,10 @@ Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
 `bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
 
-The server role also provides `FeedbackPractices` for Mentoring and the research export.
+The server role also provides `FeedbackPractices` for Mentoring.
 `workspaceFeedbackMode` gives the default mode for the workspace.
 `feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
 `list` gives the practices that a conversation can use, in catalog order.
-`bundleMatches` lets the research export compare each recorded version with the catalog that this release ships.
 
 The usage report counts reviewed work across workspaces in one query.
 It reads only `workspace_id`, `id` and `kind` from `practice`.

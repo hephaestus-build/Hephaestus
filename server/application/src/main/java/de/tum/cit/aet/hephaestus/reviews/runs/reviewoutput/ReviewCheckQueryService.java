@@ -17,8 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.disputes.model.CheckMark;
-import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.findings.dto.ProblemSummaryDTO;
@@ -26,8 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.findings.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.dto.ReviewProblemDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckMarkService;
@@ -46,7 +42,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -67,7 +62,6 @@ public class ReviewCheckQueryService {
     private final CheckRepository checks;
     private final FindingRepository findings;
     private final ProblemRecords problemRecords;
-    private final EvidenceRepository evidence;
     private final CheckViewQuery views;
     private final CheckPresentation presentation;
     private final EvidenceAuthorization authorization;
@@ -75,52 +69,17 @@ public class ReviewCheckQueryService {
     private final ReviewCheckListRepository listRows;
     private final ReviewFeedbackCounts feedbackCounts;
     private final ReviewRepository reviews;
-    private final BoardReviewAvailability availability;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewCheckDTO> list(long workspaceId, CheckQueryFilter filter, CheckSort sort, Pageable page) {
         var rows = checks.list(workspaceId, filter.forStaff(), sort, false, page);
         if (rows.isEmpty()) return new PageImpl<>(List.of(), page, rows.getTotalElements());
-        return new PageImpl<>(
-                rows(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW),
-                page,
-                rows.getTotalElements());
+        return new PageImpl<>(rows(workspaceId, rows.getContent()), page, rows.getTotalElements());
     }
 
-    /**
-     * The checks of a board review, in the given order, for a reader who opened that board (ADR 0167 decision 3). The
-     * caller checked the reader; the sources are checked here as for delivered feedback.
-     */
-    public List<ReviewCheckDTO> boardChecks(long workspaceId, List<ReviewCheck> ofReview) {
-        return ofReview.isEmpty()
-                ? List.of()
-                : rows(workspaceId, ofReview, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-    }
-
-    /** Which of {@code checkIds} the sources let a reader of the board see, as {@link #boardChecks} shows them. */
-    public Set<UUID> readableOnBoard(long workspaceId, Set<UUID> checkIds) {
-        if (checkIds.isEmpty()) return Set.of();
-        var found = checks.findByWorkspaceIdAndIdIn(workspaceId, checkIds);
-        var origins = reviews.findByWorkspaceIdAndIdIn(
-                workspaceId, found.stream().map(ReviewCheck::getReviewId).collect(Collectors.toSet()));
-        var unavailable = availability.unavailable(workspaceId, origins);
-        var available = origins.stream()
-                .filter(review -> review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
-                        && !unavailable.contains(review.getId()))
-                .map(review -> review.getId())
-                .collect(Collectors.toSet());
-        return authorization.permitsAll(
-                workspaceId,
-                found.stream()
-                        .filter(check -> available.contains(check.getReviewId()))
-                        .map(ReviewCheck::facts)
-                        .toList(),
-                SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-    }
-
-    private List<ReviewCheckDTO> rows(long workspaceId, List<ReviewCheck> content, SourceUsePurpose purpose) {
+    private List<ReviewCheckDTO> rows(long workspaceId, List<ReviewCheck> content) {
         var facts = content.stream().map(ReviewCheck::facts).toList();
-        var permitted = authorization.permitsAll(workspaceId, facts, purpose);
+        var permitted = authorization.permitsAll(workspaceId, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         var ids = content.stream().map(ReviewCheck::getId).toList();
         var marked = listRows.markTimes(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(
@@ -180,41 +139,6 @@ public class ReviewCheckQueryService {
                             ReviewFeedbackCountsDTO.from(feedback.get(r.id())));
                 })
                 .toList();
-    }
-
-    /**
-     * The elements that the quotes of each of {@code readable} and of its problems name, in the order of the quotes,
-     * keyed by check id. A check that names none is absent. The caller found the checks and their sources readable.
-     */
-    public Map<UUID, List<String>> citedElements(long workspaceId, List<ReviewCheck> readable) {
-        Map<UUID, List<String>> byCheck = new HashMap<>();
-        if (readable.isEmpty()) return byCheck;
-        // A problem's quotes name elements too, and the permit above read their sources as it read the check's.
-        var quotes = evidence
-                .findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(
-                        workspaceId, readable.stream().map(ReviewCheck::getId).toList())
-                .stream()
-                .collect(Collectors.groupingBy(Evidence::getCheckId));
-        for (var check : readable) {
-            var elements = quotes.getOrDefault(check.getId(), List.of()).stream()
-                    .map(quote -> citedElement(quote, check.getRevision()))
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-            if (!elements.isEmpty()) byCheck.put(check.getId(), elements);
-        }
-        return byCheck;
-    }
-
-    /**
-     * The element that the quote names in the revision that the check is about, or null where it names none. A quote
-     * whose text ended names none.
-     */
-    private static @Nullable String citedElement(Evidence quote, @Nullable String revision) {
-        var element = quote.getPartNativeId();
-        if (quote.getQuote() == null || quote.getPartScope() == null || element == null || element.isBlank())
-            return null;
-        return quote.getRevision() != null && quote.getRevision().equals(revision) ? element : null;
     }
 
     /** @param access of {@link ReviewCheckDetails}, which each reader uses */

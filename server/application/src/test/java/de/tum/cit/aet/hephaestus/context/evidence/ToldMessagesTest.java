@@ -12,12 +12,14 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.AwayException;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Posted;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
@@ -72,14 +74,13 @@ class ToldMessagesTest {
     @BeforeEach
     void connect() {
         when(items.items(anyLong(), any())).thenReturn(List.of(stored(4, null)));
-        var address = new Address("note", "4", "body", Optional.empty(), Optional.of("v1"));
+        var address = Address.item("note", "4").parts(PartType.TEXT).at("v1");
         when(readers.shared(1, 2L, "note", "4")).thenReturn(new ItemReaders.Destination(reader, address));
         when(reader.connectionId()).thenReturn(2L);
-        when(reader.discussionPart("note")).thenReturn(Optional.of("talk"));
     }
 
     private void now(Set<String> complete, Posted... messages) {
-        when(reader.discussion(any())).thenReturn(Optional.of(new Messages(List.of(messages), complete)));
+        when(reader.messages(any())).thenReturn(Optional.of(new Messages(List.of(messages), complete)));
     }
 
     private static final List<Told> TOLD = List.of(
@@ -107,14 +108,14 @@ class ToldMessagesTest {
     /** Who may not read says the same again. A tool that gives no answer can say more later. */
     @Test
     void tellsWorkThatNobodyCanReadFromAToolThatGivesNoAnswer() {
-        when(reader.discussion(any())).thenReturn(Optional.empty());
+        when(reader.messages(any())).thenReturn(Optional.empty());
         assertThat(tools.compare(1, 0, TOLD))
                 .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of("4"), Map.of()));
-        when(reader.discussion(any())).thenThrow(new AwayException(START, new IllegalStateException()));
+        when(reader.messages(any())).thenThrow(new AwayException(START, new IllegalStateException()));
         assertThat(tools.compare(1, 0, TOLD))
                 .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of(), Map.of("4", Optional.of(START))));
         // The news for a question is missing then, and the session asks again.
-        assertThat(tools.discussion(1, 4)).isEmpty();
+        assertThat(tools.messages(1, 4)).isEmpty();
         when(readers.shared(1, 2L, "note", "4")).thenThrow(new SecurityException());
         assertThat(tools.compare(1, 0, TOLD).unread()).containsExactly("4");
         when(readers.personal(1, 7)).thenThrow(new SecurityException());
@@ -129,10 +130,12 @@ class ToldMessagesTest {
                         .map(item -> stored(item, null))
                         .toList());
         when(readers.shared(anyLong(), anyLong(), any(), any())).thenAnswer(call -> {
-            var address = new Address("note", call.getArgument(3), "body", Optional.empty(), Optional.of("v1"));
+            var address = Address.item("note", call.<String>getArgument(3))
+                    .parts(PartType.TEXT)
+                    .at("v1");
             return new ItemReaders.Destination(reader, address);
         });
-        when(reader.discussion(any())).thenAnswer(tool);
+        when(reader.messages(any())).thenAnswer(tool);
         return all.stream()
                 .map(item -> Told.of(said(Long.toString(item), "m", "The build is green."), null))
                 .toList();
@@ -218,16 +221,19 @@ class ToldMessagesTest {
         assertThat(tools.compare(1, 7, TOLD).gone()).extracting(Told::id).containsExactly("deleted");
     }
 
-    private static final JsonNode TALK = new JsonMapper().readTree("{\"item\":\"item:4\",\"part\":\"talk\"}");
+    private static final JsonNode TALK = new JsonMapper().readTree("{\"item\":\"item:4\",\"partType\":\"comment\"}");
 
     private void openable() {
         var kind = new Kind(
                 "note",
                 "Read.",
                 "Find.",
-                Map.of("talk", "The comments.", "change", "The changed files."),
-                Map.of(),
-                Set.of("talk"));
+                Map.of(
+                        PartType.COMMENT,
+                        Declared.text("The comments.").own().written(),
+                        PartType.CHANGED_FILE,
+                        Declared.text("The changed files.")),
+                Map.of());
         when(reader.workspaceId()).thenReturn(1L);
         when(reader.purpose()).thenReturn("PERSONAL");
         when(reader.kinds()).thenReturn(Map.of("note", kind));
@@ -260,7 +266,8 @@ class ToldMessagesTest {
         now(Set.of("4"));
         when(reads.open(any(), any(Address.class))).thenAnswer(call -> {
             var address = call.<Address>getArgument(1);
-            var part = new ItemContent.Part("one", ItemContent.Kind.TEXT, "Hello.", List.of());
+            var part = new ItemContent.Part(
+                    address.partType().orElseThrow(), "one", "v1", ItemContent.Format.TEXT, "Hello.");
             return new WorkReads.Opened(
                     new WorkReads.Reference(address, UUID.randomUUID()),
                     new ItemContent("4", "v1", List.of(part)),
@@ -269,7 +276,7 @@ class ToldMessagesTest {
                     List.of());
         });
         when(recorded.repositoryItem(1, 4)).thenReturn(Optional.of(40L));
-        var change = new JsonMapper().readTree("{\"item\":\"item:4\",\"part\":\"change\"}");
+        var change = new JsonMapper().readTree("{\"item\":\"item:4\",\"partType\":\"changed_file\"}");
 
         assertThat(tools.personal(1, 7, UUID.randomUUID(), "open", change)
                         .path("code")
@@ -284,20 +291,19 @@ class ToldMessagesTest {
                 .isEqualTo(StringNode.valueOf(""));
     }
 
-    /** The places of an opened part carry the field too. Only the messages that it shows count as told. */
+    /** Only the messages that the opened list shows count as told. */
     @Test
     void namesTheMessagesThatAnOpenedPartShows() {
         openable();
-        var address = new Address("note", "4", "talk", Optional.empty(), Optional.of("v1"));
+        var address = Address.item("note", "4").parts(PartType.COMMENT).at("v1");
         when(reads.open(any(), any(Address.class)))
                 .thenReturn(new WorkReads.Opened(
                         new WorkReads.Reference(address, UUID.randomUUID()),
                         new ItemContent(
                                 "4",
                                 "v1",
-                                List.of(
-                                        new ItemContent.Part("c1:thread", ItemContent.Kind.TEXT, "t", List.of()),
-                                        new ItemContent.Part("c1:body", ItemContent.Kind.TEXT, "Hello.", List.of()))),
+                                List.of(new ItemContent.Part(
+                                        PartType.COMMENT, "c1", "v1", ItemContent.Format.TEXT, "Hello."))),
                         Optional.empty(),
                         Optional.empty(),
                         List.of()));
@@ -315,7 +321,7 @@ class ToldMessagesTest {
         assertThat(answer.path("told").path(0).path("item").asString()).isEqualTo("3");
 
         // Nobody can name the messages now. So the next comparison ends this copy.
-        when(reader.discussion(any())).thenThrow(new AwayException(null, new IllegalStateException()));
+        when(reader.messages(any())).thenThrow(new AwayException(null, new IllegalStateException()));
         answer = tools.personal(1, 7, UUID.randomUUID(), "open", TALK);
         var unknown =
                 List.of(new Told("4", answer.path("told").path(0).path("id").asString(), "", null));
@@ -324,7 +330,7 @@ class ToldMessagesTest {
         for (var complete : List.of("4", "3")) {
             doReturn(Optional.of(new Messages(List.of(said(complete, "c1", "Hello.")), Set.of(complete))))
                     .when(reader)
-                    .discussion(any());
+                    .messages(any());
             var found = tools.compare(1, 7, unknown);
             assertThat(found.gone()).isEqualTo(unknown);
             assertThat(found.compared()).containsExactly("4");

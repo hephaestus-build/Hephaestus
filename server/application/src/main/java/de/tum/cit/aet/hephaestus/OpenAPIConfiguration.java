@@ -163,7 +163,6 @@ public class OpenAPIConfiguration {
             "PracticeVisual",
             "PracticeGuide",
             "PracticeDefinitionField",
-            "PracticeReleaseChoice",
             "SourceContractVersion",
             "SourceKind",
             "WorkspaceReviewScope",

@@ -5,10 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueJob;
@@ -18,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingStage;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingSums;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -101,11 +98,11 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountReportedFeedbackStatesOnceAndBindPracticeCounts() {
+    void shouldCountEachCommentOnTheWorkOnceAndBindPracticeCounts() {
         for (int i = 0; i < 5; i++) {
             var check =
                     data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
-            for (var state : FeedbackState.values()) feedback(check, state);
+            data.commentAt(check, check.getRecordedAt());
         }
         get("/overview" + RANGE)
                 .expectStatus()
@@ -115,50 +112,12 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .doesNotHaveJsonPath()
                 .jsonPath("$.practices[0].feedback.awaitingApproval")
                 .doesNotHaveJsonPath()
-                .jsonPath("$.feedback.ready")
-                .isEqualTo(5)
                 .jsonPath("$.feedback.delivered")
                 .isEqualTo(5)
-                .jsonPath("$.feedback.unconfirmed")
-                .isEqualTo(5)
-                .jsonPath("$.feedback.withheld")
-                .isEqualTo(5)
-                .jsonPath("$.feedback.rejected")
-                .isEqualTo(5)
-                .jsonPath("$.feedback.replaced")
-                .isEqualTo(5)
-                .jsonPath("$.feedback.failed")
-                .isEqualTo(5)
-                .jsonPath("$.practices[0].feedback.ready")
+                .jsonPath("$.practices[0].feedback.delivered")
                 .isEqualTo(5)
                 .jsonPath("$.buckets[0].feedback")
-                .isEqualTo(40);
-    }
-
-    private void feedback(ReviewCheck check, FeedbackState state) {
-        var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,stop_reason)"
-                        + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'PRACTICE_PAGE',:state,'Confirmed practice"
-                        + " feedback.',:at,:delivered,:stop)")
-                .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", check.getAboutAccountId())
-                .param("state", state.name())
-                .param("at", Timestamp.from(check.getRecordedAt()))
-                .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(check.getRecordedAt()) : null)
-                .param("stop", state == FeedbackState.WITHHELD ? "COMPOSER_WITHHELD" : null)
-                .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,person_account_id,check_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:developer,:check,0)")
-                .param("id", UUID.randomUUID())
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", id)
-                .param("developer", check.getAboutAccountId())
-                .param("check", check.getId())
-                .update();
+                .isEqualTo(5);
     }
 
     @Test

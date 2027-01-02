@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.SavedCase;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases.SavedCase;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import java.math.BigDecimal;
@@ -31,8 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class ComparisonPlanner {
     private final WorkspaceQueries workspaces;
-    private final CaseRows cases;
-    private final ReviewPlanner planner;
+    private final TrialCases cases;
+    private final TrialPlanner planner;
     private final JsonMapper json;
     private final RunModelRoutes routes;
     private final RunModelStarts prices;
@@ -43,18 +43,17 @@ class ComparisonPlanner {
             ReviewRequest request,
             ReviewWorkspace workspace,
             ItemSnapshot pinned,
-            ReviewPlanner.Plan plan,
+            TrialPlanner.Plan plan,
             Set<SourceKind> sources,
             AdmittedRunModel model) {}
 
     List<Selection> select(SavedCase savedCase, List<Long> versions) {
         long ws = savedCase.workspace();
-        var workspace = workspaces.findById(ws).orElseThrow(AvailableCases::unknown);
-        var pinned =
-                cases.material(savedCase).orElseThrow(AvailableCases::unknown).snapshot();
+        var workspace = workspaces.findById(ws).orElseThrow(TrialCases::unknown);
+        var pinned = cases.material(savedCase).orElseThrow(TrialCases::unknown).snapshot();
         if (!pinned.version().value().equals(savedCase.version())
                 || pinned.item().workspaceId() != ws
-                || pinned.item().itemId() != savedCase.item()) throw AvailableCases.unknown();
+                || pinned.item().itemId() != savedCase.item()) throw TrialCases.unknown();
         var selections = new ArrayList<Selection>();
         for (long version : versions) {
             var request = ReviewRequest.builder()
@@ -64,16 +63,15 @@ class ComparisonPlanner {
                     .requestedById(savedCase.account())
                     .itemId(savedCase.item())
                     .version(pinned.version())
-                    .practiceIds(List.of(savedCase.dependencies().practiceId()))
+                    .practiceIds(List.of(savedCase.practiceId()))
                     .practiceVersionId(version)
                     .build();
             var plan = planner.savedTrial(request, workspace, pinned);
-            var sources = plan.gatedVersions().stream()
-                    .map(versionFacts -> json.treeToValue(versionFacts.definition(), PracticeDefinition.class))
-                    .flatMap(definition -> definition.reads().sources().stream())
-                    .map(read -> read.source())
-                    .collect(Collectors.toSet());
-            var model = model(ws, plan.planned().getFirst().roles());
+            var sources =
+                    json.treeToValue(plan.version().definition(), PracticeDefinition.class).reads().sources().stream()
+                            .map(read -> read.source())
+                            .collect(Collectors.toSet());
+            var model = model(ws, plan.people());
             selections.add(new Selection(request, workspace, pinned, plan, sources, model));
         }
         return selections;
@@ -84,14 +82,14 @@ class ComparisonPlanner {
         var shown = new ArrayList<ComparisonPlanDTO.Version>();
         BigDecimal total = BigDecimal.ZERO;
         for (var selection : select(savedCase, versions)) {
-            var version = selection.plan().planned().getFirst().version();
+            var version = selection.plan().version();
             var model = selection.model();
             var scope =
                     selection.sources().stream().map(SourceKind::value).sorted().collect(Collectors.joining(", "));
             shown.add(new ComparisonPlanDTO.Version(
                     Long.toString(version.id()),
                     version.number(),
-                    scope.isEmpty() ? savedCase.dependencies().kind() : scope,
+                    scope.isEmpty() ? savedCase.kind() : scope,
                     model.upstreamModelId()));
             var cost = reviews.lastTrialForEstimate(savedCase.workspace(), savedCase.account(), version.id())
                     .map(id -> runtime.usage(savedCase.workspace(), id))
@@ -99,8 +97,7 @@ class ComparisonPlanner {
                     .flatMap(usage -> prices.cost(model.price(), usage.inputTokens(), usage.outputTokens()));
             total = total == null || cost.isEmpty() ? null : total.add(cost.get());
         }
-        return new ComparisonPlanDTO(
-                total, "USD", shown, savedCase.dependencies().limitations());
+        return new ComparisonPlanDTO(total, "USD", shown, savedCase.limitations());
     }
 
     private AdmittedRunModel model(long ws, List<Long> roles) {

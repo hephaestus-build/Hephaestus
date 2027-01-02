@@ -74,6 +74,24 @@ class OpenableWorkTest extends BaseUnitTest {
     }
 
     @Test
+    void aQuoteRequiresTheExactImportOnBothPasses() {
+        var both = new Candidate(
+                WORKSPACE, 1, KIND.value(), TOOL.name(), new Long[] {6L, 7L}, new Long[] {12L, 13L}, null, null, null);
+        when(rows.current(WORKSPACE, READER, List.of(1L))).thenReturn(List.of(both));
+        toolShows.add(1L);
+        var work = local();
+        assertThat(work.through(WORKSPACE, READER, null, List.of(1L)).items()).isEmpty();
+        assertThat(work.through(WORKSPACE, READER, 6L, List.of(1L)).items()).isEmpty();
+        assertThat(work.through(WORKSPACE, READER, 8L, List.of(1L)).items()).isEmpty();
+        var opened = work.through(WORKSPACE, READER, 7L, List.of(1L));
+        assertThat(opened.items()).containsExactly(1L);
+        assertThat(opened.recheck()).containsExactly(1L);
+        when(rows.current(WORKSPACE, READER, List.of(1L)))
+                .thenReturn(List.of(both.through(6L).orElseThrow()));
+        assertThat(opened.recheck()).isEmpty();
+    }
+
+    @Test
     void shouldOpenNothingForAnAccountThatIsNoMemberOrInAnotherWorkspace() {
         var tool = mock(ItemReferenceSource.Local.class);
         assertThat(openable(tool).open(WORKSPACE, 10, List.of(1L)).items()).isEmpty();
@@ -133,6 +151,10 @@ class OpenableWorkTest extends BaseUnitTest {
                         Instant.EPOCH,
                         "Mine")));
         assertThat(openable(tool).open(WORKSPACE, READER, List.of(8L)).items()).containsExactly(8L);
+        assertThat(openable(tool).through(WORKSPACE, READER, null, List.of(8L)).items())
+                .containsExactly(8L);
+        assertThat(openable(tool).through(WORKSPACE, READER, 7L, List.of(8L)).items())
+                .isEmpty();
         assertThat(openable(tool).open(WORKSPACE, READER, List.of()).items()).isEmpty();
         verifyNoInteractions(tool);
     }

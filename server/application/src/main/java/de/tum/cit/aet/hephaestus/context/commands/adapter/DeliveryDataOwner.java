@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.commands.adapter;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.DeliveryPersonData;
 import de.tum.cit.aet.hephaestus.context.privacy.commands.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
@@ -17,20 +15,12 @@ final class DeliveryDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ActionPersonDataCatalog action;
     private final SilentModePersonDataCatalog silentMode;
-    private final DeliveryPersonData notifications;
-    private final ObjectMapper mapper;
 
     DeliveryDataOwner(
-            PersonDataRows operations,
-            ObjectMapper mapper,
-            ActionPersonDataCatalog action,
-            SilentModePersonDataCatalog silentMode,
-            DeliveryPersonData notifications) {
-        local = OwnedStores.of(operations, action, notifications, silentMode);
-        this.mapper = mapper;
+            PersonDataRows operations, ActionPersonDataCatalog action, SilentModePersonDataCatalog silentMode) {
+        local = OwnedStores.of(operations, action, silentMode);
         this.action = action;
         this.silentMode = silentMode;
-        this.notifications = notifications;
     }
 
     @Override
@@ -47,10 +37,7 @@ final class DeliveryDataOwner implements DataOwner {
     public Result erase(Removal removal) {
         switch (removal) {
             case EraseActions account -> action.eraseAccount(account.accountId());
-            case EraseReferences account -> {
-                silentMode.eraseAccount(account.accountId());
-                notifications.eraseAccount(account.accountId());
-            }
+            case EraseReferences account -> silentMode.eraseAccount(account.accountId());
             default -> {
                 return local.erase(removal);
             }
@@ -65,8 +52,7 @@ final class DeliveryDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
-        return List.of(new Section(
-                PortableField.NOTIFICATION_PREFERENCES, notifications.preferences(current.accountId(), mapper)));
+        if (request instanceof Frozen frozen) return local.records(frozen);
+        return List.of();
     }
 }

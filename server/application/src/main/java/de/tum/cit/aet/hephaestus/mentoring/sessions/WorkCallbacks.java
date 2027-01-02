@@ -167,14 +167,6 @@ class WorkCallbacks implements SessionCallbacks {
         if (op.equals("offers")) return offers(workspace, session);
         if (op.equals("asked")) return asked(workspace, item(session));
         if (op.equals("answer")) return answer(workspace, item(session), body);
-        if (op.equals("together")) {
-            String operation = body.path("op").asString("");
-            if (operation.equals("look") || operation.equals("say")) {
-                transactions.executeWithoutResult(status -> hold(workspace, session));
-                var prepared = work.prepare(workspace, item(session));
-                if (prepared.isPresent()) return prepared.get().call(() -> invokePrepared(b, op, body));
-            }
-        }
         return invokePrepared(b, op, body);
     }
 

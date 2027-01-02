@@ -69,9 +69,9 @@ class ReviewLineageRepositoryIntegrationTest extends BaseIntegrationTest {
         data.comment(check, finding);
         for (boolean visible : List.of(true, false)) {
             jdbc.update("""
-                INSERT INTO feedback_response(id, workspace_id, feedback_id, resolution, admins_may_read, created_at)
-                VALUES (?, ?, ?, 'DISAGREE', ?, clock_timestamp())
-                """, UUID.randomUUID(), ws, finding.getId(), visible);
+                INSERT INTO feedback_response(id, workspace_id, account_id, finding_id, resolution, admins_may_read, created_at)
+                VALUES (?, ?, ?, ?, 'DISAGREE', ?, clock_timestamp())
+                """, UUID.randomUUID(), ws, check.getAboutAccountId(), finding.getId(), visible);
             transactions.executeWithoutResult(status -> {
                 owners.keepWorkspaceJob(ws);
                 var page = PageRequest.ofSize(10);

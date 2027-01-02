@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -58,18 +59,22 @@ class RunAuthorityTest {
         var assignments = mock(ReviewAssignmentQuery.class);
         var policy = mock(ReviewMemberAiPolicy.class);
         var members = mock(Members.class);
+        var trials = mock(SavedTrialInputs.class);
+        var admins = mock(StandingWorkspaceAccess.class);
         var authority = new RunAuthority(
                 tx,
                 reviews,
                 runs,
                 targets,
                 assignments,
+                mock(ReviewWorkflows.class),
+                mock(ProductItemQuery.class),
                 policy,
                 members,
                 mock(PracticeReviewCoverageService.class),
                 mock(WorkspaceQueries.class),
-                mock(SavedTrialInputs.class),
-                mock(StandingWorkspaceAccess.class),
+                trials,
+                admins,
                 mock(ReviewWriteGuard.class));
         var id = UUID.randomUUID();
         var review = Review.builder()
@@ -78,6 +83,8 @@ class RunAuthorityTest {
                 .itemId(9)
                 .itemVersion("revision")
                 .audience(ReviewAudience.PERSONAL)
+                .kind(ReviewKind.TRIAL)
+                .requestedById(13L)
                 .build();
         var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
         var target = new ReviewTarget(run, 5, 6, 10, null, null);
@@ -88,7 +95,9 @@ class RunAuthorityTest {
         when(runs.review(7, run.getRunId())).thenReturn(Optional.of(id));
         when(runs.audience(7, id)).thenReturn(Optional.of(audience));
         when(audience.getAudience()).thenReturn(ReviewAudience.PERSONAL);
-        when(audience.getRequestedById()).thenReturn(null);
+        when(audience.getRequestedById()).thenReturn(13L);
+        when(admins.mayAdminister(7, 13)).thenReturn(true);
+        when(trials.available(review)).thenReturn(true);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         when(reviews.lockByIdAndWorkspaceId(id, 7)).thenReturn(Optional.of(review));
         when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
@@ -115,6 +124,8 @@ class RunAuthorityTest {
                 runs,
                 mock(ReviewTargetRepository.class),
                 mock(ReviewAssignmentQuery.class),
+                mock(ReviewWorkflows.class),
+                mock(ProductItemQuery.class),
                 mock(ReviewMemberAiPolicy.class),
                 members,
                 mock(PracticeReviewCoverageService.class),
@@ -150,6 +161,8 @@ class RunAuthorityTest {
         SHARED_WORK_OFF,
         REQUESTER_LEFT,
         AI_REFUSED,
+        /** The Review has no Workflow with the key of the run. */
+        WORKFLOW_GONE,
         WORKSPACE_INACTIVE,
         WORK_OUT_OF_SCOPE,
         PERSON_NOT_ELIGIBLE,
@@ -168,6 +181,7 @@ class RunAuthorityTest {
         var runs = mock(ReviewRunRepository.class);
         var targets = mock(ReviewTargetRepository.class);
         var assignments = mock(ReviewAssignmentQuery.class);
+        var workflows = mock(ReviewWorkflows.class);
         var policy = mock(ReviewMemberAiPolicy.class);
         var members = mock(Members.class);
         var coverage = mock(PracticeReviewCoverageService.class);
@@ -180,6 +194,8 @@ class RunAuthorityTest {
                 runs,
                 targets,
                 assignments,
+                workflows,
+                mock(ProductItemQuery.class),
                 policy,
                 members,
                 coverage,
@@ -201,7 +217,10 @@ class RunAuthorityTest {
                 .build();
         when(admins.mayAdminister(7, 13)).thenReturn(true);
         when(trials.available(review)).thenReturn(change == Change.NOTHING_OF_A_TRIAL);
-        var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+        var run = new ReviewRun(
+                7, id, RuntimeProtocol.object().put("workflow", "code"), RuntimeProtocol.object(), null, Instant.EPOCH);
+        if (change != Change.WORKFLOW_GONE)
+            when(workflows.method(7, id, "code")).thenReturn(new ReviewMethod(1, "digest", List.of()));
         if (change == Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START) review.start(Instant.EPOCH);
         var people = change == Change.ONE_OF_TWO_NOT_ELIGIBLE ? List.of(13L, 15L) : List.of(13L);
         var audience = mock(ReviewRunRepository.Audience.class);
@@ -261,17 +280,16 @@ class RunAuthorityTest {
                         Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START,
                         Change.ONE_OF_TWO_NOT_ELIGIBLE)
                 .contains(change)) {
-            assertThat(authority.held(7, run.getRunId(), RunAuthority.Locked::withheld))
-                    .isEqualTo(
-                            EnumSet.of(Change.NOTHING, Change.NOTHING_OF_A_TRIAL)
-                                            .contains(change)
-                                    ? Set.of()
-                                    : Set.of(13L));
+            boolean withheld = authority.held(
+                    7, run.getRunId(), locked -> locked.withheld().test(13L));
+            assertThat(withheld)
+                    .isEqualTo(!EnumSet.of(Change.NOTHING, Change.NOTHING_OF_A_TRIAL)
+                            .contains(change));
             verify(members).mayServeHeld(argThat(work -> work.use() == ServingUse.STARTED_REVIEW));
             return;
         }
         assertThatThrownBy(() -> authority.held(7, run.getRunId(), locked -> true))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("denied");
+                .hasMessage(change == Change.WORKFLOW_GONE ? "gone" : "denied");
     }
 }

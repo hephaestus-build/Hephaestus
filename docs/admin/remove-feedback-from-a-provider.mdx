@@ -34,27 +34,18 @@ For these comments, continue with [Stop new copies](#stop-new-copies) and delete
 3. On the provider, open each comment.
    It says `This feedback was withdrawn.`
 4. If a comment still shows the feedback, the provider did not confirm the edit.
-   Hephaestus tries 8 times, 30 seconds apart, and then stops.
-   When the provider answers again, open the feedback and select **Retry removal**.
-   The button stays until the provider confirms the edit.
-5. If the comment still does not change, delete it at the provider, as the next sections describe.
+   Delete the comment at the provider, as the next sections describe.
 
 To undo a mark, select **Remove mark**.
 The Check counts again after you remove its last incorrect mark. A comment that Hephaestus took back stays off the work.
 [Correct a Check](/user/practice-reviews#correct-a-check) describes the mark.
-
-Feedback that an earlier release withdrew stays withdrawn, and nobody can restore it.
-If its comment is still on the work, open the feedback and select **Retry removal**.
 
 The developer can also remove a comment about their own work. Nobody can restore that comment.
 
 You cannot take back Slack messages and Hephaestus answers in the web app. Delete them at the provider.
 
 Delete the copies at the provider before you purge the workspace. A purge removes the records that locate each copy.
-When retention or a disconnect deletes feedback, Hephaestus keeps the locations of posted comments and Slack replies for one more feedback retention period.
-A person's erasure lists those locations.
-If that erasure deletes feedback, Hephaestus keeps the locations for the developer and each person named in the copy record.
-It keeps none for the person whose data it erased.
+The preview of a person's erasure lists the comments that told the person, and the Slack replies.
 
 ## Stop new copies
 
@@ -66,78 +57,52 @@ It keeps none for the person whose data it erased.
 ## Find every copy
 
 1. Open the review in the web app, and note the workspace ID and the ID of the feedback.
-2. List every copy of the feedback, without its text:
+2. List every send for the work of that feedback, without its text:
 
    ```sql
-   SELECT f.id, f.review_id, f.item_id, f.destination, f.state, f.replaces_id,
-          p.id AS copy_id, p.kind, coalesce(cp.state,p.chat_state) AS copy_state, coalesce(cp.write_started_at,p.chat_write_started_at) AS write_started_at, cp.write_marker,
-          cp.seen, cp.external_ref, cp.external_url, cp.edited_ref, cp.edited_url, p.chat_locator, p.chat_earlier, p.chat_readback,
-          p.path, p.start_line, p.end_line, p.side, coalesce(cp.posted_at,p.chat_posted_at) AS posted_at
-   FROM feedback f
-   LEFT JOIN feedback_copy p ON p.feedback_id = f.id AND p.workspace_id = f.workspace_id
-   LEFT JOIN comment_placement cp ON cp.copy_id = p.id AND cp.workspace_id = p.workspace_id
+   SELECT s.item_id, s.intent_key, s.kind, s.state, s.reason, s.receipt, s.settled_at
+   FROM finding f
+   JOIN review_check c ON c.id = f.check_id AND c.workspace_id = f.workspace_id
+   JOIN send_intent s ON s.workspace_id = c.workspace_id AND s.item_id = c.item_id
    WHERE f.workspace_id = :'workspace_id'::bigint
-     AND f.id = :'feedback_id'::uuid;
+     AND f.id = :'feedback_id'::uuid
+   ORDER BY s.seen;
    ```
-
-   For a posted comment, `GONE` in `seen` means that someone deleted the comment.
 
    Run it with `psql`, with the variables `workspace_id` and `feedback_id` set to the IDs of step 1.
 
-3. If `replaces_id` is set, repeat step 2 for the replaced feedback.
-4. List the sends of the feedback:
+   A send of the kind `TELL` posts or edits a comment. A send of the kind `TAKE_BACK` removes one.
+   For a `TELL` in the state `CONFIRMED`, `receipt` is the reference of the comment at the provider.
 
-   ```sql
-   SELECT kind, operation, state, attempts, stop_reason
-   FROM agent_action
-   WHERE workspace_id = :'workspace_id'::bigint
-     AND starts_with(idempotency_key, 'feedback:' || :'feedback_id' || ':');
-   ```
-
-5. Treat each copy in the state `WRITE_STARTED` as a possible provider object, also without an `external_ref`.
-   Do the same for each copy of a send that ended `UNCERTAIN`.
-   A copy with an `edited_ref` edits that comment. Delete the comment too, whatever text it holds.
-6. For such a copy with a `write_marker`, search the provider for the marker.
-   Hephaestus appends it to the posted text.
-7. A copy with `kind` `CHAT_TURN` was in a conversation of an earlier release.
-   `chat_locator` names its Slack reply, and `chat_earlier` a possible earlier post of the same reply. Step 10 explains both.
-   If both are empty and `chat_readback` is `ABSENT`, the copy never went to Slack.
-8. If both are empty and `chat_last_error` of the copy is set, nobody knows whether the copy went to Slack.
-   Search the DM of the person after `write_started_at`.
-9. Identify a Slack reply only by its metadata.
+3. Treat each `TELL` in the state `ATTEMPTING` or `UNCERTAIN` as a possible provider object, also without a `receipt`.
+   Search the work for a comment of the Hephaestus app.
+4. Treat each comment of a `TAKE_BACK` that is not `CONFIRMED` as still on the work.
+5. Identify a Slack reply only by its metadata.
    Hephaestus tags each reply with the event type `heph_entry` and the question's entry ID in `entry_id`.
    Read the messages with the Slack [conversations.history](https://docs.slack.dev/reference/methods/conversations.history/) or [conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies/) API, with `include_all_metadata=true`.
    A reply that Slack did not confirm follows the question's `slack_ts`.
    It is in the question's thread, or at the top level of the DM.
    Never delete a message whose `entry_id` names another entry.
    Never delete the question itself.
-10. The preview gives each Slack copy as a locator:
+6. The preview gives each copy as a locator:
     - `slack:<team>/<channel>/<ts>?question=<entry id>` names the reply.
       For a person's erasure, Hephaestus deletes such a reply itself.
       The preview lists it under **Slack replies that Hephaestus deletes**.
       Remove it by hand only when the erasure lists it as **Hephaestus could not delete this reply**.
-      When it ends with `&dm=unrecorded`, the reply is older than the recorded DM, and step 11 applies.
     - `slack:<team>/<channel>?after=<question ts>&answers=<count>` lists `<count>` answers that may have an unconfirmed post in that DM.
-      Search the DM and its threads after `<question ts>` for replies with the metadata of step 9.
+      Search the DM and its threads after `<question ts>` for replies with the metadata of step 5.
       If two messages have the same `entry_id` and the preview lists the `ts` of one, Hephaestus deletes that one.
       Look for the other post with the same metadata and a different `ts`, also when the line names a teammate's DM.
       Remove that other post by hand. Do not count the confirmed post as the earlier one.
       If the preview lists no `ts` for that `entry_id`, remove every message that has it by hand.
-    - `slack:<team>/<channel>?after=<question ts>&thread=<thread ts>&question=<entry id>` means that Hephaestus has no saved reply timestamp.
-      Slack did not confirm the post, or an erasure redacted the answer before Hephaestus saved the timestamp.
-      Search the DM after the question for the reply's metadata.
-    - `slack:conversation/<id>` names a reply from before the recorded DM, in a conversation that a Slack disconnect cleared. One locator can stand for many replies. Record `not found`, and resolve it in the erasure dialog, as step 11 does.
-    - `feedback-copy:<copy id>?on=<address>` stands for a comment that can be on that pull or merge request. Hephaestus tried to check the work, and the provider gave no answer.
-      Search the work for a comment of the Hephaestus app with the marker of step 6.
-11. The channel of a locator is the DM that the reply went to.
-    For a reply older than the recorded DM, it is the DM that the conversation uses now.
-    If the person linked another Slack account after such a reply, it is in an earlier DM of the bot.
-    Hephaestus cannot list its earlier DMs, because it does not request the Slack scope `im:read`.
-    If the named DM has no message with that `entry_id`, record `not found: possibly in the person's earlier DM`.
-    In the erasure dialog, select **I could not confirm that every copy is gone**.
+    - `feedback-copy:<send key>?on=<address>` stands for a comment that can be on that pull or merge request. The provider did not confirm the send.
+      Search the work for a comment of the Hephaestus app.
+7. The channel of a locator is the DM that the reply went to.
+    Sometimes you cannot read that DM, or you cannot confirm that a listed answer is gone.
+    In the erasure dialog, then select **I could not confirm that every copy is gone**.
     Hephaestus then records that a copy can still exist. It does not record the copy as removed.
-    Keep the not-found result and its reason in the incident record.
-12. If you cannot see the provider inventory, or it is not clear, record the gap and keep the workspace paused.
+    Keep the result and its reason in the incident record.
+8. If you cannot see the provider inventory, or it is not clear, record the gap and keep the workspace paused.
 
 ## Delete each copy
 
@@ -166,12 +131,11 @@ It keeps none for the person whose data it erased.
 Outline receives no feedback.
 Do not delete source documents instead.
 
-When Hephaestus confirms that someone deleted a comment at GitHub or GitLab, the admin view shows that copy as **Retracted**.
 A deletion cannot recall emails, screenshots or third-party archives.
 
 ## Purge, if requested
 
-1. Check that no copy is live and that no send of the feedback is `ADMITTED` or `EXECUTING`.
+1. Check that no copy is live and that no send of the work is `SAVED` or `ATTEMPTING`.
    A Slack reply that the incident record keeps as not found is not live.
    A copy that the incident record keeps because the provider keeps it is live.
 2. For a purge, write the workspace ID in your restricted incident record. For a disconnect, write the workspace ID and the connection ID.
@@ -183,7 +147,7 @@ If you cannot prove step 1, keep the workspace paused and do not purge.
 ## Check that it worked
 
 1. Run the queries of [Find every copy](#find-every-copy) again.
-   No send of the feedback is `ADMITTED` or `EXECUTING`.
+   No send of the work is `SAVED` or `ATTEMPTING`.
 2. Look up each recorded provider reference.
    Each copy is absent, or recorded in the incident record as kept or not found.
    Record `not found` only for a Slack reply.

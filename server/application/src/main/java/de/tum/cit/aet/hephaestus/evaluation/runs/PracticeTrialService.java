@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -160,7 +161,12 @@ public class PracticeTrialService {
     private record Found(TrialReviews.Trial trial, @Nullable ClientTrial withoutReport) {}
 
     private ClientTrial client(long workspaceId, TrialReviews.Trial trial, boolean opens) {
-        return new ClientTrial(dto(workspaceId, trial, opens), opens && mayReadDetail(workspaceId, trial));
+        var item = items.find(workspaceId, trial.itemId()).orElse(null);
+        var reason = trial.detailWithheldReason();
+        if (item == null) reason = DetailWithheldReason.SOURCE_REMOVED;
+        else if (reason == null && (!opens || !mayReadDetail(workspaceId, trial, item)))
+            reason = DetailWithheldReason.ACCESS_REQUIRED;
+        return new ClientTrial(dto(workspaceId, trial, reason), reason == null);
     }
 
     private <T> T inTransaction(Supplier<T> unit) {
@@ -172,7 +178,7 @@ public class PracticeTrialService {
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
     }
 
-    private TrialDTO dto(long workspaceId, TrialReviews.Trial review, boolean opens) {
+    private TrialDTO dto(long workspaceId, TrialReviews.Trial review, @Nullable DetailWithheldReason detailReason) {
         var trialId = review.id();
         var assignment = trials.practices(workspaceId, trialId).getFirst();
         long versionId = Objects.requireNonNull(assignment.practiceVersionId());
@@ -201,11 +207,11 @@ public class PracticeTrialService {
                 PracticeState.valueOf(practice.state()),
                 practice.current().id() == version.id(),
                 String.valueOf(review.itemId()),
-                review.itemVersion(),
+                detailReason == null ? review.itemVersion() : null,
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null ? null : outcome(candidate, assignment.notRead(), !opens || review.detailWithheld()),
+                candidate == null ? null : outcome(candidate, assignment.notRead(), detailReason),
                 outcomeRemoved);
     }
 
@@ -219,25 +225,22 @@ public class PracticeTrialService {
     }
 
     /**
-     * The client needs current access to the source as on the web. It also checks for erasures that have started
-     * but have yet to clear the report.
+     * An erasure can start before it clears the report. Withhold the same details on the web and in an MCP client.
      */
-    private boolean mayReadDetail(long workspaceId, TrialReviews.Trial trial) {
-        if (trial.detailWithheld()) return false;
+    private boolean mayReadDetail(long workspaceId, TrialReviews.Trial trial, ItemRef item) {
         var trialId = trial.id();
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
-        // The report outlives the removal of the work that it read, on the web too.
-        var item = items.findAlsoRemoved(workspaceId, trial.itemId()).orElse(null);
-        if (item == null) return false;
         if (sourceSuppressions.cause(item).suppressed()) return false;
         var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(CheckCandidate candidate, @Nullable String notRead, boolean detailWithheld) {
+    private static TrialOutcomeDTO outcome(
+            CheckCandidate candidate, @Nullable String notRead, @Nullable DetailWithheldReason detailReason) {
         // The web contract requires strings and lists. Only the outcome code can leave the report.
-        if (detailWithheld) return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null);
+        if (detailReason != null)
+            return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null, detailReason);
         return new TrialOutcomeDTO(
                 candidate.outcome(),
                 candidate.summary(),
@@ -251,7 +254,8 @@ public class PracticeTrialService {
                                 problem.nextStep()))
                         .toList(),
                 citations(candidate.evidence().citations()),
-                notRead);
+                notRead,
+                null);
     }
 
     private static List<TrialCitationDTO> citations(List<EvidenceCitation> citations) {

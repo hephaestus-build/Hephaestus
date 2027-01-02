@@ -65,9 +65,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackMessageChanges;
@@ -2573,6 +2573,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),
+                                beans.getBean(RestoredNotificationPreferences.class),
                                 new RecoveryPeople(
                                         resolver, beans.getBean(Removals.class), beans.getBean(RestoredPeople.class))),
                         new RecoveryWorkspaceSteps(
@@ -2581,8 +2582,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredRepositoryRemovals.class),
                                 beans.getBean(RestoredMemberships.class),
                                 beans.getBean(RestoredNamespaceErasures.class)),
-                        new RecoveryResearchSteps(
-                                beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                         new RecoveryJournal(
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),

@@ -2,6 +2,25 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 
+import type { WorkflowData } from "#src/reviews/workflows/contract/checks.ts";
+import { standardMethod } from "#src/reviews/workflows/standard.ts";
+import againstTheIssue from "./criteria/against-the-issue.ts";
+import changedCode from "./criteria/changed-code.ts";
+import channelMessages from "./criteria/channel-messages.ts";
+import closedIssue from "./criteria/closed-issue.ts";
+import commits from "./criteria/commits.ts";
+import decisionRecords from "./criteria/decision-records.ts";
+import dependencies from "./criteria/dependencies.ts";
+import handover from "./criteria/handover.ts";
+import iosScreens from "./criteria/ios-screens.ts";
+import issue from "./criteria/issue.ts";
+import merge from "./criteria/merge.ts";
+import reach from "./criteria/reach.ts";
+import reviewComments from "./criteria/review-comments.ts";
+import reviewRequests from "./criteria/review-requests.ts";
+import tests from "./criteria/tests.ts";
+import { ownPractice } from "./own-practice.ts";
+
 const encoder = new TextEncoder();
 
 // WorkflowFiles.digest frames each UTF-8 string by byte length, in Java string order.
@@ -29,106 +48,106 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"default",
 		{
-			source: "1efe9c5156e846508676dee7e1d1f78dfae9515bb066b9da84926e3ba90af721",
-			executable: "4843ab8d933b3f859490d0e15b4ce81850260e22376aa934c6d615121701e738",
+			source: "726fe21d00cae2212fbe75e2f82f25cd9004615c5e6431727cf67157d2c9c518",
+			executable: "1777bdae72ab6bf0c3500473c21adff3a186d38f8b11f308183aa14798675e2e",
 		},
 	],
 	[
 		"asks-answerable-questions",
 		{
-			source: "f7785e67517a2ffcc79465e92351f7358781b0ae8bec04523949e38d0c2fd20f",
-			executable: "71f58f8834857c17362dbcb6649151fcce14fa2f77fc2d2790a90156e4ac49cc",
+			source: "9d03e1572f771b970f0a671dc8bf049d9ac16badb635c783bf38d3a00bba79b5",
+			executable: "47a60f807d256fc3caae4073527234002210c43e3c0272832098e6c0de447750",
 		},
 	],
 	[
 		"changes-dependencies-deliberately",
 		{
-			source: "4763a04c77773d18b3ac06640581c03b835cfd0dd87895e349239961169c1522",
-			executable: "816b187f7b7f6790d1a15d07240155bd2c06d952858a7ba7637e509fea4b576d",
+			source: "c805e92532e2273db9fd447086508ef5a9269bf82271e72e34b9f3b7124c28dd",
+			executable: "27617fa82d70e89dd39ed40ab8a9ac970ad772b4b789e0185cdd43a30ba91094",
 		},
 	],
 	[
 		"closed-issue-outcome-recorded",
 		{
-			source: "6b2334624c4f0debce9d29dd90825442a7c647e634fdd99bf062b11589236c4a",
-			executable: "91955d2185cd2ad9fad9e2edf23d070bd437141b558a7c64766d9b81368a3cf9",
+			source: "b9e6f1a4936abd9e029f5b47d7614ca13fe6428b392cdd7f0d432a57ddeee765",
+			executable: "65cc7cd97d0755b8370a046ef0b0761a14006f0ebd37c55d0b7d30d8365e47e4",
 		},
 	],
 	[
 		"commit-subjects-explain-each-change",
 		{
-			source: "3fe76615abe952c12aa41b4f1497784ca5ec051fb3ac7a8f9dc9eb37e4db78ab",
-			executable: "1aa64aee89f9dc91264f1e66b5b697c52466316922aeaac13b3c4d9358a49f59",
+			source: "0748641d1fa30e95bdf0f15360d29ff7cb4c5a7eb5c4e8baf7f42dbc5f98fd56",
+			executable: "ace161ed4983dfd215850cb637fef61208eb450532c2cab7424e4c57a18f50d4",
 		},
 	],
 	[
 		"commits-are-atomic-and-cohesive",
 		{
-			source: "b0694d086232c05e71eb891d17bceb7ce2fb6e6be7fba6440f0dadb9d34c9274",
-			executable: "4d04df1db4bfe2f57a81ce8542a92c9f15b6661f460710fb3e8f405bb0d2f9fc",
+			source: "0b371d4f33c0f5d222afbfa235c8ff267eaa60d82ce3f407183e7ac82057a0e4",
+			executable: "e01d57cf5e029672cd53c4ed00ab45c5518c0d6c6f9a45aff8f815b1b0fc9d87",
 		},
 	],
 	[
 		"defers-review-asks-into-tracked-work",
 		{
-			source: "0675294ae5b6c487f3f93f3d145cb3a7eb147159dc457d54751c46d0797d3b98",
-			executable: "40edb4929861c712b34a631f2960e2b50633a136de3cc5fbec3ffa02a57ae5b6",
+			source: "9387763109032fca232b2e5bce04d6b9fb68d017b855756cc0e31a536293fc64",
+			executable: "a0e7601f2536e058e14140c5c563cf0c8da98c406228dbc4716cd7521c402ac2",
 		},
 	],
 	[
 		"engaging-with-inline-review-comments",
 		{
-			source: "f1b44458a56f6ee8114d621278edc24a35f886a8a0a93089c172572a86a658a7",
-			executable: "2d888b99341dffbcb5002820bcfcb9a26819a4378afb926c6cc6def2ebdf46ed",
+			source: "a1ace7169cc5128cc7281cfb314079b97772143fb83d772fb5ccdf9971093777",
+			executable: "c3b9af1650e5a048c84b2e133da60ee5852809fb30e78a9a7b930999b546e811",
 		},
 	],
 	[
 		"links-the-change-to-its-issue",
 		{
-			source: "e979b1a2972a7f75358c1ea572e16e95d19422cfcafee6744f3c69d8ccd6ab18",
-			executable: "62eaac85250b4f6462f69d8e22f1957b9270ca8c68184873b09ae5629ed9b2f3",
+			source: "781580e93a4761bea994d11448d51a57f96fecc5395ba8f5975fbdfd84ad1e12",
+			executable: "8b530447371a15e7c46821439881e4b13fa115b5df0e0183c4951dc3e141899a",
 		},
 	],
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "b0b877d14337dfda1ed066028950b0ff1539c2d51cb686f0ca0402a8bf18fe2e",
-			executable: "d5cd25a9902d4d8421218e47bf5b597055db8d5ac0b0088a281ccb21d98cf875",
+			source: "008e159c09781ae8d9e120790a22149b958a3f7cda58c1a199e53429639a85e4",
+			executable: "2fce3cfb5d29fef972ec15197ee9d9bd8671da1dae2cae6c41ea4b364d0902a0",
 		},
 	],
 	[
 		"merges-only-after-approval",
 		{
-			source: "d0260803bc4315939f53091839bc2546f2d461361659a629b7d8802834159ca9",
-			executable: "e50274d80f215817a2cd34fdb2f35ae94bfff795cc9b2506e44870a7de19376e",
+			source: "1b2b9655517019087e81a231ce38acbcdc6e0b44678c47a25199d7a89e138c04",
+			executable: "884de6b7b965274c6f318524641db4c0ac6d18b63d69a7f235743b6f30ddb96a",
 		},
 	],
 	[
 		"plans-the-work-in-an-issue-first",
 		{
-			source: "89d16f1f236edf643bc333e8647556170fef552c113dd1ce886fd8776613f1b2",
-			executable: "fa7b8dd6c88a77eafec1f4aef1b798d3c9eb9eb23cec89c340a84316788a7232",
+			source: "657077ed0333c6aae88d0142ffc16ba4edf539c5cf58dfb97e9d1e08ee310c78",
+			executable: "4875ee4633d1850b2a5f368e7e218796f607bd4de6b946aa22f464509b48056f",
 		},
 	],
 	[
 		"published-decisions-name-the-alternatives",
 		{
-			source: "bc5090d4be25fa0102e37d6a9db4b9438f7d8ecaeb5aeaf39cb0e6386b5f28a9",
-			executable: "25ebc8e2653d91687f6cbda8a7f82bd3f5bb749410acd6db303b170cb5683b37",
+			source: "05f84fd02b8d55c49ebfa5f32ab589d87ef2d8f22568a94eb9cf8608281c5ea2",
+			executable: "e093a78fd5d91b4e949d5bbae1925748930abf4385b8a449b2c60d44ffd27bed",
 		},
 	],
 	[
 		"ships-a-preview-with-each-new-view",
 		{
-			source: "0b2830267958caca65b11970af5491bad65a66cb4ed0fca667f13f46d6192f75",
-			executable: "ae0efa95cea27a341605cf8c32028a813c7b8c32a7d5667d5fa88d483cb19868",
+			source: "8d78e72ee7a37dcb940cbf6105d5c6da369c3c9ee6614a80d54d1bea6cd14524",
+			executable: "d5562c27ae9ceb7401975936056acf6ab26cd822d432c792f9cc23d18e9015c6",
 		},
 	],
 	[
 		"validates-and-escapes-untrusted-input",
 		{
-			source: "7f5651a768c00d0e11a2f993a29263ff42c63594a80de930c999e826039a2d18",
-			executable: "fd3cdf8d37e59e36f4664b3416d522fe41cf68030be8af2b4f4a1127aa07407d",
+			source: "fdbcb4bceea04ad4e0e5a5714e20b9b572bd393a333a7b90a688ddb0b9ec8c19",
+			executable: "1cd4a597ea0dec3149e23c88b231e2b908867519243aacc47655216dfff98015",
 		},
 	],
 ]);
@@ -149,3 +168,38 @@ export const shipped = new Map(
 		return [workflow, { workflow, files, digest }] as const;
 	}),
 );
+
+/** The Workflows whose questions have a file. A Workflow without a method of its own asks them all of a model. */
+const questions = {
+	"against-the-issue": againstTheIssue,
+	"changed-code": changedCode,
+	"channel-messages": channelMessages,
+	"closed-issue": closedIssue,
+	commits,
+	"decision-records": decisionRecords,
+	dependencies,
+	handover,
+	"ios-screens": iosScreens,
+	issue,
+	merge,
+	reach,
+	"review-comments": reviewComments,
+	"review-requests": reviewRequests,
+	tests,
+} satisfies Record<string, WorkflowData>;
+const ownMethods = new Set(["merge"]);
+
+function asks(workflow: string, data: WorkflowData) {
+	const method = ownMethods.has(workflow)
+		? readFileSync(new URL(`methods/${workflow}.ts`, import.meta.url), "utf8")
+		: standardMethod(data.criteria);
+	const files = Object.freeze({ "criteria.json": JSON.stringify(data), "workflow.ts": method });
+	return { workflow, data, files, digest: packageDigest(files) };
+}
+
+export const asking = Object.entries(questions).map(([workflow, data]) => asks(workflow, data));
+/** The package for a practice that an admin wrote, by the kind of work that it reviews. */
+export const askingOwn = Object.values(ownPractice).map((data: WorkflowData) => ({
+	...asks("own-practice", data),
+	item: data.on.item,
+}));

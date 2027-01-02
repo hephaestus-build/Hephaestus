@@ -38,12 +38,12 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.lang.reflect.AnnotatedElement;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -208,12 +208,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
             Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
             Map.entry("/auth/login", "The start of an OAuth sign-in; no review content."),
-            Map.entry("/admin/practice-catalog/groups/{slug}", "The instance's practice catalog; no review content."),
+            Map.entry("/admin/learning-catalog/entries/{key}", "The instance's Learning catalog; no review content."),
+            Map.entry(W + "/learning/catalog/{key}", "A Learning text that the catalog offers; no review content."),
+            Map.entry(W + "/learning/entries/{key}", "An outcome, an activity or a resource; no review content."),
+            Map.entry(W + "/learning/entries/{key}/draft", "The draft of a Learning text; no review content."),
+            Map.entry(W + "/learning/entries/{key}/versions", "The versions of a Learning text; no review content."),
             Map.entry(
-                    "/admin/practice-catalog/practices/{slug}", "The instance's practice catalog; no review content."),
-            Map.entry(
-                    "/admin/practice-catalog/practices/{slug}/release",
-                    "The instance's practice catalog; no review content."),
+                    W + "/learning/entries/{key}/versions/{number}",
+                    "One version of a Learning text; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
             Map.entry(
@@ -230,13 +232,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The ids, kinds and times of actions; no review content."),
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
-                    W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
-            Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
-            Map.entry(
                     W + "/practices/feedback/on-work",
                     "A board has no provider address, and the database refuses feedback of a board review. The route"
                             + " returns no bodies."),
-            Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
                     "A board has no provider address. The route returns an item reference and what the caller may"
@@ -311,7 +309,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/.well-known/jwks.json", "The public JWT signing key set."),
             Map.entry("/contributors", "ContributorDTO: the project's GitHub contributors and their counts."),
             Map.entry("/host/workspaces", "HostWorkspaceDTO: the person's workspaces by name, and one flag."),
-            Map.entry(W + "/host/practices", "HostPracticeChoiceDTO: practice ids and names."),
+            Map.entry(W + "/host/workflows", "HostWorkflowChoiceDTO: the keys and names of Workflows."),
             Map.entry("/identity-providers", "IdentityProviderViewDTO: sign-in providers by name, type and base URL."),
             Map.entry("/mcp/oauth/authorize", "A redirect with no body."),
             Map.entry("/operator", "OperatorStatementDTO: the operator's statement and support links."),
@@ -1236,7 +1234,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // The former member sent an earlier version of the same board.
         boards.version(course, review.boardId(), removed, OWN);
         UUID boardFeedback = new BoardReviewRows(JdbcClient.create(jdbc))
-                .boardFeedback(ws, review.boardId(), review.reviewId(), BOARD, review.checkId());
+                .boardFeedback(
+                        ws,
+                        review.boardId(),
+                        review.reviewId(),
+                        BOARD,
+                        BoardAnswerRows.findingVersionOf(review.reviewId()));
 
         // The twin: a person's review of other work, addressed to the plain member.
         var other = data.onOtherWork(scenario);
@@ -1248,10 +1251,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         UUID twinCheck = Objects.requireNonNull(twin.getId());
         UUID twinReview = Objects.requireNonNull(twin.getReviewId());
         mark(twinCheck, PERSONAL);
-        UUID twinFeedback = feedback(twinReview, twinCheck, plain, TWIN, "ON_WORK");
-        // The card reads the copy on the work: without a posted copy it states only that approval is required.
-        postedCopy(twinFeedback);
-        UUID twinPage = feedback(twinReview, twinCheck, plain, TWIN, "PRACTICE_PAGE");
+        // The comment on the work about the problem of the twin. Its Finding names it on each route.
+        UUID twinFeedback = data.commentAt(twin, at);
         Map<String, String> twinIds = Map.of(
                 "reviewId", twinReview.toString(),
                 "review", twinReview.toString(),
@@ -1354,7 +1355,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 deliveries,
                 trials,
                 twinIds,
-                Map.of("feedbackId", twinPage.toString()),
+                Map.of("feedbackId", twinFeedback.toString()),
                 standing.checkId(),
                 standing.run(),
                 Set.of(review.checkId().toString(), review.problemId().toString()),
@@ -1420,57 +1421,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 check);
     }
 
-    /** Delivered feedback at {@code destination}, resting on {@code check}, to its person, with {@code marker}. */
-    private UUID feedback(UUID review, UUID check, long person, String marker, String destination) {
-        var basis = checks.findById(check).orElseThrow();
-        UUID id = UUID.randomUUID();
-        var at = Timestamp.from(basis.getRecordedAt());
-        jdbc.update(
-                "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,"
-                        + " checks, created_at, delivered_at)"
-                        + " VALUES (?, ?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, ?, 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
-                id,
-                basis.getWorkspaceId(),
-                review,
-                basis.getItemId(),
-                basis.getItemId(),
-                basis.getWorkspaceId(),
-                person,
-                destination,
-                marker,
-                at,
-                at);
-        jdbc.update(
-                "INSERT INTO text_source(id, workspace_id, feedback_id, check_id, person_account_id, ordinal)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
-                basis.getWorkspaceId(),
-                id,
-                check,
-                person);
-        return id;
-    }
-
-    /**
-     * The summary of {@code feedback} as posted on the work. The practice-page card of its review states the problems
-     * the feedback rests on, which carry the twin's marker.
-     */
-    private void postedCopy(UUID feedback) {
-        long workspace = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM feedback WHERE id = ?", Long.class, feedback));
-        UUID id = UUID.randomUUID();
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,state,external_ref,write_started_at,posted_at,write_key) AS (
-                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',?,now(),now(),?)
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
-                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,external_ref,write_started_at,posted_at,write_key)
-                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
-                       state,external_ref,write_started_at,posted_at,write_key FROM sample JOIN stored USING(id)
-                """, id, workspace, feedback, "canary:" + id, id.toString());
-    }
-
     /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */
     private void replica(String sql, Object... args) {
         transactions.executeWithoutResult(status -> {
@@ -1516,7 +1466,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
                 .getFirst();
         mark(id, PERSONAL);
-        feedback(review, id, plain, TWIN, "ON_WORK");
+        data.commentAt(checks.findById(id).orElseThrow(), Instant.now());
         var run = Map.of(
                 "review", review.toString(), "run", runOf(id, plain, TWIN).toString());
         return new Standing(Objects.requireNonNull(snapshot.label().url()), id, connectionId, run);

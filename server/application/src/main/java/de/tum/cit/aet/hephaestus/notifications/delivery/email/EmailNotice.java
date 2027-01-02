@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -36,13 +35,13 @@ public interface EmailNotice<E> {
     sealed interface Prepared {
         record Send(EmailMessage message) implements Prepared {}
 
-        record Withhold(Outcome outcome) implements Prepared {}
+        record Withhold(EmailOutcome outcome) implements Prepared {}
 
         static Prepared send(EmailMessage message) {
             return new Send(message);
         }
 
-        static Prepared withhold(Outcome outcome) {
+        static Prepared withhold(EmailOutcome outcome) {
             return new Withhold(outcome);
         }
     }

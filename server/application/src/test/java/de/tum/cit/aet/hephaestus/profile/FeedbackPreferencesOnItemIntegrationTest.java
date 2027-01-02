@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlanUpdates;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Touch;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -80,20 +81,25 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldGiveTheAuthorsWordsThatApplyToThisItemAndNothingElseOfTheProfile() {
-        prefer(author, "practice", scenario.practice().getSlug(), "Show me an example");
+        owner.update("""
+                WITH entry AS (
+                    INSERT INTO learning_entry(workspace_id,kind,key,state,current_version_id)
+                    VALUES (?,'PRACTICE','small-change','ACTIVE',
+                            nextval(pg_get_serial_sequence('learning_entry_version','id')))
+                    RETURNING id,workspace_id,current_version_id)
+                INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,number,name,summary,published_at)
+                SELECT current_version_id,workspace_id,id,1,'Small change','Keep it small.',now() FROM entry
+                """, ws);
+        prefer(author, "practice", "small-change", "Show me an example");
         prefer(author, "item", Long.toString(item), "Be brief here");
         prefer(author, "practice", "a-practice-of-another-workspace", "Elsewhere");
         prefer(author, "item", Long.toString(item + 1), "On other work");
         profiles.saveGoalFromSession(ws, author, null, "goal", "Write smaller tests", "active");
 
-        String name = owner.queryForObject(
-                "SELECT v.name FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id = ?",
-                String.class,
-                scenario.practice().getId());
         assertThat(given())
-                .extracting(FeedbackPreferenceOnItem::getPractice, FeedbackPreferenceOnItem::getWords)
+                .extracting(FeedbackPreferenceOnItem::practice, FeedbackPreferenceOnItem::words)
                 .containsExactlyInAnyOrder(
-                        tuple(null, SHORT), tuple(name, "Show me an example"), tuple(null, "Be brief here"));
+                        tuple(null, SHORT), tuple("Small change", "Show me an example"), tuple(null, "Be brief here"));
     }
 
     @Test
@@ -102,26 +108,26 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
         long writer = linked(member());
         long bystander = linked(member());
         for (long person : List.of(reviewer, writer, bystander)) prefer(person, null, null, "Words of " + person);
-        assertThat(given()).extracting(FeedbackPreferenceOnItem::getWords).containsExactly(SHORT);
+        assertThat(given()).extracting(FeedbackPreferenceOnItem::words).containsExactly(SHORT);
 
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(
-                        UUID.randomUUID(), List.of(People.person(reviewer)), true, false, false, null, null)));
+                List.of(PlanUpdates.said(UUID.randomUUID(), Told.onWork(People.person(reviewer)))));
         wrote(writer);
 
         assertThat(given())
-                .extracting(FeedbackPreferenceOnItem::getWords)
+                .extracting(FeedbackPreferenceOnItem::words)
                 .containsExactlyInAnyOrder(SHORT, "Words of " + reviewer, "Words of " + writer);
     }
 
     @Test
     void shouldGiveWhatThePersonWantsNow() {
         prefer(author, null, null, "With an example");
-        assertThat(given()).extracting(FeedbackPreferenceOnItem::getWords).containsExactly("With an example");
+        assertThat(given()).extracting(FeedbackPreferenceOnItem::words).containsExactly("With an example");
 
         profiles.removePreferenceFromSession(author, null, null);
         assertThat(given()).isEmpty();
@@ -138,6 +144,13 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
     void shouldGiveNothingOfSomebodyWhoIsNoLinkedMember(String change) {
         assertThat(given()).hasSize(1);
         assertThat(owner.update(change, author)).isOne();
+        assertThat(given()).isEmpty();
+    }
+
+    @Test
+    void shouldGiveNothingForARemovedItem() {
+        assertThat(owner.update("UPDATE item SET removed_at = now() WHERE id = ?", item))
+                .isOne();
         assertThat(given()).isEmpty();
     }
 
@@ -185,7 +198,7 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
                 "INSERT INTO feedback_preference(id,account_id,words) VALUES (gen_random_uuid(),?,'Foreign')", foreign);
         wrote(foreign);
 
-        assertThat(given()).extracting(FeedbackPreferenceOnItem::getWords).containsExactly(SHORT);
+        assertThat(given()).extracting(FeedbackPreferenceOnItem::words).containsExactly(SHORT);
     }
 
     private List<FeedbackPreferenceOnItem> given() {

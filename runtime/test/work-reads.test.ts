@@ -29,10 +29,10 @@ void test("the server and all callers use the same generated input schemas", () 
 	);
 });
 
-const part = { item: "item:42", part: "minutes" };
+const part = { item: "item:42", partType: "notebook.minute" };
 const calls = {
 	find: { kind: "meeting", filter: "" },
-	open: { ...part, member: "03", version: "published" },
+	open: { ...part, partKey: "03", version: "published" },
 	search: { ...part, text: "name", cursor: "next" },
 	follow: { ...part, relation: "attendees", incoming: true },
 } satisfies { [Name in ReadName]: ReadInput<Name> };
@@ -58,14 +58,50 @@ for (const name of ["find", "open", "search", "follow"] as const) {
 
 void test("refuse blank names, large filters, invalid cursors and coerced booleans", () => {
 	assert.ok(validators.open.check({ ...part, cursor: "next" }));
-	assert.ok(!validators.open.check({ ...part, part: " " }));
+	assert.ok(!validators.open.check({ ...part, partType: " " }));
 	assert.ok(!validators.find.check({ ...calls.find, filter: "x".repeat(1025) }));
 	assert.ok(!validators.search.check({ ...calls.search, cursor: 3 }));
 	assert.ok(!validators.follow.check({ ...calls.follow, incoming: "true" }));
 });
 
+void test("an open names the item alone, a field, a location, the picture or the saved versions", () => {
+	const { check } = validators.open;
+	assert.ok(check({ item: "item:42" }));
+	assert.ok(check({ item: "item:42", field: "title" }));
+	assert.ok(check({ item: "item:42", versions: true }));
+	assert.ok(check({ ...part, partKey: "03", field: "state" }));
+	assert.ok(check({ ...part, partKey: "03", as: "picture" }));
+	assert.ok(!check({ ...part, partKey: "03", as: "text" }));
+	for (const location of [
+		{ side: "NEW", startLine: 3, endLine: 4 },
+		{ quote: "agreed", quoteBefore: "We ", quoteAfter: " on" },
+		{ x: 10, y: 20.5, width: 300, height: 0 },
+		{ row: 2, column: 1 },
+	]) {
+		assert.ok(check({ ...part, partKey: "03", location }));
+	}
+	for (const location of [
+		{ side: "new", startLine: 3, endLine: 4 },
+		{ side: "NEW", startLine: 0, endLine: 4 },
+		{ quote: " " },
+		{ x: 10, y: 20, width: -1, height: 2 },
+		{ row: 1.5, column: 1 },
+		{ line: 3 },
+	]) {
+		assert.ok(!check({ ...part, partKey: "03", location }));
+	}
+	// Only an open reads a field, a location, a picture or the versions.
+	assert.ok(!validators.search.check({ ...calls.search, field: "title" }));
+	assert.ok(!validators.follow.check({ ...calls.follow, location: { row: 1, column: 1 } }));
+});
+
 void test("the results distinguish an unknown name from a verified empty selection", () => {
-	const missed = { state: "gap", reason: "unsupported", field: "part", valid: ["minutes"] };
+	const missed = {
+		state: "gap",
+		reason: "unsupported",
+		field: "partType",
+		valid: ["notebook.minute"],
+	};
 	for (const result of Object.values(readResults)) {
 		assert.ok(compile(result).check(missed));
 	}
@@ -75,7 +111,7 @@ void test("the results distinguish an unknown name from a verified empty selecti
 	assert.ok(!compile(readResults.open).check({ state: "opened", content: [] }));
 });
 
-void test("follow distinguishes the destination from the places that refer to it", () => {
+void test("follow distinguishes the destination from the parts that state the relation", () => {
 	const { check } = compile(readResults.follow);
 	const item = {
 		item: "item:42",
@@ -83,18 +119,24 @@ void test("follow distinguishes the destination from the places that refer to it
 		common: "issue",
 		instructions: "",
 		filterHelp: "",
-		parts: {},
+		partTypes: {},
 		relations: {},
-		part: "description",
-		place: "title",
 	};
-	const page = (sourcePlaces?: unknown) => ({
+	const page = (from?: unknown, fields?: unknown) => ({
 		state: "candidates",
-		items: [sourcePlaces === undefined ? item : { ...item, sourcePlaces }],
+		items: [
+			{
+				...item,
+				...(from === undefined ? {} : { from }),
+				...(fields === undefined ? {} : { fields }),
+			},
+		],
 	});
 	assert.ok(check(page()));
-	assert.ok(check(page(["introduction", "summary"])));
-	assert.ok(!check(page(["introduction", 42])));
+	assert.ok(check(page([{ partType: "comment", partKey: "7" }], { state: "open" })));
+	assert.ok(!check(page(["comment:7"])));
+	assert.ok(!check(page([{ partType: "comment" }])));
+	assert.ok(!check(page(undefined, { state: 1 })));
 });
 
 void test("people can cite a named item and passage while the next read keeps the exact reference", () => {
@@ -105,15 +147,24 @@ void test("people can cite a named item and passage while the next read keeps th
 		link: "https://example.test/pulls/18",
 		kind: "pull_request",
 		common: "change",
-		part: "change",
 		version: "head",
 		instructions: "",
 		filterHelp: "",
-		parts: {},
+		partTypes: { changed_file: "One file with its change" },
 		relations: {},
 	};
-	const source = { place: "opaque", placeName: "retry.ts, line 18" };
-	const passage = { ...source, kind: "code" as const, content: "maxAttempts = 3" };
+	const source = {
+		partType: "changed_file",
+		partKey: "src/retry.ts",
+		location: { side: "NEW" as const, startLine: 18, endLine: 18 },
+	};
+	const passage = {
+		partType: "changed_file",
+		partKey: "src/retry.ts",
+		version: "head",
+		format: "code" as const,
+		content: "maxAttempts = 3",
+	};
 	const result = {
 		...item,
 		state: "opened",
@@ -130,7 +181,8 @@ void test("people can cite a named item and passage while the next read keeps th
 		const { check } = compile(readResults[name]);
 		assert.ok(check(candidates));
 		assert.deepEqual(JSON.parse(readText(candidates)), candidates);
-		assert.ok(!check({ state: "candidates", items: [{ ...item, placeName: 2 }] }));
+		assert.ok(!check({ state: "candidates", items: [{ ...item, partKey: 2 }] }));
+		assert.ok(!check({ state: "candidates", items: [{ ...item, place: "retry.ts" }] }));
 	}
 	assert.ok(!compile(readResults.open).check({ ...result, title: [] }));
 });
@@ -150,13 +202,69 @@ void test("find names the text the provider could not search even when it found 
 	}
 });
 
-void test("the mentor receives only the displayed byline on a work read", () => {
+void test("the item answer carries fields, people, counts and versions, and a part what the tool says of it", () => {
+	const { check } = compile(readResults.open);
+	const person = { serverId: "7", subject: "u1", name: "Ada" };
+	const result = {
+		state: "opened",
+		item: "item:42",
+		kind: "pull_request",
+		common: "change",
+		instructions: "",
+		filterHelp: "",
+		partTypes: { comment: "A comment" },
+		relations: {},
+		version: "head",
+		evidence: "receipt",
+		fields: { title: "Retry requests", state: "open" },
+		people: [{ role: "author", ...person, accountId: "12" }],
+		counts: { comment: 2 },
+		versions: [{ id: "v2", time: "2026-01-01T10:00:00Z", name: "Draft", author: person }],
+		content: [
+			{
+				partType: "comment",
+				partKey: "c1",
+				version: "3",
+				format: "text",
+				content: "Why three?",
+				fields: { thread: "t1", resolved: "false" },
+				writer: { ...person, time: "2026-01-01T10:00:00Z" },
+				parent: { partType: "comment", partKey: "c0" },
+				about: {
+					part: { partType: "changed_file", partKey: "src/retry.ts" },
+					location: { side: "NEW", startLine: 18, endLine: 18 },
+					version: "base..old",
+				},
+				aboutNow: { part: { partType: "changed_file", partKey: "src/retry.ts" } },
+			},
+			{ partType: "text", partKey: "text", version: "head", format: "text", content: "Retries" },
+		],
+	} satisfies ReadResult<"open">;
+	assert.ok(check(result));
+	// "Not asked" is an absent list. "None" is an empty list.
+	assert.ok(check({ ...result, versions: [] }));
+	assert.ok(!check({ ...result, versions: null }));
+	assert.ok(!check({ ...result, counts: { comment: 1.5 } }));
+	assert.ok(!check({ ...result, content: [{ ...result.content[0], format: "frame" }] }));
+	assert.ok(!check({ ...result, content: [{ ...result.content[0], author: {} }] }));
+	assert.deepEqual(JSON.parse(readText(result)), {
+		...result,
+		people: [{ role: "author", name: "Ada" }],
+		versions: [{ ...result.versions[0], author: { name: "Ada" } }],
+		content: [
+			{ ...result.content[0], writer: { name: "Ada", time: "2026-01-01T10:00:00Z" } },
+			result.content[1],
+		],
+	});
+});
+
+void test("the mentor receives only the displayed writer on a work read", () => {
 	const open = workTools(async () => assert.fail()).find((tool) => tool.name === "open");
 	assert.ok(open);
 	assert.deepEqual(open.callers, ["model"]);
 	assert.equal(open.structuredOutputSchema, undefined);
-	const displayed = { time: "2026-01-01T10:00:00Z", version: "first" };
-	const byline = {
+	const displayed = { time: "2026-01-01T10:00:00Z", name: "Ada" };
+	const writer = {
 		...displayed,
 		serverId: "private-server",
 		subject: "native-user",
@@ -166,19 +274,28 @@ void test("the mentor receives only the displayed byline on a work read", () => 
 	const result = {
 		state: "opened",
 		...part,
-		member: "03",
+		partKey: "03",
 		version: "v1",
 		kind: "meeting",
 		common: "meeting",
 		instructions: "",
 		filterHelp: "",
-		parts: {},
+		partTypes: {},
 		relations: {},
 		evidence: "receipt",
-		content: [{ place: "03:body", kind: "text", content: "Opening remarks", byline }],
+		content: [
+			{
+				partType: "notebook.minute",
+				partKey: "03",
+				version: "first",
+				format: "text",
+				content: "Opening remarks",
+				writer,
+			},
+		],
 	} satisfies ReadResult<"open">;
 	assert.deepEqual(JSON.parse(readText(result)), {
 		...result,
-		content: [{ ...result.content[0], byline: displayed }],
+		content: [{ ...result.content[0], writer: displayed }],
 	});
 });

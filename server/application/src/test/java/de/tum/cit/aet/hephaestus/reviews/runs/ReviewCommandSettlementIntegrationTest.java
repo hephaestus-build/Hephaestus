@@ -154,6 +154,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));
+        data.turnOnAWorkflow(event.workspaceId());
         when(budget.canRequest(event.workspaceId())).thenReturn(true);
         when(models.models(eq(event.workspaceId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
@@ -247,6 +248,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     /** A running review that the command requested, with one recorded check. */
     private ReviewCheck commandedReview(ReplyTarget target, CheckOutcome outcome) {
         var check = data.check(target.scenario(), outcome, Instant.now(), ReviewStatus.RUNNING);
+        data.answered(check);
         var event = target.event();
         fixtureRows.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('commentAnswer', jsonb_build_object("

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
@@ -142,8 +141,14 @@ class ReviewOperations {
             }
             case "result" -> {
                 RuntimeProtocol.result(body);
-                var id = held(binding, locked -> result(locked, body));
-                var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), PartNames.read(body))
+                var open = held(binding, locked -> {
+                    var id = result(locked, body);
+                    return locked.run().said(RuntimeProtocol.digest(body)) ? Optional.<Read>empty() : Optional.of(id);
+                });
+                // The runtime sends a stored result again when the reply was lost. Its evidence can be gone by then.
+                if (open.isEmpty()) yield RunResults.recorded();
+                var id = open.get();
+                var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), body)
                         .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     result(locked, body);
@@ -211,14 +216,10 @@ class ReviewOperations {
         long workspace = review.getWorkspaceId();
         var attempt = attempt(locked.binding(), review.getId(), body);
         locked.active();
-        var assigned = List.copyOf(locked.assignments().values());
-        var route = policy.route(
-                        workspace,
-                        review.getId(),
-                        assigned.stream().map(ReviewAssignmentSnapshot::id).toList())
+        var route = policy.route(workspace, review.getId(), locked.people(), locked.item())
                 .orElseThrow(() -> new IllegalArgumentException("unbound"));
         require(locked.models().contains(route.tier()), "denied");
-        methods.requireReviewModel(assigned, route);
+        methods.requireReviewModel(locked.methods(), route);
         if (op.equals("dispatch")) {
             fields(body, ATTEMPT + "lease");
             return payments.dispatch(attempt, route, text(body, "lease"));

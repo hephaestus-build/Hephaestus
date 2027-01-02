@@ -935,8 +935,10 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepNoWorkspaceWhenItsPracticesCannotBeInstalledAndCreateItOnTheNextTry() {
         Consumer<HttpHeaders> caller = gitLabCaller("catalog-failure");
-        databaseTestUtils.withFailingCatalogCopy(() ->
-                post(caller, "gitlab-catalog").expectStatus().isBadRequest().expectBody(Void.class));
+        databaseTestUtils.withFailingCatalogCopy(() -> post(caller, "gitlab-catalog")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class));
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-catalog")).isEmpty();
 

@@ -39,8 +39,7 @@ class SlackReplyDeletionAdapter implements SlackReplyDeletion {
             return new Outcome.Deleted();
         } catch (SlackSendException failed) {
             String code = failed.slackError();
-            if (GONE.contains(code))
-                return named.group("unrecorded") == null ? new Outcome.AlreadyGone() : new Outcome.NotDeletable(code);
+            if (GONE.contains(code)) return new Outcome.AlreadyGone();
             if (failed.retryAfterMillis() != SlackSendException.NO_WAIT_NAMED) {
                 return new Outcome.Transient(code, Duration.ofMillis(failed.retryAfterMillis()));
             }

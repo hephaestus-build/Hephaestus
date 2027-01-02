@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.RepositoryItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
@@ -163,20 +162,17 @@ class WorkReadAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseTheSameImportAndKindForCasesAndResults() {
+    void shouldRequireTheFeaturesOfTheAttemptAndItsEvidence() {
         var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 7L);
         var issue = new ItemRef(WORKSPACE, 52, new ItemKind("github.issue"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("github.pull_request"), 7L);
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
         batch(ids, Map.of(REPOSITORY_ITEM, root, PULL_REQUEST, pull, 52L, issue));
-        var cases = new CaseRepositoryAccess(repositories, mock(ProductReferenceQuery.class), descriptors);
         for (var missing : Feature.values()) {
             var available = EnumSet.complementOf(EnumSet.of(missing));
             when(repositories.features(WORKSPACE, READER))
                     .thenReturn(
                             Map.of(new Source(7, REPOSITORY), available, new Source(7, REPOSITORY + 1), Feature.ALL));
-            var linked = Set.of(new DiscussionEntries.Entry(DiscussionEntries.Kind.LINKED_ISSUE, 11L));
-            assertThat(cases.confirms(pull, READER, Set.of(REPOSITORY), linked)).isFalse();
             var withoutEvidence = switch (missing) {
                 case ISSUES -> Set.of(REPOSITORY_ITEM, PULL_REQUEST);
                 case FILES -> Set.of(52L);
@@ -194,9 +190,6 @@ class WorkReadAccessTest extends BaseUnitTest {
                             .map(Reviewed::itemId)
                             .collect(Collectors.toSet()))
                     .isEqualTo(missing == Feature.ISSUES ? Set.of(REPOSITORY_ITEM) : withoutEvidence);
-            for (var ref : List.of(root, issue, pull))
-                assertThat(cases.confirms(ref, READER, Set.of(REPOSITORY), Set.of()))
-                        .isEqualTo(withoutEvidence.contains(ref.itemId()));
         }
     }
 

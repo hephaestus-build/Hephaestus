@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +29,7 @@ public class ReviewFeedbackCounts {
         owners.keepWorkspaceJob(ws);
         return new Overview(
                 figures.states(ws, from, to),
-                figures.practices(ws, from, to).stream()
-                        .collect(Collectors.toMap(PracticeCount::practiceId, PracticeCount::reviews)),
+                figures.practices(ws, from, to),
                 figures.buckets(ws, from, to, bucketStarts));
     }
 
@@ -40,15 +40,25 @@ public class ReviewFeedbackCounts {
     }
 
     @NamedInterface(name = "review", propagate = false)
-    public record Overview(List<StateCount> states, Map<Long, Integer> reviewsByPractice, List<BucketReview> buckets) {}
+    public record Overview(List<StateCount> states, List<PracticeReview> practices, List<BucketReview> buckets) {
+        /** The reviews with a check or with feedback of this practice. */
+        public int reviewsOf(long practiceId, String practice) {
+            return (int) practices.stream()
+                    .filter(row -> practice.equals(row.practice()) || Objects.equals(row.practiceId(), practiceId))
+                    .map(PracticeReview::reviewId)
+                    .distinct()
+                    .count();
+        }
+    }
 
     /** A null practice is the whole range. A null state counts distinct reviews across all states. */
     @NamedInterface(name = "review", propagate = false)
     public record StateCount(
-            @Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
+            @Nullable String practice, @Nullable String state, int pieces, int reviews) {}
 
     @NamedInterface(name = "review", propagate = false)
-    public record PracticeCount(long practiceId, int reviews) {}
+    public record PracticeReview(
+            @Nullable Long practiceId, @Nullable String practice, UUID reviewId) {}
 
     /** One row per review with readable feedback in this bucket. The IDs are for distinct counts only. */
     @NamedInterface(name = "review", propagate = false)

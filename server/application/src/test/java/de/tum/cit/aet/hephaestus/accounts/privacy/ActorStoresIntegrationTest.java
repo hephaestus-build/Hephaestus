@@ -384,13 +384,22 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
                         with(
                                 workspace,
                                 Map.of(
-                                        "id", id,
-                                        "learning_entry_id", id,
-                                        "number", 1,
-                                        "name", "Small changes",
-                                        "summary", "Why",
-                                        "created_by_id", actor,
-                                        "updated_by_id", actor)));
+                                        "id",
+                                        id,
+                                        "learning_entry_id",
+                                        id,
+                                        "type",
+                                        "COMPETENCY",
+                                        "number",
+                                        1,
+                                        "name",
+                                        "Small changes",
+                                        "summary",
+                                        "Why",
+                                        "created_by_id",
+                                        actor,
+                                        "updated_by_id",
+                                        actor)));
             case "oauth_state_nonce" ->
                 new Row("oauth_state_nonce", with(workspace, Map.of("kind", "GITHUB", "actor_account_id", actor)));
             case "practice_version" ->

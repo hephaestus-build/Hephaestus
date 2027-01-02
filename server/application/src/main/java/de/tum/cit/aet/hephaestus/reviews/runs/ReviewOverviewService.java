@@ -135,12 +135,11 @@ public class ReviewOverviewService {
                         piecesByBucket.getOrDefault(i + 1, 0),
                         withheldBreakdowns))
                 .toList();
-        var reviewsByPractice = figures.reviewsByPractice();
         var byPractice = practices.inUse(ws).stream()
-                .filter(p -> reviewsByPractice.containsKey(p.id()))
+                .filter(p -> figures.reviewsOf(p.id(), p.slug()) > 0)
                 .map(p -> {
                     var g = p.group();
-                    int rowReviews = reviewsByPractice.getOrDefault(p.id(), 0);
+                    int rowReviews = figures.reviewsOf(p.id(), p.slug());
                     var row = new ReviewPracticeCountsDTO(
                             p.slug(),
                             Objects.requireNonNull(p.current().name()),
@@ -149,7 +148,7 @@ public class ReviewOverviewService {
                                     ? null
                                     : outcomes(outcomes, p.id(), rowReviews, Set.of()),
                             withheldResultBucket ? null : marked(incorrect, p.id(), rowReviews),
-                            withheldFeedbackBucket ? null : feedback(feedback, p.id(), rowReviews, Set.of()));
+                            withheldFeedbackBucket ? null : feedback(feedback, p.slug(), rowReviews, Set.of()));
                     boolean withheld = row.checks() == null && row.feedback() == null;
                     return new RankedRow(row, withheld, withheld ? 0 : rowReviews);
                 })
@@ -157,7 +156,7 @@ public class ReviewOverviewService {
                 .map(RankedRow::row)
                 .toList();
         int feedbackReviews = figures.states().stream()
-                .filter(row -> row.practiceId() == null && row.state() == null)
+                .filter(row -> row.practice() == null && row.state() == null)
                 .mapToInt(ReviewFeedbackCounts.StateCount::reviews)
                 .sum();
         return new ReviewOverviewDTO(
@@ -240,14 +239,14 @@ public class ReviewOverviewService {
 
     private static @Nullable ReviewOverviewFeedbackCountsDTO feedback(
             List<ReviewFeedbackCounts.StateCount> rows,
-            @Nullable Long practice,
+            @Nullable String practice,
             int cellReviews,
             Set<String> withheldStates) {
         if (ReviewFloor.withholds(cellReviews)) {
             return null;
         }
         var c = rows.stream()
-                .filter(r -> Objects.equals(r.practiceId(), practice))
+                .filter(r -> Objects.equals(r.practice(), practice))
                 .collect(Collectors.toMap(r -> Objects.requireNonNull(r.state()), r -> r));
         Function<String, @Nullable Integer> shown = state -> {
             if (withheldStates.contains(state)) return null;

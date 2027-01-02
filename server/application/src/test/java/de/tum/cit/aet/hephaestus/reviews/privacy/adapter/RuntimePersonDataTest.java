@@ -6,11 +6,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -31,7 +33,13 @@ class RuntimePersonDataTest {
         var workspaces = mock(Workspaces.class);
         var transactions = mock(PlatformTransactionManager.class);
         var catalog = new ReviewPeoplePersonDataCatalog(
-                new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build(), owners, workspaces, transactions);
+                new NamedParameterJdbcTemplate(jdbc),
+                JsonMapper.builder().build(),
+                owners,
+                workspaces,
+                transactions,
+                mock(ItemIndexService.class),
+                mock(CriterionChecks.class));
         var store = (PersonDataCatalog.Store) catalog.contributors().stream()
                 .filter(s -> s.store().equals("review_target"))
                 .findFirst()

@@ -21,8 +21,7 @@ class PracticeDefinitionSnapshotTest extends BaseUnitTest {
         practice.setSlug("private-script");
         practice.setKind(new PracticeKind("change"));
         practice.setCurrentVersion(version);
-        var snapshot =
-                PracticeDefinitionSnapshot.of(practice, JsonMapper.builder().build());
+        var snapshot = PracticeDefinitionSnapshot.of(practice);
         var json = JsonMapper.builder().build().valueToTree(snapshot);
         assertThat(snapshot.versionId()).isEqualTo(17L);
         assertThat(json.propertyNames())
@@ -35,9 +34,7 @@ class PracticeDefinitionSnapshotTest extends BaseUnitTest {
                         "sourceCommit",
                         "groupSlug",
                         "position",
-                        "feedbackMode",
-                        "catalogSlug",
-                        "catalogBaseDigest");
+                        "feedbackMode");
         assertThat(json.path("slug").asString()).isEqualTo("private-script");
         assertThat(json.path("reviewDigest").asString()).isEqualTo(snapshot.reviewDigest());
     }

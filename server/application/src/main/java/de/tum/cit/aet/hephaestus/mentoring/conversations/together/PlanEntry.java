@@ -60,16 +60,13 @@ class PlanEntry {
     @Column(name = "delivered_at")
     private @Nullable Instant deliveredAt;
 
-    @Column(name = "page_read_at")
-    private @Nullable Instant pageReadAt;
+    /** The version of the Finding that the session used to explain this problem. */
+    @Column(name = "finding_version_id")
+    private @Nullable UUID findingVersionId;
 
-    /** The Finding that the session used to explain this problem. */
-    @Column(name = "finding_id")
-    private @Nullable UUID findingId;
-
-    boolean pin(UUID finding) {
-        if (findingId == null) findingId = finding;
-        return finding.equals(findingId);
+    boolean pin(UUID version) {
+        if (findingVersionId == null) findingVersionId = version;
+        return version.equals(findingVersionId);
     }
 
     /** The result changed after it was told here: the writer of this place owes the correction in words. */
@@ -147,14 +144,26 @@ class PlanEntry {
     }
 
     void plan() {
-        findingId = null;
+        findingVersionId = null;
         state = Entry.State.PLANNED;
         held = null;
         unsure = false;
     }
 
+    /** As if nothing was told. */
+    void again() {
+        plan();
+        receipt = null;
+        deliveredAt = null;
+        tookBack = false;
+        owes = false;
+        elsewhere = false;
+        reason = null;
+        because = null;
+    }
+
     void saying(String holder) {
-        if (receipt == null) findingId = null;
+        if (receipt == null) findingVersionId = null;
         state = Entry.State.SAYING;
         held = holder;
         elsewhere = false;
@@ -168,7 +177,6 @@ class PlanEntry {
     }
 
     void receipt(String nativeId, Instant at) {
-        pageReadAt = null;
         deliveredAt = at;
         receipt = nativeId;
     }

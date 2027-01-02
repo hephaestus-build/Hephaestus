@@ -19,7 +19,7 @@
 					"title": "Review items withheld, per day",
 					"description": "By reason. A withheld item is no claim about the work.",
 					"expr": [
-						"sum by (reason) (increase(practice_review_items_ended_total{job=\"hephaestus\",state=\"withheld\"}[1d]))"
+						"sum by (reason) (increase(practice_review_workflows_ended_total{job=\"hephaestus\",state=\"withheld\"}[1d]))"
 					],
 					"alias": ["{{reason}}"],
 					"showLegend": true,
@@ -88,36 +88,17 @@
 			]
 		},
 		{
-			"title": "Does feedback reach people?",
+			"title": "Can Hephaestus write its feedback?",
 			"panels": [
 				{
-					"title": "Feedback settled, per day",
-					"description": "By destination and state.",
+					"title": "Feedback not written, per day",
+					"description": "By destination.",
 					"expr": [
-						"sum by (destination, state) (increase(practice_feedback_settled_total{job=\"hephaestus\"}[1d]))"
+						"sum by (destination) (increase(practice_feedback_settled_total{job=\"hephaestus\",state=\"withheld\",reason=\"not_written\"}[1d]))"
 					],
-					"alias": ["{{destination}} {{state}}"],
+					"alias": ["{{destination}}"],
 					"showLegend": true,
 					"width": 6
-				},
-				{
-					"title": "Oldest feedback that waits",
-					"description": "Ready feedback without a first copy.",
-					"expr": ["max(practice_feedback_oldest_waiting_seconds{job=\"hephaestus\"})"],
-					"alias": ["age"],
-					"unit": "s",
-					"showLegend": true,
-					"width": 6
-				},
-				{
-					"title": "Readback results, per day",
-					"description": "Does the provider confirm the written copy?",
-					"expr": [
-						"sum by (provider, outcome) (increase(practice_feedback_readback_total{job=\"hephaestus\"}[1d]))"
-					],
-					"alias": ["{{provider}} {{outcome}}"],
-					"showLegend": true,
-					"width": 12
 				}
 			]
 		}

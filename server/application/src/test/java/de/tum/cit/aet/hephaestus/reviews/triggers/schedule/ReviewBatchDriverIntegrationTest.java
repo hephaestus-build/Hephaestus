@@ -185,6 +185,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var work = monitoredWork.of(scenario);
         long itemId = work.item().getId();
         var batch = running(ReviewBatchOrigin.SCHEDULE, List.of(itemId));
+        data.turnOnAWorkflow(batch.getWorkspaceId());
         ReviewSettingsFixtures.select(batch.getWorkspaceId(), ReviewScopeMode.ALL, ReviewScopeMode.SELECTED);
 
         driver(reviewSubmitter, properties).advance(batch);

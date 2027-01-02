@@ -17,7 +17,7 @@ public interface ShownWork {
         }
     }
 
-    /** A tool whose people Hephaestus stores itself. It names the items that show words or work of the person. */
+    /** The owner of a record names the items that show words or work of the person. */
     interface Source {
         /** The items, each with the earliest time at which a session could look at that work. */
         Map<Long, Instant> of(long workspaceId, PersonScope person);

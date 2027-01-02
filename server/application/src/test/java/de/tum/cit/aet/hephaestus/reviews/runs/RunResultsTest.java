@@ -10,16 +10,19 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Address;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
+import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Searched;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
@@ -27,7 +30,7 @@ import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.FindingAnnouncements;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Gap;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
@@ -46,7 +49,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +62,8 @@ import tools.jackson.databind.node.ObjectNode;
 class RunResultsTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2027-01-01T12:00:00Z");
     private static final long ITEM = 44;
+    private static final long CONNECTION = 9;
+    private static final long LINKED = 10;
     private static final long CEM = 3;
     private static final Map<String, PersonIdentity> WRITERS =
             Map.of("ada", person("ada"), "ben", person("ben"), "cem", person("cem"));
@@ -71,21 +75,39 @@ class RunResultsTest extends BaseUnitTest {
         """;
 
     private final RunQuestions questions = mock();
-    private final CriterionChecks checks = mock();
+    private final ReviewAdmission admission = mock();
     private final RunOutcomes outcomes = mock();
     private final ItemIndexService items = mock();
     private final AccountIdentityQuery accounts = mock();
     private final ProviderPeople people = mock();
     private final Removals removals = mock();
     private final CriterionProblems problems = mock();
+    private final FindingAnnouncements findings = mock();
     private final UUID reviewId = UUID.randomUUID();
     private final Review review = mock();
     private final ReviewRun run = mock();
     private final ItemRef item = mock();
     private final RunResults results = new RunResults(
-            questions, checks, outcomes, items, accounts, people, removals, problems, Clock.fixed(NOW, ZoneOffset.UTC));
-    private final RunAuthority.Locked locked =
-            new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), person -> person == CEM);
+            questions,
+            admission,
+            outcomes,
+            items,
+            accounts,
+            people,
+            removals,
+            problems,
+            findings,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+    private final RunAuthority.Locked locked = new RunAuthority.Locked(
+            review,
+            run,
+            new ItemRef(7, ITEM, new ItemKind("github.pull_request"), null),
+            Set.of(),
+            List.of(),
+            List.of(),
+            Map.of(),
+            Set.of(),
+            person -> person == CEM);
 
     private static PersonIdentity person(String name) {
         return new PersonIdentity(1, name, null);
@@ -100,7 +122,6 @@ class RunResultsTest extends BaseUnitTest {
         when(review.getOrderedAt()).thenReturn(NOW);
         when(review.getStatus()).thenReturn(ReviewStatus.RUNNING);
         when(run.getRunId()).thenReturn(UUID.randomUUID());
-        when(run.getLastStartAttemptAt()).thenReturn(NOW);
         when(run.getVersion()).thenReturn(JSON.readTree("{\"id\":\"5\",\"workflow\":\"review-comments\"}"));
         when(item.itemId()).thenReturn(ITEM);
         when(items.lock(7, ITEM)).thenReturn(item);
@@ -119,6 +140,10 @@ class RunResultsTest extends BaseUnitTest {
     }
 
     private static VerifiedResult proof() {
+        return proof(Map.of());
+    }
+
+    private static VerifiedResult proof(Map<String, Set<PersonIdentity>> holders) {
         var cited = new HashMap<String, PinnedSources.Entry>();
         var addresses = new HashMap<String, Address>();
         var makers = new HashMap<PinnedEvidence.Place, Maker>();
@@ -139,12 +164,20 @@ class RunResultsTest extends BaseUnitTest {
                             new SourceKind("scm.pull-request.comments"),
                             null,
                             List.of(writer)));
-            addresses.put(name, new Address(ITEM, "v1", "discussion", name));
-            makers.put(new PinnedEvidence.Place("discussion", name, "v1"), new Maker(writer, NOW));
-            digests.put(new Spot(ITEM, "discussion", name), CanonicalDigest.sha256Hex(text));
+            addresses.put(name, new Address(ITEM, CONNECTION, "v1", "comment", name));
+            makers.put(new PinnedEvidence.Place("comment", name, "v1"), new Maker(writer, NOW));
+            digests.put(new Spot(ITEM, "comment", name), CanonicalDigest.sha256Hex(text));
         });
         return new VerifiedResult(
-                cited, addresses, makers, Map.of("discussion", makers.keySet()), Set.of("discussion"), digests);
+                CONNECTION,
+                cited,
+                addresses,
+                Map.of("own", new Searched(ITEM, CONNECTION, "v1"), "linked", new Searched(45, LINKED, "w7")),
+                makers,
+                holders,
+                Map.of("comment", makers.keySet()),
+                Set.of("comment"),
+                digests);
     }
 
     private static ObjectNode subject(String name) {
@@ -200,8 +233,15 @@ class RunResultsTest extends BaseUnitTest {
     private RunAnswers admitted(JsonNode body) {
         results.admit(locked, body, proof());
         var answers = ArgumentCaptor.forClass(RunAnswers.class);
-        verify(checks).admit(any(), answers.capture(), eq(NOW));
+        verify(admission).admit(any(), answers.capture(), eq(NOW));
         return answers.getValue();
+    }
+
+    @Test
+    void shouldTellNobodyWhatATrialFound() {
+        when(review.isTrial()).thenReturn(true);
+        admitted(said());
+        verifyNoInteractions(findings);
     }
 
     @Test
@@ -210,6 +250,7 @@ class RunResultsTest extends BaseUnitTest {
         verify(problems).announce(7, reviewId, NOW);
         verify(people, never()).idOf(person("ben"));
         verify(people, never()).idOf(person("cem"));
+        verify(findings).admitted(any(), eq(NOW));
         assertThat(answers.answers()).singleElement().satisfies(one -> {
             assertThat(one.place()).isEqualTo(new Place("comment", "ada"));
             assertThat(one.people()).containsExactly(11L);
@@ -225,32 +266,96 @@ class RunResultsTest extends BaseUnitTest {
         });
     }
 
+    /** The answer about the comment of Ada, when the work is the one of the person who merged. */
+    private RunAnswers aboutWhoMerged(Map<String, Set<PersonIdentity>> holders) {
+        when(questions.of(run))
+                .thenReturn(Optional.of(criterion(CLARITY.replace(
+                        "\"scope\":\"SUBJECT\",\"role\":\"author\"", "\"scope\":\"ITEM\",\"role\":\"merged_by\""))));
+        results.admit(locked, said(), proof(holders));
+        var answers = ArgumentCaptor.forClass(RunAnswers.class);
+        verify(admission).admit(any(), answers.capture(), eq(NOW));
+        return answers.getValue();
+    }
+
+    @Test
+    void shouldCountAnAnswerForThePersonWhoHoldsTheRoleOfTheItemAndNotForTheWriter() {
+        when(people.idOf(person("dan"))).thenReturn(14L);
+        var answers = aboutWhoMerged(Map.of("author", Set.of(person("ada")), "merged_by", Set.of(person("dan"))));
+        assertThat(answers.answers())
+                .singleElement()
+                .satisfies(one -> assertThat(one.people()).containsExactly(14L));
+    }
+
+    @Test
+    void shouldCountAnAnswerForNobodyWhenTheToolDoesNotSayWhoHoldsTheRole() {
+        assertThat(aboutWhoMerged(Map.of("author", Set.of(person("ada")))).answers())
+                .singleElement()
+                .satisfies(one -> assertThat(one.people()).isEmpty());
+    }
+
+    @Test
+    void shouldStoreNothingWhenThePersonWhoHoldsTheRoleChoseNoReviews() {
+        var answers = aboutWhoMerged(Map.of("merged_by", Set.of(person("cem"))));
+        assertThat(answers.answers()).isEmpty();
+        assertThat(answers.claims()).isEmpty();
+        assertThat(answers.coverage())
+                .singleElement()
+                .satisfies(one -> assertThat(one.left())
+                        .extracting(Left::reason)
+                        .containsExactly(Gap.WITHHELD, Gap.WITHHELD, Gap.WITHHELD));
+    }
+
     @Test
     void shouldKeepThePlaceAndNotTheWordsOfARemovedPersonWhoIsQuoted() {
         assertThat(admitted(said()).claims()).singleElement().satisfies(claim -> {
             assertThat(claim.evidence())
-                    .extracting(one -> one.partKey() + " " + one.quote() + " " + one.people())
-                    .containsExactly("ada Fix this, says ada. [11]", "ben null []");
+                    .extracting(
+                            one -> one.partKey() + " " + one.quote() + " " + one.people() + " " + one.connectionId())
+                    .containsExactly("ada Fix this, says ada. [11] 9", "ben null [] 9");
             assertThat(claim.evidence())
                     .allSatisfy(one -> assertThat(one.sourceDigest()).isNotNull());
         });
     }
 
     @Test
-    void shouldNameTheCommentThatAFindingIsAboutAlsoWhenNothingInItIsQuoted() {
+    void shouldPlaceAFindingAtTheCommentThatItIsAboutWhateverItQuotes() {
         var body = said();
+        var finding = (ObjectNode) body.at("/findings/0");
+        // Cem chose no reviews, so nothing may point at the comment of Cem as the problem.
+        finding.putArray("quotes").add(quote("cem")).add(quote("ada"));
+        assertThat(places(body)).containsExactly("comment cem false", "comment ada true");
+        finding.putArray("quotes").add(quote("cem"));
+        assertThat(places(body)).containsExactly("comment ada true", "comment cem false");
+        finding.putObject("subject").put("id", "item").put("version", "v1");
+        assertThat(places(body)).containsExactly("comment cem false");
+    }
+
+    private List<String> places(JsonNode body) {
+        clearInvocations(admission);
+        return admitted(body).claims().getFirst().evidence().stream()
+                .map(one -> one.partType() + " " + one.partKey() + " " + one.subject())
+                .toList();
+    }
+
+    @Test
+    void shouldStoreTheItemAndTheVersionThatEachSearchLookedAt() {
+        var body = said();
+        var finding = (ObjectNode) body.at("/findings/0");
+        finding.putArray("quotes");
+        var searched = finding.putArray("searched");
+        for (var id : List.of("own", "linked")) searched.add(JSON.readTree("""
+                    {"id":"%s","scanned":4,"query":{"op":"search","item":"item:45:x","partType":"changed_file","text":"retry"}}
+                    """.formatted(id)));
         assertThat(admitted(body).claims().getFirst().evidence())
-                .extracting(one -> one.partType() + " " + one.partKey() + " " + one.subject())
-                .containsExactly("comment ada true", "comment ben false");
-        ((ObjectNode) body.at("/findings/0")).putArray("quotes");
-        ((ObjectNode) body.at("/findings/0")).putArray("searched").add(JSON.readTree("""
-                {"scanned":4,"query":{"op":"search","item":"44","part":"change","text":"retry"}}
-                """));
-        clearInvocations(checks);
-        var evidence = admitted(body).claims().getFirst().evidence();
-        assertThat(evidence)
-                .extracting(one -> one.kind() + " " + one.partType() + " " + one.partKey() + " " + one.subject())
-                .containsExactly("LOCATION comment ada true", "SEARCH changed_file null false");
+                .extracting(one -> "%s %d through %d %s %s"
+                        .formatted(one.kind(), one.itemId(), one.connectionId(), one.version(), one.searchText()))
+                .containsExactly(
+                        "LOCATION 44 through 9 v1 null",
+                        "SEARCH 44 through 9 v1 retry",
+                        "SEARCH 45 through 10 w7 retry");
+        searched.add(searched.path(0).deepCopy());
+        ((ObjectNode) searched.path(2)).put("id", "unread");
+        assertThatIllegalArgumentException().isThrownBy(() -> results.admit(locked, body, proof()));
     }
 
     @Test
@@ -271,7 +376,7 @@ class RunResultsTest extends BaseUnitTest {
         var stored = admitted(body).answers();
         // The writer of the second sentence was removed, so its words go and the answer stays.
         assertThat(stored)
-                .extracting(one -> given(one.requirement()).quote())
+                .extracting(one -> given(one.requirement()).said().quote())
                 .containsExactly("Fix this, says ada.", null);
         assertThat(stored)
                 .allSatisfy(one -> assertThat(given(one.requirement()).key()).hasSize(64));
@@ -284,7 +389,7 @@ class RunResultsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAPracticeOpenOnlyWhenTheWorkflowRequiresTheWholeList() {
+    void shouldLeaveTheWorkflowOpenOnlyWhenItRequiresTheWholeList() {
         var body = said();
         ((ObjectNode) body.at("/scopes/0")).put("complete", false);
         for (var list : List.of("checks", "findings")) {
@@ -302,11 +407,9 @@ class RunResultsTest extends BaseUnitTest {
     private @Nullable String gapOf(JsonNode body) {
         clearInvocations(outcomes);
         results.admit(locked, body, proof());
-        ArgumentCaptor<Function<ReviewTarget, @Nullable String>> gap = ArgumentCaptor.captor();
-        verify(outcomes).answered(eq(locked), any(), gap.capture());
-        ReviewTarget target = mock();
-        when(target.getPracticeId()).thenReturn(9L);
-        return gap.getValue().apply(target);
+        ArgumentCaptor<@Nullable String> gap = ArgumentCaptor.captor();
+        verify(outcomes).answered(eq(locked), gap.capture());
+        return gap.getValue();
     }
 
     @Test
@@ -314,7 +417,16 @@ class RunResultsTest extends BaseUnitTest {
         var all = proof();
         var digests = new HashMap<>(all.digests());
         digests.keySet().removeIf(one -> "cem".equals(one.member()));
-        var partly = new VerifiedResult(all.cited(), all.addresses(), all.makers(), all.listed(), Set.of(), digests);
+        var partly = new VerifiedResult(
+                all.connection(),
+                all.cited(),
+                all.addresses(),
+                all.searched(),
+                all.makers(),
+                all.people(),
+                all.listed(),
+                Set.of(),
+                digests);
         // No name stops the answer about Cem before its reads are looked at.
         when(accounts.resolveHolderAccountId(1L, "cem", "")).thenReturn(Optional.empty());
         assertThatIllegalArgumentException().isThrownBy(() -> results.admit(locked, said(), partly));
@@ -324,7 +436,7 @@ class RunResultsTest extends BaseUnitTest {
         for (var list : List.of("checks", "findings")) ((ArrayNode) body.path(list)).remove(2);
         results.admit(locked, body, partly);
         var answers = ArgumentCaptor.forClass(RunAnswers.class);
-        verify(checks).admit(any(), answers.capture(), eq(NOW));
+        verify(admission).admit(any(), answers.capture(), eq(NOW));
         assertThat(answers.getValue().answers())
                 .singleElement()
                 .satisfies(one -> assertThat(one.place()).isEqualTo(new Place("comment", "ada")));

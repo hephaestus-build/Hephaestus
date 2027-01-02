@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ResearchSubjectReference;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -109,10 +108,6 @@ enum JournalIdSequence {
         }));
     }
 
-    /**
-     * The IDs that a fact's validated references name, by sequence. A research subject link names an account and the
-     * consent decision that granted its use.
-     */
     static void named(Map<String, Object> refs, BiConsumer<JournalIdSequence, Long> ids) {
         for (var sequence : values()) {
             for (var reference : sequence.references) {
@@ -121,14 +116,6 @@ enum JournalIdSequence {
         }
         if (refs.get("connectionIds") instanceof List<?> connections) {
             for (var connection : connections) if (connection instanceof Long id) ids.accept(CONNECTION, id);
-        }
-        if (refs.get("subjectLinks") instanceof List<?> links) {
-            for (var link : links) {
-                if (link instanceof ResearchSubjectReference subject) {
-                    ids.accept(ACCOUNT, subject.accountId());
-                    ids.accept(CONSENT_DECISION, subject.grantId());
-                }
-            }
         }
     }
 

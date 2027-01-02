@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.checks.StandingScale;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.PracticesAcrossWorkspaceWindow;
@@ -97,15 +96,7 @@ class PracticesAcrossWorkspaceServiceTest {
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
     private final PracticeTrendService trends = new PracticeTrendService(new TrendProperties(), clock);
     private final PracticeStandingService standings = new PracticeStandingService(
-            views,
-            new JsonMapper(),
-            checks,
-            currentDeveloper,
-            visibility,
-            practices,
-            trends,
-            clock,
-            mock(CheckFeedback.class));
+            views, new JsonMapper(), checks, currentDeveloper, visibility, practices, trends, clock);
     private final PracticeGroupStandingService groupStandings =
             new PracticeGroupStandingService(standings, trends, clock, practices);
     private final PracticesAcrossWorkspaceService service = new PracticesAcrossWorkspaceService(

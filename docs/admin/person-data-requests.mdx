@@ -83,9 +83,6 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 2. If the preview shows **Feedback is still posted on providers**, remove each copy that it lists for you.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
    For a line with an unresolved provider write, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write).
-   A Slack locator `slack:conversation/<id>` names no channel, because a Slack disconnect cleared it.
-   Record it as `not found`, as step 10 of that page says.
-   In step 4, select **I could not confirm that every copy is gone**.
    A line that says that answers **may still be in Slack** stands for all such answers in one direct message.
    For each answer, Slack did not confirm a post. This can be an earlier post of an answer that Hephaestus sent again.
    Hephaestus has no timestamp to delete that post.
@@ -258,7 +255,7 @@ Two kinds of results about that work stay stored, but Hephaestus no longer shows
 
 For such a result, the colleague's list of reviews keeps the outcome.
 If it stays after the erasure, the colleague's data export still includes the text of its feedback.
-A research dataset and the usage statistics can still count it, without its text.
+The usage statistics can still count it, without its text.
 
 Two limits apply to milestones:
 
@@ -736,78 +733,36 @@ The preview lists it, and the erasure waits for it, as [A feedback copy has an u
 
 ### A feedback copy has an unresolved provider write
 
-**Cause:** Hephaestus started to post a copy of feedback on GitHub or GitLab, and no receipt confirmed the post or proved it absent.
-The erasure cannot tell whether the comment is on the work, so it waits for a check of the copy.
-A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
-Feedback retention and the workspace purge wait for the copy in the same way.
-The workspace purge also waits while Hephaestus does not know the outcome of another write to a connected tool.
-Hephaestus checks that write by itself, but not while silent mode is on or the workspace is suspended.
-
-A copy that edits an earlier comment of Hephaestus needs no delivery check.
-The report lists that comment for you to delete on the work, because it can hold the earlier or the new text.
-
-For an edit from an earlier release, use the location in the report to find the comment.
-If the report has no location, use the erasure escalation process and give the maintainers the IDs from the refusal.
+**Cause:** Hephaestus started to send a comment to GitHub or GitLab, and the provider did not confirm the send yet.
+The erasure cannot tell whether the comment is on the work.
+The preview and the request then refuse with `A comment is still being sent. Wait for the result, then resume erasure.`
 
 The erasure is admitted and keeps its hold.
 This applies to an erasure that you start, to an account deletion, and to an erasure that recovery replays after a restore.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`, and it does not start again by itself.
 Recovery does not stop startup for it.
 
-The preview and the request list the copy as `Feedback copy <copy id> of feedback <feedback id>: unresolved provider write`.
 The server log event `person_data.erasure.failed` holds the refusal in `person_data.refusal`.
-The refusal also names the review and the workspace of the copy.
 A person who deleted their own account sees only that an administrator must finish the deletion.
-
-When the erasure stops, Hephaestus checks the work for the comment by itself, also in a suspended workspace.
-A workspace purge that stops for the copy starts the same check.
-The check usually ends within ten minutes.
-It can prove a comment absent only one hour after the write, so it then takes longer.
-While silent mode is on, the check waits.
 
 **Fix:**
 
-1. Wait until the check has ended, and select **Resume erasure…** on the stopped request.
-   While the check runs, Resume refuses and names the copy again.
+1. Wait until the send has ended, and select **Resume erasure…** on the stopped request.
+   While the send runs, Resume refuses again.
    For a preview that you did not confirm, select **Preview data** again.
 2. Read the list of copies again:
-   - The copy is gone from the list: the check proved it absent.
-   - The list shows a comment: the check found it. Delete it on the work.
-   - The line says that **Hephaestus could not check this work**: the provider gave no answer.
-     For example, GitHub suspended the app, or somebody uninstalled it.
+   - The list shows the comment: the provider confirmed it. Open the link, and delete the comment.
+     A link without an anchor opens the work. Look there for the comment of the Hephaestus app.
+   - The line says that **Hephaestus could not check this work**: the provider gave no answer to the send.
 3. For work that Hephaestus could not check, open the link of the line.
    Look for a comment of the Hephaestus app, and delete it.
-   A line without a link names only the copy. [Find every copy](./remove-feedback-from-a-provider#find-every-copy) finds its work.
-   If the provider answers again, a workspace administrator can open the feedback and select **Check delivery** instead.
-   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
+   A line without a link names only the key of the send.
+   The row of `send_intent` with that `intent_key` names the work in `item_id`.
 4. Select **Resume erasure…** again, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
    If you cannot see the work, select **I could not confirm that every copy is gone**.
-   Hephaestus offers this choice for the copy only after its check got no answer.
    Tell the person that a comment can still be on the work.
-5. If Resume still names the copy as unresolved after two hours, report the ids from the refusal to the maintainers.
-   Do not edit the rows: the erasure, retention and purge rely on them.
-
-This choice is only for the erasure of a person.
-A purge and retention still wait for a copy that Hephaestus could not check.
-Restore the app's access or resume the workspace, and then select **Check delivery**.
-
-To find all such copies of migrated history before an erasure, run this read-only query:
-
-```sql
-SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, coalesce(cp.state,c.chat_state) AS state,
-       coalesce(cp.write_started_at,c.chat_write_started_at) AS write_started_at, coalesce(cp.posted_at,c.chat_posted_at) AS posted_at
-FROM feedback_copy c
-LEFT JOIN comment_placement cp ON cp.workspace_id = c.workspace_id AND cp.copy_id = c.id
-JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
-WHERE jsonb_exists(v.checks, 'MIGRATION')
-  AND coalesce(cp.posted_at,c.chat_posted_at) IS NULL
-  AND cp.edited_ref IS NULL
-  AND (coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL OR coalesce(cp.state,c.chat_state) = 'WRITE_STARTED')
-  AND NOT (coalesce(cp.state,c.chat_state) IN ('FAILED', 'WITHHELD') AND coalesce(cp.readback,c.chat_readback) IS NOT DISTINCT FROM 'ABSENT')
-  AND NOT (c.kind = 'CHAT_TURN' AND coalesce(cp.last_error,c.chat_last_error) IS NOT NULL)
-ORDER BY c.workspace_id, c.feedback_id;
-```
+5. If Resume still refuses after two hours, report the refusal to the maintainers.
+   Do not edit the rows: the erasure relies on them.
 
 **Check:** The request shows **Erasure complete**, or the new preview lists no unresolved copy.
 
@@ -818,11 +773,6 @@ The feedback can be about another person in a workspace where the person was act
 Hephaestus deletes its own Slack replies itself, and the account deletion waits for them.
 It stops for a reply that Hephaestus could not delete or an answer with a post that Slack did not confirm.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
-
-Hephaestus can also have deleted the feedback before, for example after its retention.
-The request then lists the place of the copy.
-Hephaestus keeps that place for one more feedback retention period.
-It cannot list one if a release without this function deleted the feedback.
 
 **Fix:**
 
@@ -846,24 +796,6 @@ The erasure also stops for answers with a post that Slack did not confirm.
 If Hephaestus sent the answer again, Slack may have the earlier post even after Hephaestus deletes the confirmed one.
 One line stands for all of them in one direct message, and the page says that they **may still be in Slack**.
 Its locator is `slack:<team>/<channel>?after=<ts>&answers=<count>`.
-
-A locator that ends with `&dm=unrecorded` names the direct message that the person uses now.
-The reply can be in an earlier one.
-
-A post of Hephaestus stops here in three cases:
-
-- Slack refused its removal.
-- Its removal did not confirm within 24 hours of the request.
-- A Slack disconnect deleted its records.
-
-Its locator is `slack:<team>/<channel>/<message ts>`.
-When Slack never confirmed the post, the locator is `slack:<team>/<channel>?after=<ts>`, or `slack:<team>/<channel>?after=<ts>&thread=<thread ts>` for a post in a thread.
-This form does not name one message.
-
-The post is a message of the app after that time, in the thread that `thread` names, or else in the channel.
-Another message of the app can follow the same time, for example a receipt before an answer.
-Delete a message only when it is the only message of the app that can be the post.
-Otherwise, in step 2, select that you could not confirm that every copy is gone.
 
 **Fix:**
 

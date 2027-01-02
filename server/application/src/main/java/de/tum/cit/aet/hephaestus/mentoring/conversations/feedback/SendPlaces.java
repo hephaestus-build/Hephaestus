@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommentLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
@@ -26,11 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class SendPlaces {
     private final WorkItems work;
     private final RegisteredItemLabels labels;
+    private final CommentLinks links;
 
     /**
-     * The place of a send: the work when the comment is there, and the work with the remark that nobody knows while the
-     * tool did not confirm the comment. Work without an address gives the kind of the work, which names the tool, and the id
-     * of the comment. Empty when the tool has nothing of it.
+     * The place of a send: the comment when the tool confirmed it, or its work when the tool has no address for one
+     * comment. Work without an address gives the kind of the work, which names the tool, and the id of the comment.
+     * While the tool did not confirm the comment: the work, with the remark that nobody knows. Empty when the tool has
+     * nothing of it.
      */
     @Transactional(readOnly = true)
     public Optional<ExternalDelivery> of(
@@ -38,18 +42,33 @@ public class SendPlaces {
         if (kind == Intent.Kind.TAKE_BACK) return Optional.empty();
         return switch (state) {
             case CONFIRMED -> {
-                String url = url(workspaceId, itemId);
+                String comment = Objects.requireNonNull(receipt);
                 yield Optional.of(new ExternalDelivery(
                         workspaceId,
-                        url.isEmpty() ? kind(workspaceId, itemId) + Objects.requireNonNull(receipt) : url));
+                        commentLink(workspaceId, itemId, comment)
+                                .or(() -> label(workspaceId, itemId).map(ItemLabel::url))
+                                .orElseGet(() -> kind(workspaceId, itemId) + comment)));
             }
             case ATTEMPTING, UNCERTAIN -> Optional.of(unchecked(workspaceId, itemId, key));
             case SAVED, FAILED, NOT_ATTEMPTED -> Optional.empty();
         };
     }
 
+    /** The address of the comment itself. Empty when its work has none any more, or its tool gives none. */
+    @Transactional(readOnly = true)
+    public Optional<String> link(long workspaceId, long itemId, String receipt) {
+        return commentLink(workspaceId, itemId, receipt);
+    }
+
+    private Optional<String> commentLink(long workspaceId, long itemId, String receipt) {
+        return label(workspaceId, itemId)
+                .filter(label -> label.integration() != null && label.url() != null)
+                .map(label -> links.link(
+                        Objects.requireNonNull(label.integration()), Objects.requireNonNull(label.url()), receipt));
+    }
+
     private ExternalDelivery unchecked(long workspaceId, long itemId, String key) {
-        String url = url(workspaceId, itemId);
+        String url = label(workspaceId, itemId).map(ItemLabel::url).orElse("");
         return new ExternalDelivery(workspaceId, "feedback-copy:" + key + (url.isEmpty() ? "" : "?on=" + url));
     }
 
@@ -60,12 +79,10 @@ public class SendPlaces {
                 .orElse("");
     }
 
-    private String url(long workspaceId, long itemId) {
+    private Optional<ItemLabel> label(long workspaceId, long itemId) {
         return work.items(workspaceId, Set.of(itemId)).stream()
                 .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId()))
                 .flatMap(item -> labels.labels(workspaceId, List.of(item)).values().stream())
-                .flatMap(label -> Optional.ofNullable(label.url()).stream())
-                .findFirst()
-                .orElse("");
+                .findFirst();
     }
 }

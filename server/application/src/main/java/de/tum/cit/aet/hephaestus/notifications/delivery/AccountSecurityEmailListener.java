@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.notifications.delivery;
 
 import de.tum.cit.aet.hephaestus.accounts.account.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,7 +15,6 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 
 @Component
 @ConditionalOnServerRole
@@ -28,9 +27,9 @@ public class AccountSecurityEmailListener implements EmailNotice<AccountSecurity
     private final Emails emails;
     private final Clock clock;
 
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    @ApplicationModuleListener
     public void on(AccountSecurityChangedEvent event) {
-        emails.enqueue(this, event);
+        if (contacts.lockForNotification(event.accountId(), true)) emails.enqueue(this, event);
     }
 
     @Override
@@ -56,15 +55,15 @@ public class AccountSecurityEmailListener implements EmailNotice<AccountSecurity
     @Override
     public Prepared prepare(AccountSecurityChangedEvent event) {
         if (!clock.instant().isBefore(event.occurredAt().plus(EXPIRES_AFTER))) {
-            return Prepared.withhold(Outcome.EXPIRED);
+            return Prepared.withhold(EmailOutcome.EXPIRED);
         }
         var recipient = contacts.activeVerifiedPrimaryEmail(event.accountId());
         if (recipient.isEmpty()) {
-            return Prepared.withhold(Outcome.NO_RECIPIENT);
+            return Prepared.withhold(EmailOutcome.NO_RECIPIENT);
         }
         String change = switch (event.kind()) {
-            case IDENTITY_LINKED -> "A sign-in identity is now linked to your account.";
-            case IDENTITY_UNLINKED -> "A sign-in identity is no longer linked to your account.";
+            case IDENTITY_LINKED -> "You added a linked account.";
+            case IDENTITY_UNLINKED -> "You removed a linked account.";
             case PASSKEY_CHANGED ->
                 "Your passkeys or passkey protection changed. If you did not make this change, contact your instance operator.";
             case ACCOUNT_UNBLOCKED -> "An instance admin unblocked your account. You can sign in again.";

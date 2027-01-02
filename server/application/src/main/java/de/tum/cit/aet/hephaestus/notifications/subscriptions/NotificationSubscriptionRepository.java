@@ -24,19 +24,19 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
 
     Optional<NotificationSubscription> findByAccountIdAndKind(long accountId, NotificationSubscriptionKind kind);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<NotificationSubscription> findByUnsubscribeToken(UUID unsubscribeToken);
+    @Query(value = "SELECT public.unsubscribe_email(:token)", nativeQuery = true)
+    Optional<Long> unsubscribe(String token);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO notification_subscription
-                (id, account_id, kind, enabled, enabled_since, unsubscribe_token, version)
-            VALUES (gen_random_uuid(), :accountId, :kind, true,
-                    TIMESTAMPTZ 'epoch', gen_random_uuid(), 0)
+                (id, account_id, kind, enabled, decided_at, unsubscribe_token_hash, version)
+            VALUES (:id, :accountId, :kind, true,
+                    TIMESTAMPTZ 'epoch', :tokenHash, 0)
             ON CONFLICT (account_id, kind) DO NOTHING
             """, nativeQuery = true)
-    void insertEnabled(long accountId, String kind);
+    void insertEnabled(UUID id, long accountId, String kind, String tokenHash);
 
     @Transactional(propagation = Propagation.MANDATORY)
     void deleteAllByAccountId(long accountId);

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowMetaDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -59,9 +59,11 @@ class StoppedPracticesTest extends BaseUnitTest {
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
             List.of(new PullRequestItemDescriptor(), new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
     private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
+    private final ReviewGate gate = new ReviewGate(mock(WorkflowsInUse.class), items, ReviewSwitchFixtures.on());
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(mock(ReviewPracticeQueries.class), items, new JsonMapper(), ReviewSwitchFixtures.on()),
+            gate,
+            new TrialGate(gate, items, new JsonMapper()),
             items,
             models,
             workflows);
@@ -81,7 +83,7 @@ class StoppedPracticesTest extends BaseUnitTest {
     @Test
     void reportsOnlyDesignPracticesThatNeitherAFileNorASubmissionCanRun() {
         var board = design(1, "board", "design.work.elements", false);
-        var file = design(2, "file", "design.file.pages", true);
+        var file = design(2, "file", "design.file.node", true);
         var impossible = design(3, "missing", "design.work.elements", true);
         assertThat(stopped.problems(WORKSPACE, List.of(board, file, impossible)))
                 .containsExactly(problem(Code.UNCAPTURABLE_READS, Severity.WARNING, "missing"));

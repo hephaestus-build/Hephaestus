@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.learning.practice.mcp;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeVersionStatusDTO;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** Where a practice version stands, as {@code get_practice} and {@code list_practice_versions} return it. */
@@ -19,7 +18,7 @@ public record McpVersionStatus(
                "state": {"type": "string", "enum": ["DRAFT", "PUBLISHED", "IN_USE"],
                  "description": "IN_USE: new reviews use it, unless the practice is stopped. PUBLISHED: use_practice_version can choose it, also a version that was in use before. DRAFT: saved only, such as a save from the time when the practice was a draft. publish_practice comes first"},
                "testState": {"type": "string", "enum": ["NOT_NEEDED", "NOT_TESTED", "TESTED"],
-                 "description": "TESTED: a trial of what this version checks gave an answer. NOT_NEEDED: the check comes from the catalog unchanged, or the version changed nothing that Hephaestus checks"},
+                 "description": "TESTED: a trial of what this version checks gave an answer. NOT_NEEDED: the version changed nothing that Hephaestus checks"},
                "trialId": {"type": ["string", "null"], "format": "uuid", "description": "The newest trial of the same check, for get_practice_trial, which can refuse the details of a trial that another admin ran"},
                "workflow": {"type": "object", "additionalProperties": false, "required": ["kind", "package"],
                  "properties": {
@@ -38,12 +37,7 @@ public record McpVersionStatus(
                 status.lastTrialId() == null ? null : status.lastTrialId().toString(),
                 new Workflow(
                         status.workflow().kind().name(),
-                        named == null
-                                ? null
-                                : new WorkflowPackage(
-                                        named.key(),
-                                        Objects.requireNonNull(
-                                                named.version(), "a saved version names a saved package"))),
+                        named == null ? null : new WorkflowPackage(named.key(), named.version())),
                 status.blockedReason());
     }
 

@@ -41,7 +41,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 /**
  * A durable listener settles each domain failure that it can meet: it records the failure's stop reason and completes
  * its publication. A domain failure that escapes it repeats on every resubmission, so the publication uses all its
- * attempts and ends exhausted ({@code NotificationRedeliveryJob#MAX_ATTEMPTS}) instead of a recorded stop.
+ * attempts and ends exhausted ({@code PublicationRedeliveryJob#MAX_ATTEMPTS}) instead of a recorded stop.
  *
  * <p>For each {@code @ApplicationModuleListener}, the test collects the project's runtime exceptions that the code it
  * calls can construct, and leaves out those that a {@code catch} in the listener's own class encloses, and the
@@ -111,19 +111,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "reviews.runs.SessionReviews$QuestionEnded"),
                             "The walk sees only catches in this class. SessionReviews turns each of these into an"
                                     + " answer, and the listener ends with it")),
-            Map.entry(
-                    "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutCheckErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutCheckErasure)",
-                    new Escape(
-                            Set.of(
-                                    "platform.privacy.spi.PersonDataCopyUnresolved",
-                                    "platform.web.errors.InvalidInputException",
-                                    "context.entities.items.spi.ItemCaptureException"),
-                            "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
-                                    + " write or an answer that nothing settled yet. The erasure must not delete the"
-                                    + " feedback past it, and a later attempt finds the copy settled. The other two"
-                                    + " come from the read of an item's current version when the review of that item"
-                                    + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
-                                    + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
                     "mentoring.integrations.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentoring.integrations.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(

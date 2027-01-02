@@ -7,7 +7,6 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeFeedbackMode;
@@ -18,12 +17,10 @@ import de.tum.cit.aet.hephaestus.learning.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.learning.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -51,9 +48,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     PracticeVersionService versions;
 
     @Autowired
-    PracticePageFeedbackBasis page;
-
-    @Autowired
     SqlStatementCounter statements;
 
     @Test
@@ -69,7 +63,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
             pins.add(Objects.requireNonNull(row.getCurrentVersion().getId()));
             if (i != 10 && i != 150) continue;
             var read = statements.measure(() -> {
-                assertThat(page.practicesById(workspace, ids)).hasSize(ids.size());
+                assertThat(contract.practices(workspace, ids)).hasSize(ids.size());
                 assertThat(contract.versions(workspace, pins)).hasSize(pins.size());
                 assertThat(feedbackPractices.feedbackContext(workspace, pins)).hasSize(pins.size());
                 assertThat(contract.questionChangedAt(workspace, now(pins))).isEmpty();
@@ -83,9 +77,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     PracticeRepository practices;
-
-    @Autowired
-    CatalogService catalog;
 
     @Autowired
     PracticeVersionRepository versionRows;
@@ -255,7 +246,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 5,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         long id = draft.getId();
         String slug = draft.getSlug();
         long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
@@ -385,7 +376,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         long draftId = draft.getId();
         long firstId = Objects.requireNonNull(first.getId());
         long proposedId = Objects.requireNonNull(proposed.getId());
@@ -467,7 +458,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
 
         var ids = Set.of(id, draft.getId(), namesake.getId());
         assertThat(created).isEqualTo(first.getCreatedAt());
@@ -569,7 +560,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         var stopped = practice(workspace, "hold-stopped", DefinitionTestFixtures.definition());
         stopped.stop(Instant.now());
         practices.saveAndFlush(stopped);
@@ -763,39 +754,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
             softly.assertThat(practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(workspaceId, groupId))
                     .isEmpty();
         });
-    }
-
-    @Test
-    void shouldCountAWorkspaceOnceWhenItUsesSeveralPracticesFromTheSameOffer() {
-        var active = create("catalog-count-active");
-        var second = create("catalog-count-second");
-        var duplicate =
-                practice(active.getWorkspaceId(), "catalog-count-duplicate", DefinitionTestFixtures.definition());
-        var suspended = create("catalog-count-suspended");
-        create("catalog-count-different");
-        var draftWorkspace = create("catalog-count-draft-workspace");
-        var draft = versions.create(new PracticeVersionService.NewPractice(
-                draftWorkspace.getWorkspaceId(),
-                "catalog-count-draft",
-                active.getKind(),
-                DefinitionTestFixtures.definition(),
-                null,
-                0,
-                null,
-                PracticeState.DRAFT,
-                null));
-        String offer = "catalog-count-offer";
-        var adopted = List.of(active, second, duplicate, suspended, draft);
-        adopted.forEach(practice -> {
-            practice.setCatalogSlug(offer);
-            practice.setCatalogBase(
-                    new CatalogPracticeDocument(practice.getKind(), null, DefinitionTestFixtures.definition()));
-        });
-        practices.saveAllAndFlush(adopted);
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
-
-        assertThat(catalog.countEligibleWorkspaces(offer)).isEqualTo(2);
-        assertThat(catalog.countEligibleWorkspaces("catalog-count-no-offer")).isZero();
     }
 
     @Test

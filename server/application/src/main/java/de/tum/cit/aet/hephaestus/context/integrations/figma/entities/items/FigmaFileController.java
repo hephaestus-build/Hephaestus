@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
@@ -30,10 +31,11 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -70,19 +72,33 @@ public class FigmaFileController {
     private final WorkReads reads;
     private final Clock clock;
 
+    /**
+     * @param fields what Figma says about the part besides its words, such as the type of a node
+     * @param parent the key of the part that this part is inside
+     */
     @Schema(name = "FigmaPart")
     public record FigmaPartDTO(
-            @NonNull String place,
-            ItemContent.@NonNull Kind kind,
-            @NonNull String content) {
+            @NonNull String partType,
+            @NonNull String partKey,
+            ItemContent.@NonNull Format format,
+            @NonNull String content,
+            @NonNull Map<String, String> fields,
+            @Nullable String parent) {
         static FigmaPartDTO from(ItemContent.Part part) {
-            var byline = part.byline();
+            var by = part.by();
             String body = part.content();
-            if (byline != null) {
-                String name = byline.name();
-                body = (name == null ? "" : name + " · ") + byline.time() + " " + body;
+            if (by != null) {
+                String name = by.name();
+                body = (name == null ? "" : name + " · ") + (by.time() == null ? "" : by.time() + " ") + body;
             }
-            return new FigmaPartDTO(part.place(), part.kind(), body);
+            var parent = part.parent();
+            return new FigmaPartDTO(
+                    part.partType().wire(),
+                    part.partKey(),
+                    part.format(),
+                    body,
+                    part.fields(),
+                    parent == null ? null : parent.partKey());
         }
     }
 
@@ -97,10 +113,26 @@ public class FigmaFileController {
         }
     }
 
+    /** One saved version of the file. {@code name} is the name that a person gave it, {@code savedBy} who saved it. */
+    @Schema(name = "FigmaVersion")
+    public record FigmaVersionDTO(
+            @NonNull String id,
+            @Nullable Instant time,
+            @Nullable String savedBy,
+            @Nullable String name) {
+        static FigmaVersionDTO from(ItemContent.Version version) {
+            return new FigmaVersionDTO(version.id(), version.time(), version.authorName(), version.name());
+        }
+    }
+
+    /**
+     * @param versions the saved versions from the newest. Absent when the request did not ask for them
+     */
     @Schema(name = "FigmaFilePage")
     public record FigmaFilePageDTO(
             @NonNull WorkItemPageDTO work,
             @NonNull List<FigmaPartDTO> parts,
+            @Nullable List<FigmaVersionDTO> versions,
             @Nullable Gap gap,
             @Nullable FigmaImageDTO image) {}
 
@@ -146,27 +178,31 @@ public class FigmaFileController {
             responseCode = "404",
             description = "The file or part is unavailable to this member",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "getFigmaFile", summary = "Open pages, a frame, comments or versions from Figma")
+    @Operation(
+            operationId = "getFigmaFile",
+            summary = "Open the nodes, one node, the comments or the saved versions of a Figma file")
     public ResponseEntity<FigmaFilePageDTO> open(
             WorkspaceContext workspace,
             @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") String itemId,
-            @RequestParam(defaultValue = "pages") @Pattern(regexp = "pages|frame|comments|versions") String part,
-            @RequestParam(required = false) @Pattern(regexp = "[0-9]{1,30}(:[0-9]{1,20})?") @Nullable String member,
-            @RequestParam(required = false) @Pattern(regexp = "[A-Za-z0-9_-]{1,128}") @Nullable String version) {
-        if (part.equals("frame") && (member == null || !member.matches("[0-9]{1,20}:[0-9]{1,20}")))
-            throw new InvalidInputException("Choose a frame in this file.");
-        if (member != null
-                && !part.equals("frame")
-                && !((part.equals("comments") || part.equals("versions")) && member.matches("[0-9]{1,30}")))
-            throw new InvalidInputException("Choose a frame, a comment thread or a version.");
+            @RequestParam(defaultValue = "node") @Pattern(regexp = "node|comment") String partType,
+            @RequestParam(required = false) @Pattern(regexp = "[0-9]{1,30}(:[0-9]{1,20})?") @Nullable String partKey,
+            @RequestParam(required = false) @Pattern(regexp = "[A-Za-z0-9_-]{1,128}") @Nullable String version,
+            @RequestParam(defaultValue = "false") boolean versions) {
+        var type = PartType.of(partType);
+        if (partKey != null && partKey.contains(":") != type.equals(PartType.NODE))
+            throw new InvalidInputException("Choose a node or a comment.");
+        if (versions && (partKey != null || version != null))
+            throw new InvalidInputException("Ask for the saved versions of the whole file.");
         long numericId;
         try {
             numericId = Long.parseLong(itemId);
         } catch (NumberFormatException _) {
             throw new EntityNotFoundException("Figma file", itemId);
         }
-        var address =
-                new Address(FigmaSync.KIND, itemId, part, Optional.ofNullable(member), Optional.ofNullable(version));
+        var whole = Address.item(FigmaSync.KIND, itemId);
+        var part = partKey == null ? whole.parts(type) : whole.part(type, partKey);
+        // The saved versions are asked for apart from the parts of the file.
+        var address = versions ? whole : version == null ? part : part.at(version);
         for (var item : items.items(workspace.id(), Set.of(numericId))) {
             var connection = item.connectionId();
             if (connection == null || item.removedAt() != null || !item.kind().equals(FigmaSync.KIND)) continue;
@@ -175,7 +211,7 @@ public class FigmaFileController {
             if (projection.isEmpty()) continue;
             var file = FigmaReferences.file(reader, itemId, address);
             if (file.isEmpty()) continue;
-            var answer = reader.open(address);
+            var answer = versions ? reader.versions(address) : reader.open(address);
             if (answer == Gap.REFUSED || !projection.equals(reader.visibility(address))) continue;
             var content = answer instanceof ItemParts.Content found ? found : null;
             var work = new WorkItemPageDTO(
@@ -189,18 +225,20 @@ public class FigmaFileController {
             List<FigmaPartDTO> parts = content == null
                     ? List.of()
                     : content.value().parts().stream().map(FigmaPartDTO::from).toList();
+            @Nullable
+            List<FigmaVersionDTO> saved = content == null
+                    ? null
+                    : content.value()
+                            .versions()
+                            .map(all -> all.stream().map(FigmaVersionDTO::from).toList())
+                            .orElse(null);
             Gap gap = content == null ? (Gap) answer : content.gap().orElse(null);
             FigmaImageDTO image = null;
-            if (content != null && part.equals("frame")) {
-                var picture = new Address(
-                        FigmaSync.KIND,
-                        itemId,
-                        "image",
-                        address.member(),
-                        Optional.of(content.value().version()));
+            if (content != null && !versions && type.equals(PartType.NODE) && partKey != null) {
+                var picture = address.at(content.value().version());
                 var read = new WorkReads.Read(reader, UUID.randomUUID(), WorkReads.Owner.WORK);
                 try {
-                    switch (reads.open(read, picture)) {
+                    switch (reads.picture(read, picture)) {
                         case WorkReads.Opened opened ->
                             image = opened.image().map(FigmaImageDTO::from).orElse(null);
                         case WorkReads.Unread unread -> gap = unread.reason();
@@ -212,7 +250,7 @@ public class FigmaFileController {
             }
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())
-                    .body(new FigmaFilePageDTO(work, parts, gap, image));
+                    .body(new FigmaFilePageDTO(work, parts, saved, gap, image));
         }
         throw new EntityNotFoundException("Figma file", itemId);
     }

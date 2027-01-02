@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -67,12 +68,16 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.AnswerRows;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -94,6 +99,9 @@ import tools.jackson.databind.node.ArrayNode;
 @TestComponent
 @RequiredArgsConstructor
 public class ReviewIntegrationData {
+    /** The Workflow that an open review of the fixture still has to answer. */
+    public static final String WORKFLOW = "reviewed-work";
+
     private final WorkspaceRepository workspaces;
     private final AccountRepository accounts;
     private final MembershipRepository memberships;
@@ -122,6 +130,8 @@ public class ReviewIntegrationData {
     private final ItemSends sends;
 
     private final FindingRepository findings;
+    private final PublishedCriteria published;
+    private final LearningEntries learning;
 
     private final FixtureSql fixtureSql;
 
@@ -181,7 +191,7 @@ public class ReviewIntegrationData {
             findings.flush();
             int delivered = rows.update("""
                 UPDATE feedback_plan SET delivered_at=?
-                WHERE workspace_id=? AND finding_id=? AND place='WORK' AND state='SAID'
+                WHERE workspace_id=? AND finding_version_id=? AND place='WORK' AND state='SAID'
                 """, Timestamp.from(at), ws, finding);
             if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
         });
@@ -191,25 +201,125 @@ public class ReviewIntegrationData {
         plans.removed(check.getWorkspaceId(), check.getItemId(), List.of("comment:" + finding));
     }
 
-    /** A shared session claims the Finding, then the provider confirms the comment. */
-    public void comment(ReviewCheck check, Finding finding) {
-        long ws = check.getWorkspaceId();
-        long item = check.getItemId();
-        var person = Objects.requireNonNull(check.getAboutAccountId()).toString();
-        comment(
+    /**
+     * Stores what the check found as the Findings of a run are stored, and plans to tell these people. Its version has
+     * the id of the old Finding and its answer the id of the old check, so both readers name them with one id.
+     */
+    public long found(ReviewCheck check, Finding finding, ItemPlans.Told... people) {
+        fixtureSql.write(_ -> {
+            owners.keepWorkspaceJob(check.getWorkspaceId());
+            findings.flush();
+        });
+        long seen = found(
+                fixtureSql,
                 plans,
-                sends,
-                ws,
-                item,
+                check.getWorkspaceId(),
+                check.getItemId(),
                 check.getReviewId(),
                 Objects.requireNonNull(check.getRevision()),
-                person,
                 finding.requireProblemId(),
+                finding.getId(),
+                answer(check),
+                check.getRecordedAt(),
+                people);
+        basedOnPractice(check, finding.getId());
+        return seen;
+    }
+
+    /** The second Finding of a check has an answer of its own. */
+    private UUID answer(ReviewCheck check) {
+        return fixtureSql.read(rows -> {
+            owners.keepWorkspaceJob(check.getWorkspaceId());
+            int stored = JdbcClient.create(rows)
+                    .sql("SELECT count(*) FROM reviews.review_check WHERE id=:id")
+                    .param("id", check.getId())
+                    .query(Integer.class)
+                    .single();
+            return stored == 0 ? check.getId() : UUID.randomUUID();
+        });
+    }
+
+    /** The Finding is based on the Learning practice that has the key of the practice of the check. */
+    private void basedOnPractice(ReviewCheck check, UUID version) {
+        long ws = check.getWorkspaceId();
+        fixtureSql.write(rows -> {
+            owners.keepWorkspaceJob(ws);
+            var jdbc = JdbcClient.create(rows);
+            var key = jdbc.sql("SELECT slug FROM practice WHERE id=:id")
+                    .param("id", check.getPracticeId())
+                    .query(String.class)
+                    .single();
+            if (learning.withKeys(ws, List.of(key)).isEmpty()) published.practice(ws, key, "A practice of the team.");
+            var practice = learning.withKeys(ws, List.of(key)).getFirst();
+            jdbc.sql("""
+                    INSERT INTO reviews.finding_basis(workspace_id,finding_version_id,ordinal,learning_entry_id,
+                        learning_entry_version_id)
+                    VALUES (:ws,:version,0,:practice,:words)
+                    """)
+                    .param("ws", ws)
+                    .param("version", version)
+                    .param("practice", practice.id())
+                    .param("words", practice.versionId())
+                    .update();
+        });
+    }
+
+    private static long found(
+            FixtureSql sql,
+            ItemPlans plans,
+            long ws,
+            long item,
+            UUID review,
+            String revision,
+            UUID problem,
+            UUID version,
+            UUID answer,
+            Instant at,
+            ItemPlans.Told... people) {
+        sql.write(rows -> AnswerRows.store(
+                JdbcClient.create(rows),
+                ws,
+                review,
+                item,
+                revision,
+                new AnswerRows.Said(
+                        answer,
+                        problem,
+                        version,
+                        Arrays.stream(people)
+                                .map(told -> Long.valueOf(told.person()))
+                                .toList()),
+                "comment",
+                "1",
+                "A recorded problem",
+                at));
+        return plans.reviewCompleted(
+                ws,
+                item,
+                review,
+                "review:" + review + ":" + version,
+                revision,
+                List.of(new ItemPlans.Update(
+                        problem, version, ItemPlans.Became.SAID, "MAJOR", List.of(people), List.of(), List.of())));
+    }
+
+    /** A shared session claims the Finding, then the provider confirms the comment. */
+    public void comment(ReviewCheck check, Finding finding) {
+        var person = Objects.requireNonNull(check.getAboutAccountId()).toString();
+        long seen = found(check, finding, ItemPlans.Told.onWork(person));
+        tell(
+                fixtureSql,
+                sends,
+                check.getWorkspaceId(),
+                check.getItemId(),
+                seen,
+                new EntryKey(finding.requireProblemId(), person, Place.WORK),
                 finding.getId(),
                 "comment:" + finding.getId());
     }
 
     public static void comment(
+            FixtureSql sql,
             ItemPlans plans,
             ItemSends sends,
             long ws,
@@ -220,13 +330,30 @@ public class ReviewIntegrationData {
             UUID problem,
             UUID finding,
             String receipt) {
-        var entry = new EntryKey(problem, person, Place.WORK);
-        var seen = plans.reviewCompleted(
+        long seen = found(
+                sql,
+                plans,
                 ws,
                 item,
-                "review:" + review,
+                review,
                 revision,
-                List.of(new ItemPlans.ProblemUpdate(entry.problem(), List.of(person), true, false, false, null, null)));
+                problem,
+                finding,
+                UUID.randomUUID(),
+                Instant.now(),
+                ItemPlans.Told.onWork(person));
+        tell(sql, sends, ws, item, seen, new EntryKey(problem, person, Place.WORK), finding, receipt);
+    }
+
+    private static void tell(
+            FixtureSql sql,
+            ItemSends sends,
+            long ws,
+            long item,
+            long seen,
+            EntryKey entry,
+            UUID finding,
+            String receipt) {
         var words = "Check this branch before the next release.";
         var key = "comment:" + finding;
         var send = new ItemSends.Send(
@@ -243,6 +370,20 @@ public class ReviewIntegrationData {
         if (!(sends.send(ws, item, send, Map.of(entry, finding)) instanceof Answer.Done<?>))
             throw new IllegalStateException("The shared session could not claim the Finding");
         sends.receipt(ws, item, key, receipt, List.of());
+        // The lists of staff still read the old Findings.
+        sql.write(rows -> {
+            var jdbc = JdbcClient.create(rows);
+            AnswerRows.inWorkspace(
+                    jdbc,
+                    ws,
+                    () -> jdbc.sql("""
+                    UPDATE feedback_plan SET finding_id=finding_version_id
+                    WHERE workspace_id=:ws AND finding_version_id=:finding
+                    """)
+                            .param("ws", ws)
+                            .param("finding", finding)
+                            .update());
+        });
     }
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
@@ -338,6 +479,20 @@ public class ReviewIntegrationData {
                 .param("user", "s5-" + s.account().getId())
                 .update();
         if (linked != 1) throw new IllegalStateException("Expected one GitHub server.");
+    }
+
+    /** The same developer and work in the same workspace, with another practice. */
+    @Transactional
+    public Scenario onOtherPractice(Scenario s) {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                s.workspace().getId(),
+                "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
+                PracticeKind.of(s.item().getKind()),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                s.account().getId()));
+        return new Scenario(s.workspace(), s.account(), practice, s.item());
     }
 
     /** The same developer and practice in the same workspace, on another piece of work. */
@@ -758,6 +913,19 @@ public class ReviewIntegrationData {
             @Nullable Long requester,
             ReviewKind kind,
             ReviewVersionKind versionKind) {
+        return activeReview(s, subject, status, orderedAt, requester, kind, versionKind, ReviewAudience.PERSONAL);
+    }
+
+    @Transactional
+    public Review activeReview(
+            Scenario s,
+            long subject,
+            ReviewStatus status,
+            Instant orderedAt,
+            @Nullable Long requester,
+            ReviewKind kind,
+            ReviewVersionKind versionKind,
+            ReviewAudience audience) {
         var origin = requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST;
         if (kind == ReviewKind.TRIAL) origin = ReviewOrigin.TRIAL;
         var review = reviews.saveAndFlush(Review.builder()
@@ -768,7 +936,7 @@ public class ReviewIntegrationData {
                 .kind(kind)
                 .origin(origin)
                 .versionKind(versionKind)
-                .audience(ReviewAudience.PERSONAL)
+                .audience(audience)
                 .requestedById(requester)
                 .status(status)
                 .itemVersion(revision(s))
@@ -793,7 +961,92 @@ public class ReviewIntegrationData {
                 .state(ReviewItemState.LISTED)
                 .build());
         freeze(review, subject, s.practice());
+        if (kind == ReviewKind.ITEM) ask(review, WORKFLOW);
         return review;
+    }
+
+    /** Selects the Workflow for the review, and turns it on first when the workspace does not have it. */
+    @Transactional
+    public void ask(Review review, String workflow) {
+        long workspace = review.getWorkspaceId();
+        long version = turnOn(workspace, workflow);
+        jdbc.sql("""
+                        INSERT INTO reviews.review_workflow(workspace_id,review_id,workflow_key,workflow_version_id,method)
+                        VALUES (:workspace,:review,:workflow,:version,CAST(:method AS jsonb))
+                        """)
+                .param("workspace", workspace)
+                .param("review", review.getId())
+                .param("workflow", workflow)
+                .param("version", version)
+                .param("method", json.writeValueAsString(method()))
+                .update();
+    }
+
+    /** Turns on a Workflow that asks about the author of a pull request, so that a review of one can start. */
+    @Transactional
+    public void turnOnAWorkflow(long workspace) {
+        published.use(
+                workspace,
+                PublishedCriteria.InUse.builder()
+                        .workflow(WORKFLOW)
+                        .item("pull_request")
+                        .role("author")
+                        .build());
+    }
+
+    private long turnOn(long workspace, String workflow) {
+        owners.ofWorkspaceJob(workspace);
+        return jdbc.sql("""
+                        SELECT active_version_id FROM workflow_head WHERE workspace_id=:workspace AND workflow_key=:workflow
+                        """)
+                .param("workspace", workspace)
+                .param("workflow", workflow)
+                .query(Long.class)
+                .optional()
+                .orElseGet(() -> published
+                        .use(
+                                workspace,
+                                PublishedCriteria.InUse.builder()
+                                        .workflow(workflow)
+                                        .item("pull_request")
+                                        .build())
+                        .version());
+    }
+
+    /** Stores that the review answers a question about this account with "not met". */
+    @Transactional
+    public void storeNotMet(ReviewCheck check, long account) {
+        long workspace = check.getWorkspaceId();
+        owners.ofWorkspaceJob(workspace);
+        var review =
+                reviews.findByIdAndWorkspaceId(check.getReviewId(), workspace).orElseThrow();
+        BoardAnswerRows.store(
+                jdbc,
+                workspace,
+                review.getId(),
+                review.getItemId(),
+                Objects.requireNonNull(review.getItemVersion()),
+                "1",
+                "No reason is given.",
+                Instant.now());
+        jdbc.sql(
+                        "INSERT INTO reviews.check_person(workspace_id,check_id,account_id) VALUES (:workspace,:check,:account)")
+                .param("workspace", workspace)
+                .param("check", BoardAnswerRows.answerOf(review.getId()))
+                .param("account", account)
+                .update();
+    }
+
+    /** How each Workflow of the review ended: its key, its state and the reason. */
+    public List<String> workflows(Review review) {
+        return jdbc.sql("""
+                        SELECT concat_ws(' ',workflow_key,state,reason) FROM reviews.review_workflow
+                        WHERE workspace_id=:workspace AND review_id=:review ORDER BY workflow_key
+                        """)
+                .param("workspace", review.getWorkspaceId())
+                .param("review", review.getId())
+                .query((row, _) -> row.getString(1))
+                .list();
     }
 
     /**
@@ -847,6 +1100,16 @@ public class ReviewIntegrationData {
                 .param("review", review.getId())
                 .param("ended", ended)
                 .update();
+        for (int i = 1; i < practices; i++) ask(review, "waiting-" + i);
+        jdbc.sql("""
+            UPDATE reviews.review_workflow SET state='ANSWERED' WHERE workspace_id=:ws AND review_id=:review
+              AND workflow_key IN (SELECT workflow_key FROM reviews.review_workflow
+                WHERE workspace_id=:ws AND review_id=:review ORDER BY workflow_key LIMIT :ended)
+            """)
+                .param("ws", s.workspace().getId())
+                .param("review", review.getId())
+                .param("ended", ended)
+                .update();
         return review;
     }
 
@@ -856,16 +1119,29 @@ public class ReviewIntegrationData {
         return continuingReview(s, developer, 0, 2);
     }
 
+    /** Gives the review that recorded {@code check} a Workflow that it answered. */
+    @Transactional
+    public void answered(ReviewCheck check) {
+        var review = reviews.findByIdAndWorkspaceId(check.getReviewId(), check.getWorkspaceId())
+                .orElseThrow();
+        ask(review, WORKFLOW);
+        jdbc.sql("UPDATE reviews.review_workflow SET state='ANSWERED' WHERE workspace_id=:ws AND review_id=:review")
+                .param("ws", review.getWorkspaceId())
+                .param("review", review.getId())
+                .update();
+    }
+
     /** The same, on the review that recorded {@code check}. */
     @Transactional
     public void withheldAtCreation(Scenario s, ReviewCheck check) {
+        answered(check);
         withheldAtCreation(
                 s,
                 reviews.findByIdAndWorkspaceId(check.getReviewId(), check.getWorkspaceId())
                         .orElseThrow());
     }
 
-    /** A practice that the review withheld when it was created, before any attempt, as readiness does. */
+    /** A practice and a Workflow that the review withheld when it was created, before any attempt. */
     @Transactional
     public void withheldAtCreation(Scenario s, Review review) {
         var practice = versions.create(new PracticeVersionService.NewPractice(
@@ -895,6 +1171,15 @@ public class ReviewIntegrationData {
                 .reason("OCCASION_EVIDENCE_UNAVAILABLE")
                 .detail(json.createObjectNode())
                 .build());
+        if (review.getKind() != ReviewKind.ITEM) return;
+        ask(review, "not-ready");
+        jdbc.sql("""
+            UPDATE reviews.review_workflow SET state='WITHHELD',reason='OCCASION_EVIDENCE_UNAVAILABLE'
+            WHERE workspace_id=:ws AND review_id=:review AND workflow_key='not-ready'
+            """)
+                .param("ws", review.getWorkspaceId())
+                .param("review", review.getId())
+                .update();
     }
 
     ReviewMethod method() {
@@ -1049,6 +1334,7 @@ public class ReviewIntegrationData {
         ReviewPeopleFixtures.name(jdbcTemplate, workspaceId, reviewId, person, role);
     }
     /** A finished run of the check's review whose practice script called one model. */
+    @Transactional
     public UUID scriptCall(ReviewCheck check) {
         var at = check.getRecordedAt();
         var run = run(check.getWorkspaceId(), check.getReviewId(), at, at, at);

@@ -120,8 +120,8 @@ public class ReviewRequestService {
                 null);
     }
 
-    public ReviewRequestOutcomeDTO again(long workspaceId, long itemId, long accountId, long practiceId, UUID target) {
-        return request(workspaceId, itemId, accountId, () -> false, target, null, List.of(practiceId), null);
+    public ReviewRequestOutcomeDTO again(long workspaceId, long itemId, long accountId, String workflow, UUID key) {
+        return request(workspaceId, itemId, accountId, () -> false, key, null, List.of(workflow), null);
     }
 
     private ReviewRequestOutcomeDTO request(
@@ -131,20 +131,20 @@ public class ReviewRequestService {
             BooleanSupplier admin,
             @Nullable UUID requestKey,
             ReviewRequest.@Nullable CommentAnswer answer,
-            List<Long> practices,
+            List<String> workflows,
             @Nullable ReviewQuestion question) {
         var item = items.require(workspaceId, requestedItemId);
         try {
             var pinned = check(item, accountId, admin);
             var id = reviews.request(asked(pinned, accountId)
-                    .practiceIds(practices)
+                    .workflows(workflows)
                     .question(question)
                     .requestKey(requestKey)
                     .requestDigest(
                             requestKey == null
                                     ? null
                                     : CanonicalDigest.sha256Hex(requestedItemId + ":" + accountId
-                                            + (practices.isEmpty() ? "" : ":" + practices.getFirst())))
+                                            + (workflows.isEmpty() ? "" : ":" + workflows.getFirst())))
                     .commentAnswer(answer)
                     .build());
             return new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, id, null);
@@ -196,8 +196,7 @@ public class ReviewRequestService {
                 .kind(ReviewKind.ITEM)
                 .version(pinned.version())
                 .origin(ReviewOrigin.REQUEST)
-                .requestedById(accountId)
-                .practiceIds(List.of());
+                .requestedById(accountId);
     }
 
     /** The work as it is now, when the workspace, the access of the person and their own AI choice allow the request. */

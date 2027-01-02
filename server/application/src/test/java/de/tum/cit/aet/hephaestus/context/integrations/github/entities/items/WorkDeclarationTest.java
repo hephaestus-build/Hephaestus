@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
@@ -85,13 +86,13 @@ class WorkDeclarationTest extends BaseUnitTest {
             assertThat(declaration.sources()).doesNotContain(new SourceKind("docs.document.core"));
             assertThat(declaration)
                     .isEqualTo(delivery.get(change ? 11L : declaration.kind().equals(issue) ? 12L : 15L));
-            assertThat(declaration.permits(Set.of("change"), CopyCapability.SUMMARY))
+            assertThat(declaration.permits(Set.of(PartType.CHANGED_FILE.wire()), CopyCapability.SUMMARY))
                     .isEqualTo(change || declaration.kind().equals(review));
-            assertThat(declaration.permits(Set.of("commits"), CopyCapability.SUMMARY))
+            assertThat(declaration.permits(Set.of(PartType.COMMIT.wire()), CopyCapability.SUMMARY))
                     .isEqualTo(change);
-            assertThat(declaration.permits(Set.of("change", "unknown"), CopyCapability.SUMMARY))
+            assertThat(declaration.permits(Set.of(PartType.CHANGED_FILE.wire(), "unknown"), CopyCapability.SUMMARY))
                     .isFalse();
-            assertThat(declaration.permits(Set.of("change"), CopyCapability.CONVERSATION))
+            assertThat(declaration.permits(Set.of(PartType.CHANGED_FILE.wire()), CopyCapability.CONVERSATION))
                     .isFalse();
             assertThat(declaration.permits(Set.of(), CopyCapability.SUMMARY)).isFalse();
         }

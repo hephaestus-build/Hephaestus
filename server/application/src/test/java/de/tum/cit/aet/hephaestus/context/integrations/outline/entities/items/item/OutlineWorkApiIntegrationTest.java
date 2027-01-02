@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -55,6 +55,11 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
         return Set.of();
     }
 
+    @Override
+    protected boolean showsPeopleWhoChoseNoAi() {
+        return false;
+    }
+
     /** Outline names who wrote a page and not who wrote a passage, so the whole page is by the stranger. */
     @Override
     protected Said said() {
@@ -71,10 +76,7 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
         long connection = inWorkspace.call(() -> fixtureSql.read(jdbc -> Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT connection_id FROM outline.document WHERE item_id = ?", Long.class, Long.parseLong(item)))));
         return new Said(
-                work,
-                connection,
-                new Address("outline.document", item, "body", Optional.empty(), Optional.empty()),
-                "The document's words.");
+                work, connection, Address.item("outline.document", item).parts(PartType.TEXT), "The document's words.");
     }
 
     @Override

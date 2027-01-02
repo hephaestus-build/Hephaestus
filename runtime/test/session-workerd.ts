@@ -94,9 +94,12 @@ function onWake(view: View, person: string): Call {
 	});
 }
 function onGoal(asked: string, { results, now }: View): Call {
-	const id = /- (?<id>\S+): "Write smaller pull requests"/u.exec(now)?.groups?.id;
+	const named = asked.includes("testing")
+		? /- (?<id>\S+): competency "Testing" \(active/u
+		: /- (?<id>\S+): "Write smaller pull requests"/u;
+	const id = named.exec(now)?.groups?.id;
 	const change = asked.includes("make it")
-		? { state: "active" }
+		? { words: "Write smaller pull requests", state: "active" }
 		: { id: asked.includes("removed") ? "gone" : id, state: "reached" };
 	// Java makes the goal, and its answer is lost. The model does the same call again.
 	if (results[0] === undefined && asked.includes("make it")) {
@@ -105,7 +108,7 @@ function onGoal(asked: string, { results, now }: View): Call {
 	const last = results.at(-1);
 	return last === undefined || last.includes("[error]")
 		? call("profile", {
-				change: JSON.stringify({ op: "goal", words: "Write smaller pull requests", ...change }),
+				change: JSON.stringify({ op: "goal", ...change }),
 			})
 		: call("reply", { text: last });
 }
@@ -580,7 +583,16 @@ await step(
 			await ask("I reached my goal, and I removed it"),
 			"Not saved. The person has removed this goal.",
 		);
-		assert.deepEqual(world.goals, []);
+		assert.equal(world.goals.length, 0);
+
+		world.goals.push({ id: "c1", competency: "Testing", startedBy: "person", state: "active" });
+		assert.equal(await ask("I reached my goal in testing"), "Saved in the profile.");
+		assert.deepEqual(world.goals.pop(), {
+			id: "c1",
+			competency: "Testing",
+			startedBy: "person",
+			state: "reached",
+		});
 	},
 );
 

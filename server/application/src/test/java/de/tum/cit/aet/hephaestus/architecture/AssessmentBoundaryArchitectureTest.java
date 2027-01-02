@@ -35,12 +35,12 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.HistoryRow
 import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.BoardFindings;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedCheckSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
@@ -48,7 +48,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.SealedReviewReads;
 import jakarta.persistence.Entity;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -75,17 +74,21 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import tools.jackson.databind.JsonNode;
 
 class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
+    // The contract names Findings, their people and what became of them. Only FindingWords and
+    // BoardFindings carry what a Finding says.
     private static final DescribedPredicate<JavaClass> STORAGE = resideInAnyPackage(
-            "..reviews.[checks|review|evidence]",
-            "..reviews.evidence.dto..",
-            "..reviews.checks.[acrossworkspace|dto|history|trend]..",
-            "..reviews.*.checks..",
-            "..reviews.*.reviewoutput..",
-            "..evaluation.traces.dto..",
-            "..reviews.findings",
-            "..reviews.findings.dto..",
-            "..reviews.disputes",
-            "..reviews.disputes.dto..");
+                    "..reviews.[checks|review|evidence|history]",
+                    "..reviews.evidence.dto..",
+                    "..reviews.checks.[acrossworkspace|dto|history|trend]..",
+                    "..reviews.*.checks..",
+                    "..reviews.*.reviewoutput..",
+                    "..evaluation.traces.dto..",
+                    "..reviews.findings",
+                    "..reviews.findings.dto..",
+                    "..reviews.disputes",
+                    "..reviews.disputes.dto..")
+            .or(equivalentTo(FindingWords.class))
+            .or(equivalentTo(BoardFindings.class));
     private static final DescribedPredicate<JavaClass> MARKED_RAW = DescribedPredicate.describe(
             "marked as raw check access", type -> type.isAnnotatedWith(RawCheckAccess.class));
     static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = oncePerClass(DescribedPredicate.describe(
@@ -99,18 +102,14 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                             || type.getAllMethods().stream()
                                                     .anyMatch(method -> readsRawQuery(method, type))
                                             || callsRawQuery(type))))));
-    // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
+    // BoardFindings exists for the board seal alone. It returns only what a board review says, which names no
     // person. Its one caller gives them to the shared session of the board and stores what the session writes.
     private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
             named(".mentoring.sessions.BoardFeedbackDesk");
     private static final DescribedPredicate<JavaClass> BOARD_SEAL =
             resideInAnyPackage("..mentoring.conversations.review.board..");
-    private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
-            .or(equivalentTo(SealedReviewReads.SealedBoardCheck.class))
-            .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
-            .or(equivalentTo(AdmittedCheckSnapshot.class))
-            .or(equivalentTo(AdmittedProblemSnapshot.class))
-            .or(equivalentTo(CheckCandidate.class));
+    private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS =
+            equivalentTo(BoardFindings.class).or(equivalentTo(BoardFindings.Found.class));
     private static final ArchRule ASSESSMENT_BOUNDARY = noClasses()
             .that(CONSUMER.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
             .should()
@@ -193,10 +192,8 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         SealedRowsFixture.class,
                         HistoryRowsFixture.class,
                         SealedRowsOutsideBoardFixture.class,
-                        SealedReviewReads.class,
-                        SealedReviewReads.SealedBoardCheck.class,
-                        AdmittedCheckSnapshot.class,
-                        CheckCandidate.class,
+                        BoardFindings.class,
+                        BoardFindings.Found.class,
                         CheckHistoryEntry.class);
         assertThat(BOARD_SEAL_BOUNDARY.evaluate(fixture).getFailureReport().getDetails())
                 .isNotEmpty()
@@ -205,7 +202,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         assertReader(
                 ASSESSMENT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails(),
                 SealedRowsOutsideBoardFixture.class,
-                SealedReviewReads.class);
+                BoardFindings.class);
     }
 
     @Test
@@ -354,6 +351,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldKeepIntegrationTypesOutsideThePort() {
         domainNeutral(AssessmentPort.class).check(classes);
+        domainNeutral(OwnChecks.class).check(classes);
     }
 
     @Test

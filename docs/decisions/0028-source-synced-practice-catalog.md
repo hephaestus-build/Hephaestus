@@ -74,3 +74,16 @@ Review catches a foreign key from a workspace practice to an override row.
 
 Revisit this decision only if the product needs catalog history independent of both releases and
 administrator actions, or if catalogs become exchangeable between instances.
+
+## Update — 2027-01-02: the catalog holds the entries of Learning
+
+Practices had a catalog, and the outcomes, activities and resources of Learning have one.
+A practice is now a resource of Learning, so two catalogs offered the same things in two ways.
+The catalog of practices is gone: the table `catalog_entry`, its admin pages, the offers and the reset.
+
+The decision still holds for the catalog of Learning. `LearningCatalog` reads the bundled entries and the sparse rows of `learning_catalog_entry`.
+One rule changed: a workspace entry keeps the key of the catalog entry and a reference to its own version with the last catalog text that it took or declined.
+It does not keep a fingerprint.
+
+A new workspace gets a copy of the bundled practices. No row of the instance changes that copy, and a later release does not change it.
+The classes that the section "Confirmation" names are gone. `LearningIntegrationTest` checks the offers, the exclusion and the order.

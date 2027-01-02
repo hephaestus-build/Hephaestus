@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.StoppedFindings;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +27,9 @@ public class PersonalFeedback {
     private final Members members;
     private final OwnerScope owners;
     private final PlanEntryRepository entries;
-    private final AssessmentPort assessments;
+    private final PlanProblemRepository problems;
+    private final FindingWords words;
+    private final StoppedFindings stopped;
 
     public boolean hold(long workspace, long account, UUID receipt, Instant at) {
         owners.keepWorkspaceJob(workspace);
@@ -36,19 +40,22 @@ public class PersonalFeedback {
         return !delivered.isEmpty()
                 && delivered.stream()
                         .allMatch(entry -> entry.getState() == Entry.State.SAID
-                                && entry.getFindingId() != null
                                 && !entry.isTookBack()
                                 && !entry.isOwes()
-                                && matches(workspace, account, entry));
+                                && stands(workspace, entry));
     }
 
-    private boolean matches(long workspace, long account, PlanEntry entry) {
-        return assessments
-                .checkOfProblem(workspace, account, entry.problemId())
-                .filter(check -> Long.valueOf(entry.getId().itemId()).equals(check.itemId()))
-                .stream()
-                .flatMap(check -> check.problems().stream())
-                .anyMatch(found -> entry.problemId().equals(found.problemId())
-                        && found.findingId().equals(entry.getFindingId()));
+    /**
+     * Whether the Finding that the answer explains still stands, its words may still be read, and no admin turned its
+     * Workflow off.
+     */
+    private boolean stands(long workspace, PlanEntry entry) {
+        var version = entry.getFindingVersionId();
+        var finding = entry.problemId();
+        return version != null
+                && problems.newest(workspace, entry.getId().itemId(), List.of(finding)).stream()
+                        .anyMatch(newest -> newest.getState() == Problem.State.OPEN)
+                && words.of(workspace, List.of(version)).containsKey(version)
+                && stopped.among(workspace, List.of(version)).isEmpty();
     }
 }

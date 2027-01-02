@@ -8,26 +8,27 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardSectionReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.Boards;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.BoardReviewOutputRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardFindingsRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardFindingsRepository.Answered;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.BoardFindings;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.NotReadLine;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.dto.ReviewCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackReads;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class BoardReviewReads {
-    /** A board review has at most one check for each chosen practice. */
+    /** A question can have an answer for each part of a board. More than these help nobody in an editor. */
     private static final int MAX_CHECKS = 100;
 
     private static final int MAX_REVIEWS = 20;
@@ -52,8 +53,7 @@ public class BoardReviewReads {
     private final Boards boards;
     private final BoardSectionReader sections;
     private final ItemIndexService items;
-    private final BoardReviewOutputRepository output;
-    private final ReviewCheckQueryService presentation;
+    private final BoardFindingsRepository said;
     private final BoardFeedbackReads feedback;
     private final ItemOrigins.References references;
 
@@ -69,11 +69,26 @@ public class BoardReviewReads {
             BoardFeedbackReads.@Nullable Written feedback,
             ProviderReference reference) {}
 
-    /** @param checks newest first */
-    public record Detail(BoardReview review, List<BoardCheck> checks) {}
+    /**
+     * @param checks in the order of the questions
+     * @param notRead what the reviewed version left out of the board, or null if it left out nothing
+     */
+    public record Detail(
+            BoardReview review,
+            List<BoardCheck> checks,
+            List<BoardFinding> findings,
+            @Nullable String notRead) {}
 
-    /** @param citations the elements of the board that the check rests on, in citation order */
-    public record BoardCheck(ReviewCheckDTO check, List<Citation> citations) {}
+    /** @param citations the elements of the board that the answer rests on, in citation order */
+    public record BoardCheck(Answered answer, List<Citation> citations) {}
+
+    /** @param checkIds the answers of the review that the Finding explains */
+    public record BoardFinding(BoardFindings.Found found, List<UUID> checkIds, List<Citation> citations) {}
+
+    private record Said(
+            List<BoardCheck> checks,
+            List<BoardFinding> findings,
+            @Nullable String notRead) {}
 
     /** @param label what the reviewed version calls the element; null when it holds no such element */
     public record Citation(String elementId, @Nullable String label) {}
@@ -96,36 +111,29 @@ public class BoardReviewReads {
         if (board == null) return Optional.empty();
         var review = reviews.findOfBoard(workspaceId, board.itemId(), reviewId).orElse(null);
         if (review == null) return Optional.empty();
-        var checks = checks(workspaceId, review);
+        var found = said(workspaceId, board, review);
         // Asked after the rows: a version that ended during this read shows nothing, never a part.
         return present(workspaceId, board, List.of(review)).stream()
                 .findFirst()
-                .map(shown -> new Detail(shown, checks));
+                .map(shown -> new Detail(shown, found.checks(), found.findings(), found.notRead()));
     }
 
+    /** The section of the board around the element that the answer cites at {@code index}. */
     @Transactional(readOnly = true)
     public EvidencePiece evidence(
             PersonAct act, long workspaceId, UUID boardKey, UUID reviewId, UUID checkId, int index) {
         var board = board(act, workspaceId, boardKey).orElse(null);
         if (board == null || index < 0) return EvidencePiece.UNAVAILABLE;
         var review = reviews.findOfBoard(workspaceId, board.itemId(), reviewId).orElse(null);
-        if (review == null || review.getItemVersion() == null) return EvidencePiece.UNAVAILABLE;
-        var check = output.findByWorkspaceIdAndReviewIdAndId(workspaceId, reviewId, checkId)
-                .orElse(null);
-        if (check == null
-                || check.getItemId() != board.itemId()
-                || !review.getItemVersion().equals(check.getRevision())
-                || !presentation.readableOnBoard(workspaceId, Set.of(checkId)).contains(checkId))
-            return EvidencePiece.UNAVAILABLE;
-        var elements = presentation.citedElements(workspaceId, List.of(check)).getOrDefault(checkId, List.of());
+        var version = review == null ? null : SubmittedVersions.Ref.of(board.id(), review.getItemVersion());
+        if (review == null
+                || version == null
+                || said.answers(workspaceId, reviewId).stream()
+                        .noneMatch(answer -> answer.checkId().equals(checkId))) return EvidencePiece.UNAVAILABLE;
+        var elements =
+                said.elements(workspaceId, board.itemId(), List.of(checkId)).getOrDefault(checkId, List.of());
         if (index >= elements.size()) return EvidencePiece.UNAVAILABLE;
-        UUID version;
-        try {
-            version = UUID.fromString(review.getItemVersion());
-        } catch (IllegalArgumentException invalid) {
-            return EvidencePiece.UNAVAILABLE;
-        }
-        var piece = sections.section(workspaceId, board.id(), version, elements.get(index));
+        var piece = sections.section(workspaceId, board.id(), version.versionId(), elements.get(index));
         return availability.unavailable(workspaceId, List.of(review)).isEmpty() ? piece : EvidencePiece.UNAVAILABLE;
     }
 
@@ -143,8 +151,9 @@ public class BoardReviewReads {
                 .map(BoardFeedbackReads.OfReview::written)
                 .filter(Objects::nonNull)
                 .toList();
-        var readable = presentation.readableOnBoard(
+        var standing = said.standing(
                 workspaceId,
+                board.itemId(),
                 texts.stream().flatMap(text -> text.restsOn().stream()).collect(Collectors.toSet()));
         var gone = availability.unavailable(workspaceId, found);
         var reference = BoardSectionReader.reference(references, board.id());
@@ -158,33 +167,44 @@ public class BoardReviewReads {
                             review.getStatus(),
                             review.getCreatedAt(),
                             !review.getStatus().isTerminal() || (of != null && of.due()),
-                            text != null && readable.containsAll(text.restsOn()) ? text : null,
+                            text != null && standing.containsAll(text.restsOn()) ? text : null,
                             reference);
                 })
                 .toList();
     }
 
-    private List<BoardCheck> checks(long workspaceId, Review review) {
-        var version = review.getItemVersion();
-        if (version == null) return List.of();
-        var found = output.findNewest(workspaceId, review.getId(), MAX_CHECKS);
-        var loaded = found.stream().collect(Collectors.toMap(ReviewCheck::getId, Function.identity()));
-        var shown = presentation.boardChecks(workspaceId, found);
-        var elements = presentation.citedElements(
-                workspaceId,
-                shown.stream()
-                        .filter(check -> !check.withheld())
-                        .flatMap(check -> Optional.ofNullable(loaded.get(check.id())).stream())
-                        .toList());
-        var cited = new HashSet<String>();
-        elements.values().forEach(cited::addAll);
-        Map<String, String> labels = boards.labels(workspaceId, UUID.fromString(version), cited);
-        return shown.stream()
-                .map(check -> new BoardCheck(
-                        check,
-                        elements.getOrDefault(check.id(), List.of()).stream()
-                                .map(element -> new Citation(element, labels.get(element)))
-                                .toList()))
+    private Said said(long workspaceId, Board board, Review review) {
+        var version = SubmittedVersions.Ref.of(board.id(), review.getItemVersion());
+        if (version == null) return new Said(List.of(), List.of(), null);
+        var answers = said.answers(workspaceId, review.getId()).stream()
+                .limit(MAX_CHECKS)
                 .toList();
+        var findings = said.ofReview(workspaceId, board.itemId(), review.getId());
+        var versions = findings.stream().map(BoardFindings.Found::versionId).toList();
+        var elements = said.elements(
+                workspaceId,
+                board.itemId(),
+                Stream.concat(answers.stream().map(Answered::checkId), versions.stream())
+                        .toList());
+        var explained = said.explained(workspaceId, versions);
+        Map<String, String> labels = boards.labels(
+                workspaceId,
+                version.versionId(),
+                elements.values().stream().flatMap(List::stream).collect(Collectors.toSet()));
+        Function<UUID, List<Citation>> citations = id -> elements.getOrDefault(id, List.of()).stream()
+                .map(element -> new Citation(element, labels.get(element)))
+                .toList();
+        return new Said(
+                answers.stream()
+                        .map(answer -> new BoardCheck(answer, citations.apply(answer.checkId())))
+                        .toList(),
+                findings.stream()
+                        .map(finding -> new BoardFinding(
+                                finding,
+                                explained.getOrDefault(finding.versionId(), List.of()),
+                                citations.apply(finding.versionId())))
+                        .toList(),
+                // Without an answer there is nothing whose limits a reader must know.
+                answers.isEmpty() ? null : NotReadLine.from(boards.leftOut(workspaceId, version.versionId())));
     }
 }

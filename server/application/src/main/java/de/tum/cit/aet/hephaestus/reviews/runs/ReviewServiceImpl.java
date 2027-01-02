@@ -35,6 +35,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
@@ -55,14 +56,15 @@ public class ReviewServiceImpl implements ReviewService {
     private final ProductItemQuery items;
     private final ReviewRequestTransactions transactions;
     private final ReviewPlanner planner;
-    private final ReviewReadinessEdge readinessEdge;
+    private final TrialPlanner trials;
+    private final JsonMapper json;
     private final ReviewRequestAdmission requestAdmission;
     private final ReviewRecorder recorder;
     private final ReviewTermination termination;
     private final ReviewOccasions events;
 
     /**
-     * Admits the request without a lock. Then it pins the item, judges the item's results and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
+     * Admits the request without a lock. Then it pins the item and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
      * the review under the workspace lock, which admits the request again and plans it. A replay returns its review without a pin.
      *
      * <p>That last step also shares the workspace's context fence, which every erasure of reviewed work holds. The
@@ -77,7 +79,6 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Replay replay -> replayed(request, replay.reviewId());
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
-                var currentness = readinessEdge.currentness(request, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
@@ -96,12 +97,7 @@ public class ReviewServiceImpl implements ReviewService {
                                     requirePinnedVersion(request, pinned);
                                     requireSource(request, locked.item());
                                     if (request.guard() != null) request.guard().run();
-                                    var reviewId = recorder.record(
-                                            request,
-                                            workspace,
-                                            pinned,
-                                            locked.checkBudget(planner.plan(
-                                                    request, workspace, locked.item(), pinned, currentness)));
+                                    var reviewId = record(request, workspace, pinned, locked);
                                     settleRecorded(request);
                                     yield reviewId;
                                 }
@@ -109,6 +105,21 @@ public class ReviewServiceImpl implements ReviewService {
                         }));
             }
         };
+    }
+
+    private UUID record(
+            ReviewRequest request,
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            ReviewRequestAdmission.Admission.Admitted admitted) {
+        if (request.kind() == ReviewKind.TRIAL) {
+            var plan = trials.plan(request, workspace, admitted.item(), pinned);
+            admitted.requireBudget(plan.needsModel());
+            return recorder.recordTrial(request, pinned, plan, json.createObjectNode(), null);
+        }
+        var plan = planner.plan(request, workspace, admitted.item(), pinned);
+        admitted.requireBudget(plan.needsModel());
+        return recorder.record(request, pinned, plan);
     }
 
     /**
@@ -349,19 +360,19 @@ public class ReviewServiceImpl implements ReviewService {
     private static void validate(ReviewRequest r) {
         if (r.workspaceId() <= 0
                 || r.itemId() <= 0
-                || r.practiceIds().stream().distinct().count()
-                        != r.practiceIds().size())
-            throw new InvalidInputException("Use positive item ids and distinct practices.");
+                || r.workflows().stream().distinct().count() != r.workflows().size())
+            throw new InvalidInputException("Use positive item ids and distinct Workflows.");
         if ((r.origin() == ReviewOrigin.EVENT && r.eventId() == null)
                 || ((r.origin() == ReviewOrigin.REQUEST || r.origin() == ReviewOrigin.TRIAL)
                         && (r.requestedById() == null) != r.bySession())
                 || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
                 || (r.kind() == ReviewKind.TRIAL
                         && (r.practiceIds().size() != 1
+                                || !r.workflows().isEmpty()
                                 || r.requestKey() == null
                                 || r.requestDigest() == null
                                 || r.commentAnswer() != null))
-                || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
+                || (r.kind() == ReviewKind.ITEM && (!r.practiceIds().isEmpty() || r.practiceVersionId() != null))
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL) && r.batchId() == null)
                 || (r.bySession()
                         ? r.origin() != ReviewOrigin.REQUEST

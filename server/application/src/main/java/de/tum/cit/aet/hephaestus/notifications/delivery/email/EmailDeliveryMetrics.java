@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
 import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationMetrics;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -18,14 +17,15 @@ public class EmailDeliveryMetrics {
         this.registry = registry;
         // The alert on refused email reads these series; one that first appears at 1 has no increase to see.
         for (EmailKind kind : EmailKind.values())
-            for (Outcome outcome : List.of(Outcome.SENT, Outcome.UNAVAILABLE, Outcome.REJECTED)) counter(kind, outcome);
+            for (EmailOutcome outcome : List.of(EmailOutcome.SENT, EmailOutcome.UNAVAILABLE, EmailOutcome.REJECTED))
+                counter(kind, outcome);
     }
 
-    public void record(EmailKind kind, Outcome outcome) {
+    public void record(EmailKind kind, EmailOutcome outcome) {
         counter(kind, outcome).increment();
     }
 
-    private Counter counter(EmailKind kind, Outcome outcome) {
+    private Counter counter(EmailKind kind, EmailOutcome outcome) {
         return Counter.builder(NotificationMetrics.EMAIL_DELIVERY)
                 .description("Email delivery attempts by kind and terminal outcome.")
                 .tag("kind", kind.tag())

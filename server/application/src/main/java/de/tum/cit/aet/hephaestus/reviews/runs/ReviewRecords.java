@@ -70,9 +70,9 @@ public class ReviewRecords {
         return details.detailForRequester(workspace, id, reader);
     }
 
-    public List<FeedbackOfChecks.Piece> feedback(long workspace, long reader, List<UUID> shown) {
+    public List<FeedbackOfChecks.Piece> feedback(long workspace, long reader, UUID review) {
         try {
-            return readers.withQuotes(workspace, reader, access -> feedback.forStaff(workspace, shown, access));
+            return readers.withQuotes(workspace, reader, access -> feedback.forStaff(workspace, review, access));
         } catch (RuntimeException failure) {
             feedbackFailures.increment();
             throw failure;

@@ -1,16 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded;
@@ -18,10 +16,9 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -40,18 +37,10 @@ public class ReviewClosure {
     private final ApplicationEventPublisher events;
     private final ProductItemQuery items;
     private final ReviewFollowUp followUp;
-    private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
-    private final CheckRepository checks;
+    private final CriterionChecks checks;
+    private final ReviewWorkflows workflows;
     private final WorkReads reads;
-
-    void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
-        for (var member : listed) member.withhold(reason, message, at);
-        var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
-        for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
-            if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
-                assignment.withhold(reason);
-    }
 
     public void close(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
         close(review, status, reason, at, false);
@@ -78,7 +67,8 @@ public class ReviewClosure {
         if (review.getKind() == ReviewKind.TRIAL) outcomes.trialEnded(review);
         else outcomes.ended(review);
         if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
-                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(workspace, id, List.of(ReviewItemState.JUDGED)))
+                && workflows.of(workspace, id).stream()
+                        .anyMatch(workflow -> workflow.state() == ReviewWorkflowState.ANSWERED))
             events.publishEvent(new ReviewCompleted(id, workspace));
         followUp.askIfOwed(review);
     }
@@ -93,7 +83,7 @@ public class ReviewClosure {
         long workspace = review.getWorkspaceId();
         var id = review.getId();
         var people = new TreeSet<>(memberships.people(workspace, id));
-        var notMet = new HashSet<>(checks.findPeopleOfNotMet(workspace, id));
+        var notMet = completedAndSealed ? checks.peopleOfNotMet(workspace, id) : Set.<Long>of();
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
@@ -111,67 +101,27 @@ public class ReviewClosure {
                 review.command().orElse(null)));
     }
 
-    /**
-     * Ends a queued event review that newer occasions of its item replace before it starts. A practice that those
-     * occasions leave out until a milestone is not replaced, since no newer review measures it: its own sources moved,
-     * and the next readiness edge that it is owed at, or the next milestone, selects it again. When that holds for every
-     * practice, nothing replaces the review either.
-     *
-     * @return the review's stop reason: {@code REPLACED}, or {@code SOURCES_MOVED} when every practice waits for a
-     *     milestone
-     */
-    ReviewStopReason replace(Review review, ItemKind kind, Collection<ItemEventName> newer, Instant at) {
-        long workspace = review.getWorkspaceId();
-        var stop = ReviewStopReason.REPLACED;
-        if (offMilestones.continuing(kind, newer)) {
-            var listed =
-                    memberships
-                            .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, review.getId())
-                            .stream()
-                            .filter(member -> member.getState() == ReviewItemState.LISTED)
-                            .toList();
-            var waiting = offMilestones.waitingForAMilestone(
-                    workspace,
-                    kind,
-                    listed.stream().map(member -> member.getPracticeId()).collect(Collectors.toSet()));
-            for (var member : listed)
-                if (waiting.contains(member.getPracticeId()))
-                    member.withhold(
-                            ReviewStopReason.SOURCES_MOVED.name(),
-                            "A source that this practice reads changed before it started.",
-                            at);
-            for (var assignment : assignments.lockAssignments(workspace, review.getId()))
-                if (assignment.getStatus() == ReviewPracticeStatus.QUEUED
-                        && waiting.contains(assignment.getPracticeId()))
-                    assignment.withhold(ReviewStopReason.SOURCES_MOVED.name());
-            if (!listed.isEmpty() && listed.stream().allMatch(member -> waiting.contains(member.getPracticeId())))
-                stop = ReviewStopReason.SOURCES_MOVED;
-        }
-        close(review, ReviewStatus.CANCELLED, stop, at);
-        return stop;
+    /** Ends a queued event review that newer occasions of its item replace before it starts. */
+    ReviewStopReason replace(Review review, Instant at) {
+        close(review, ReviewStatus.CANCELLED, ReviewStopReason.REPLACED, at);
+        return ReviewStopReason.REPLACED;
     }
 
-    /**
-     * Ends what the closed review still holds open. It is the one place that ends a practice of an item review: done
-     * exactly when its run produced a candidate ({@link ReviewItem#producedCandidate}), kept or refused, and withheld
-     * otherwise, for the reason of its withheld membership or for the reason the review stopped, however far its capture
-     * got.
-     */
+    /** Ends what the closed review still holds open, for the reason that the review stopped. */
     private void closeMembers(Review review, Instant at) {
         long workspaceId = review.getWorkspaceId();
         var reason = ReviewWithholdings.unmeasured(
                         Objects.requireNonNullElse(review.getStopReason(), ReviewStopReason.EXECUTION_INCOMPLETE))
                 .name();
+        if (review.getKind() == ReviewKind.ITEM) {
+            workflows.withholdOpen(workspaceId, review.getId(), reason);
+            return;
+        }
         var members =
                 memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId());
         for (var member : members) {
             if (member.getState() != ReviewItemState.LISTED) continue;
-            member.withhold(
-                    reason,
-                    review.getStopReason() == ReviewStopReason.REPLACED
-                            ? "A newer update of the work replaced this review before it started."
-                            : "The review ended before this practice was measured.",
-                    at);
+            member.withhold(reason, "The trial ended before this practice was measured.", at);
         }
         var byPractice = members.stream().collect(Collectors.groupingBy(ReviewItem::getPracticeId));
         for (var assignment : assignments.lockAssignments(workspaceId, review.getId())) {

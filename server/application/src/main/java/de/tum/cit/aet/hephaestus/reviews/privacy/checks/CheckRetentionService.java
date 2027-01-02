@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
@@ -31,10 +32,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @OwnerScope.StoredOwnerOperation
 public class CheckRetentionService {
     static final int CHECK_BATCH = 500;
+    private static final int ITEM_BATCH = 50;
 
     private final ReviewRepository reviews;
     private final CheckRepository checks;
     private final ProblemRepository problems;
+    private final CriterionChecks answers;
     private final ItemIndexService items;
     private final FeedbackErasure erasure;
     private final OwnerScope owners;
@@ -48,8 +51,8 @@ public class CheckRetentionService {
     @WorkspaceAgnostic("Enumerates workspaces before each workspace's scoped retention transactions")
     public void purge() {
         var cutoff = history.historyCutoff(clock.instant());
-        var workspaces = new TreeSet<>(erasure.workspacesWithExpired(cutoff));
-        workspaces.addAll(reviews.workspacesWithExpiredProof(cutoff));
+        var workspaces = new TreeSet<>(erasure.workspacesWithExpiredRecords(cutoff));
+        workspaces.addAll(reviews.workspacesWithExpiredReviews(cutoff));
         for (var workspace : workspaces) {
             try {
                 purgeWorkspace(workspace, cutoff);
@@ -64,8 +67,7 @@ public class CheckRetentionService {
 
     public void purgeWorkspace(long workspaceId, Instant cutoff) {
         var transaction = new TransactionTemplate(transactions);
-        // Feedback first: a check stays while any feedback that cites it is kept.
-        erasure.deleteExpired(workspaceId, cutoff);
+        erasure.deleteExpiredRecords(workspaceId, cutoff);
         // Then checks, in batches: the first run after an upgrade can find years of them.
         Integer erased;
         do {
@@ -100,5 +102,22 @@ public class CheckRetentionService {
                 return removed;
             });
         } while (erased != null && erased == CHECK_BATCH);
+        do {
+            erased = transaction.execute(status -> purgeAnswers(workspaceId, cutoff));
+        } while (erased != null && erased == ITEM_BATCH);
+    }
+
+    /** The Checks and Findings of the next items, in the order of locks above. Returns how many items it looked at. */
+    private int purgeAnswers(long workspaceId, Instant cutoff) {
+        owners.keepWorkspaceJob(workspaceId);
+        var worked = answers.expired(workspaceId, cutoff, ITEM_BATCH);
+        if (worked.isEmpty()) return 0;
+        for (var review : answers.reviewsOf(workspaceId, worked)) reviews.lockByIdAndWorkspaceId(review, workspaceId);
+        for (long item : worked) items.lock(workspaceId, item);
+        erasure.holdPlans(workspaceId, worked);
+        var ended = answers.stillExpired(workspaceId, cutoff, worked);
+        if (ended.isEmpty()) return 0;
+        answers.deleteHistory(workspaceId, ended);
+        return worked.size();
     }
 }

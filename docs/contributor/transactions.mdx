@@ -168,13 +168,13 @@ Add it when a transaction takes it together with a lock that is.
 
 | Place | Lock | How | Who takes it |
 | --- | --- | --- | --- |
-| 0 | The row of a competency (`learning_entry`), before the keys and the account of the person who puts it in a goal | `FOR KEY SHARE`. The deletion of the competency or of its workspace takes the row exclusively after the workspace (5), and then the goals that name it. This is safe: a goal takes the row as its first lock and never takes the workspace row. | A person who adds or changes a goal with a competency (`Profiles`) |
+| 0 | The row of an outcome (`learning_entry`), before the keys and the account of the person who puts it in a goal | `FOR KEY SHARE`. The deletion of its workspace takes the row exclusively after the workspace (5), and then the goals that name it. This is safe: a goal takes the row as its first lock and never takes the workspace row. | A person who adds or changes a goal with an outcome (`Profiles`) |
 | 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, the start and each model call of a review, an erasure |
 | 2 | The keys of the people: native keys, then ownership keys (`ProviderSyncLocks`) | Native keys: shared, or exclusive by an erasure admission. Ownership keys: always exclusive. | A provider sync, a member event, a sign-in, a connect, a claim. An erasure admission takes only native keys. |
-| 3 | The practice catalog (`CatalogLock`) | Exclusive | Each change of the catalog, the adoption of a practice, the save of a workflow package, alone or with its practices, and a new workspace |
+| 3 | The workflow packages (`CatalogLock`) | Exclusive | The save of a workflow package, alone or with its practices, and a new workspace, which gets the shipped practices and packages |
 | 4 | The organization row (`WorkspaceAppLookup.holdForChange`) | `FOR NO KEY UPDATE`. A purge holds the workspace and then writes rows that name the organization, so a `FOR UPDATE` here can cause a deadlock. | Each change of an integration app |
 | 5 | Workspace rows (`WorkspaceLocks`) | `FOR SHARE`, or `FOR UPDATE` to change or to purge | Each writer that needs the workspace to stay active |
-| 6 | Account rows in ascending ID order, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. A block or demotion locks the target and the active instance admins together. The start of an erasure locks the admin, if there is one, the person and the unclaimed accounts of that person together. | Each write of a person's own rows, a sync, an erasure, a research dataset release, an admin change |
+| 6 | Account rows in ascending ID order, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. A block or demotion locks the target and the active instance admins together. The start of an erasure locks the admin, if there is one, the person and the unclaimed accounts of that person together. | Each write of a person's own rows, a sync, an erasure, an admin change |
 | 7 | The connection row | `FOR SHARE`, or `FOR UPDATE` to end it | A sync, a webhook, a connect, a disconnect |
 | 8 | The rows of the source: channel, collection, document, or the removal locks of the repositories (`UnusedRepositories.lockForRemoval`) | Exclusive to remove, shared to write below them | A sync, a removal, an erasure |
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
@@ -187,7 +187,6 @@ Add it when a transaction takes it together with a lock that is.
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The board review rows | The board owner row, then the requests and attempts for work. A workspace purge locks requests, then events, before it deletes them. | A board review, a workspace purge |
-| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, deletion confirmation, restore, retention and erasure |
 | 14b | Thread decisions and their messages | For a write, hold the person, the item and the feedback first. Lock the decision before its message, then the action. | The decision, a thread event, the write, its end, erasure and retention. Retention locks decisions before it deletes them and their messages. |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
@@ -214,7 +213,7 @@ Deletion of a capture clears `review.saved_case_id` on each trial.
 For an owner deletion and for retention, lock the workspace and the linked trials in ID order before the capture.
 The workspace lock excludes a new trial until the deletion commits.
 Person erasure holds the exclusive copy fence. It locks trials across all workspaces of the selection in one query.
-Only `CasePersonDataCatalog.Cases.erase` calls `evaluation_case_reviews`.
+Only `TrialLocks.hold` calls `evaluation_case_reviews`.
 The function returns only workspace and review IDs. The eraser reads the links again after it locks the trials.
 If a new trial appeared, the erasure must retry in a new transaction.
 For source removal, the first query of `PracticesPrivacyRepository.lockReviews` includes all reviews of the item, including trials.
@@ -315,7 +314,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   They lock the account questions, then the Git actors, then any commits that need a change, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
   The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
-- **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
+- **The workflow packages after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
   No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - **The account of the admin who ends a connection.** Each way to end a connection locks the workspace row first, then the connection row.
   An admin's disconnect then share-locks the account row of the admin, and reads the role again.

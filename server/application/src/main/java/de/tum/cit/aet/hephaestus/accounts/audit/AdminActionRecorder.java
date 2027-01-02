@@ -97,33 +97,6 @@ class AdminActionRecorder {
                                         .put("newWorkspaceBudgetUnlimited", unlimited))
                         .recordInCurrentTransaction();
 
-            case AdminAction.DatasetReleased(var actor, var workspace, var disclosure, var schema, var minimum) ->
-                event(
-                                AuthEvent.EventType.RESEARCH_DATASET_RELEASED,
-                                actor,
-                                fields().put("disclosureId", disclosure.toString())
-                                        .put("schemaVersion", schema)
-                                        .put("minimumParticipants", minimum))
-                        .workspace(workspace)
-                        .recordInCurrentTransaction();
-            case AdminAction.RemovalRecorded(var actor, var workspace, var disclosure, var closure) ->
-                event(
-                                AuthEvent.EventType.RESEARCH_REMOVAL_RECORDED,
-                                actor,
-                                fields().put("disclosureId", disclosure.toString())
-                                        .put("closure", closure))
-                        .workspace(workspace)
-                        .recordInCurrentTransaction();
-            case AdminAction.ReservedDaysChanged(var actor, var workspace, var before, var after) -> {
-                var periods = fields();
-                periods.set("before", before == null ? json.nullNode() : days(before));
-                var kept = periods.putArray("after");
-                after.forEach(period -> kept.add(days(period)));
-                yield event(AuthEvent.EventType.RESEARCH_RESERVED_DAYS_CHANGED, actor, periods)
-                        .workspace(workspace)
-                        .recordInCurrentTransaction();
-            }
-
             case AdminAction.MentoringChanged(var actor, var enabled) ->
                 event(AuthEvent.EventType.MENTORING_CHANGED, actor, fields().put("enabled", enabled))
                         .recordInCurrentTransaction();
@@ -205,12 +178,5 @@ class AdminActionRecorder {
 
     private ObjectNode model(long id, long connection, String slug) {
         return fields().put("modelId", id).put("connectionId", connection).put("slug", slug);
-    }
-
-    private ObjectNode days(AdminAction.Days days) {
-        return fields().put(
-                        "firstDay",
-                        days.firstDay() == null ? null : days.firstDay().toString())
-                .put("lastDay", days.lastDay().toString());
     }
 }

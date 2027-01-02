@@ -15,20 +15,17 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Admin requests through the real security chain and the transactions that protect the last active admin. */
@@ -45,9 +42,6 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private MeetingTransactions meetings;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private HephaestusJwtIssuer jwtIssuer;
@@ -218,8 +212,9 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
         long b = persistedId(persistAdmin("Admin B").getId());
 
         var result = meetings.meet(
-                Tx.stopping(() -> change(Change.DEMOTE, b, a), "ORDER BY id FOR NO KEY UPDATE"),
-                Tx.running(() -> assertThrows(ResponseStatusException.class, () -> change(Change.DEMOTE, a, b))));
+                Tx.stopping(() -> accountService.adminSetRole(b, "USER", a), "ORDER BY id FOR NO KEY UPDATE"),
+                Tx.running(() ->
+                        assertThrows(ResponseStatusException.class, () -> accountService.adminSetRole(a, "USER", b))));
 
         assertThat(result.secondWaited()).isTrue();
         assertThat(result.second().getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -426,50 +421,6 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
                         .orElseThrow()
                         .getAppRole())
                 .isEqualTo(Account.AppRole.APP_ADMIN);
-    }
-
-    @ParameterizedTest
-    @EnumSource(Change.class)
-    void shouldFinishBothTransactionsWhenAResearchReleaseHoldsTheLowerAccount(Change action) {
-        Account target = action == Change.BLOCK ? persistUser("Participant") : persistAdmin("Blocked Admin");
-        if (action == Change.DEMOTE) {
-            target.block();
-            accountRepository.saveAndFlush(target);
-        }
-        long lower = persistedId(target.getId());
-        long higher = persistedId(persistAdmin("Admin").getId());
-        assertThat(lower).isLessThan(higher);
-
-        // Stop between the two rows of a release. If the writer holds the higher row while it waits for
-        // the lower one, the release cannot finish its cohort read.
-        var result = meetings.meet(
-                Tx.stopping(
-                        () -> Objects.requireNonNull(transactions.execute(status -> {
-                            accountRepository.lockStatusesForShare(List.of(lower));
-                            return accountRepository.lockStatusesForShare(List.of(higher, lower));
-                        })),
-                        "ORDER BY id FOR SHARE"),
-                Tx.running(() -> change(action, lower, higher)));
-
-        assertThat(result.secondWaited()).isTrue();
-        assertThat(result.first())
-                .extracting(AccountRepository.AccountStatusRow::getId)
-                .containsExactly(lower, higher);
-        var changed = accountRepository.findById(lower).orElseThrow();
-        assertThat(changed.getStatus()).isEqualTo(Account.Status.BLOCKED);
-        assertThat(changed.getAppRole()).isEqualTo(Account.AppRole.USER);
-    }
-
-    private enum Change {
-        BLOCK,
-        DEMOTE
-    }
-
-    private Account change(Change change, long target, long actor) {
-        return switch (change) {
-            case BLOCK -> accountService.adminSetStatus(target, Account.Status.BLOCKED, actor);
-            case DEMOTE -> accountService.adminSetRole(target, "USER", actor);
-        };
     }
 
     private Account persistAdmin(String displayName) {

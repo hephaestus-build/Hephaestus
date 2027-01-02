@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.Store
 import de.tum.cit.aet.hephaestus.context.commands.action.MessageRule.Step;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -477,7 +476,7 @@ class WaitingWorkTest extends BaseUnitTest {
         assertThat(WORK)
                 .extracting(Work::name)
                 .containsAll(ActionTestSupport.KINDS.stream()
-                        .filter(kind -> !kind.equals(FeedbackSendAdapter.KIND))
+                        .filter(kind -> !kind.equals(ActionTestSupport.WORK_COMMENT))
                         .map(ActionKind::name)
                         .toList())
                 .contains("WORK_COMMENT POST", "WORK_COMMENT RETRACT")
@@ -570,7 +569,7 @@ class WaitingWorkTest extends BaseUnitTest {
 
         /** A comment on the work. */
         Sent(FeedbackSendAction operation, String key) {
-            this(FeedbackSendAdapter.KIND, operation, key);
+            this(ActionTestSupport.WORK_COMMENT, operation, key);
         }
 
         private Sent(ActionKind kind, @Nullable FeedbackSendAction operation, String key) {

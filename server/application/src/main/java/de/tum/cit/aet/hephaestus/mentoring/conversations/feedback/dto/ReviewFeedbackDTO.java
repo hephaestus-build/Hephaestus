@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
@@ -32,8 +31,6 @@ public record ReviewFeedbackDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         FeedbackStopReason stopReason,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackLocation location,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         UUID replacesId,

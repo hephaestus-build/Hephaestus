@@ -39,19 +39,6 @@ erDiagram
         VARCHAR(500) removal_reason
     }
 
-    EvaluationCase {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id FK,UK "NOT NULL"
-        BIGINT item_id FK "NOT NULL"
-        VARCHAR(1024) item_version "NOT NULL"
-        TIMESTAMPTZ captured_at "NOT NULL"
-        JSONB dependencies "NOT NULL"
-        VARCHAR(4000) note
-        TIMESTAMPTZ note_edited_at
-        JSONB runtime_case
-    }
-
     Evidence {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -345,6 +332,7 @@ erDiagram
 
     Account["Account · Accounts"]
     Artifact["Artifact · Context evidence"]
+    EvaluationCase["EvaluationCase · Evaluation"]
     IntegrationServer["IntegrationServer · Accounts"]
     Item["Item · Context entities"]
     ItemConnection["ItemConnection · Context entities"]
@@ -369,9 +357,6 @@ erDiagram
     Account ||--o{ CheckMark : removed_by_id
     ReviewCheck ||--o{ CheckMark : has
     Workspace ||--o{ CheckMark : has
-    Account ||--o{ EvaluationCase : has
-    Item ||--o{ EvaluationCase : has
-    Workspace ||--o{ EvaluationCase : has
     Finding ||--o{ Evidence : references
     Item ||--o{ Evidence : has
     ReviewCheck ||--o{ Evidence : has
@@ -435,6 +420,7 @@ erDiagram
 
     class Account referenceEntity
     class Artifact referenceEntity
+    class EvaluationCase referenceEntity
     class IntegrationServer referenceEntity
     class Item referenceEntity
     class ItemConnection referenceEntity

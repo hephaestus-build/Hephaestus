@@ -44,7 +44,7 @@ public class ReviewSettingsController {
     private final ReviewSettingsService settingsService;
 
     @GetMapping
-    @Operation(summary = "Get the workspace's review settings")
+    @Operation(operationId = "getReviewSettings", summary = "Get the workspace's review settings")
     @ApiResponse(
             responseCode = "200",
             description = "Policy returned",

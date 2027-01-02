@@ -217,7 +217,6 @@ export class Author extends WorkerEntrypoint {
 		const checks = checksOf({
 			criteria: context.questions?.criteria ?? [],
 			reads: context.questions?.reads ?? [],
-			names: context.questions?.names ?? {},
 			earlier: context.questions?.earlier ?? [],
 			item: context.pin.work,
 			call,

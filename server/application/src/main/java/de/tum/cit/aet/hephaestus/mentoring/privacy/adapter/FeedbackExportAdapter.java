@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackExport
 import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +19,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class FeedbackExportAdapter implements ConversationContent {
     private final FeedbackExportRepository feedback;
-    private final Removals removals;
 
     @Override
     public List<Section> sections(long accountId, ObjectMapper mapper) {
@@ -30,21 +28,13 @@ public class FeedbackExportAdapter implements ConversationContent {
     }
 
     public List<Received> received(long accountId) {
-        var received = feedback.findReceived(accountId);
-        var frozen = removals.heldInSnapshot(
-                Removals.Held.CHECK,
-                received.stream()
-                        .map(FeedbackExportRepository.Received::getCheckId)
-                        .distinct()
-                        .toList());
-        return received.stream()
+        return feedback.findReceived(accountId).stream()
                 .map(row -> new Received(
                         row.getWorkspace(),
                         row.getFindingId(),
                         row.getPlace(),
                         row.getDeliveredAt(),
-                        row.getWithdrawn(),
-                        frozen.contains(row.getCheckId())))
+                        row.getWithdrawn()))
                 .toList();
     }
 
@@ -52,7 +42,8 @@ public class FeedbackExportAdapter implements ConversationContent {
         return feedback.findResponses(accountId).stream()
                 .map(r -> new Response(
                         r.getWorkspace(),
-                        r.getFindingId(),
+                        r.getRecurringFeedbackId(),
+                        List.of(r.getFindingIds()),
                         r.getResolution(),
                         r.getUsefulness(),
                         r.getComment(),
@@ -61,17 +52,12 @@ public class FeedbackExportAdapter implements ConversationContent {
                 .toList();
     }
 
-    public record Received(
-            String workspace,
-            UUID findingId,
-            String place,
-            Instant deliveredAt,
-            boolean withdrawn,
-            boolean erasurePending) {}
+    public record Received(String workspace, UUID findingId, String place, Instant deliveredAt, boolean withdrawn) {}
 
     public record Response(
             String workspace,
-            UUID findingId,
+            @Nullable UUID recurringFeedbackId,
+            List<UUID> findingIds,
             @Nullable String resolution,
             @Nullable String usefulness,
             @Nullable String comment,

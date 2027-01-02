@@ -36,11 +36,11 @@ final class TableOwners {
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
             Map.entry("restore_barrier", "context.commands.action"),
-            Map.entry("competency_material", "learning"),
             Map.entry("learning_catalog_entry", "learning"),
             Map.entry("learning_entry", "learning"),
             Map.entry("learning_entry_picture", "learning"),
             Map.entry("learning_entry_version", "learning"),
+            Map.entry("learning_link", "learning"),
             Map.entry("learning_settings", "learning"),
             Map.entry("review_person", "reviews"),
             Map.entry("reviews.answer_option", "reviews"),
@@ -61,6 +61,8 @@ final class TableOwners {
             Map.entry("reviews.review_check", "reviews"),
             Map.entry("reviews.review_coverage", "reviews"),
             Map.entry("reviews.review_not_checked", "reviews"),
+            Map.entry("reviews.review_workflow", "reviews"),
+            Map.entry("reviews.workflow_event_off", "reviews"),
             Map.entry("reviews.workflow_version_criterion", "reviews"),
             Map.entry("item_event_change", "context"),
             Map.entry("review_organization", "reviews"),
@@ -87,7 +89,9 @@ final class TableOwners {
             Map.entry("slack.team_member", "mentoring.integrations.slack.domain"),
             Map.entry("slack.direct_message_grant", "mentoring"),
             Map.entry("personal_message_delivery", "mentoring"),
-            Map.entry("personal_message_place", "mentoring"));
+            Map.entry("personal_message_place", "mentoring"),
+            Map.entry("recurring_feedback", "mentoring"),
+            Map.entry("recurring_feedback_basis", "mentoring"));
 
     /** Each mapped table and its owner: the class that maps it, or the package of {@link #NATIVE_TABLES}. */
     static Map<String, String> byTable(ApplicationModules modules) {

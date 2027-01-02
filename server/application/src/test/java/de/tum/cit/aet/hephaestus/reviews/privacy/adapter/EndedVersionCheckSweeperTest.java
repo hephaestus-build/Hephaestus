@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRuntimeQuery;
@@ -42,6 +43,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
 
     private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final DerivedCheckEraser eraser = mock(DerivedCheckEraser.class);
+    private final CriterionChecks answers = mock(CriterionChecks.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
@@ -211,6 +213,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
                 reviews,
                 mock(CheckRepository.class),
                 eraser,
+                answers,
                 context,
                 items,
                 versions,

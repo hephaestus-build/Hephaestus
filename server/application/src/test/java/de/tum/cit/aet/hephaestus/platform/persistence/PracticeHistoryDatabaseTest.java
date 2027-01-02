@@ -56,29 +56,10 @@ class PracticeHistoryDatabaseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldRejectInvalidReadbackWithoutChangingPostedCopies(String context) throws Exception {
-        var database = withHistory(context);
-        assertThatThrownBy(() -> execute(
-                        database,
-                        "UPDATE comment_placement SET readback='NOT_A_READBACK' WHERE"
-                                + " copy_id='00000000-0000-0000-0000-000000992171'"))
-                .rootCause()
-                .isInstanceOfSatisfying(
-                        SQLException.class,
-                        error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-        assertThat(column(
-                        database,
-                        "SELECT state || '|' || external_ref FROM comment_placement WHERE"
-                                + " copy_id='00000000-0000-0000-0000-000000992171'"))
-                .containsExactly("POSTED|provider:123");
-    }
-
-    @ParameterizedTest
     @CsvSource(
             value = {
-                "prod,CATALOG_PRACTICE,992101",
-                "dev,CATALOG_PRACTICE,992101",
+                "prod,LEARNING_CATALOG_ENTRY,992101",
+                "dev,LEARNING_CATALOG_ENTRY,992101",
                 "prod,WORKSPACE_ROLE,NULL",
                 "dev,WORKSPACE_ROLE,NULL",
                 "prod,UNKNOWN,992101",

@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,14 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @BeforeEach
     void feedbackOverview() {
         when(feedbackCounts.overview(anyLong(), any(), any(), any()))
-                .thenAnswer(call -> new ReviewFeedbackCounts.Overview(states, reviewsByPractice, feedbackBuckets));
+                .thenAnswer(call -> new ReviewFeedbackCounts.Overview(
+                        states,
+                        reviewsByPractice.entrySet().stream()
+                                .flatMap(entry -> IntStream.range(0, entry.getValue())
+                                        .mapToObj(i -> new ReviewFeedbackCounts.PracticeReview(
+                                                entry.getKey(), null, new UUID(entry.getKey(), i))))
+                                .toList(),
+                        feedbackBuckets));
     }
 
     @Test
@@ -346,7 +354,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private static StateCount feedback(@Nullable Long practice, FeedbackState state, int reviews) {
-        return new StateCount(practice, state.name(), reviews, reviews);
+        return new StateCount(practice == null ? null : practice.toString(), state.name(), reviews, reviews);
     }
 
     private static ReviewOverviewRepository.MarkedCount marked(@Nullable Long practice, int reviews) {

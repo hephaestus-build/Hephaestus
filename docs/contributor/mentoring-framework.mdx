@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | Hephaestus writes feedback for everyone on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
-| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads them in each workspace, except a goal with a competency, which only the workspace of that competency reads. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
+| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads them in each workspace, except a goal with an outcome, which only the workspace of that outcome reads. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Board reviews | Each current member who opens the plugin on a board can read the results of its reviews. |
@@ -206,7 +206,6 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0138 | Domain modules own rows and rules, and agent modules host runs. | P | Accepted |
 | 0139 | The contact policy decides whether Hephaestus may interrupt a person now, and records each decision. | A | Accepted |
 | 0140 | Privacy facts go to a journal with a copy in object storage, and a restore reapplies them. | B | Accepted |
-| 0141 | Research datasets build on the research module that main already has. | C | Accepted |
 | 0142 | A maintainer signs a manual release check, and an offline simulation checks contact timing. | C | Accepted |
 | 0145 | Pi runs every agent loop behind the Pi runtime interface. | P | Accepted |
 | 0146 | Pi is pinned to one exact version and upgraded through contract tests. | P | Accepted |
@@ -473,7 +472,7 @@ Each one is the mechanism of one trust commitment.
 | Claims about results come from rows. | A model writes a wrong outcome | [Checks render as item cards](./practice-review-glossary.mdx#shared-rules-planned). A citation token renders the outcome from current rows. | Feedback earns trust or it is not sent | ADR 0150 |
 | Each candidate Check passes admission. | A capture failure becomes a claim about the work | A capture failure says "Could not check" | Feedback earns trust or it is not sent | ADR 0124 |
 
-Without a journal bucket, a restore uses the hand-written manifest of the [erasure recovery](/admin/erasure-recovery), and the instance cannot turn on delivery experiments or research datasets.
+Without a journal bucket, a restore uses the hand-written manifest of the [erasure recovery](/admin/erasure-recovery), and the instance cannot turn on delivery experiments.
 The manual path covers **Forget**, a withdrawal from an experiment and the destruction of an experiment key. ADR 0140 says how an operator gets them.
 
 ### Learning that travels
@@ -521,7 +520,7 @@ Each consent is a separate decision, and Settings can change each one:
 - Product use.
 - Learning across workspaces: the person's acts, under the source and destination policies.
 - The **Full** Slack detail level, and a Slack place for a check-in, after one export notice.
-- [Research use](./mentoring-evaluation.mdx#research-datasets-and-consent), only when the operator names a research organization.
+- [Research use](/admin/research-program), only when the operator names a research organization.
 
 Hephaestus never asks for consent in a conversation or a notification.
 
@@ -602,7 +601,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
-| Learning goal | What the person wants to get better at, in their own words, as a competency of a workspace, or both. It can name a capability that they want to build. | The person | The account. It travels with the person. A goal with a competency shows in the workspace of that competency. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
+| Learning goal | What the person wants to get better at, in their own words, as an outcome of a workspace, or both. It can name a capability that they want to build. | The person | The account. It travels with the person. A goal with an outcome shows in the workspace of that outcome. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team | None | Not built |
 | Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan on the page **Manage mentoring plans**, and its people see it on **Mentoring plans**. No message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
@@ -767,7 +766,6 @@ ADR 0149 owns its rules: enrollment, the draw, the held result, the steward and 
 
 Draws on the copy on the work need a workspace admin to allow them for that workspace.
 Teammates who did not enroll are not subjects, and no data about them is used. A withheld copy leaves them where they would be without Hephaestus.
-[Mentoring evaluation](./mentoring-evaluation.mdx#research-datasets-and-consent) gives the dataset rules and the experts-first pilot.
 
 ## Degradation
 
@@ -804,4 +802,4 @@ The deadline of the copy on the work needs no place, so a full queue never delay
 
 - [Conversation core](./conversation-core.mdx): the two rules, the routes, the runs and the copy on the work.
 - [Mentoring behavior](./mentoring-behaviour.mdx): contact, check-ins, goals, tone and what Hephaestus never does.
-- [Mentoring evaluation](./mentoring-evaluation.mdx): the evaluation layers, the release check, the scenario map and research datasets.
+- [Mentoring evaluation](./mentoring-evaluation.mdx): the evaluation layers, the release check and the scenario map.

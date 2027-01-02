@@ -5,14 +5,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
@@ -24,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.DutyBasis;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
@@ -302,52 +298,15 @@ public class PracticeModelTestFixtures {
                 person.madeChange());
     }
 
-    /** A response belongs to one Finding, even after its delivery is withdrawn. */
+    /** A response to what was said in private belongs to one Finding, even after its delivery is withdrawn. */
     public static UUID response(JdbcTemplate rows, ReviewCheck check, String comment) {
         UUID id = UUID.randomUUID();
         int written = rows.update("""
-                INSERT INTO feedback_response(id, workspace_id, feedback_id, resolution, comment)
-                SELECT ?, workspace_id, id, 'DISAGREE', ? FROM finding
+                INSERT INTO feedback_response(id, workspace_id, account_id, finding_id, resolution, comment)
+                SELECT ?, workspace_id, ?, id, 'DISAGREE', ? FROM finding
                 WHERE workspace_id=? AND check_id=?
-                """, id, comment, check.getWorkspaceId(), check.getId());
+                """, id, check.getAboutAccountId(), comment, check.getWorkspaceId(), check.getId());
         if (written != 1) throw new IllegalStateException("Expected a single Finding.");
         return id;
-    }
-
-    @Transactional
-    public Feedback feedback(ReviewCheck check, FeedbackDestination destination, FeedbackState state, String body) {
-        return feedback(check, destination, state, body, Instant.now());
-    }
-
-    @Transactional
-    public Feedback feedback(
-            ReviewCheck check, FeedbackDestination destination, FeedbackState state, String body, Instant now) {
-        var manager = Objects.requireNonNull(entities);
-        var feedback = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(check.getWorkspaceId())
-                .reviewId(check.getReviewId())
-                .itemKind(Objects.requireNonNull(manager.find(Item.class, check.getItemId()))
-                        .getKind()
-                        .value())
-                .itemId(check.getItemId())
-                .developerId(Objects.requireNonNull(check.getAboutAccountId()))
-                .destination(destination)
-                .state(state)
-                .body(body)
-                .createdAt(now)
-                .deliveredAt(state == FeedbackState.DELIVERED ? now : null)
-                .build();
-        manager.persist(feedback);
-        manager.persist(TextSource.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(check.getWorkspaceId())
-                .feedbackId(feedback.getId())
-                .checkId(check.getId())
-                .developerId(Objects.requireNonNull(check.getAboutAccountId()))
-                .ordinal(0)
-                .build());
-        manager.flush();
-        return feedback;
     }
 }

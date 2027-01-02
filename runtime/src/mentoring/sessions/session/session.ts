@@ -138,7 +138,7 @@ const digestOf = async ({ to, cause, body }: Envelope) =>
 	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
 const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z.string() })) });
 // The tools that show nothing of other work. `history` names the looks of each message that it shows.
-const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
+const sightless = new Set(["reply", "end", "note", "profile", "practices", "history", "feedback"]);
 // The tools of a shared session whose answer is about its own item only.
 const onlyOwnItem = new Set(["leave", "another_look"]);
 const personalInputs = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
@@ -157,7 +157,12 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 			"Learning goals",
 			goals.map(
 				(goal) =>
-					`${goal.id}: ${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
+					`${goal.id}: ${[
+						...(goal.words === undefined ? [] : [quote(goal.words)]),
+						...(goal.competency === undefined ? [] : [`competency ${quote(goal.competency)}`]),
+					].join(
+						", ",
+					)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
 			),
 		),
 		...lines(
@@ -175,11 +180,17 @@ async function rowsOf(turn: Turn, java: Java, direct: boolean) {
 	if (java.person !== undefined) {
 		// The profile of a person is no look at work.
 		const all = await java.call("profile", {}, profile);
+		if (direct) {
+			return {
+				text: `${directText(all.app)}\n\n${profileText({ goals: [], preferences: all.preferences })}`,
+				items: [],
+			};
+		}
+		// A question of the person comes first. The next turn without one writes what is due.
+		const due = turn.asked === undefined ? await java.due() : undefined;
 		return {
-			text: direct
-				? `${directText(all.app)}\n\n${profileText({ goals: [], preferences: all.preferences })}`
-				: profileText(all),
-			items: [],
+			text: [profileText(all), ...(due ? [personal.dueText(due)] : [])].join("\n\n"),
+			items: due?.work.map(({ item }) => item) ?? [],
 		};
 	}
 	const { kind, subject } = parts(java.address);
@@ -1312,10 +1323,15 @@ export class Session extends Erasable<Env> {
 			asked?.about === undefined
 				? undefined
 				: await java.about(asked.about, `about:${turn.id}:${String(turn.transcript)}`);
+		const due =
+			java.person !== undefined && inbox !== undefined && asked === undefined
+				? await java.due()
+				: undefined;
 		if (!conversations.current(turn)) {
 			return;
 		}
-		const nothing = inbox !== undefined && turn.asked === undefined && isEmpty(inbox);
+		const nothing =
+			inbox !== undefined && turn.asked === undefined && isEmpty(inbox) && due === undefined;
 		const { earlier, opens } = this.earlier(turn, sizes);
 		const content = [
 			"Input of this turn.",

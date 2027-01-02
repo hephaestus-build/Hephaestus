@@ -172,7 +172,7 @@ class PracticeTrialServiceTest {
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 21L);
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
         when(sources.cause(document)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         when(sources.cause(document)).thenReturn(SourceSuppression.NONE, SourceSuppression.ATTRIBUTION_UNKNOWN);
@@ -191,7 +191,7 @@ class PracticeTrialServiceTest {
         long colleague = person + 1;
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         when(trials.people(WORKSPACE, TRIAL)).thenReturn(List.of(colleague, person));
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
@@ -202,6 +202,9 @@ class PracticeTrialServiceTest {
         var restricted = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
+        assertThat(loaded.itemVersion()).isEqualTo("revision");
+        assertThat(restricted.trial().itemVersion()).isNull();
+        assertThat(service.get(WORKSPACE, TRIAL, REQUESTER).itemVersion()).isNull();
 
         // An erasure of a person whom only the source of the work names.
         when(removals.removedAccounts(Set.of(person, colleague))).thenReturn(Set.of());
@@ -233,12 +236,12 @@ class PracticeTrialServiceTest {
                 trial.createdAt(),
                 trial.completedAt(),
                 JsonMapper.builder().build().valueToTree(TrialReport.empty()),
-                false);
+                null);
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(before));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(loaded.outcomeRemoved()).isFalse();
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         var fresh = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(fresh.mayReadDetail()).isTrue();
@@ -259,7 +262,7 @@ class PracticeTrialServiceTest {
                 Instant.EPOCH,
                 Instant.EPOCH,
                 null,
-                false);
+                null);
     }
 
     private void givenPracticeVersion() {

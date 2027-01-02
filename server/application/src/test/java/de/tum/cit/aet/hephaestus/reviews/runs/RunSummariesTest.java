@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Test;
 class RunSummariesTest {
     private static final long WORKSPACE = 9;
     private static final long READER = 8;
-    private static final long PRACTICE = 17;
 
     private final UUID run = UUID.randomUUID();
     private final Review review = mock(Review.class);
@@ -37,11 +36,11 @@ class RunSummariesTest {
     private final StandingWorkspaceAccess access = mock(StandingWorkspaceAccess.class);
     private final McpWorkspaceDirectory memberships = mock(McpWorkspaceDirectory.class);
     private final WorkReadAccess work = mock(WorkReadAccess.class);
-    private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
+    private final RunReaders readers = mock(RunReaders.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final RunSummaries summaries = new RunSummaries(
             transactions,
-            targets,
+            readers,
             history,
             access,
             memberships,
@@ -63,18 +62,15 @@ class RunSummariesTest {
         var asked = Set.of(Reviewed.of(review));
         when(work.readable(WORKSPACE, asked, READER)).thenReturn(asked);
 
-        var target = mock(ReviewTarget.class);
-        when(target.getPerson()).thenReturn(READER);
-        when(target.getPracticeId()).thenReturn(PRACTICE);
-        when(target.getRunId()).thenReturn(run);
-        when(targets.findByWorkspaceIdAndReviewIdOrderById(WORKSPACE, id)).thenReturn(List.of(target));
+        when(readers.isAlone(review, READER)).thenReturn(true);
+        when(history.ofReview(WORKSPACE, id)).thenReturn(Set.of(run));
         var now = Instant.EPOCH;
         when(history.page(eq(WORKSPACE), eq(READER), eq(id), anyInt(), anyLong(), any()))
                 .thenReturn(List.of(new RunSummaryDTO(
                         run, "review", id, null, null, "ended", null, now, null, now, null, null, null, null)));
-        when(history.outcomes(eq(WORKSPACE), eq(id), any()))
-                .thenReturn(List.of(new RunHistoryRepository.Outcome(
-                        UUID.randomUUID(), run, PRACTICE, 18, "open", null, null, null)));
+        when(history.outcomes(WORKSPACE, id))
+                .thenReturn(List.of(
+                        new RunHistoryRepository.Outcome(UUID.randomUUID(), run, 17, 18, "open", null, null, null)));
     }
 
     @Test
@@ -93,7 +89,7 @@ class RunSummariesTest {
     @Test
     void shouldShowNoRunsOfAnOwnReviewOnceTheReaderLostAccess() {
         when(review.getAudience()).thenReturn(ReviewAudience.PERSONAL);
-        assertShown(own());
+        assertThat(own().runs()).extracting(RunSummaryDTO::run).containsExactly(run);
 
         when(work.readable(anyLong(), any(), anyLong())).thenReturn(Set.of());
         assertNothing(own());
@@ -103,8 +99,18 @@ class RunSummariesTest {
         assertNothing(own());
     }
 
+    /** A step can hold what the run read about each person. */
+    @Test
+    void shouldShowTheRunsOfAnOwnReviewOnlyWhenItIsAboutTheReaderAlone() {
+        when(review.getAudience()).thenReturn(ReviewAudience.PERSONAL);
+        assertNothing(summaries.ownSummary(review, READER, false));
+
+        when(readers.isAlone(review, READER)).thenReturn(false);
+        assertNothing(own());
+    }
+
     private RunSummaries.Summary own() {
-        return summaries.ownSummary(review, READER, Set.of(PRACTICE), Set.of());
+        return summaries.ownSummary(review, READER, true);
     }
 
     private void assertShown(RunSummaries.Summary shown) {

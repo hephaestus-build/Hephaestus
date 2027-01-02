@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.audit.Connection
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.learning.practice.GroupDefinition;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
@@ -70,7 +68,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                 now,
                 null,
                 new ConfigAuditActor(ConfigAuditActorKind.SYSTEM, null, null, null, null),
-                ConfigAuditEntityType.CATALOG_PRACTICE,
+                ConfigAuditEntityType.LEARNING_CATALOG_ENTRY,
                 "text-fixture",
                 ConfigAuditAction.UPDATED,
                 List.of("hash"),
@@ -115,24 +113,12 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
         currentEntityManager.persist(connection);
-        var definition = new GroupDefinition("Typed fixture", "Criteria.", null, null);
-        var group = new PracticeGroup();
-        group.setWorkspaceId(workspace.getId());
-        group.setSlug("native-json-typed");
-        group.setName(definition.name());
-        group.setCatalogSlug("native-json-typed");
-        group.setCatalogBase(definition);
-        currentEntityManager.persist(group);
         currentEntityManager.flush();
         var connectionId = connection.getId();
-        var groupId = group.getId();
         currentEntityManager.clear();
         assertThat(Objects.requireNonNull(currentEntityManager.find(Connection.class, connectionId))
                         .getConfig())
                 .isEqualTo(config);
-        assertThat(Objects.requireNonNull(currentEntityManager.find(PracticeGroup.class, groupId))
-                        .getCatalogBase())
-                .isEqualTo(definition);
         String stored = (String) currentEntityManager
                 .createNativeQuery("SELECT config::text FROM connection WHERE id=:id AND workspace_id=:workspace")
                 .setParameter("id", connectionId)

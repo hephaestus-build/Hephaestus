@@ -14,7 +14,8 @@ import type {
 	Version,
 } from "./review.ts";
 
-export type { Byline, ReadName, ReadInput, ReadResult } from "./work.ts";
+export type { Writer, ReadName, ReadInput, ReadResult } from "./work.ts";
+export type { Method, WorkflowData } from "./checks.ts";
 export type * from "./review.ts";
 export type Meta = Pick<Graph, "name" | "inputs" | "roles">;
 export type Branch<T> =
@@ -33,14 +34,16 @@ type Each = <I extends Item, T>(
 	body: (item: I) => Promise<T>,
 ) => Promise<readonly Branch<T>[]>;
 export type Reads = { [K in ReadName]: (input: ReadInput<K>) => Promise<PinnedRead<K>> };
+// One node of a design. `image` is the open that returns its picture.
 export interface DesignElement {
-	place: string;
+	partKey: string;
 	text: string;
 	image?: ReadInput<"open">;
 }
-export type Design =
-	| { kind: "design.board"; content: DesignElement[]; elements: ReadInput<"open"> }
-	| { kind: "figma.file"; content: DesignElement[]; pages: ReadInput<"open"> };
+export interface Design {
+	kind: "design.board" | "figma.file";
+	content: DesignElement[];
+}
 export interface Kit extends Reads {
 	// Interpret one open of content. Images and native details require their own authorized open.
 	design: (result: PinnedRead<"open">["result"]) => Design | undefined;

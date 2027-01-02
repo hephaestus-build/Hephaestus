@@ -5,26 +5,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.learning.material.LearningEntryService;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
+import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
+import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +59,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     Profiles profiles;
 
     @Autowired
-    LearningEntryService entries;
+    LearningEntryRepository entries;
 
     @Autowired
     MeetingTransactions meetings;
@@ -70,7 +72,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithMentorUser
-    void shouldShowOnlyTheGoalsOfThisWorkspaceAndThoseWithoutACompetency() {
+    void shouldShowOnlyTheGoalsOfThisWorkspaceAndThoseWithoutAnOutcome() {
         var one = joined("goals-one");
         var two = joined("goals-two");
         competency(one, TESTING, "Testing in one");
@@ -87,7 +89,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(WorkspaceGoalsIntegrationTest::nameOf)
                 .containsExactly("Testing in two", null);
 
-        // Neither the competency nor the goal of the other workspace can be used from here.
+        // Neither the outcome nor the goal of the other workspace can be used from here.
         send(HttpMethod.POST, one, "", new AddLearningGoalDTO(null, "reviews"), HttpStatus.NOT_FOUND);
         var ofTwo = goals(two).getFirst();
         send(HttpMethod.PUT, one, "/" + ofTwo.id(), state(ofTwo, LearningGoal.State.ENDED), HttpStatus.CONFLICT);
@@ -96,7 +98,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithMentorUser
-    void shouldGiveTheMentorAGoalWithACompetencyOnlyInTheWorkspaceOfTheCompetency() {
+    void shouldGiveTheMentorAGoalWithAnOutcomeOnlyInTheWorkspaceOfTheOutcome() {
         var one = joined("goals-mentor-one");
         var two = joined("goals-mentor-two");
         competency(one, TESTING, "Testing");
@@ -123,7 +125,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithMentorUser
-    void shouldKeepOneActiveGoalForACompetency() {
+    void shouldKeepOneActiveGoalForAnOutcome() {
         var workspace = joined("goals-single");
         competency(workspace, TESTING, "Testing");
         add(workspace, new AddLearningGoalDTO(null, TESTING));
@@ -162,9 +164,8 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Both reach the goal and the ready export of its person. */
     @Test
     @WithMentorUser
-    void shouldNotStopTheDeletionOfACompetencyWhenItsGoalChangesAtTheSameTime() {
+    void shouldNotStopTheDeletionOfAWorkspaceWhenAGoalForItsOutcomeChangesAtTheSameTime() {
         var workspace = joined("goals-met");
-        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         competency(workspace, TESTING, "Testing");
         add(workspace, new AddLearningGoalDTO("Smaller tests", TESTING));
         var goal = goals(workspace).getFirst().id();
@@ -178,7 +179,10 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             }
         };
         Supplier<Boolean> deletion = () -> {
-            entries.delete(ctx, TESTING, 1, null);
+            transactions.executeWithoutResult(status -> {
+                owners.ofWorkspaceJob(id(workspace));
+                entries.deleteAll(id(workspace));
+            });
             return true;
         };
 
@@ -187,8 +191,8 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     owner.update("DELETE FROM learning_entry");
                     long competency = competency(workspace, TESTING, "Testing");
                     owner.update("""
-                            UPDATE learning_goal SET workspace_id = ?, competency_id = ?,
-                                competency_chosen_as = 'Testing', state = 'ACTIVE'
+                            UPDATE learning_goal SET workspace_id = ?, outcome_id = ?,
+                                outcome_chosen_as = 'Testing', state = 'ACTIVE'
                             """, id(workspace), competency);
                     // A ready export is inserted only under the fence of its owner.
                     owner.update("""
@@ -204,7 +208,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(goals(workspace)).singleElement().satisfies(left -> {
             assertThat(left.words()).isEqualTo("Smaller tests");
-            assertThat(left.competency()).isNull();
+            assertThat(left.outcome()).isNull();
         });
         assertThat(owner.queryForList("SELECT DISTINCT status FROM account_export", String.class))
                 .containsExactly("EXPIRED");
@@ -213,24 +217,25 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @WithMentorUser
-    void shouldKeepEachGoalWhenTheCompetencyOrItsWorkspaceIsDeleted(boolean wholeWorkspace) {
+    void shouldKeepEachGoalWhenTheOutcomeOrItsWorkspaceIsDeleted(boolean wholeWorkspace) {
         var home = joined("goals-home");
         var workspace = joined("goals-deleted");
         long testing = competency(workspace, TESTING, "Testing");
-        long reviews = competency(workspace, "reviews", "Reviews");
+        long reviews = entry(workspace, "LEARNING_OUTCOME", "reviews", "Reviews");
         add(workspace, new AddLearningGoalDTO("Small tests", TESTING));
         add(workspace, new AddLearningGoalDTO(null, "reviews"));
         owner.update("""
                 WITH next AS (
                     INSERT INTO learning_entry_version
-                        (workspace_id, learning_entry_id, number, name, summary, published_at)
-                    VALUES (?, ?, 2, 'Software reviews', 'What people learn.', now())
+                        (workspace_id, learning_entry_id, type, number, name, summary, published_at)
+                    VALUES (?, ?, 'LEARNING_OUTCOME', 2, 'Software reviews', 'What people learn.', now())
                     RETURNING id, learning_entry_id)
                 UPDATE learning_entry e SET current_version_id = next.id FROM next WHERE e.id = next.learning_entry_id
                 """, id(workspace), reviews);
         var chosen = goals(workspace).getLast();
         assertThat(nameOf(chosen)).isEqualTo("Software reviews");
-        // The same competency again is no new choice.
+        assertThat(Objects.requireNonNull(chosen.outcome()).type()).isEqualTo(LearningType.LEARNING_OUTCOME);
+        // The same outcome again is no new choice.
         save(
                 workspace,
                 chosen,
@@ -248,8 +253,8 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(
                         LearningGoalDTO::words,
                         LearningGoalDTO::state,
-                        LearningGoalDTO::competencyChosenAs,
-                        LearningGoalDTO::competency)
+                        LearningGoalDTO::outcomeChosenAs,
+                        LearningGoalDTO::outcome)
                 .containsExactly(
                         tuple("Small tests", LearningGoal.State.ACTIVE, null, null),
                         tuple("Reviews", LearningGoal.State.REACHED, null, null));
@@ -277,22 +282,72 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 HttpStatus.OK);
         assertThat(ofTheAccount().getLast().words()).isEqualTo("Kinder reviews");
         assertThat(goals(home)).isEmpty();
+        assertThat(ofTheAccount())
+                .extracting(LearningGoalDTO::workspace)
+                .containsOnly(
+                        wholeWorkspace
+                                ? new LearningGoalWorkspaceDTO(true, null, null)
+                                : new LearningGoalWorkspaceDTO(false, "goals-deleted", "goals-deleted"));
+
+        // Only the person ends the tie. Then the goal is theirs everywhere.
+        var own = ofTheAccount().getLast();
+        keepAsOwn(own, own.revision() - 1, HttpStatus.CONFLICT);
+        keepAsOwn(own, own.revision(), HttpStatus.OK);
+        var free = ofTheAccount().getLast();
+        assertThat(free.workspace()).isNull();
+        assertThat(goals(home)).containsExactly(free);
+        assertThat(wordsForMentor(home, account)).containsExactly("Kinder reviews");
+        // The answer got lost, and the browser sends the same again.
+        keepAsOwn(own, own.revision(), HttpStatus.OK);
+        assertThat(ofTheAccount().getLast()).isEqualTo(free);
+        assertThat(ofTheAccount().getFirst().workspace()).isNotNull();
+    }
+
+    private void keepAsOwn(LearningGoalDTO goal, long revision, HttpStatus expected) {
+        ofTheAccount(HttpMethod.POST, "/goals/" + goal.id() + "/keep-own?revision=" + revision, Map.of(), expected);
+    }
+
+    /** An instance admin who is also an admin of the workspace of the goal. */
+    @Test
+    @WithAdminUser
+    void shouldNotLetAnAdminSeeFreeOrDeleteTheGoalOfAnotherPerson() {
+        var workspace = workspace("goals-admin");
+        ensureMembership(
+                workspace,
+                userRepository.findByLogin("admin").orElseGet(() -> persistUser("admin")),
+                Membership.WorkspaceRole.ADMIN);
+        var goal = UUID.randomUUID();
+        owner.update("""
+                WITH person AS (INSERT INTO account (organization_id, display_name)
+                                SELECT organization_id, 'Another person' FROM workspace WHERE id = ? RETURNING id)
+                INSERT INTO learning_goal (id, account_id, words, workspace_id, started_by, state)
+                SELECT ?, id, 'Small tests', ?, 'PERSON', 'ACTIVE' FROM person
+                """, id(workspace), goal, id(workspace));
+
+        assertThat(goals(workspace)).isEmpty();
+        assertThat(ofTheAccount()).isEmpty();
+        ofTheAccount(HttpMethod.POST, "/goals/" + goal + "/keep-own?revision=1", Map.of(), HttpStatus.CONFLICT);
+        ofTheAccount(HttpMethod.DELETE, "/goals/" + goal + "?revision=1", Map.of(), HttpStatus.CONFLICT);
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM learning_goal WHERE id = ? AND revision = 1", Long.class, goal))
+                .containsExactly(id(workspace));
     }
 
     @Test
     @WithMentorUser
-    void shouldKeepAGoalInItsWorkspaceWhenThePersonTakesTheCompetencyOut() {
+    void shouldKeepAGoalInItsWorkspaceWhenThePersonTakesTheOutcomeOut() {
         var home = joined("goals-other");
         var workspace = joined("goals-taken-out");
         competency(workspace, TESTING, "Testing");
         add(workspace, new AddLearningGoalDTO("Small tests", TESTING));
         var tied = goals(workspace).getFirst();
+        keepAsOwn(tied, tied.revision(), HttpStatus.CONFLICT);
 
         save(workspace, tied, new SaveLearningGoalDTO(tied.revision(), LearningGoal.State.ACTIVE, null, ""));
 
         assertThat(goals(workspace)).singleElement().satisfies(goal -> {
             assertThat(goal.words()).isEqualTo("Small tests");
-            assertThat(goal.competency()).isNull();
+            assertThat(goal.outcome()).isNull();
         });
         assertThat(goals(home)).isEmpty();
 
@@ -337,38 +392,32 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long account = Objects.requireNonNull(owner.queryForObject("SELECT account_id FROM learning_goal", Long.class));
 
         refused("ck_learning_goal_named", account, null, null, null);
-        refused("ck_learning_goal_competency", account, null, null, testing);
-        refused("sfk_learning_goal_competency", account, null, id(workspace), practice);
+        refused("ck_learning_goal_outcome", account, null, null, testing);
+        refused("sfk_learning_goal_outcome", account, null, id(workspace), practice);
         refused("uk_learning_goal_active", account, "Words", id(workspace), testing);
         owner.update("UPDATE learning_goal SET state = 'ENDED'");
-        refused("sfk_learning_goal_competency", account, null, id(other), testing);
-        assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_chosen_as = NULL"))
+        refused("sfk_learning_goal_outcome", account, null, id(other), testing);
+        assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET outcome_chosen_as = NULL"))
                 .hasMessageContaining("ck_learning_goal_chosen_as");
-        assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_kind = 'PRACTICE'"))
+        assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET outcome_kind = 'RESOURCE'"))
                 .hasMessageContaining("ck_learning_goal_kind");
     }
 
     private void refused(
-            String rule, long account, @Nullable String words, @Nullable Long workspace, @Nullable Long competency) {
+            String rule, long account, @Nullable String words, @Nullable Long workspace, @Nullable Long outcome) {
         assertThatThrownBy(() -> owner.update(
                         """
                         INSERT INTO learning_goal
-                            (id, account_id, words, workspace_id, competency_id, competency_chosen_as, started_by, state)
+                            (id, account_id, words, workspace_id, outcome_id, outcome_chosen_as, started_by, state)
                         VALUES (?, ?, ?, ?, ?, ?, 'PERSON', 'ACTIVE')
-                        """,
-                        UUID.randomUUID(),
-                        account,
-                        words,
-                        workspace,
-                        competency,
-                        competency == null ? null : "Testing"))
+                        """, UUID.randomUUID(), account, words, workspace, outcome, outcome == null ? null : "Testing"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining(rule);
     }
 
     private static @Nullable String nameOf(LearningGoalDTO goal) {
-        var competency = goal.competency();
-        return competency == null ? null : competency.name();
+        var outcome = goal.outcome();
+        return outcome == null ? null : outcome.name();
     }
 
     private static SaveLearningGoalDTO state(LearningGoalDTO goal, LearningGoal.State state) {
@@ -396,18 +445,22 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return entry(workspace, "COMPETENCY", key, name);
     }
 
-    private long entry(Workspace workspace, String kind, String key, String name) {
+    private long entry(Workspace workspace, String type, String key, String name) {
         return Objects.requireNonNull(owner.queryForObject("""
                 WITH entry AS (
-                    INSERT INTO learning_entry (workspace_id, kind, key, state, current_version_id)
-                    VALUES (?, ?, ?, 'ACTIVE', nextval(pg_get_serial_sequence('learning_entry_version', 'id')))
-                    RETURNING id, workspace_id, current_version_id),
+                    INSERT INTO learning_entry (workspace_id, type, position, key, state, current_version_id)
+                    SELECT ?, t, CASE t WHEN 'COMPETENCY' THEN 0 END, ?, 'ACTIVE',
+                        nextval(pg_get_serial_sequence('learning_entry_version', 'id'))
+                    FROM (SELECT CAST(? AS text) AS t) AS given
+                    RETURNING id, type, workspace_id, current_version_id),
                 version AS (
                     INSERT INTO learning_entry_version
-                        (id, workspace_id, learning_entry_id, number, name, summary, published_at)
-                    SELECT current_version_id, workspace_id, id, 1, ?, 'What people learn.', now() FROM entry)
+                        (id, workspace_id, learning_entry_id, type, source, page, number, name, summary, published_at)
+                    SELECT current_version_id, workspace_id, id, type, CASE type WHEN 'PRACTICE' THEN 'PAGE' END,
+                        CASE type WHEN 'PRACTICE' THEN 'How to do it.' END, 1, ?, 'What people learn.', now()
+                    FROM entry)
                 SELECT id FROM entry
-                """, Long.class, id(workspace), kind, key, name));
+                """, Long.class, id(workspace), key, type, name));
     }
 
     private List<LearningGoalDTO> goals(Workspace workspace) {

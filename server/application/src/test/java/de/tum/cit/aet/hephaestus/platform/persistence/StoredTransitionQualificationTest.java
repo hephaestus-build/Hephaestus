@@ -311,11 +311,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition(
                     "a check that moves to another account expires the ready exports of both",
                     readyExports(),
-                    // A merge of two accounts moves the check, the feedback that cites it and the citation together.
-                    "WITH told AS (UPDATE feedback SET person_account_id = 997123 WHERE id IN"
-                            + " (SELECT feedback_id FROM text_source WHERE check_id = '" + CHECK + "')),"
-                            + " cited AS (UPDATE text_source SET person_account_id = 997123 WHERE check_id = '" + CHECK
-                            + "') UPDATE review_check SET about_account_id = 997123 WHERE id = '" + CHECK + "'",
+                    "UPDATE review_check SET about_account_id = 997123 WHERE id = '" + CHECK + "'",
                     exportsAre("978003:EXPIRED,997123:EXPIRED")),
             new StoredTransition(
                     "a check that a newer one replaces expires no export",
@@ -412,7 +408,7 @@ class StoredTransitionQualificationTest {
 
     @Test
     void shouldApplyEveryRegisteredTransitionOnTheMigratedSchema() {
-        var database = NativePracticeFixture.feedbackParent("dev");
+        var database = NativePracticeFixture.recordedCheck("dev");
         assertThat(refusals(database, TRANSITIONS)).isEmpty();
     }
 

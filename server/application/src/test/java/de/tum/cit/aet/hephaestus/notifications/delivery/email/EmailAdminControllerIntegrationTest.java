@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -24,6 +23,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -106,7 +107,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.outcome()).isEqualTo(Outcome.SENT);
+        assertThat(response.outcome()).isEqualTo(EmailOutcome.SENT);
         assertThat(response.to()).isEqualTo("ops@hephaestus.test");
         assertThat(response.messageId()).endsWith("@hephaestus.test>");
         assertThat(mailSender.sent()).hasSize(1);
@@ -187,25 +188,30 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                     .getResponseBody();
 
             assertThat(response).isNotNull();
-            assertThat(response.outcome()).isEqualTo(Outcome.SILENT_MODE);
+            assertThat(response.outcome()).isEqualTo(EmailOutcome.SILENT_MODE);
             assertThat(mailSender.sent()).isEmpty();
         } finally {
             setSilentMode(false);
         }
     }
 
-    @Test
-    void shouldFallBackToTheCallersVerifiedAddress() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFallBackToTheCallersVerifiedAddress(boolean sendEmptyAddress) {
         String address = "admin-" + UUID.randomUUID() + "@hephaestus.test";
         Account account = new Account("Admin " + address);
         account.setPrimaryEmail(address);
         account.setPrimaryEmailVerifiedAt(Instant.now());
         long accountId = Objects.requireNonNull(accountRepository.save(account).getId());
 
-        EmailTestResponseDTO response = webTestClient
+        var request = webTestClient
                 .post()
                 .uri("/admin/email/test")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId));
+        var submission = sendEmptyAddress
+                ? request.contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("to", ""))
+                : request;
+        EmailTestResponseDTO response = submission
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -214,7 +220,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.outcome()).isEqualTo(Outcome.SENT);
+        assertThat(response.outcome()).isEqualTo(EmailOutcome.SENT);
         assertThat(response.to()).isEqualTo(address);
     }
 
@@ -235,7 +241,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.outcome()).isEqualTo(Outcome.NO_RECIPIENT);
+        assertThat(response.outcome()).isEqualTo(EmailOutcome.NO_RECIPIENT);
         assertThat(response.to()).isNull();
     }
 

@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailPreparation;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionKind;
@@ -29,6 +32,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
@@ -37,6 +41,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -74,6 +79,12 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private AccountMembershipQuery memberships;
+
+    @Autowired
+    private SqlStatementCounter statements;
+
     private Workspace workspace;
     private Connection connection;
     private long owner;
@@ -88,6 +99,35 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + suffix, "Alerts", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.save(connection);
+    }
+
+    @Test
+    void selectingManyRecipientsDoesNotReadEachAccountInTheConnectionTransaction() {
+        var problem = new ConnectionProblemChangedEvent(
+                connection.getId(),
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                ConnectionProblemType.CREDENTIAL_REFUSED,
+                false,
+                1L,
+                Instant.now());
+        var requests = new ArrayList<Object>();
+        var preparation = new WorkspaceAlertEmailPreparation(memberships, requests::add);
+        var one = statements.measure(() -> {
+            preparation.on(problem);
+            return requests.size();
+        });
+        assertThat(one.value()).isOne();
+        assertThat(one.sql()).isNotEmpty();
+
+        requests.clear();
+        for (int i = 0; i < 24; i++) member(WorkspaceRole.ADMIN);
+        var many = statements.measure(() -> {
+            preparation.on(problem);
+            return requests.size();
+        });
+        assertThat(many.value()).isEqualTo(25);
+        assertThat(many.sql()).hasSameSizeAs(one.sql());
     }
 
     @Test
@@ -113,6 +153,12 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         refuse();
 
+        // Delivery clears the payload. The receipt keeps the kind in the idempotency key.
+        assertThat(jdbc.queryForList("""
+                SELECT subject_account_id FROM agent_action
+                WHERE kind = 'EMAIL' AND starts_with(idempotency_key, 'email:workspace_alert:')
+                  AND subject_account_id IN (?, ?)
+                """, Long.class, admin, owner)).containsExactly(owner);
         assertThat(emailsTo(admin)).isEmpty();
         assertThat(emailsTo(owner)).hasSize(1);
     }

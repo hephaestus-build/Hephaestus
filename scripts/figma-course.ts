@@ -7,7 +7,7 @@ import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import { png } from "../runtime/test/png.ts";
 import {
 	askCourseQuestion,
-	checkPrivateReviews,
+	checkDesignReviews,
 	configureCourse,
 	courseModelProbe,
 	firstReview,
@@ -30,7 +30,7 @@ const example = {
 		text: `What limit does the design in folder ${folder} show?`,
 		filter: folder,
 		kind: "figma.file",
-		part: "pages",
+		partType: "node",
 		title,
 		answer: passage,
 		link: `https://www.figma.com/design/${file}/Design?version-id=41`,
@@ -40,7 +40,6 @@ const example = {
 	objection: "The next frame explains why we chose ten.",
 	comment: "Explain why the order limit defaults to ten.",
 	correction: "I missed the explanation about the queue in the next frame.",
-	discussion: "comments",
 	frameImage: png.data,
 } as const;
 const restricted = "onlyMe";
@@ -292,11 +291,9 @@ async function course() {
 	const design = asRecord(selected[0], "selected file");
 	assert.equal(asRecord(design.reference, "reference").title, example.title);
 	await configureCourse(owner, place, port, {
-		kind: "design",
+		itemKind: "design",
 		event: "new_version",
-		sources: ["design.file.pages"],
-		criteria:
-			"Does the frame explain why the order limit defaults to ten? Check the rendered frame.",
+		page: "Does the frame explain why the order limit defaults to ten? Check the rendered frame.",
 	});
 	await askCourseQuestion(owner, place, example.question);
 	await takePart(owner, place, endpoint);
@@ -321,7 +318,7 @@ async function course() {
 	const corrected = await eventually("the correction", async () => comments[2], { seconds: 75 });
 	assert.equal(corrected.parent_id, root.id);
 	assert.ok(asString(corrected.message, "correction").includes(example.correction));
-	await checkPrivateReviews(owner, place, reviewId);
+	await checkDesignReviews(owner, place, reviewId, asString(design.id, "design ID"));
 	// If the answer was ready first, the server withdraws both actions before writing.
 	if (acknowledgements.length > 0) {
 		await eventually("withdraw the reaction", async () =>

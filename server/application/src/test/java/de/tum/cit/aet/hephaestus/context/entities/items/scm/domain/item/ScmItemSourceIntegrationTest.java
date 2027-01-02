@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -58,6 +57,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
@@ -75,7 +75,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.MergeRequestCommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.context.queries.WorkRelationDTO.WorkRelationKind;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -84,10 +83,6 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -99,11 +94,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeStandingCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
@@ -252,12 +245,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private GitLabStoppedProjectService stoppedProjects;
 
     @Autowired
-    private FeedbackRepository feedbackRows;
-
-    @Autowired
-    private FeedbackTargetResolver targets;
-
-    @Autowired
     private PersonDataService personData;
 
     @Autowired
@@ -286,7 +273,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(writer.parentId(orphan)).isEmpty();
 
         for (var audience : SourceReadAudience.values())
-            assertThat(sourceAccess.permits(orphan, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, audience))
+            assertThat(permits(orphan, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, audience))
                     .as(audience.name())
                     .isFalse();
         assertThatThrownBy(() -> pin(orphan, null)).isInstanceOf(ItemCaptureException.class);
@@ -308,21 +295,23 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         for (int i = 1; i <= 20; i++)
             issues.add(StoredWorkFixtures.selectWork(
                     workspace, root.itemId(), progressIssue(fixture, i, null).id()));
-        assertThat(references.references(workspace, 73L, issues)).isEmpty();
-        confirmPublic(workspace);
-        var small = reads.measure(() -> references.references(workspace, 73L, List.of(issues.getFirst())));
-        var large = reads.measure(() -> references.references(workspace, 73L, issues));
-        assertThat(large.value()).hasSize(issues.size());
-        var first = (ProviderReference.Visible)
-                Objects.requireNonNull(large.value().get(issues.getFirst().itemId()));
-        assertThat(first.title()).isEqualTo("Tracked work 1");
-        assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(first.place())).path())
-                .isEqualTo(repository.path());
-        assertThat(large.cost().statements()).isEqualTo(small.cost().statements());
-        jdbc.update(
-                "UPDATE " + repository.connectedTable() + " SET unavailable_since=now() WHERE workspace_id=?",
-                workspace);
-        assertThat(references.references(workspace, 73L, issues)).isEmpty();
+        OrganizationJobs.workspace(workspace).run(() -> {
+            assertThat(references.references(workspace, 73L, issues)).isEmpty();
+            confirmPublic(workspace);
+            var small = reads.measure(() -> references.references(workspace, 73L, List.of(issues.getFirst())));
+            var large = reads.measure(() -> references.references(workspace, 73L, issues));
+            assertThat(large.value()).hasSize(issues.size());
+            var first = (ProviderReference.Visible)
+                    Objects.requireNonNull(large.value().get(issues.getFirst().itemId()));
+            assertThat(first.title()).isEqualTo("Tracked work 1");
+            assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(first.place())).path())
+                    .isEqualTo(repository.path());
+            assertThat(large.cost().statements()).isEqualTo(small.cost().statements());
+            jdbc.update(
+                    "UPDATE " + repository.connectedTable() + " SET unavailable_since=now() WHERE workspace_id=?",
+                    workspace);
+            assertThat(references.references(workspace, 73L, issues)).isEmpty();
+        });
     }
 
     @Autowired
@@ -380,9 +369,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var root = importRepository(workspace, fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(workspace, root.itemId(), issue.id());
         confirmPublic(workspace);
-        assertThat(references.references(workspace, 73L, List.of(item))).containsKey(item.itemId());
+        assertThat(referencesFor(workspace, List.of(item))).containsKey(item.itemId());
         change(jdbc, issue, Map.of("confidential", true, "deleted_at", Timestamp.from(Instant.now())));
-        assertThat(references.references(workspace, 73L, List.of(item))).isEmpty();
+        assertThat(referencesFor(workspace, List.of(item))).isEmpty();
     }
 
     private ItemRef importRepository(long workspace, long repository) {
@@ -410,25 +399,26 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var asked = List.of(item);
         confirmPublic(workspaceId);
 
-        var name = (ProviderReference.Visible) Objects.requireNonNull(
-                references.references(workspaceId, 73L, asked).get(item.itemId()));
+        var name = (ProviderReference.Visible)
+                Objects.requireNonNull(referencesFor(workspaceId, asked).get(item.itemId()));
         assertThat(name.origin().sourceKey()).isEqualTo(String.valueOf(first));
-        assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(item.itemId());
-        assertThat(sources.labels(workspaceId, asked)).containsOnlyKeys(item.itemId());
+        assertThat(repositories(workspaceId)).containsOnlyKeys(item.itemId());
+        assertThat(OrganizationJobs.workspace(workspaceId).call(() -> sources.labels(workspaceId, asked)))
+                .containsOnlyKeys(item.itemId());
 
         String unavailable =
                 "UPDATE gitlab.connected_project SET unavailable_since=now() WHERE workspace_id=? AND connection_id=?";
         jdbc.update(unavailable, workspaceId, first);
-        assertThat(references.references(workspaceId, 73L, asked)).containsOnlyKeys(item.itemId());
+        assertThat(referencesFor(workspaceId, asked)).containsOnlyKeys(item.itemId());
         jdbc.update(
                 "DELETE FROM gitlab.connected_project WHERE workspace_id=? AND connection_id=?", workspaceId, first);
-        var left = (ProviderReference.Visible) Objects.requireNonNull(
-                references.references(workspaceId, 73L, asked).get(item.itemId()));
+        var left = (ProviderReference.Visible)
+                Objects.requireNonNull(referencesFor(workspaceId, asked).get(item.itemId()));
         assertThat(left.origin().sourceKey())
                 .as("the older connection stopped reading the project")
                 .isEqualTo(String.valueOf(second));
         jdbc.update(unavailable, workspaceId, second);
-        assertThat(references.references(workspaceId, 73L, asked)).isEmpty();
+        assertThat(referencesFor(workspaceId, asked)).isEmpty();
     }
 
     @Test
@@ -439,7 +429,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var previous = StoredWorkFixtures.selectPlace(
                 id, WorkspaceTestFixtures.sourceId(id), fixture.repository().id());
         confirmPublic(id);
-        assertThat(references.references(id, 73L, List.of(previous))).containsOnlyKeys(previous.itemId());
+        assertThat(referencesFor(id, List.of(previous))).containsOnlyKeys(previous.itemId());
 
         var ended = connections.findActive(id, IntegrationKind.GITLAB).orElseThrow();
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
@@ -457,12 +447,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var current = StoredWorkFixtures.selectPlace(
                 id, replacement, fixture.repository().id());
         assertThat(current.itemId()).isEqualTo(previous.itemId());
-        assertThat(references.references(id, 73L, List.of(current))).containsOnlyKeys(current.itemId());
-        var name = (ProviderReference.Visible) Objects.requireNonNull(
-                references.references(id, 73L, List.of(previous)).get(previous.itemId()));
+        assertThat(referencesFor(id, List.of(current))).containsOnlyKeys(current.itemId());
+        var name = (ProviderReference.Visible)
+                Objects.requireNonNull(referencesFor(id, List.of(previous)).get(previous.itemId()));
         assertThat(name.origin().sourceKey()).isEqualTo(String.valueOf(replacement));
-        assertThat(sourceAccess.permits(previous, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
+        assertThat(permits(previous, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).isFalse();
     }
 
     private void confirmPublic(long workspace) {
@@ -502,17 +491,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
         var root = importRepository(workspaceId, fixture.repository().id());
-        var reference =
-                Objects.requireNonNull(monitored.repositories(workspaceId).get(root.itemId()));
+        var reference = Objects.requireNonNull(repositories(workspaceId).get(root.itemId()));
         assertThat(reference.repositoryItemId()).isEqualTo(root.itemId());
         assertThat(reference.monitorId()).isEqualTo(fixture.monitorId());
         assertThat(reference.nameWithOwner()).isEqualTo(fixture.repository().path());
-        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
+        assertThat(permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).isTrue();
         var foreign = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "foreign-access-" + UUID.randomUUID().toString().substring(0, 12)));
-        assertThat(monitored.repositories(foreign.getId())).isEmpty();
-        assertThat(sourceAccess.permits(
+        assertThat(repositories(foreign.getId())).isEmpty();
+        assertThat(permits(
                         new ItemRef(foreign.getId(), root.itemId(), root.kind(), null),
                         SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
@@ -528,22 +515,19 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         connect(otherWorkspace.getId(), other);
         var selected = importRepository(otherWorkspace.getId(), other.id());
         var otherItem = new ItemRef(workspaceId, selected.itemId(), selected.kind(), selected.connectionId());
-        assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
-        assertThat(sourceAccess.permits(otherItem, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(repositories(workspaceId)).containsOnlyKeys(root.itemId());
+        assertThat(permits(otherItem, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         connectAs(fixture, fixture.repository().nativeId() == 13L ? 14L : 13L);
-        assertThat(monitored.repositories(workspaceId)).isEmpty();
-        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
+        assertThat(repositories(workspaceId)).isEmpty();
+        assertThat(permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).isFalse();
         connectAs(fixture, fixture.repository().nativeId());
         WorkFixtures.withdraw(root.workspaceId(), Objects.requireNonNull(root.connectionId()), root.itemId());
-        assertThat(monitored.repositories(workspaceId)).isEmpty();
-        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
+        assertThat(repositories(workspaceId)).isEmpty();
+        assertThat(permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).isFalse();
         fixture.repository().select(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId));
-        assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
-        assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
+        assertThat(repositories(workspaceId)).containsOnlyKeys(root.itemId());
+        assertThat(permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).isTrue();
     }
 
     @ParameterizedTest
@@ -600,7 +584,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         .toList())
                 .containsExactlyInAnyOrder(
                         Long.toString(fixture.author().getNativeId()), Long.toString(secondAssignee.getNativeId()));
-        var named = sources.labels(holder.workspaceId(), List.of(issueRef, pullRef));
+        var named = OrganizationJobs.workspace(holder.workspaceId())
+                .call(() -> sources.labels(holder.workspaceId(), List.of(issueRef, pullRef)));
         assertThat(named.get(issueRef.itemId())).isEqualTo(issueSnapshot.label());
         assertThat(named.get(pullRef.itemId())).isEqualTo(pullSnapshot.label());
         var wrongKind = WorkFixtures.supply(
@@ -648,13 +633,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         importRepository(workspaceId, fixture.repository().id());
                 var parent = StoredWorkFixtures.selectWork(workspaceId, repositoryItem.itemId(), pull.id());
                 var child = StoredWorkFixtures.selectReview(workspaceId, parent.itemId(), review);
-                var event = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                var event = OrganizationJobs.workspace(workspaceId)
+                        .call(() -> events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                                 workspaceId,
                                 child.itemId(),
                                 ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.value(),
                                 pin(child, null).version().value(),
                                 null,
-                                null)
+                                null))
                         .orElseThrow();
                 assertThat(event.getActorUserId()).isEqualTo(fixture.author().getId());
                 assertThat(event.getRequestedById()).isNull();
@@ -667,43 +653,45 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             wrongParents.add(
                     StoredWorkFixtures.selectReview(otherRoot.workspaceId(), wrongPullParent.itemId(), review));
         }
-        assertThat(sources.labels(otherRoot.workspaceId(), wrongParents)).isEmpty();
+        assertThat(OrganizationJobs.workspace(otherRoot.workspaceId())
+                        .call(() -> sources.labels(otherRoot.workspaceId(), wrongParents)))
+                .isEmpty();
         for (var misparented : wrongParents) {
             assertThatThrownBy(() -> pin(misparented, null))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
-            assertThat(sourceAccess.permits(misparented, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+            assertThat(permits(misparented, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                     .isFalse();
         }
-        assertThat(mergeTimes.mergedAt(holder.workspaceId(), items)).isEmpty();
+        assertThat(mergedAt(holder.workspaceId(), items)).isEmpty();
         change(jdbc, pull, Map.of("merged_at", Timestamp.from(mergedAt)));
-        assertThat(mergeTimes.mergedAt(holder.workspaceId(), items)).containsExactlyInAnyOrderEntriesOf(expectedMerged);
-        assertThatThrownBy(() -> mergeTimes.mergedAt(holder.workspaceId() + 1, List.of(pullRef)))
+        assertThat(mergedAt(holder.workspaceId(), items)).containsExactlyInAnyOrderEntriesOf(expectedMerged);
+        assertThatThrownBy(() -> mergedAt(holder.workspaceId() + 1, List.of(pullRef)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
         jdbc.update("UPDATE " + pull.table() + " SET merged_at=? WHERE id=?", null, pull.id());
-        assertThat(mergeTimes.mergedAt(holder.workspaceId(), items)).isEmpty();
+        assertThat(mergedAt(holder.workspaceId(), items)).isEmpty();
         change(jdbc, pull, Map.of("merged_at", Timestamp.from(mergedAt)));
         connectAs(fixture, fixture.repository().nativeId() == 13L ? 14L : 13L);
-        assertThatThrownBy(() -> mergeTimes.mergedAt(holder.workspaceId(), List.of(pullRef)))
+        assertThatThrownBy(() -> mergedAt(holder.workspaceId(), List.of(pullRef)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
         connectAs(fixture, fixture.repository().nativeId());
         WorkFixtures.withdraw(pullRef.workspaceId(), Objects.requireNonNull(pullRef.connectionId()), pullRef.itemId());
-        assertNotVisible(() -> mergeTimes.mergedAt(holder.workspaceId(), items));
+        assertNotVisible(() -> mergedAt(holder.workspaceId(), items));
         assertThat(pull.select(holder.workspaceId(), holder.connectionId())).isEqualTo(pullRef);
         if (review != null) StoredWorkFixtures.selectReview(holder.workspaceId(), pullRef.itemId(), review);
-        assertThat(mergeTimes.mergedAt(holder.workspaceId(), items)).containsExactlyInAnyOrderEntriesOf(expectedMerged);
+        assertThat(mergedAt(holder.workspaceId(), items)).containsExactlyInAnyOrderEntriesOf(expectedMerged);
         var missingTiming = WorkFixtures.supply(
                 holder.workspaceId(),
                 holder.connectionId(),
                 pullRef.kind(),
                 Long.toString(Long.MAX_VALUE - 1),
                 holder.itemId());
-        assertThat(mergeTimes.mergedAt(holder.workspaceId(), List.of(missingTiming, pullRef)))
+        assertThat(mergedAt(holder.workspaceId(), List.of(missingTiming, pullRef)))
                 .as("work without merge facts keeps an unknown merge time, and the other work keeps its own")
                 .containsExactlyEntriesOf(Map.of(pullRef.itemId(), mergedAt));
 
@@ -718,8 +706,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertUnavailable(spoof, ItemCaptureCode.ITEM_NOT_VISIBLE);
         WorkFixtures.withdraw(
                 issueRef.workspaceId(), Objects.requireNonNull(issueRef.connectionId()), issueRef.itemId());
-        assertNotVisible(() -> sources.labels(holder.workspaceId(), List.of(issueRef)));
-        assertThat(itemAccess.labels(holder.workspaceId(), List.of(issueRef.itemId())))
+        assertNotVisible(() -> OrganizationJobs.workspace(holder.workspaceId())
+                .call(() -> sources.labels(holder.workspaceId(), List.of(issueRef))));
+        assertThat(OrganizationJobs.workspace(holder.workspaceId())
+                        .call(() -> itemAccess.labels(holder.workspaceId(), List.of(issueRef.itemId()))))
                 .isEmpty();
         // The index removal does not prove a deletion: a withdrawn repository's work leaves the index too.
         assertUnavailable(issueRef, ItemCaptureCode.ITEM_NOT_VISIBLE);
@@ -1047,9 +1037,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             }
         };
         Supplier<Long> cost = () -> {
-            var read = reads.measure(() -> standings
-                    .getStandingSnapshots(workspaceId, developer, List.of(Instant.now()))
-                    .getFirst());
+            var read = OrganizationJobs.workspace(workspaceId)
+                    .call(() -> reads.measure(() -> standings
+                            .getStandingSnapshots(workspaceId, developer, List.of(Instant.now()))
+                            .getFirst()));
             assertThat(read.value().practices().get(scenario.practice().getSlug()))
                     .satisfies(standing -> assertThat(standing.dto().standing())
                             .isNotIn(PracticeStanding.NOT_OBSERVED, PracticeStanding.NO_OPPORTUNITY));
@@ -1089,44 +1080,48 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         };
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var audience = SourceReadAudience.PROCESSING;
-        Supplier<Long> cost = () -> {
-            var read = reads.measure(() -> sourceAccess.prepareChecks(refs, purpose, audience).entrySet().stream()
-                    .collect(Collectors.toMap(
-                            entry -> entry.getKey().itemId(),
-                            entry -> entry.getValue().getAsBoolean())));
-            for (var ref : refs)
-                assertThat(read.value())
-                        .as("item %s", ref.itemId())
-                        .containsEntry(
-                                ref.itemId(), sourceAccess.permits(ref, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
-            assertThat(read.value()).containsValues(true, false);
-            return read.cost().statements();
-        };
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            Supplier<Long> cost = () -> {
+                var read = reads.measure(() -> sourceAccess.prepareChecks(refs, purpose, audience).entrySet().stream()
+                        .collect(Collectors.toMap(
+                                entry -> entry.getKey().itemId(),
+                                entry -> entry.getValue().getAsBoolean())));
+                for (var ref : refs)
+                    assertThat(read.value())
+                            .as("item %s", ref.itemId())
+                            .containsEntry(
+                                    ref.itemId(),
+                                    sourceAccess.permits(ref, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
+                assertThat(read.value()).containsValues(true, false);
+                return read.cost().statements();
+            };
 
-        more.run();
-        long few = cost.get();
-        more.run();
-        more.run();
+            more.run();
+            long few = cost.get();
+            more.run();
+            more.run();
 
-        // Each additional item reads its work row and checks the current monitor and connection. Nothing tells the
-        // tool of an id, so work of GitLab is asked for at GitHub first: one statement for each kind, and its monitor.
-        assertThat(cost.get()).isEqualTo(few + (type == IdentityProviderType.GITHUB ? 18 : 36));
+            // Each additional item reads its work row and checks the current monitor and connection. Nothing tells the
+            // tool of an id, so work of GitLab is asked for at GitHub first: one statement for each kind, and its
+            // monitor.
+            assertThat(cost.get()).isEqualTo(few + (type == IdentityProviderType.GITHUB ? 18 : 36));
 
-        var later = refs.get(1);
-        var transferred = reads.measure(() -> {
-            var checks = sourceAccess.prepareChecks(refs, purpose, audience);
-            assertThat(Objects.requireNonNull(checks.get(refs.getFirst())).getAsBoolean())
-                    .isTrue();
-            long laterId = StoredWorkFixtures.mirrorId(later);
-            CompletableFuture.runAsync(OrganizationJobs.capture(() -> jdbc.update(
-                            "UPDATE " + StoredWorkFixtures.workTable(type == IdentityProviderType.GITHUB, false)
-                                    + " SET deleted_at = ? WHERE id = ?",
-                            Timestamp.from(Instant.now()),
-                            laterId)))
-                    .join();
-            return Objects.requireNonNull(checks.get(later)).getAsBoolean();
+            var later = refs.get(1);
+            var transferred = reads.measure(() -> {
+                var checks = sourceAccess.prepareChecks(refs, purpose, audience);
+                assertThat(Objects.requireNonNull(checks.get(refs.getFirst())).getAsBoolean())
+                        .isTrue();
+                long laterId = StoredWorkFixtures.mirrorId(later);
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> jdbc.update(
+                                "UPDATE " + StoredWorkFixtures.workTable(type == IdentityProviderType.GITHUB, false)
+                                        + " SET deleted_at = ? WHERE id = ?",
+                                Timestamp.from(Instant.now()),
+                                laterId)))
+                        .join();
+                return Objects.requireNonNull(checks.get(later)).getAsBoolean();
+            });
+            assertThat(transferred.value()).isFalse();
         });
-        assertThat(transferred.value()).isFalse();
     }
 
     /**
@@ -1148,19 +1143,21 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         // measure() reads in a READ COMMITTED transaction of its own; a page read's snapshot starts its own.
         snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
-        var once = reads.measure(
-                () -> Objects.requireNonNull(snapshot.execute(status -> sourceAccess.permits(ref, purpose))));
-        var twice = reads.measure(() -> Objects.requireNonNull(snapshot.execute(status -> {
-            assertThat(sourceAccess.permits(ref, purpose)).isTrue();
-            return sourceAccess.permits(ref, purpose);
-        })));
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            var once = reads.measure(
+                    () -> Objects.requireNonNull(snapshot.execute(status -> sourceAccess.permits(ref, purpose))));
+            var twice = reads.measure(() -> Objects.requireNonNull(snapshot.execute(status -> {
+                assertThat(sourceAccess.permits(ref, purpose)).isTrue();
+                return sourceAccess.permits(ref, purpose);
+            })));
 
-        assertThat(once.value()).isTrue();
-        assertThat(twice.value()).isTrue();
-        assertThat(twice.cost().statements())
-                .as("statements of two checks of one item in one snapshot, %s", twice.sql())
-                .isPositive()
-                .isEqualTo(once.cost().statements());
+            assertThat(once.value()).isTrue();
+            assertThat(twice.value()).isTrue();
+            assertThat(twice.cost().statements())
+                    .as("statements of two checks of one item in one snapshot, %s", twice.sql())
+                    .isPositive()
+                    .isEqualTo(once.cost().statements());
+        });
     }
 
     @ParameterizedTest
@@ -1196,8 +1193,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .when(itemAccess)
                 .work(firstItem.kind(), firstWork.id());
 
-        var checked = authorization.checkAll(
-                workspaceId, facts(List.of(first, next)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var checked = OrganizationJobs.workspace(workspaceId)
+                .call(() -> authorization.checkAll(
+                        workspaceId, facts(List.of(first, next)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
 
         assertThat(checked)
                 .containsOnlyKeys(first.getId(), next.getId())
@@ -1234,7 +1232,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(),
                 scenario.account(),
                 scenario.practice(),
-                itemRows.findByIdAndWorkspaceId(nextItem.itemId(), workspaceId).orElseThrow());
+                OrganizationJobs.workspace(workspaceId)
+                        .call(() -> itemRows.findByIdAndWorkspaceId(nextItem.itemId(), workspaceId))
+                        .orElseThrow());
         var at = Instant.now().minus(1, ChronoUnit.HOURS);
         recordCurrentIssue(checkData.check(scenario, CheckOutcome.MET, at), firstItem);
         recordCurrentIssue(checkData.check(onNext, CheckOutcome.MET, at.plusSeconds(1)), nextItem);
@@ -1258,12 +1258,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(developer));
         try {
-            var during = strengths(standings.getStandings(workspaceId, QuoteAccess.CLOSED), slug);
-            assertThat(withdrawn).isTrue();
-            var after = strengths(standings.getStandings(workspaceId, QuoteAccess.CLOSED), slug);
+            OrganizationJobs.workspace(workspaceId).run(() -> {
+                var during = strengths(standings.getStandings(workspaceId), slug);
+                assertThat(withdrawn).isTrue();
+                var after = strengths(standings.getStandings(workspaceId), slug);
 
-            assertThat(during).as("both works, read as of the read's start").hasSize(2);
-            assertThat(after).as("the next read, after the withdrawal").isEmpty();
+                assertThat(during).as("both works, read as of the read's start").hasSize(2);
+                assertThat(after).as("the next read, after the withdrawal").isEmpty();
+            });
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -1292,15 +1294,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var readCommitted = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         readCommitted.setReadOnly(true);
 
-        var verdicts = readCommitted.execute(status -> {
-            boolean before = sourceAccess.permits(ref, purpose);
-            CompletableFuture.runAsync(OrganizationJobs.capture(() -> jdbc.update(
-                            "UPDATE github.issue SET deleted_at = ? WHERE id = ?",
-                            Timestamp.from(Instant.now()),
-                            issue.id())))
-                    .join();
-            return List.of(before, sourceAccess.permits(ref, purpose));
-        });
+        var verdicts = OrganizationJobs.workspace(workspaceId)
+                .call(() -> readCommitted.execute(status -> {
+                    boolean before = sourceAccess.permits(ref, purpose);
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> jdbc.update(
+                                    "UPDATE github.issue SET deleted_at = ? WHERE id = ?",
+                                    Timestamp.from(Instant.now()),
+                                    issue.id())))
+                            .join();
+                    return List.of(before, sourceAccess.permits(ref, purpose));
+                }));
 
         assertThat(verdicts).containsExactly(true, false);
     }
@@ -1353,28 +1356,39 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey(String.valueOf(fixture.author().getNativeId()));
         identityRows.saveAndFlush(identity);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", author.getId());
-        var row = checks.findByIdAndWorkspaceId(recorded.getId(), workspaceId).orElseThrow();
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            var row =
+                    checks.findByIdAndWorkspaceId(recorded.getId(), workspaceId).orElseThrow();
 
-        for (var purpose : SourceUsePurpose.values()) {
-            assertThat(sourceAccess.permits(item, purpose)).isFalse();
-            assertThat(authorization.permits(workspaceId, row.getId(), purpose)).isFalse();
-        }
-        assertThat(sourceAccess.permits(
-                        item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, SourceReadAudience.HUMAN_RECORDED_STANDING))
-                .isTrue();
-        assertThat(visibility.permitsStandingAt(workspaceId, facts(List.of(row)), Instant.now()))
-                .containsExactly(row.getId());
-        assertThat(visibility.permitsAt(
-                        workspaceId, facts(List.of(row)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, Instant.now()))
-                .isEmpty();
+            for (var purpose : SourceUsePurpose.values()) {
+                assertThat(sourceAccess.permits(item, purpose)).isFalse();
+                assertThat(authorization.permits(workspaceId, row.getId(), purpose))
+                        .isFalse();
+            }
+            assertThat(sourceAccess.permits(
+                            item,
+                            SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
+                            SourceReadAudience.HUMAN_RECORDED_STANDING))
+                    .isTrue();
+            assertThat(visibility.permitsStandingAt(workspaceId, facts(List.of(row)), Instant.now()))
+                    .containsExactly(row.getId());
+            assertThat(visibility.permitsAt(
+                            workspaceId,
+                            facts(List.of(row)),
+                            SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
+                            Instant.now()))
+                    .isEmpty();
 
-        // The work is gone from the source: the human standing loses it too.
-        change(jdbc, issue, Map.of("deleted_at", Timestamp.from(Instant.now())));
-        assertThat(sourceAccess.permits(
-                        item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, SourceReadAudience.HUMAN_RECORDED_STANDING))
-                .isFalse();
-        assertThat(visibility.permitsStandingAt(workspaceId, facts(List.of(row)), Instant.now()))
-                .isEmpty();
+            // The work is gone from the source: the human standing loses it too.
+            change(jdbc, issue, Map.of("deleted_at", Timestamp.from(Instant.now())));
+            assertThat(sourceAccess.permits(
+                            item,
+                            SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
+                            SourceReadAudience.HUMAN_RECORDED_STANDING))
+                    .isFalse();
+            assertThat(visibility.permitsStandingAt(workspaceId, facts(List.of(row)), Instant.now()))
+                    .isEmpty();
+        });
     }
 
     /** The real SQL of the subjects relation: roles that are no subject leave the work readable. */
@@ -1396,28 +1410,31 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 pullId);
         assign(workOf(pullRef), refusing);
 
-        for (var purpose : SourceUsePurpose.values())
-            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
-        assertThat(authorization.permitsItem(
-                        workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            for (var purpose : SourceUsePurpose.values())
+                assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+            assertThat(authorization.permitsItem(
+                            workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                    .isTrue();
 
-        // The same person's commit on the pull request keeps its change from AI, and nothing else.
-        commitOn(fixture, pullRef, refusing);
+            // The same person's commit on the pull request keeps its change from AI, and nothing else.
+            commitOn(fixture, pullRef, refusing);
 
-        for (var purpose : SourceUsePurpose.values())
-            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
-        var other = recordedPullRequest(fixture, 42);
-        var third = recordedPullRequest(fixture, 43);
-        var two = reads.measure(
-                () -> sourceAccess.partlyWithheld(List.of(pullRef, other), SourceReadAudience.PROCESSING));
-        var three = reads.measure(
-                () -> sourceAccess.partlyWithheld(List.of(pullRef, other, third), SourceReadAudience.PROCESSING));
-        assertThat(two.value()).containsExactly(pullRef);
-        assertThat(three.value()).containsExactly(pullRef);
-        // A history read asks about all of its items at once. Both reads look up the refusing person and the author:
-        // one pull request alone can stop at the refusing person.
-        assertThat(three.cost().statements()).isEqualTo(two.cost().statements());
+            for (var purpose : SourceUsePurpose.values())
+                assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+            var other = recordedPullRequest(fixture, 42);
+            var third = recordedPullRequest(fixture, 43);
+            var two = reads.measure(
+                    () -> sourceAccess.partlyWithheld(List.of(pullRef, other), SourceReadAudience.PROCESSING));
+            var three = reads.measure(
+                    () -> sourceAccess.partlyWithheld(List.of(pullRef, other, third), SourceReadAudience.PROCESSING));
+            assertThat(two.value()).containsExactly(pullRef);
+            assertThat(three.value()).containsExactly(pullRef);
+            // A history read asks about all of its items at once. Both reads look up the refusing person and the
+            // author:
+            // one pull request alone can stop at the refusing person.
+            assertThat(three.cost().statements()).isEqualTo(two.cost().statements());
+        });
     }
 
     @ParameterizedTest
@@ -1436,13 +1453,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         if (type == IdentityProviderType.GITHUB) change(jdbc, change, Map.of("discussion_read_whole", true));
         else change(jdbc, change, Map.of("discussions_read_whole", true, "discussions_unstored_notes", "NONE"));
 
-        for (var purpose : SourceUsePurpose.values())
-            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
-        assertThat(sourceAccess.partlyWithheld(List.of(pullRef), SourceReadAudience.PROCESSING))
-                .isEmpty();
-        assertThat(authorization.permitsItem(
-                        workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            for (var purpose : SourceUsePurpose.values())
+                assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+            assertThat(sourceAccess.partlyWithheld(List.of(pullRef), SourceReadAudience.PROCESSING))
+                    .isEmpty();
+            assertThat(authorization.permitsItem(
+                            workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                    .isTrue();
+        });
     }
 
     @ParameterizedTest
@@ -1497,10 +1516,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         reviewer);
 
             assertThat(pin(pullRef, null).version()).isEqualTo(pinned);
-            assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+            assertThat(permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                     .isTrue();
-            assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef)))
-                    .isEmpty();
+            assertThat(mergedAt(pullRef.workspaceId(), List.of(pullRef))).isEmpty();
             // The tools take the ids of their reviews from one sequence, so only one of them has a review with this id.
             jdbc.update(
                     "DELETE FROM " + (other == IdentityProviderType.GITHUB ? "github.review" : "gitlab.approval")
@@ -1529,7 +1547,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         clearInvocations(stored);
 
         attempts.forEach(this::assertRefused);
-        assertThat(itemAccess.labels(other, List.of(pullRef.itemId()))).isEmpty();
+        assertThat(OrganizationJobs.workspace(other).call(() -> itemAccess.labels(other, List.of(pullRef.itemId()))))
+                .isEmpty();
         assertRowNotRead(row);
 
         var connection = connections
@@ -1608,11 +1627,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertRefused(ItemRef item) {
-        assertThat(sourceAccess.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
+        assertThat(permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).isFalse();
         assertUnavailable(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
-        assertThatThrownBy(() -> mergeTimes.mergedAt(item.workspaceId(), List.of(item)))
-                .isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> mergedAt(item.workspaceId(), List.of(item))).isInstanceOf(ItemCaptureException.class);
     }
 
     private void assertRowNotRead(long row) {
@@ -1699,12 +1716,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         // Neither a commit without a message nor an erased committer takes an author off the change.
         new GitActorRows(jdbc).erase(commitId, "COMMITTER");
         jdbc.update("UPDATE git.commit SET message=? WHERE id=?", "", commitId);
-        assertThat(sourceAccess.partlyErased(List.of(pullRef))).isEmpty();
+        assertThat(OrganizationJobs.workspace(pullRef.workspaceId())
+                        .call(() -> sourceAccess.partlyErased(List.of(pullRef))))
+                .isEmpty();
         assertThat(deliverable(earlier)).isTrue();
 
         jdbc.update("UPDATE git.commit SET text_erased=? WHERE id=?", true, commitId);
         var submitted = recordedReview(fixture, pullRef);
-        assertThat(sourceAccess.partlyErased(List.of(pullRef, submitted, recordedPullRequest(fixture, 42))))
+        assertThat(OrganizationJobs.workspace(pullRef.workspaceId())
+                        .call(() -> sourceAccess.partlyErased(
+                                List.of(pullRef, submitted, recordedPullRequest(fixture, 42)))))
                 .containsExactlyInAnyOrder(pullRef, submitted);
         assertThat(deliverable(earlier)).isFalse();
         assertThat(standing(earlier)).isFalse();
@@ -1796,7 +1817,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean stored(ReviewCheck check) {
-        return checks.findByIdAndWorkspaceId(check.getId(), check.getWorkspaceId())
+        return OrganizationJobs.workspace(check.getWorkspaceId())
+                .call(() -> checks.findByIdAndWorkspaceId(check.getId(), check.getWorkspaceId()))
                 .isPresent();
     }
 
@@ -1823,8 +1845,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean standing(ReviewCheck check) {
-        return !authorization
-                .permitsHumanStanding(check.getWorkspaceId(), List.of(check.facts()))
+        return !OrganizationJobs.workspace(check.getWorkspaceId())
+                .call(() -> authorization.permitsHumanStanding(check.getWorkspaceId(), List.of(check.facts())))
                 .isEmpty();
     }
 
@@ -1906,22 +1928,27 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(deliverable(check)).isTrue();
         // A review is titled after its pull request, and that title is the refusing author's words.
-        var title = Objects.requireNonNull(sources.labels(reviewRef.workspaceId(), List.of(reviewRef))
+        var title = Objects.requireNonNull(OrganizationJobs.workspace(reviewRef.workspaceId())
+                        .call(() -> sources.labels(reviewRef.workspaceId(), List.of(reviewRef)))
                         .get(reviewRef.itemId()))
                 .title();
-        assertThat(Objects.requireNonNull(sources.modelLabels(reviewRef.workspaceId(), List.of(reviewRef))
+        assertThat(Objects.requireNonNull(OrganizationJobs.workspace(reviewRef.workspaceId())
+                                .call(() -> sources.modelLabels(reviewRef.workspaceId(), List.of(reviewRef)))
                                 .get(reviewRef.itemId()))
                         .title())
                 .isNotEqualTo(title);
     }
 
     private @Nullable NoLongerHolds lapsed(ReviewCheck check) {
-        return resultsNow.lapsed(check.getWorkspaceId(), List.of(check)).get(check.getId());
+        return OrganizationJobs.workspace(check.getWorkspaceId())
+                .call(() -> resultsNow.lapsed(check.getWorkspaceId(), List.of(check)))
+                .get(check.getId());
     }
 
     private boolean deliverable(ReviewCheck check) {
-        return authorization.permits(
-                check.getWorkspaceId(), check.getId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        return OrganizationJobs.workspace(check.getWorkspaceId())
+                .call(() -> authorization.permits(
+                        check.getWorkspaceId(), check.getId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
     }
 
     /** A check about {@code developer}, whose provider identity is linked to the account that the check names. */
@@ -2019,7 +2046,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace(),
                 account,
                 practice,
-                itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
+                OrganizationJobs.workspace(item.workspaceId())
+                        .call(() -> itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId()))
                         .orElseThrow());
         return scenario;
     }
@@ -2042,7 +2070,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertUnavailable(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
 
         assertThat(lapsed(current)).isNull();
-        assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
+        assertThat(OrganizationJobs.workspace(item.workspaceId())
+                        .call(() -> itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId()))
                         .orElseThrow()
                         .getRemovedAt())
                 .isNull();
@@ -2059,8 +2088,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var issue = progressIssue(fixture, 74, null);
         var holder = importRepository(workspaceId, fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), issue.id());
-        assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
+        assertThat(permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)).isTrue();
         var connection = connections
                 .findActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(type)))
                 .orElseThrow();
@@ -2068,14 +2096,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connection = connections.saveAndFlush(connection);
 
-        assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isFalse();
+        assertThat(permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)).isFalse();
         assertUnavailable(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
 
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
+        assertThat(permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)).isTrue();
     }
 
     @Test
@@ -2089,63 +2115,48 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var scenario = parentScenario(fixture, item);
         var at = Instant.now();
         var check = checkData.check(scenario, CheckOutcome.MET, at, at, canonical.value());
-        var pending = feedbackRows.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .reviewId(check.getReviewId())
-                .itemKind(item.kind().value())
-                .itemId(item.itemId())
-                .developerId(Objects.requireNonNull(scenario.account().getId()))
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.READY)
-                .body("Track the remaining child work.")
-                .createdAt(at)
-                .build());
         confirmPublic(workspaceId);
-        var ordered = targets.resolve(pending);
-        assertThat(ordered.reachable().subject()).isEqualTo(fixture.repository().path() + "#" + issue.number());
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                    .isTrue();
 
-        OrganizationJobs.workspace(workspaceId)
-                .run(() -> monitorService.removeRepositoryFromMonitor(
-                        fixture.workspace().getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspaceId),
-                        fixture.repository().path()));
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> monitorService.removeRepositoryFromMonitor(
+                            fixture.workspace().getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(workspaceId),
+                            fixture.repository().path()));
 
-        assertThat(monitored.repositories(workspaceId)).doesNotContainKey(holder.itemId());
-        assertThatThrownBy(() -> pin(item, null))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
-        assertThatThrownBy(() -> targets.resolve(pending))
-                .isInstanceOfSatisfying(
-                        FeedbackTargetResolver.TargetUnavailable.class,
-                        refused -> assertThat(refused.reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE));
-        var stoppedAfterTheOrder = targets.current(ordered);
-        assertThatThrownBy(stoppedAfterTheOrder::reachable).isInstanceOf(FeedbackNotSentException.class);
-        assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
-                .hasValueSatisfying(kept -> assertThat(kept.getRemovedAt()).isNull());
+            assertThat(monitored.repositories(workspaceId)).doesNotContainKey(holder.itemId());
+            assertThatThrownBy(() -> pin(item, null))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
+            assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                    .isFalse();
+            assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
+                    .hasValueSatisfying(kept -> assertThat(kept.getRemovedAt()).isNull());
 
-        var stopped = OrganizationJobs.workspace(workspaceId)
-                .call(() ->
-                        stoppedProjects.getStoppedProjects(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId)));
-        assertThat(stopped)
-                .singleElement()
-                .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
-        OrganizationJobs.workspace(workspaceId)
-                .run(() -> stoppedProjects.removeStoppedProject(
-                        workspaceId,
-                        WorkspaceTestFixtures.sourceId(workspaceId),
-                        fixture.repository().nativeId(),
-                        stopped.getFirst().receipt()));
+            var stopped = OrganizationJobs.workspace(workspaceId)
+                    .call(() -> stoppedProjects.getStoppedProjects(
+                            workspaceId, WorkspaceTestFixtures.sourceId(workspaceId)));
+            assertThat(stopped)
+                    .singleElement()
+                    .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> stoppedProjects.removeStoppedProject(
+                            workspaceId,
+                            WorkspaceTestFixtures.sourceId(workspaceId),
+                            fixture.repository().nativeId(),
+                            stopped.getFirst().receipt()));
 
-        assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
-                .hasValueSatisfying(
-                        removed -> assertThat(removed.getRemovedAt()).isNotNull());
-        assertThat(stored.repository(fixture.repository().id())).isEmpty();
-        assertThat(checks.findById(check.getId())).isPresent();
-        assertThat(feedbackRows.findById(pending.getId()))
-                .hasValueSatisfying(kept -> assertThat(kept.getState()).isEqualTo(FeedbackState.READY));
-        assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), workspaceId)).isPresent();
+            assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
+                    .hasValueSatisfying(
+                            removed -> assertThat(removed.getRemovedAt()).isNotNull());
+            assertThat(stored.repository(fixture.repository().id())).isEmpty();
+            assertThat(checks.findById(check.getId())).isPresent();
+            assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), workspaceId))
+                    .isPresent();
+        });
     }
 
     @ParameterizedTest
@@ -2445,15 +2456,17 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var item = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), pullId);
 
         confirmPublic(workspaceId);
-        var preview = Objects.requireNonNull(
-                references.preview(workspaceId, 73L, List.of(item)).get(item.itemId()));
+        var preview = Objects.requireNonNull(OrganizationJobs.workspace(workspaceId)
+                .call(() -> references.preview(workspaceId, 73L, List.of(item)))
+                .get(item.itemId()));
         assertThat(preview.revision()).isEqualTo("a".repeat(40));
         assertThat(preview.lastActivityAt()).isEqualTo(updated);
         var reader =
                 Jwt.withTokenValue("member").header("alg", "none").subject("73").build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(reader));
         try {
-            var refs = productReferences.items(workspaceId, List.of(item.itemId(), holder.itemId()));
+            var refs = OrganizationJobs.workspace(workspaceId)
+                    .call(() -> productReferences.items(workspaceId, List.of(item.itemId(), holder.itemId())));
             var current = Objects.requireNonNull(refs.get(item.itemId()));
             var named = (ProviderReference.Visible) current.reference();
             var repositoryReference = (ProviderReference.Visible)
@@ -2470,16 +2483,21 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(current.removedAt()).isNull();
 
             // Another workspace learns nothing about this one's work, not even that it exists.
-            assertThat(productReferences.items(elsewhere.workspace().getId(), List.of(item.itemId(), holder.itemId())))
+            assertThat(OrganizationJobs.workspace(elsewhere.workspace().getId())
+                            .call(() -> productReferences.items(
+                                    elsewhere.workspace().getId(), List.of(item.itemId(), holder.itemId()))))
                     .isEmpty();
 
             // A removed index entry alone proves no deletion on the tool.
             WorkFixtures.withdraw(workspaceId, Objects.requireNonNull(item.connectionId()), item.itemId());
-            var removed = Objects.requireNonNull(
-                    productReferences.items(workspaceId, List.of(item.itemId())).get(item.itemId()));
+            var removed = Objects.requireNonNull(OrganizationJobs.workspace(workspaceId)
+                    .call(() -> productReferences.items(workspaceId, List.of(item.itemId())))
+                    .get(item.itemId()));
             assertThat(removed.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
             assertThat(removed.removedAt()).isNotNull();
-            assertThat(productItems.find(workspaceId, item.itemId())).isEmpty();
+            assertThat(OrganizationJobs.workspace(workspaceId)
+                            .call(() -> productItems.find(workspaceId, item.itemId())))
+                    .isEmpty();
 
             long unavailableId = WorkFixtures.supply(
                             workspaceId,
@@ -2488,8 +2506,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                             Long.toString(Long.MAX_VALUE),
                             holder.itemId())
                     .itemId();
-            var unavailable = Objects.requireNonNull(
-                    productReferences.items(workspaceId, List.of(unavailableId)).get(unavailableId));
+            var unavailable = Objects.requireNonNull(OrganizationJobs.workspace(workspaceId)
+                    .call(() -> productReferences.items(workspaceId, List.of(unavailableId)))
+                    .get(unavailableId));
             assertThat(unavailable.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
         } finally {
             SecurityContextHolder.clearContext();
@@ -2589,22 +2608,24 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var refs = Stream.concat(erased.keySet().stream(), readable.keySet().stream())
                 .toList();
         var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-        SoftAssertions.assertSoftly(softly -> {
-            for (var audience : SourceReadAudience.values()) {
-                var batch = Objects.requireNonNull(transactions.execute(
-                        status -> sourceAccess.prepareChecks(refs, purpose, audience).entrySet().stream()
-                                .collect(Collectors.toMap(
-                                        Map.Entry::getKey,
-                                        entry -> entry.getValue().getAsBoolean()))));
-                for (var ref : refs) {
-                    softly.assertThat(sourceAccess.permits(ref, purpose, audience))
-                            .as("single read of %s for %s", ref.kind(), audience)
-                            .isEqualTo(readable.containsKey(ref));
-                    softly.assertThat(batch)
-                            .as("batch read of %s for %s", ref.kind(), audience)
-                            .containsEntry(ref, readable.containsKey(ref));
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            SoftAssertions.assertSoftly(softly -> {
+                for (var audience : SourceReadAudience.values()) {
+                    var batch = Objects.requireNonNull(transactions.execute(
+                            status -> sourceAccess.prepareChecks(refs, purpose, audience).entrySet().stream()
+                                    .collect(Collectors.toMap(
+                                            Map.Entry::getKey,
+                                            entry -> entry.getValue().getAsBoolean()))));
+                    for (var ref : refs) {
+                        softly.assertThat(sourceAccess.permits(ref, purpose, audience))
+                                .as("single read of %s for %s", ref.kind(), audience)
+                                .isEqualTo(readable.containsKey(ref));
+                        softly.assertThat(batch)
+                                .as("batch read of %s for %s", ref.kind(), audience)
+                                .containsEntry(ref, readable.containsKey(ref));
+                    }
                 }
-            }
+            });
         });
     }
 
@@ -2900,6 +2921,26 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private record Fixture(
             Workspace workspace, IdentityProvider provider, Place repository, long monitorId, ProviderUser author) {}
+
+    private Map<Long, ProviderReference> referencesFor(long workspaceId, List<ItemRef> items) {
+        return OrganizationJobs.workspace(workspaceId).call(() -> references.references(workspaceId, 73L, items));
+    }
+
+    private Map<Long, MonitoredRepositoryRef> repositories(long workspaceId) {
+        return OrganizationJobs.workspace(workspaceId).call(() -> monitored.repositories(workspaceId));
+    }
+
+    private Map<Long, Instant> mergedAt(long workspaceId, List<ItemRef> items) {
+        return OrganizationJobs.workspace(workspaceId).call(() -> mergeTimes.mergedAt(workspaceId, items));
+    }
+
+    private boolean permits(ItemRef item, SourceUsePurpose purpose) {
+        return OrganizationJobs.workspace(item.workspaceId()).call(() -> sourceAccess.permits(item, purpose));
+    }
+
+    private boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
+        return OrganizationJobs.workspace(item.workspaceId()).call(() -> sourceAccess.permits(item, purpose, audience));
+    }
 
     private Workspace connectedWorkspace(IdentityProviderType type, String url, String slug) {
         return type == IdentityProviderType.GITHUB

@@ -6,9 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
@@ -30,7 +28,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class RunAdmission {
-    private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final FeedbackModeQuery modes;
@@ -75,7 +72,6 @@ class RunAdmission {
                 new CheckAdmission.Closed(
                         candidate,
                         target.getId(),
-                        target.getRunId(),
                         text(workflow, "workflow"),
                         Long.parseLong(text(workflow, "id")),
                         null,
@@ -93,12 +89,6 @@ class RunAdmission {
                     evidence.findings().get(i));
         }
         if (item.getState() == ReviewItemState.LISTED) item.judge();
-        if (review.getAudience() == ReviewAudience.BOARD
-                && review.getOrigin() != ReviewOrigin.BACKFILL
-                && review.getRequestedById() != null
-                && admitted.lapsed() == null
-                && practice.getSealedFeedbackMode() != FeedbackMode.OFF)
-            require(reviews.approveFeedback(ws, review.getId()) == 1, "stale");
         return check.getId();
     }
 }

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Standing;
@@ -59,8 +58,7 @@ class DeveloperPracticeStandingsAdapterTest {
                     visibility,
                     practices,
                     new PracticeTrendService(new TrendProperties(), clock),
-                    clock,
-                    mock(CheckFeedback.class)),
+                    clock),
             clock);
 
     @BeforeEach

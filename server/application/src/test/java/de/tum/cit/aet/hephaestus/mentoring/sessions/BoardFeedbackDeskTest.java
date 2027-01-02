@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import static de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.BoardPacketFixtures.check;
+import static de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.BoardPacketFixtures.problem;
+import static de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.BoardPacketFixtures.strength;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,9 +14,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardPost;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor.Answer;
@@ -29,21 +27,18 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Checks;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.BoardFindings;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.BoardFindings.Found;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.StoppedFindings;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ApprovedBoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.SealedReviewReads.SealedBoardCheck;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.StoppedPractices;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -52,8 +47,6 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
@@ -65,13 +58,11 @@ class BoardFeedbackDeskTest {
     private static final long WS = 41;
     private static final long ITEM = 13;
     private static final long BOARD = 70;
-    private static final long PRACTICE = 3;
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
 
     private final UUID review = UUID.randomUUID();
     private final Set<UUID> open = new HashSet<>(Set.of(review));
-    private final SealedBoardCheck row =
-            check(PRACTICE, CheckOutcome.NOT_MET, "The route has no fallback", UUID.randomUUID(), NOW);
+    private final Found found = problem("The route has no fallback", UUID.randomUUID());
 
     private final Members members = mock(Members.class);
     private final Workspaces workspaces = mock(Workspaces.class);
@@ -81,10 +72,8 @@ class BoardFeedbackDeskTest {
     private final OpenBoardFeedback waiting = mock(OpenBoardFeedback.class);
     private final BoardFeedbackPort records = mock(BoardFeedbackPort.class);
     private final BoardFeedbackStore store = mock(BoardFeedbackStore.class);
-    private final SealedReviewReads sealed = mock(SealedReviewReads.class);
-    private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
-    private final StoppedPractices stopped = mock(StoppedPractices.class);
-    private final Checks checks = mock(Checks.class);
+    private final BoardFindings findings = mock(BoardFindings.class);
+    private final StoppedFindings stopped = mock(StoppedFindings.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
 
     private final BoardFeedbackDesk desk = new BoardFeedbackDesk(
@@ -96,8 +85,8 @@ class BoardFeedbackDeskTest {
             waiting,
             records,
             store,
-            new BoardFeedbackRead(sealed, modes, stopped, new ObjectMapper()),
-            checks,
+            new BoardFeedbackRead(findings, stopped, new ObjectMapper()),
+            findings,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -121,18 +110,16 @@ class BoardFeedbackDeskTest {
         });
         doAnswer(call -> open.remove(call.<UUID>getArgument(1))).when(records).withheld(eq(WS), any(), any());
         doAnswer(call -> open.remove(call.<UUID>getArgument(1))).when(records).delivered(eq(WS), any());
-        when(sealed.previousForBoard(eq(WS), eq(BOARD), any())).thenReturn(Optional.empty());
-        when(modes.effectivePlaces(eq(WS), any()))
-                .thenReturn(Map.of(PRACTICE, FeedbackPlaces.of(FeedbackMode.AUTOMATIC)));
-        when(stopped.ofReview(eq(WS), any())).thenReturn(Set.of());
-        reviewed(review, 9, row);
+        when(findings.previous(eq(WS), eq(ITEM), any())).thenReturn(Optional.empty());
+        when(findings.hold(eq(WS), any())).thenReturn(true);
+        reviewed(review, 9, found);
     }
 
-    private void reviewed(UUID one, long requester, SealedBoardCheck check) {
+    private void reviewed(UUID one, long requester, Found said) {
         when(requesters.requesterOf(WS, one))
                 .thenReturn(Optional.of(new BoardReviewRequesters.Requester(requester, true)));
         when(reviews.hold(WS, one)).thenReturn(Optional.of(new ApprovedBoardReviews.BoardReview(requester, BOARD)));
-        when(sealed.forBoard(WS, BOARD, one)).thenReturn(List.of(check));
+        when(findings.ofReview(WS, ITEM, one)).thenReturn(List.of(said));
     }
 
     private Waiting read() {
@@ -145,7 +132,7 @@ class BoardFeedbackDeskTest {
                 read.review(),
                 read.seen(),
                 body,
-                List.of(row.check().id().toString()));
+                List.of(found.versionId().toString()));
     }
 
     @Test
@@ -158,30 +145,29 @@ class BoardFeedbackDeskTest {
         verify(store).write(post.capture());
         assertThat(post.getValue().body()).isEqualTo("Add a route");
         assertThat(post.getValue().boardId()).isEqualTo(BOARD);
-        assertThat(post.getValue().checks()).containsExactly(row.check().id());
+        assertThat(post.getValue().findings()).containsExactly(found.versionId());
 
         assertThat(desk.write(WS, ITEM, words)).isEqualTo(Answer.NOT_WAITING);
         assertThat(desk.waiting(WS, ITEM)).isNull();
         verifyNoMoreInteractions(store);
     }
 
-    /** The text can hold words of a check that is gone, so it is not stored. */
+    /** The text can hold words of a Finding that is gone, so it is not stored. */
     @Test
     void shouldAskToReadAgainWhenTheBoardReadsDifferently() {
         var words = words(read(), "Add a route");
-        var other = check(PRACTICE, CheckOutcome.NOT_MET, "Another check", row.versionId(), NOW);
-        when(sealed.forBoard(WS, BOARD, review)).thenReturn(List.of(row, other));
+        var other = problem("Another Finding", found.boardVersion());
+        when(findings.ofReview(WS, ITEM, review)).thenReturn(List.of(found, other));
 
         assertThat(desk.write(WS, ITEM, words)).isEqualTo(Answer.CHANGED);
         verifyNoInteractions(records, store);
         assertThat(desk.write(WS, ITEM, words(read(), "Add a route"))).isEqualTo(Answer.DONE);
     }
 
-    /** A mark that commits after the read of the board is seen by the hold. */
+    /** A correction that commits after the read of the board is seen by the hold. */
     @Test
-    void shouldNotStoreWordsThatRestOnACheckMarkedIncorrect() {
-        when(checks.holdForBoard(WS, Set.of(row.versionId()), Set.of(row.check().id()), Set.of()))
-                .thenReturn(Map.of(row.check().id(), new Checks.Held.MarkedIncorrect()));
+    void shouldNotStoreWordsThatRestOnACorrectedFinding() {
+        when(findings.hold(WS, Set.of(found.versionId()))).thenReturn(false);
         assertThat(desk.write(WS, ITEM, words(read(), "Add a route"))).isEqualTo(Answer.CHANGED);
         verifyNoInteractions(records, store);
     }
@@ -205,7 +191,7 @@ class BoardFeedbackDeskTest {
     @Test
     void shouldGiveTheReviewsOfABoardOneAfterTheOther() {
         var newer = UUID.randomUUID();
-        reviewed(newer, 10, check(PRACTICE, CheckOutcome.MET, "The route has a fallback", row.versionId(), NOW));
+        reviewed(newer, 10, strength("The route has a fallback", found.boardVersion()));
         when(requesters.ofBoard(WS, ITEM)).thenReturn(List.of(newer, review));
         open.add(newer);
 
@@ -245,13 +231,28 @@ class BoardFeedbackDeskTest {
         verifyNoInteractions(records);
     }
 
-    @ParameterizedTest
-    @CsvSource({"ON_REQUEST, false", "AUTOMATIC, true"})
-    void shouldNotShowAPracticeThatIsNotShownOnTheWork(FeedbackMode mode, boolean isStopped) {
-        when(modes.effectivePlaces(eq(WS), any())).thenReturn(Map.of(PRACTICE, FeedbackPlaces.of(mode)));
-        when(stopped.ofReview(WS, review)).thenReturn(isStopped ? Set.of(PRACTICE) : Set.of());
+    /** Each statement was withdrawn, or the review answered its questions without a Finding. */
+    @Test
+    void shouldSayNothingWhenTheReviewHasNoFinding() {
+        when(findings.ofReview(WS, ITEM, review)).thenReturn(List.of());
         assertThat(desk.waiting(WS, ITEM)).isNull();
-        verify(records).withheld(WS, review, BoardSilence.NOT_ENABLED);
+        verify(records).withheld(WS, review, BoardSilence.NOTHING_TO_SAY);
+    }
+
+    /** The Workflow was turned off while the session wrote, and another Workflow still has something to say. */
+    @Test
+    void shouldTellNothingOfAWorkflowThatIsOff() {
+        var other = problem("The form has no owner", UUID.randomUUID());
+        when(findings.ofReview(WS, ITEM, review)).thenReturn(List.of(found, other));
+        var words = words(read(), "Add a route");
+        when(stopped.among(eq(WS), any())).thenReturn(Set.of(found.versionId()));
+        assertThat(desk.write(WS, ITEM, words)).isEqualTo(Answer.CHANGED);
+        assertThat(read().packet()).contains(other.statement()).doesNotContain(found.statement());
+
+        when(stopped.among(eq(WS), any())).thenReturn(Set.of(found.versionId(), other.versionId()));
+        assertThat(desk.waiting(WS, ITEM)).isNull();
+        verify(records).withheld(WS, review, BoardSilence.WORKFLOW_OFF);
+        verifyNoInteractions(store);
     }
 
     @Test

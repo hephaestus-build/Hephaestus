@@ -23,9 +23,9 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
         TEXT words
         BIGINT workspace_id FK
-        BIGINT competency_id FK
-        TEXT competency_chosen_as
-        VARCHAR(16) competency_kind FK "NOT NULL"
+        BIGINT outcome_id FK
+        TEXT outcome_chosen_as
+        VARCHAR(32) outcome_kind FK "NOT NULL"
         TEXT started_by "NOT NULL"
         TEXT state "NOT NULL"
         BIGINT revision "NOT NULL"

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
@@ -14,21 +15,26 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.runs.adapter.SuppressedPeople;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -53,6 +59,7 @@ public class ProductItemQuery {
     private final ItemReaders readers;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewWriters writers;
+    private final SuppressedPeople suppressed;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.items(workspaceId, Set.of(itemId)).stream()
@@ -85,6 +92,23 @@ public class ProductItemQuery {
                     if (row.parentId() != null) parents.put(row.id(), row.parentId());
                 });
         return refs;
+    }
+
+    /**
+     * Those of {@code itemIds} that Hephaestus may use in a conversation now: nobody whose work one is, or who wrote a
+     * part of its change, keeps it from AI. What a stored answer says about the work follows the same choice.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> readableByAi(long workspaceId, Collection<Long> itemIds) {
+        var readable = new HashSet<Long>();
+        findAll(workspaceId, itemIds).forEach((id, item) -> {
+            var access = stored.permissions(item).orElse(null);
+            if (access != null
+                    && access.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    && access.partlyWithheld(Set.of(item), SourceReadAudience.PROCESSING)
+                            .isEmpty()) readable.add(id);
+        });
+        return readable;
     }
 
     static ItemRef ref(long workspaceId, WorkItems.Stored row) {
@@ -141,8 +165,12 @@ public class ProductItemQuery {
         return stored.reader(pinned.item()).flatMap(read -> read.hold(pinned, eventId));
     }
 
+    public boolean suppressed(List<PersonCopyIdentity> identities) {
+        return suppressed.isSuppressed(identities);
+    }
+
     /** {@link ReviewWriters#refusing}, for the source of the item. */
-    Set<Long> refusingWriters(ItemSnapshot pinned) {
+    public Set<Long> refusingWriters(ItemSnapshot pinned) {
         return writers.refusing(source(pinned.item()), pinned);
     }
 
@@ -219,26 +247,19 @@ public class ProductItemQuery {
     }
 
     private Optional<ItemRef> stored(long workspaceId, URI link, @Nullable String sourceKey) {
-        // Each connection that reads the address, in the order of their ids.
+        // Each connection that has the work, in the order of their ids.
         var found = new ArrayList<ItemRef>();
-        var active = readers.active(workspaceId);
-        for (long connection : active.keySet().stream().sorted().toList()) {
-            if (!named(connection, sourceKey) || !readsWork(Objects.requireNonNull(active.get(connection)))) continue;
-            try {
-                var reader = readers.bind(workspaceId, connection, 0, ItemReaders.Purpose.WORK);
-                var match = reader.match(link).orElse(null);
-                if (match == null) continue;
-                var address = match.address();
-                var kind = new ItemKind(address.kind());
-                if (!kind.isRepositoryWork()) continue;
-                long id = Long.parseLong(address.item());
-                if (!found.isEmpty()
-                        && (id != found.getFirst().itemId()
-                                || !kind.equals(found.getFirst().kind()))) return Optional.empty();
-                found.add(new ItemRef(workspaceId, id, kind, connection));
-            } catch (SecurityException unavailable) {
-                // A revoked connection contributes no address.
-            }
+        for (var match : new TreeMap<>(readers.matches(workspaceId, link)).entrySet()) {
+            long connection = match.getKey();
+            if (!named(connection, sourceKey)) continue;
+            var address = match.getValue();
+            var kind = new ItemKind(address.kind());
+            if (!kind.isRepositoryWork()) continue;
+            long id = Long.parseLong(address.item());
+            if (!found.isEmpty()
+                    && (id != found.getFirst().itemId()
+                            || !kind.equals(found.getFirst().kind()))) return Optional.empty();
+            found.add(new ItemRef(workspaceId, id, kind, connection));
         }
         for (var item : found) {
             try {

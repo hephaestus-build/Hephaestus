@@ -213,45 +213,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowOnlyTheReadersCheckDuringAndAfterTheReviewUntilOff() {
-        var check = data.check(scenario, CheckOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
-        var other = data.member(scenario.workspace().getId());
-        fixtureRows.update("""
-            INSERT INTO review_check SELECT (jsonb_populate_record(r,
-                jsonb_build_object('id',gen_random_uuid(),'about_account_id',?::bigint))).*
-            FROM review_check r WHERE id=?
-            """, other.getId(), check.getId());
-        var path = "/evaluation/traces/items/" + scenario.item().getId() + "/mine?reviewId=" + check.getReviewId();
-        get(path)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.checks.length()")
-                .isEqualTo(1)
-                .jsonPath("$.checks[0].id")
-                .isEqualTo(check.getId().toString());
-        fixtureRows.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", check.getReviewId());
-        get(path)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.checks.length()")
-                .isEqualTo(1)
-                .jsonPath("$.checks[0].id")
-                .isEqualTo(check.getId().toString());
-        fixtureRows.update(
-                "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
-                scenario.practice().getId());
-        get(path).expectStatus().isNotFound();
-        get("/my-reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(0);
-    }
-
-    @Test
     void shouldPageTheSamePersonsWorkInOnlyTheRequestedWorkspace() {
         var other = data.inAnotherWorkspace(scenario);
         fixtureRows.update(
@@ -429,28 +390,23 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 ReviewStatus.RUNNING);
         UUID review = check.getReviewId();
         UUID run = UUID.randomUUID();
-        UUID target = UUID.randomUUID();
+        UUID ended = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
             fixtureRows.update("""
-                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,last_position)
-                VALUES (?,?,?,'{}','[]',now(),0)
-                """, workspace, review, run);
-            fixtureRows.update("""
-                INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
-                    person_account_id,role,closed_at,check_id)
-                SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
-                FROM review_check WHERE workspace_id=? AND id=?
-                """, target, run, author.getId(), workspace, check.getId());
+                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,
+                    ended_at,last_position)
+                VALUES (?,?,?,'{"workflow":"clear-words"}','[]',now(),NULL,0),
+                       (?,?,?,'{"workflow":"clear-words"}','[]',now(),now(),0)
+                """, workspace, review, run, workspace, review, ended);
         });
         String stop = "/my-reviews/" + review + "/runs/" + run + "/stop";
-        String again = "/my-reviews/" + review + "/runs/" + run + "/targets/" + target + "/again";
+        String again = "/my-reviews/" + review + "/runs/" + ended + "/again";
         String unknown = "/my-reviews/" + UUID.randomUUID() + "/runs/" + UUID.randomUUID();
         // The owner of the workspace has the rights of an admin.
         for (var other : List.of(data.member(workspace), scenario.account())) {
             assertThat(refusal(other, stop)).isEqualTo(refusal(other, unknown + "/stop"));
-            assertThat(refusal(other, again))
-                    .isEqualTo(refusal(other, unknown + "/targets/" + UUID.randomUUID() + "/again"));
+            assertThat(refusal(other, again)).isEqualTo(refusal(other, unknown + "/again"));
         }
         assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .satisfies(kept -> assertThat(kept.getStatus()).isEqualTo(ReviewStatus.RUNNING))
@@ -459,6 +415,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                         "SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isEqualTo(1);
 
+        // A run that still goes cannot be repeated.
+        assertThat(refusal(author, "/my-reviews/" + review + "/runs/" + run + "/again"))
+                .isEqualTo(refusal(author, unknown + "/again"));
         // The author passes the check of the run. The seeded document is not stored at a tool, so the request can end
         // later.
         assertThat(post(author, again).expectBody(String.class).returnResult().getResponseBody())
@@ -605,12 +564,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.content[0].reviewId")
                 .isEqualTo(review.getId().toString());
-        get(path)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.checks[0].id")
-                .isEqualTo(check.getId().toString());
+        get(path).expectStatus().isOk().expectBody(Void.class);
 
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -59,10 +59,10 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(
-                        entry.problem(), List.of(entry.person()), true, false, false, null, List.of("nightly"))));
+                List.of(PlanUpdates.said(entry.problem(), List.of("nightly"), Told.onWork(entry.person()))));
         assertThat(sends.send(
                         ws,
                         item,

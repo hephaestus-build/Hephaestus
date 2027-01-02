@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -11,8 +10,6 @@ public interface WorkspaceQueries {
     Optional<ReviewWorkspace> findById(long workspaceId);
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);
-
-    long countActiveTeamWorkspaces(List<Long> workspaceIds);
 
     @Nullable
     IdentityProviderType scmProviderType(long workspaceId);

@@ -354,7 +354,7 @@ The reason of the first update of 2026-11-27 still holds.
 
 - `MentorReviewIntakeIntegrationTest`: an author who turned off comments on the work still gets a review request.
 - `ReviewToDeliveryContractIntegrationTest`: the seal pins such an author's review to `MENTOR`.
-- `FeedbackGateIntegrationTest`: with the setting off, the gate withholds the copy on the work as `DELIVERY_OFF` and admits the private pieces.
+- `FeedbackGateIntegrationTest`: with the setting off, the gate refuses the comment on the work.
 
 ## Amendment of 2026-12-14: the mentor is the only producer
 

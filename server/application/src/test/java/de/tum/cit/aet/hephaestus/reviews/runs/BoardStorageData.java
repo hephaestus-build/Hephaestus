@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.evidence.admission.CitationVerification
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -233,6 +234,15 @@ public class BoardStorageData {
                 .param("ws", check.getWorkspaceId())
                 .param("review", check.getReviewId())
                 .update();
+        BoardAnswerRows.store(
+                jdbc,
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                item,
+                version.toString(),
+                ELEMENT,
+                marker,
+                recordedAt);
         return check;
     }
 

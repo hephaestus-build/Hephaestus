@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
@@ -24,7 +23,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class RunSummaries {
     private final ReviewRequestTransactions transactions;
-    private final ReviewTargetRepository targets;
+    private final RunReaders readers;
     private final RunHistoryRepository history;
     private final StandingWorkspaceAccess access;
     private final McpWorkspaceDirectory memberships;
@@ -47,7 +46,7 @@ public class RunSummaries {
             var id = review.getId();
             var rows = history.page(workspace, account, id, 100, 0, new UUID[0]);
             if (rows.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
-            return new Summary(outcomes(workspace, id, null), rows);
+            return new Summary(outcomes(workspace, id), rows);
         });
     }
 
@@ -56,30 +55,22 @@ public class RunSummaries {
         return work.readable(review.getWorkspaceId(), asked, account).containsAll(asked);
     }
 
-    /** The owner trace supplies only the practices and results visible to this reader. A shared run stays closed. */
-    public Summary ownSummary(Review review, long account, Set<Long> named, Set<UUID> visibleResults) {
+    /** @param involved whether the review is about the work of this person. Runs that read about others stay closed. */
+    public Summary ownSummary(Review review, long account, boolean involved) {
         long ws = review.getWorkspaceId();
-        if (review.getAudience() != ReviewAudience.PERSONAL || named.isEmpty() || !access.isMember(ws, account))
+        if (review.getAudience() != ReviewAudience.PERSONAL || !involved || !access.isMember(ws, account))
             return new Summary(List.of(), List.of());
         return transactions.readOfWorkspace(ws, () -> {
+            if (!readers.isAlone(review, account) || !reads(review, account)) return new Summary(List.of(), List.of());
             var id = review.getId();
-            var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
-            if (selected.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
-            var owned = RunReaders.ownedRuns(selected, account, named);
-            var outcomes = outcomes(ws, id, account).stream()
-                    .filter(row -> named.contains(row.practiceId()))
-                    .filter(row -> row.checkId() == null || visibleResults.contains(row.checkId()))
-                    .toList();
-            var rows = history.page(ws, account, id, Integer.MAX_VALUE, 0, owned.toArray(UUID[]::new)).stream()
-                    .filter(row -> owned.contains(row.run()))
-                    .toList();
-            return new Summary(outcomes, rows);
+            var own = history.ofReview(ws, id).toArray(UUID[]::new);
+            return new Summary(List.of(), history.page(ws, account, id, Integer.MAX_VALUE, 0, own));
         });
     }
 
-    /** Each check with the name that its practice version had. */
-    private List<RunOutcomeDTO> outcomes(long workspace, UUID review, @Nullable Long person) {
-        var rows = history.outcomes(workspace, review, person);
+    /** What each practice of a trial closed with, with the name that its version had. */
+    private List<RunOutcomeDTO> outcomes(long workspace, UUID review) {
+        var rows = history.outcomes(workspace, review);
         var versions = practices.versions(
                 workspace,
                 rows.stream()

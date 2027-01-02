@@ -19,11 +19,11 @@ public final class ProfileChanges {
             @Schema(description = "The goal in your own words") @Storable @Nullable
             String words,
 
-            @Schema(description = "The key of a competency in use of this workspace")
+            @Schema(description = "The key of a competency or learning outcome in use of this workspace")
             @Size(max = 64)
             @Storable
             @Nullable
-            String competency) {}
+            String outcome) {}
 
     public record AddOwnNoteDTO(@NonNull @NotBlank @Storable String text) {}
 
@@ -40,11 +40,11 @@ public final class ProfileChanges {
             @Nullable
             String words,
 
-            @Schema(description = "The key of the competency. Without this field it stays. An empty text removes it")
+            @Schema(description = "The key of the outcome. Without this field it stays. An empty text removes it")
             @Size(max = 64)
             @Storable
             @Nullable
-            String competency) {}
+            String outcome) {}
 
     public record SaveFeedbackPreferenceDTO(
             @Storable @Nullable String onKind,

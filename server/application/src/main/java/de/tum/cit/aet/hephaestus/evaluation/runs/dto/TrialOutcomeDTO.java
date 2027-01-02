@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.dto;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -19,4 +20,6 @@ public record TrialOutcomeDTO(
                         "What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show."
                                 + " Absent when it knows of nothing that it left out.")
         @Nullable
-        String notRead) {}
+        String notRead,
+
+        @Nullable DetailWithheldReason detailWithheldReason) {}

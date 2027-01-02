@@ -83,17 +83,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdminController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.NotificationPublicationConfiguration",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.platform.jobs.PublicationRedeliveryJob", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.platform.jobs.PublicationConfiguration", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.AccountSecurityEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailUnsubscribeController",
+                    "de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailUnsubscribeController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRateLimiter",

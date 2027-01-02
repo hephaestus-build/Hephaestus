@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.audit.spi;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.util.List;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Only the fields for the audit log cross this boundary. Never pass a request, a credential or report text. */
@@ -44,31 +41,6 @@ public sealed interface AdminAction {
     record OrganizationBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd) implements AdminAction {}
 
     record NewWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) implements AdminAction {}
-
-    /** Only the minimum that the release met may appear here. No participant count or identifier. */
-    record DatasetReleased(long actor, long workspaceId, UUID disclosureId, int schemaVersion, int minimumParticipants)
-            implements AdminAction {}
-
-    record RemovalRecorded(
-            long actor,
-            long workspaceId,
-            UUID disclosureId,
-            @Nullable String closure) implements AdminAction {
-        public RemovalRecorded {
-            if (closure != null && !closure.equals("DESTROYED") && !closure.equals("ANONYMIZED")) {
-                throw new IllegalArgumentException("Unknown closure");
-            }
-        }
-    }
-    /** UTC days, the last one included. No first day means every day through the last. */
-    record Days(@Nullable LocalDate firstDay, LocalDate lastDay) {}
-
-    record ReservedDaysChanged(
-            long actor, long workspaceId, @Nullable Days before, List<Days> after) implements AdminAction {
-        public ReservedDaysChanged {
-            after = List.copyOf(after);
-        }
-    }
 
     record MentoringChanged(long actor, boolean enabled) implements AdminAction {}
 

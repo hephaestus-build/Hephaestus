@@ -25,10 +25,10 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNameAsSingleKeysOnlyPrimaryKeysAndCollectionKeysOfWorkspaceOwnedParents() {
-        assertThat(scopedTables.isSingleKeyColumn("feedback", "id", false)).isTrue();
-        assertThat(scopedTables.isSingleKeyColumn("feedback", "id", true)).isTrue();
-        // No collection maps feedback by its review, so a derived findByReviewId must bind the workspace.
-        assertThat(scopedTables.isSingleKeyColumn("feedback", "review_id", false))
+        assertThat(scopedTables.isSingleKeyColumn("review_check", "id", false)).isTrue();
+        assertThat(scopedTables.isSingleKeyColumn("review_check", "id", true)).isTrue();
+        // No collection maps a check by its review, so a derived findByReviewId must bind the workspace.
+        assertThat(scopedTables.isSingleKeyColumn("review_check", "review_id", false))
                 .isFalse();
         // User is global: its mappedBy collections span every workspace, so their keys are not keys here.
         assertThat(scopedTables.isSingleKeyColumn("issue", "author_id", false)).isFalse();

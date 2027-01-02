@@ -47,17 +47,4 @@ class CheckFactsQueryIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(named.getId(), unnamed.getId());
         assertThat(query.facts(own.workspace().getId(), List.of())).isEmpty();
     }
-
-    @Test
-    void shouldLetStaffReadOnlyOperationalResultsOfTheWorkspaceWithoutATeam() {
-        var own = data.scenario();
-        var personal = data.check(own, CheckOutcome.NOT_MET, Instant.now());
-        var operational = data.operationalCheck(data.onOtherWork(own), CheckOutcome.NOT_MET, Instant.now());
-        var foreign = data.operationalCheck(data.scenario(), CheckOutcome.NOT_MET, Instant.now());
-
-        assertThat(query.readableByStaff(
-                        own.workspace().getId(), List.of(personal.getId(), operational.getId(), foreign.getId())))
-                .containsExactly(operational.getId());
-        assertThat(query.readableByStaff(own.workspace().getId(), List.of())).isEmpty();
-    }
 }

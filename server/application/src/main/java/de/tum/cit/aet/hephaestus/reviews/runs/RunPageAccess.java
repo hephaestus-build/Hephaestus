@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +22,6 @@ class RunPageAccess {
     private final RunReaders readers;
     private final ReviewRequestTransactions transactions;
     private final ReviewRunRepository runs;
-    private final ReviewTargetRepository targets;
     private final ReviewRepository reviews;
     private final ReviewTermination termination;
     private final RuntimePackages packages;
@@ -78,11 +78,9 @@ class RunPageAccess {
     }
 
     private boolean ownsReview(RunHistory.Reader reader, Review review) {
-        var all = targets.findByWorkspaceIdAndReviewIdOrderById(reader.workspace(), review.getId());
         return reader.ownReview() != null
-                && !all.isEmpty()
-                && all.stream().allMatch(target -> Objects.equals(target.getPerson(), reader.account()))
-                && all.stream().anyMatch(target -> "AUTHOR".equals(target.getRole()));
+                && readers.isAlone(review, reader.account())
+                && runs.isAuthor(reader.workspace(), review.getId(), reader.account());
     }
 
     void stop(RunHistory.Reader reader, UUID run) {
@@ -95,18 +93,19 @@ class RunPageAccess {
         });
     }
 
-    ReviewRequestOutcomeDTO again(RunHistory.Reader reader, UUID run, UUID target) {
+    /** Asks the Workflow of an ended run again. The run is the key of the request, so a second click starts nothing. */
+    ReviewRequestOutcomeDTO again(RunHistory.Reader reader, UUID run) {
         long ws = reader.workspace();
-        var selected = transactions.writeOfWorkspace(ws, () -> {
+        var ended = transactions.writeOfWorkspace(ws, () -> {
             var review = readers.require(reader, run);
-            return targets.findByWorkspaceIdAndReviewIdOrderById(ws, review.getId()).stream()
-                    .filter(t -> t.getId().equals(target)
-                            && t.getRunId().equals(run)
-                            && t.getClosedAt() != null
-                            && Objects.equals(t.getPerson(), reader.account()))
-                    .findFirst()
+            var workflow = runs.findByWorkspaceIdAndRunId(ws, run)
+                    .filter(row -> row.getEndedAt() != null && review.getKind() == ReviewKind.ITEM)
+                    .map(row -> row.getVersion().path("workflow").asString(""))
                     .orElseThrow(RunPageAccess::missing);
+            return new Ended(review.getItemId(), workflow);
         });
-        return requests.again(ws, selected.getItemId(), reader.account(), selected.getPracticeId(), target);
+        return requests.again(ws, ended.item(), reader.account(), ended.workflow(), run);
     }
+
+    private record Ended(long item, String workflow) {}
 }

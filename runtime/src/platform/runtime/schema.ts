@@ -11,12 +11,12 @@ import {
 } from "#src/reviews/workflows/contract/items.ts";
 import type { Answer, Query, Quote, Read, Reason } from "#src/reviews/workflows/contract/review.ts";
 import {
-	byline,
-	type Byline,
 	readSchemas,
 	readResults,
 	type ReadName,
 	type ReadResult,
+	partFacts,
+	type PartFacts,
 } from "#src/reviews/workflows/contract/work.ts";
 
 export const id = z
@@ -269,8 +269,6 @@ const findingKind = z.enum(["POSITIVE", "NEGATIVE"]);
 export const questions = z.strictObject({
 	reads: z.array(source).max(32),
 	criteria: z.tuple([assigned], assigned).refine(unique),
-	/** The names under which the tools read each type of part. They go when the tools use the types themselves. */
-	names: z.partialRecord(partType, scope),
 	earlier: z.array(
 		z.strictObject({
 			id,
@@ -488,14 +486,23 @@ const receipt = z.strictObject({
 	matches: natural,
 });
 const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
-const validByline = compile(byline);
+const validFacts = compile(partFacts);
+const fact = <K extends keyof PartFacts>(wanted: K) =>
+	z.custom<NonNullable<PartFacts[K]>>((raw) => validFacts.check({ [wanted]: raw })).optional();
 const page = span.extend({
 	id,
 	path: z.string().max(4096),
 	text: z.string(),
 	plain: z.string(),
 	receipt: id,
-	byline: z.custom<Byline>((raw) => validByline.check(raw)).optional(),
+	partType: z.string().min(1).max(64),
+	partKey: z.string().min(1).max(1024),
+	version: z.string().min(1).max(1024),
+	fields: fact("fields"),
+	writer: fact("writer"),
+	parent: fact("parent"),
+	about: fact("about"),
+	aboutNow: fact("aboutNow"),
 });
 export const read = z
 	.strictObject({
@@ -539,8 +546,9 @@ function validResult({ receipt: record, result, pages }: Read & { result: ReadRe
 		return (
 			q.op === "open" &&
 			result.item === q.item &&
-			result.part === q.part &&
-			result.member === q.member &&
+			result.partType === q.partType &&
+			result.partKey === q.partKey &&
+			result.field === q.field &&
 			(q.version === undefined || result.version === q.version)
 		);
 	}
@@ -558,7 +566,7 @@ export const subjects = z.array(
 		partType: subjectType.optional(),
 		partKey: partKey.optional(),
 		version: id,
-		byline: z.custom<Byline>((raw) => validByline.check(raw)).optional(),
+		writer: fact("writer"),
 		pages: z.array(page),
 	}),
 );
@@ -835,11 +843,15 @@ function proven(
 		c.search.matches === 0 &&
 		(q.op === "search" || q.op === "follow") &&
 		q.item === c.search.pin.work &&
-		q.member === undefined &&
+		q.partKey === undefined &&
 		q.cursor === undefined &&
+		// A follow proves an absence only when it starts at the item.
 		(q.op === "search"
-			? q.part === c.scope && q.text === c.expected
-			: q.incoming !== true && q.relation === c.scope && q.relation === c.expected) &&
+			? q.partType === c.scope && q.text === c.expected
+			: q.partType === undefined &&
+				q.incoming !== true &&
+				q.relation === c.scope &&
+				q.relation === c.expected) &&
 		reads.some((r) => r.receipt.status === "complete" && equal(c.search, complete.parse(r.receipt)))
 	);
 }

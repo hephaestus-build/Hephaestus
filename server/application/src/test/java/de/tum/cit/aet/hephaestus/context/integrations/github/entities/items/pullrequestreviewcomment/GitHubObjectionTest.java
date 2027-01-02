@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -74,7 +75,7 @@ class GitHubObjectionTest {
                 .thenReturn(List.of(parent, reply));
         var state = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "review:9", "open"));
         when(integration.current(client, "4", Optional.of("7"))).thenReturn(state);
-        var finding = new EventRouter.Finding("check", "finding", new ProviderVersion("previous"));
+        var finding = new EventRouter.Finding("finding", new ProviderVersion("previous"));
         when(routing.facts(any(), eq(owner), eq(state)))
                 .thenReturn(new EventRouter.Facts(
                         true,
@@ -89,12 +90,9 @@ class GitHubObjectionTest {
                         Set.of()));
         var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
         var discussion = mock(GitHubDiscussion.class);
-        var pin = new ItemParts.Address(
-                ItemKind.GITHUB_PULL_REQUEST,
-                "4",
-                "discussion",
-                Optional.of("review:9"),
-                Optional.of("comment-version"));
+        var pin = ItemParts.Address.item(ItemKind.GITHUB_PULL_REQUEST, "4")
+                .part(PartType.COMMENT, "review:9")
+                .at("comment-version");
         when(discussion.pin(eq(client), any(), eq(conversation), eq(reply))).thenReturn(Optional.of(pin));
         var deliveries = new GitHubDeliveries(subjects, discussion, integration, routing, clients, transactions);
         var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -10,6 +9,6 @@ import org.jspecify.annotations.Nullable;
  * @param messageId the accepted {@code Message-ID}, only for {@code SENT}; search for it in the relay's log
  */
 public record EmailTestResponseDTO(
-        @NonNull Outcome outcome,
+        @NonNull EmailOutcome outcome,
         @Nullable String to,
         @Nullable String messageId) {}

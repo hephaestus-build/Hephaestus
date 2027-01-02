@@ -111,11 +111,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
             "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
-            // Copies carry the tenant independently.
-            "Feedback", // direct workspace_id scalar
-            "CommentPlacement",
-            "FeedbackCopy", // direct workspace_id scalar
-            "FeedbackCopyLocation", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore
             // auto-classified scoped by WorkspaceScopedTables (absent from GLOBAL_TABLES). Listed here
             // so a future refactor that drops the column trips slackEntitiesCarryDirectWorkspaceId().
@@ -156,7 +151,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global
-            "CatalogEntry",
             "FxRate", // ECB daily reference rate for display-only conversion; a world fact, not tenant data
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.

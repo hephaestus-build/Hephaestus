@@ -10,6 +10,7 @@ import java.util.UUID;
 /**
  * What the plan last learned about one problem of the item.
  *
+ * @param id the lasting id of its Finding
  * @param serious severity MAJOR or CRITICAL: a private telling never closes its entry on the work, and a person's
  *     quiet time does not delay it
  * @param where where it is, as the newest review saw it
@@ -17,25 +18,26 @@ import java.util.UUID;
  *     about it
  */
 public record Problem(
-        UUID id,
-        State state,
-        int version,
-        String revision,
-        boolean personal,
-        boolean serious,
-        List<Where> where,
-        List<String> names) {
+        UUID id, State state, int version, String revision, boolean serious, List<Where> where, List<String> names) {
     public enum State implements Lifecycle<State> {
         OPEN,
         /** Not seen at a later revision. */
         REPAIRED,
-        /** Not seen at the same revision. */
-        WITHDRAWN;
+        /** It was never right. */
+        WITHDRAWN,
+        /** The place that it is about changed or is gone, and no review judged it again. So nobody knows. */
+        LAPSED;
 
         private static final Map<State, Set<State>> LEGAL = Map.of(
-                OPEN, Set.of(REPAIRED, WITHDRAWN),
+                OPEN, Set.of(REPAIRED, WITHDRAWN, LAPSED),
                 REPAIRED, Set.of(OPEN, WITHDRAWN),
-                WITHDRAWN, Set.of());
+                WITHDRAWN, Set.of(OPEN),
+                LAPSED, Set.of(OPEN, REPAIRED, WITHDRAWN));
+
+        /** Whether what was said about it still needs words. What was right when it was told needs none. */
+        boolean owesWords() {
+            return this == OPEN || this == WITHDRAWN;
+        }
 
         @Override
         public boolean canTransitionTo(State next) {

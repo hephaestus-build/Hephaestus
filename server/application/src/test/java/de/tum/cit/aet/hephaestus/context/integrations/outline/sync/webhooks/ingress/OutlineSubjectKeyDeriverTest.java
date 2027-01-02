@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -128,8 +129,9 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
         assertThat(deriver.read(stored, "route").about()).containsExactly("document:d");
         Optional<ItemParts.Address> comment = kind == Observation.Kind.MESSAGE_REMOVED
                 ? Optional.empty()
-                : Optional.of(new ItemParts.Address(
-                        "outline.document", "72", "comments", Optional.of("c"), Optional.of("discussion")));
+                : Optional.of(ItemParts.Address.item("outline.document", "72")
+                        .part(PartType.COMMENT, "c")
+                        .at("discussion"));
         var delivery = new OutlineWebhookEvents.Delivery(
                 stored,
                 72,

@@ -44,8 +44,8 @@ public interface CheckCommunicationRepository extends Repository<ReviewCheck, UU
          AND EXISTS (
              SELECT 1 FROM (
                  SELECT a.resolution, a.usefulness, a.comment IS NOT NULL AS commented, a.admins_may_read
-                 FROM feedback_response a
-                 WHERE a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+                 FROM finding_response a
+                 WHERE a.workspace_id=f.workspace_id AND a.finding_id=f.id
                  ORDER BY a.created_at DESC, a.id::text DESC LIMIT 1
              ) answer
              WHERE answer.admins_may_read

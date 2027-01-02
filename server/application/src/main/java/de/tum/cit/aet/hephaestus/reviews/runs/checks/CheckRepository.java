@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.ProblemHistory;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
@@ -36,31 +37,16 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
             nativeQuery = true)
     List<ReviewCheck> ofAssignment(long workspaceId, UUID review, long practice, long item);
 
-    /**
-     * Candidates for the exact item's own trace. A request can have no checks, and a check about the reader
-     * can come from a review somebody else requested. The trace checks the selected review again.
-     */
+    /** Only a transaction of the workspace reads the people of its reviews. */
     @Query(value = """
         SELECT q.id FROM review q
-        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId
-          AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND\s""" + BoardAudience.REVIEW_Q + """
-            )
-            OR EXISTS (SELECT 1 FROM review_check r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
-              AND r.item_id=:itemId AND r.about_account_id=:account AND\s""" + BoardAudience.CHECK + """
-            ))
+        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
+          AND (q.origin='REQUEST' AND q.requested_by_id=:account
+            OR EXISTS (SELECT 1 FROM public.review_person p WHERE p.workspace_id=q.workspace_id AND p.review_id=q.id
+              AND p.account_id=:account))
         ORDER BY q.created_at DESC,q.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
-
-    @Query(value = """
-        SELECT r.* FROM review_check r
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.about_account_id=:account
-        AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
-        AND r.review_id=:reviewId
-        AND\s""" + BoardAudience.CHECK + """
-        ORDER BY r.recorded_at,r.id
-        """, nativeQuery = true)
-    List<ReviewCheck> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
 
     /** Select a whole operational review, including any check whose subject is absent or different. */
     @Query(value = """
@@ -112,10 +98,11 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
               c.recorded_at>:cutoff
               OR EXISTS (SELECT 1 FROM check_mark m WHERE m.workspace_id=c.workspace_id AND m.check_id=c.id
                   AND COALESCE(m.removed_at,m.created_at)>:cutoff)
-              OR EXISTS (SELECT 1 FROM finding f JOIN feedback_response a
-                  ON a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+              OR EXISTS (SELECT 1 FROM finding f JOIN finding_response a
+                  ON a.workspace_id=f.workspace_id AND a.finding_id=f.id
                   WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id AND a.created_at>:cutoff)))
-        """;
+          AND NOT (
+        """ + CriterionChecks.SAID_LATER + ")";
 
     @Query(
             value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND " + INACTIVE
@@ -193,14 +180,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
 
     List<ReviewCheck> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
-    /** Whom the review's Not met checks are about. A check can name nobody. */
-    @Query(value = """
-        SELECT r.about_account_id FROM review_check r
-        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.outcome = 'NOT_MET'
-          AND r.about_account_id IS NOT NULL
-        """, nativeQuery = true)
-    List<Long> findPeopleOfNotMet(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
     /** The item's checks that {@link #findForStaff} finds, newest first. */
     @Query(value = """
         SELECT r.* FROM review_check r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND\s""" + BoardAudience.STAFF_CHECK + """
@@ -276,33 +255,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
             @Param("from") Instant from,
             @Param("to") Instant to);
 
-    /** The checks of a board review whose feedback Hephaestus writes. */
-    @Query(value = """
-        SELECT r.* FROM review_check r
-          JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND r.item_id = :itemId AND r.review_id = :reviewId
-          AND r.about_account_id IS NULL AND v.audience = 'BOARD' AND v.feedback_approved AND v.kind = 'ITEM'
-        ORDER BY r.recorded_at, r.id
-        """, nativeQuery = true)
-    List<ReviewCheck> findOfBoardReview(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
-
-    /**
-     * The latest review of the board whose feedback Hephaestus writes and that recorded its first check before
-     * {@code reviewId} did. A review without such feedback in between is skipped.
-     */
-    @Query(value = """
-        SELECT v.id FROM review c
-          JOIN review v ON v.workspace_id = c.workspace_id AND v.item_id = c.item_id AND v.id <> c.id
-        WHERE c.workspace_id = :workspaceId AND c.item_id = :itemId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
-          AND v.audience = 'BOARD' AND v.feedback_approved AND v.kind = 'ITEM'
-          AND v.sealed_at < c.sealed_at
-        ORDER BY v.sealed_at DESC, v.id DESC
-        LIMIT 1
-        """, nativeQuery = true)
-    Optional<UUID> findPreviousBoardReview(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
-
     String MARKED_INCORRECT = "EXISTS (SELECT 1 FROM check_mark m WHERE m.workspace_id = r.workspace_id"
             + " AND m.check_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
 
@@ -349,16 +301,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
      * {@code r} itself was, if that was later. Null while nothing replaces it.
      */
     String REPLACED_AT = "LEAST(r.replaced_at, (SELECT min(GREATEST(r.recorded_at, n.recorded_at))" + REPLACERS + "))";
-
-    /** Writes when the review recorded its first check, once. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query(value = """
-        UPDATE review SET sealed_at = :at
-        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
-        """, nativeQuery = true)
-    int recordFirstSeal(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
 
     /** A check never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
     @Query(

@@ -116,7 +116,7 @@ public final class DefinitionTestFixtures {
                 name,
                 new ReviewOn(List.of(event), Map.of()),
                 null,
-                AboutRole.AUTHOR,
+                kind.common().equals("review") ? AboutRole.REVIEWER : AboutRole.AUTHOR,
                 new PracticeReads(List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,

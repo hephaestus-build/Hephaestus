@@ -31,6 +31,10 @@ class WorkflowHead {
     @Column(name = "draft_version_id")
     private @Nullable Long draftVersionId;
 
+    /** The version that an admin turned off. Reviews owns when it is on again. */
+    @Column(name = "off_version_id")
+    private @Nullable Long offVersionId;
+
     @Column(name = "active_blocked_reason", length = 32)
     private @Nullable String activeBlockedReason;
 
@@ -57,6 +61,7 @@ class WorkflowHead {
 
     void adopt(long id) {
         activeVersionId = id;
+        offVersionId = null;
         activeBlockedReason = null;
     }
 

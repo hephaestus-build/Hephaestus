@@ -3,7 +3,6 @@ import type { Readers } from "#src/mentoring/sessions/together/forms.ts";
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
 import type { Assigned, Correction, EarlierFinding, RunResult, Source } from "./checks.ts";
 import type { RunEvent } from "./graph.ts";
-import type { PartType } from "./items.ts";
 import type { QuestionEnd } from "./question.ts";
 import type {
 	Assignment,
@@ -20,12 +19,14 @@ import type {
 import type {
 	Comparison,
 	Delivery,
+	DueFeedback,
 	Envelope,
 	History,
 	PlaceNews,
 	Owner as Durable,
 	Profile,
 	ProfileChange,
+	RecurringFeedback,
 	SessionPage,
 	Subject,
 	SubjectNow,
@@ -54,8 +55,6 @@ type ReviewStart = Assignment & {
 export interface Questions {
 	reads: readonly Source[];
 	criteria: Some<Assigned>;
-	/** The names under which the tools read each type of part. */
-	names: Partial<Record<PartType, string>>;
 	earlier: readonly (EarlierFinding & { criteria: readonly string[] })[];
 	/** The answers of people that are in force about this item. */
 	corrections?: readonly Correction[];
@@ -260,6 +259,13 @@ export interface Java extends WorkCalls {
 			request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string };
 		},
 		{ found: boolean; text: string }
+	>;
+	// Feedback for the personal session's person about a question that several pieces of their work did not meet.
+	// Without `feedback` it names what is due now, or nothing. With it, Java keeps the text for the person's page once.
+	// `looked`: what the session had looked at when it wrote the text, as `say` names it. Without it, nobody can say.
+	recurring: Pair<
+		{ owner: Durable; feedback?: RecurringFeedback; looked?: readonly string[] },
+		{ due?: DueFeedback } | { saved: boolean; refused?: string }
 	>;
 	// The person's own rows. They go with the person to every workspace.
 	profile: Pair<

@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -897,6 +898,34 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 assertThatThrownBy(() -> local.readWorkspaceMessages(7L, "C1", null, "1.0", m -> false, 20))
                         .isInstanceOf(SlackSendException.class);
                 assertThat(pages).hasValue(2);
+            } finally {
+                local.close();
+            }
+        }
+    }
+
+    /** A part of the channels looks like all of them to the admin who chooses one. */
+    @Test
+    void shouldGiveNoChannelsWhenSlackFailsAfterTheFirstPage() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            var failing = new AtomicBoolean(true);
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    if (!bodyOf(request).contains("cursor=second"))
+                        return json(
+                                "{\"ok\":true,\"channels\":[{\"id\":\"C1\",\"name\":\"one\"}],\"response_metadata\":{\"next_cursor\":\"second\"}}");
+                    return failing.get()
+                            ? new MockResponse.Builder().code(500).build()
+                            : json("{\"ok\":true,\"channels\":[{\"id\":\"C2\",\"name\":\"two\"}]}");
+                }
+            });
+            api.start();
+            var local = localService(api);
+            try {
+                assertThatThrownBy(() -> local.listConversations(7L)).isInstanceOf(SlackSendException.class);
+                failing.set(false);
+                assertThat(local.listConversations(7L)).hasSize(2);
             } finally {
                 local.close();
             }

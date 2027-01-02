@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
 import de.tum.cit.aet.hephaestus.context.commands.action.LastAttempt;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -147,7 +146,7 @@ public class EmailAdminController {
                 ? contacts.verifiedPrimaryEmail(adminId).orElse(null)
                 : body.to().trim();
         if (to == null) {
-            return new EmailTestResponseDTO(Outcome.NO_RECIPIENT, null, null);
+            return new EmailTestResponseDTO(EmailOutcome.NO_RECIPIENT, null, null);
         }
         var event = new TestEmailNotice.TestEmail(
                 UUID.randomUUID(), to, adminId, clock.instant().plus(TEST_EXPIRY));

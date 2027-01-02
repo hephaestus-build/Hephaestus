@@ -9,9 +9,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFact
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeGroupFacts;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.StandingScale;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeStandingCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
@@ -84,11 +82,9 @@ public class PracticeStandingService {
     private final ReviewPracticeQueries practiceQueries;
     private final PracticeTrendService practiceTrendService;
     private final Clock clock;
-    private final CheckFeedback feedback;
 
-    /** @param access which quoted work the developer may open now, for the words of the delivered feedback */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public List<PracticeStandingDTO> getStandings(Long workspaceId, QuoteAccess access) {
+    public List<PracticeStandingDTO> getStandings(Long workspaceId) {
         return currentDeveloperLookup
                 .currentDeveloperId()
                 .map(developerId -> visibilityPolicy
@@ -98,8 +94,7 @@ public class PracticeStandingService {
                                         workspaceId,
                                         List.of(clock.instant()),
                                         history(workspaceId, developerId, practiceTrendService.horizon()),
-                                        SourceReadAudience.HUMAN_RECORDED_STANDING,
-                                        access))
+                                        SourceReadAudience.HUMAN_RECORDED_STANDING))
                         .getFirst())
                 .orElse(StandingSnapshot.EMPTY)
                 .dtos();
@@ -135,8 +130,7 @@ public class PracticeStandingService {
     public List<StandingSnapshot> getStandingSnapshots(Long workspaceId, List<Instant> edges, History history) {
         return visibilityPolicy.asOneRead(
                 workspaceId,
-                () -> readStandingSnapshots(
-                        workspaceId, edges, history, SourceReadAudience.HUMAN_RECORDED_STANDING, null));
+                () -> readStandingSnapshots(workspaceId, edges, history, SourceReadAudience.HUMAN_RECORDED_STANDING));
     }
 
     /**
@@ -246,17 +240,11 @@ public class PracticeStandingService {
                                 developerId,
                                 practiceTrendService.horizon(),
                                 SourceUsePurpose.CONVERSATIONAL_MENTORING),
-                        SourceReadAudience.PROCESSING,
-                        null));
+                        SourceReadAudience.PROCESSING));
     }
 
-    /** @param access null for a read that shows no words of delivered feedback: it does not read them */
     private List<StandingSnapshot> readStandingSnapshots(
-            Long workspaceId,
-            List<Instant> edges,
-            History history,
-            SourceReadAudience audience,
-            @Nullable QuoteAccess access) {
+            Long workspaceId, List<Instant> edges, History history, SourceReadAudience audience) {
         // One instant for the evidence and the trend, so no check lies inside the read but before the trend.
         Instant since = practiceTrendService.horizon();
         Instant until = Collections.max(edges);
@@ -264,28 +252,12 @@ public class PracticeStandingService {
                 .filter(view -> !view.check().recordedAt().isBefore(since)
                         && !view.check().recordedAt().isAfter(until))
                 .toList();
-        Set<UUID> visible = history.permitted;
-        Map<UUID, String> deliveredGuidance = access == null
-                ? Map.of()
-                : feedback.guidance(
-                        workspaceId,
-                        currentDeveloperLookup.currentDeveloperIdElseThrow(),
-                        window.stream()
-                                .map(view -> view.check().id())
-                                .filter(visible::contains)
-                                .collect(Collectors.toSet()),
-                        access);
         Eligibility eligibility = eligibility(workspaceId);
 
         return edges.stream()
                 .map(edge -> {
                     StandingRows rows = StandingRows.at(window, history.details, edge);
-                    return snapshot(
-                            rows,
-                            readable(workspaceId, window, rows, edge, audience),
-                            eligibility,
-                            deliveredGuidance,
-                            since);
+                    return snapshot(rows, readable(workspaceId, window, rows, edge, audience), eligibility, since);
                 })
                 .toList();
     }
@@ -308,7 +280,7 @@ public class PracticeStandingService {
         StandingAccess readable = new StandingAccess(Set.of(), standingAccess(workspaceId, rows, now));
         Map<Long, StandingSnapshot> byDeveloper = new LinkedHashMap<>();
         for (Long developerId : developerIds) {
-            byDeveloper.put(developerId, snapshot(rows.of(developerId), readable, eligibility, Map.of(), since));
+            byDeveloper.put(developerId, snapshot(rows.of(developerId), readable, eligibility, since));
         }
         Map<String, List<PracticeFacts>> practicesByGroup = new LinkedHashMap<>();
         eligibility.practices().stream()
@@ -573,11 +545,7 @@ public class PracticeStandingService {
      * Every eligible practice, so absence of review stays distinct from review without a verdict.
      */
     private StandingSnapshot snapshot(
-            StandingRows rows,
-            StandingAccess readable,
-            Eligibility eligibility,
-            Map<UUID, String> deliveredGuidance,
-            Instant since) {
+            StandingRows rows, StandingAccess readable, Eligibility eligibility, Instant since) {
         // A check sealed in feedback mode Off or On request neither decides nor is quoted.
         Map<String, List<CheckView>> current =
                 byPractice(rows.current().stream().filter(CheckView::countsForGrowth), readable.standing());
@@ -619,7 +587,6 @@ public class PracticeStandingService {
                         trend.direction(),
                         TrendSupportDTO.from(trend.support()),
                         readable.quotable(),
-                        deliveredGuidance,
                         rows.details(),
                         StandingBasis.CURRENT_REVIEWS);
                 standings.add(new StandingSnapshot.PracticeStandingSnapshot(
@@ -668,7 +635,6 @@ public class PracticeStandingService {
             @Nullable TrendDirection direction,
             @Nullable TrendSupportDTO trendSupport,
             Set<UUID> quotable,
-            Map<UUID, String> deliveredGuidance,
             Details details,
             StandingBasis basis) {
         PracticeGroupFacts group = practice.group();
@@ -681,8 +647,8 @@ public class PracticeStandingService {
                 definition.guidance().whyItMatters(),
                 definition.guidance().whatGoodLooksLike(),
                 standing,
-                feedback(evidence.problems(), MAX_FEEDBACK_PER_PRACTICE, quotable, deliveredGuidance, details),
-                feedback(evidence.strengths(), MAX_STRENGTHS_PER_PRACTICE, quotable, deliveredGuidance, details),
+                feedback(evidence.problems(), MAX_FEEDBACK_PER_PRACTICE, quotable, details),
+                feedback(evidence.strengths(), MAX_STRENGTHS_PER_PRACTICE, quotable, details),
                 direction,
                 trendSupport,
                 false,
@@ -690,11 +656,7 @@ public class PracticeStandingService {
     }
 
     private List<PracticeStandingCheckDTO> feedback(
-            List<CheckView> practiceChecks,
-            int cap,
-            Set<UUID> quotable,
-            Map<UUID, String> deliveredGuidance,
-            Details details) {
+            List<CheckView> practiceChecks, int cap, Set<UUID> quotable, Details details) {
         return practiceChecks.stream()
                 .filter(view -> quotable.contains(view.check().id()))
                 .filter(CheckView::hasCurrentSources)
@@ -704,7 +666,7 @@ public class PracticeStandingService {
                         view.check().summary() == null
                                 ? ProviderText.write(view.item().reference(), ProviderText.Detail.SHORT)
                                 : view.check().summary(),
-                        deliveredGuidance.get(view.check().id()),
+                        null,
                         details.of(view).severity(),
                         view.check().outcome(),
                         view.item(),

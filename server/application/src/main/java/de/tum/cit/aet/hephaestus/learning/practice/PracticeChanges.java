@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogLock;
-import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeChangeRefusedException.Reason;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeConflictDTO;
@@ -210,33 +209,13 @@ public class PracticeChanges {
             List<Answered> versionsToPublish,
             boolean confirmNotTested,
             PracticePublication.Channel channel) {
-        return publish(ctx, versionsToPublish, channel, confirmNotTested, Map.of());
-    }
-
-    /** The release has already been published in the catalog. Record the workspace answer in the same transaction
-     * as its first use. A mixed check has no trial and the admin must confirm it in the preview. */
-    @Transactional
-    public List<Practice> acceptCatalog(
-            WorkspaceContext ctx, Map<Answered, TestState> selection, PracticePublication.Channel channel) {
-        var changed = selection.keySet().stream()
-                .filter(answer -> answer.target().versionId() != answer.target().expectedVersionId())
-                .toList();
-        if (!changed.isEmpty()) publish(ctx, changed, channel, true, selection);
-        return putInUse(ctx, selection.keySet().stream().map(Answered::target).toList());
-    }
-
-    private List<Published> publish(
-            WorkspaceContext ctx,
-            List<Answered> selection,
-            PracticePublication.Channel channel,
-            boolean confirmNotTested,
-            Map<Answered, TestState> catalog) {
         lock(ctx);
         long account = SecurityUtils.getCurrentAccountId().orElseThrow();
         // The publication names its author. The hold stays until the commit, so no erasure of the person misses it.
         if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD))
             throw new AccessForbiddenException("Your account cannot publish a practice now.");
-        var chosen = choose(ctx, selection.stream().map(Answered::target).toList());
+        var chosen =
+                choose(ctx, versionsToPublish.stream().map(Answered::target).toList());
         var ids = chosen.values().stream().map(Chosen::versionId).collect(Collectors.toSet());
         var published = publications.of(ctx.id(), ids);
         var unpublished = chosen.values().stream()
@@ -245,19 +224,17 @@ public class PracticeChanges {
         requireCurrent(unpublished);
         // Comparing the checks below needs a definition that this release can read.
         unpublished.forEach(this::requireRunnable);
-        Map<Long, PracticeTrials.Tried> tried = catalog.isEmpty() ? trials.tried(ctx.id(), ids) : Map.of();
+        var tried = trials.tried(ctx.id(), ids);
         var used = versionRows.findUsed(ctx.id(), ids);
-        return selection.stream()
+        return versionsToPublish.stream()
                 .map(answered -> {
                     var slug = answered.target().practiceSlug();
                     var choice = Objects.requireNonNull(chosen.get(slug));
                     var before = published.get(choice.versionId());
                     if (before != null) return published(choice, before);
                     var practice = choice.practice();
-                    var trial = catalog.isEmpty()
-                            ? Objects.requireNonNull(tried.get(choice.versionId()))
-                                    .state()
-                            : PracticeTrialState.NOT_TRIED;
+                    var trial = Objects.requireNonNull(tried.get(choice.versionId()))
+                            .state();
                     if (!choice.isInUse() && used.contains(choice.versionId()))
                         return new Published(practice, choice.version(), Publication.testState(trial), null);
                     boolean isDraft = practice.getState() == PracticeState.DRAFT;
@@ -272,10 +249,7 @@ public class PracticeChanges {
                             choice.version(),
                             compared,
                             new Publication.Outcome(
-                                    change,
-                                    catalog.getOrDefault(answered, Publication.testState(request)),
-                                    answered.expectation(),
-                                    answered.reason()),
+                                    change, Publication.testState(request), answered.expectation(), answered.reason()),
                             channel,
                             account);
                     int number = choice.version().getNumber();
@@ -301,10 +275,6 @@ public class PracticeChanges {
      */
     @Transactional
     public List<Practice> use(WorkspaceContext ctx, List<Target> targets) {
-        return putInUse(ctx, targets);
-    }
-
-    private List<Practice> putInUse(WorkspaceContext ctx, List<Target> targets) {
         lock(ctx);
         var chosen = choose(ctx, targets);
         var changes =
@@ -403,13 +373,6 @@ public class PracticeChanges {
     private void requireCurrent(List<Chosen> chosen) {
         var conflicts = new ArrayList<PracticeConflictDTO>();
         for (var choice : chosen) addConflict(conflicts, choice.practice(), choice.expectedVersionId());
-        if (!conflicts.isEmpty()) throw new StalePracticesException(conflicts);
-    }
-
-    /** Check every version in a catalog selection, including targets that keep their current check. */
-    public void requireCurrent(Map<Practice, Long> selection) {
-        var conflicts = new ArrayList<PracticeConflictDTO>();
-        selection.forEach((practice, expected) -> addConflict(conflicts, practice, expected));
         if (!conflicts.isEmpty()) throw new StalePracticesException(conflicts);
     }
 

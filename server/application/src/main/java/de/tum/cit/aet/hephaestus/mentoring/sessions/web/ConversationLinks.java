@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Check;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.OwnCheck;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,28 +26,25 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class ConversationLinks {
-    private final AssessmentPort assessments;
+    private final OwnChecks checks;
     private final VisibleWork work;
 
     /** Asks the tools of the work, so the caller holds no transaction. */
     List<ConversationLinkDTO> shown(long workspace, JsonNode links) {
         if (links.isEmpty()) return List.of();
         long account = PersonalSessionOperations.account();
-        var read = new LinkedHashMap<JsonNode, Check>();
+        var read = new LinkedHashMap<JsonNode, OwnCheck>();
         for (var link : links)
-            assessments
-                    .check(
-                            workspace,
-                            account,
-                            UUID.fromString(link.required("id").asString()))
-                    .ifPresent(check -> read.put(link, check));
+            checks.one(workspace, account, UUID.fromString(link.required("id").asString()))
+                    .ifPresent(opened -> read.put(link, opened.check()));
         // One call asks each tool once for all work of the message.
         var open = work.shown(
                 workspace,
                 PersonAct.fromPrincipal(),
                 read.values().stream()
-                        .map(Check::itemId)
+                        .map(OwnCheck::work)
                         .filter(Objects::nonNull)
+                        .map(OwnChecks.Work::itemId)
                         .distinct()
                         .toList());
         var shown = new ArrayList<ConversationLinkDTO>();
@@ -60,14 +57,15 @@ class ConversationLinks {
                 shown.add(new ConversationLinkDTO(kind, id, false, null, null, null, null, false));
                 continue;
             }
-            var item = check.itemId() == null ? null : open.get(check.itemId());
+            var at = check.work();
+            var item = at == null ? null : open.get(at.itemId());
             shown.add(new ConversationLinkDTO(
                     kind,
                     id,
                     true,
                     link.required("text").asString(),
-                    check.practiceSlug(),
-                    item == null ? null : check.itemId(),
+                    check.practices().isEmpty() ? null : check.practices().getFirst(),
+                    item == null || at == null ? null : at.itemId(),
                     item == null ? null : item.reference(),
                     item == null));
         }

@@ -2,14 +2,14 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Record the outcome of a closed issue",
-	inputs: ["description", "discussion", "targets"],
+	inputs: ["text", "comment", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["description", "discussion"] as const;
+	const scopes = ["text", "comment"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -18,7 +18,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -40,7 +40,7 @@ export default (async (kit) => {
 	}
 
 	const record = evidence
-		.filter((r) => r.receipt.scope === "description")
+		.filter((r) => r.receipt.scope === "text")
 		.flatMap((r) => r.pages)
 		.find((p) => p.path === "state");
 	const state = record?.text === "OPENED" ? "OPEN" : record?.text;
@@ -110,7 +110,7 @@ export default (async (kit) => {
 	const authored = (q: Quote) =>
 		parts.some(
 			({ page, receipt }) =>
-				((receipt.scope === "discussion" && page.path.endsWith(":body")) || page.path === "body") &&
+				((receipt.scope === "comment" && page.path.endsWith(":body")) || page.path === "text") &&
 				matches(page, q),
 		);
 	return kit.each("targets", kit.targets, async (target): Promise<Answer> => {

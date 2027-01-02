@@ -302,7 +302,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotCountAPracticeWithheldBeforeTheFirstAttemptAsFinished() {
+    void shouldWaitForItsFirstStartWhenOnlyAWithheldWorkflowEnded() {
         var review = data.continuingReview(scenario, scenarioAccountId, 0, 2);
         data.withheldAtCreation(scenario, review);
         data.waitingRun(review, Instant.now());
@@ -312,9 +312,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.head[0].progress.practicesEnded")
-                .isEqualTo(0)
+                .isEqualTo(1)
                 .jsonPath("$.head[0].progress.practicesTotal")
-                .isEqualTo(2)
+                .isEqualTo(3)
                 .jsonPath("$.head[0].progress.continuing")
                 .isEqualTo(false);
     }
@@ -367,22 +367,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportChecksAsReadyOnlyOnceTheyAreSealed() {
-        // Every practice ended, and none of them has a check.
-        var staged = data.continuingReview(scenario, scenarioAccountId, 2, 2);
+    void shouldReportChecksAsReadyOnlyOnceEachWorkflowEnded() {
+        var staged = data.continuingReview(scenario, scenarioAccountId, 1, 2);
         var sealed = data.check(
                 scenario, CheckOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"), ReviewStatus.RUNNING, null);
-        jdbc.sql("UPDATE review_item SET attempted_at = now() WHERE review_id = :id AND workspace_id = :ws")
-                .param("id", sealed.getReviewId())
-                .param("ws", scenario.workspace().getId())
-                .update();
+        data.answered(sealed);
 
         get("/practices/reviews/" + staged.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.progress.stage")
-                .isEqualTo("CHECKING");
+                .isEqualTo("CONTINUING");
         get("/practices/reviews/" + sealed.getReviewId())
                 .expectStatus()
                 .isOk()
@@ -395,7 +391,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldReportAnEndedReviewThatCheckedNothingAsWithheld() {
         var review = data.activeReview(
                 scenario, scenarioAccountId, ReviewStatus.QUEUED, Instant.parse("2026-10-20T00:00:00Z"), null);
-        jdbc.sql("UPDATE review_item SET state = 'WITHHELD', reason = 'READINESS_REFUSED'"
+        jdbc.sql("UPDATE reviews.review_workflow SET state = 'WITHHELD', reason = 'READINESS_REFUSED'"
                         + " WHERE review_id = :id AND workspace_id = :ws")
                 .param("id", review.getId())
                 .param("ws", scenario.workspace().getId())
@@ -413,7 +409,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.progress.stage")
                 .isEqualTo("WITHHELD")
                 .jsonPath("$.progress.practicesTotal")
-                .isEqualTo(0);
+                .isEqualTo(1);
     }
 
     /** An admin reads the stored reason, also when a person's own setting stopped the review (ADR 0202 rule 1). */

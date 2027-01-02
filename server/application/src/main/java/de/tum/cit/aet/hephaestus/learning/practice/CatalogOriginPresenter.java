@@ -2,34 +2,23 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogEntryState;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogOffer;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;
-import de.tum.cit.aet.hephaestus.learning.catalog.EffectiveCatalog;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.practice.dto.CatalogOriginDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.FeedbackModeAssignmentDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeGroupDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.learning.spi.WorkspaceReviewDefaultsProvider;
-import de.tum.cit.aet.hephaestus.learning.version.CatalogPracticeDocument;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinitionField;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinitionMerge;
 import de.tum.cit.aet.hephaestus.learning.version.PracticePublications;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.StoredWorkflows;
-import de.tum.cit.aet.hephaestus.learning.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeVersionStatusDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -46,8 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class CatalogOriginPresenter {
     private final PracticeDeletionTags tags;
-    private final CatalogService catalog;
-    private final PracticeReviewDigest digest;
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final PracticeVersionRepository versionRepository;
@@ -189,11 +176,9 @@ public class CatalogOriginPresenter {
 
     private PracticeDTO present(
             Practice practice,
-            @Nullable EffectiveCatalog effectiveCatalog,
             @Nullable FeedbackMode mode,
             boolean workspaceWorkCopy,
             PracticeVersionDTO current,
-            WorkflowComparison packages,
             String etag) {
         var effective = FeedbackModeResolver.resolvePractice(practice, mode);
         return new PracticeDTO(
@@ -211,7 +196,6 @@ public class CatalogOriginPresenter {
                         effective.source(),
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
-                origin(practice, effectiveCatalog, packages),
                 practice.getCreatedAt(),
                 practice.getUpdatedAt());
     }
@@ -221,26 +205,8 @@ public class CatalogOriginPresenter {
     }
 
     private PracticeGroupDTO present(
-            PracticeGroup group,
-            @Nullable EffectiveCatalog effectiveCatalog,
-            @Nullable FeedbackMode mode,
-            boolean workspaceWorkCopy,
-            String etag) {
+            PracticeGroup group, @Nullable FeedbackMode mode, boolean workspaceWorkCopy, String etag) {
         var effective = FeedbackModeResolver.resolveGroup(group, mode);
-        String source = group.getCatalogSlug();
-        var offer = source == null
-                ? null
-                : Objects.requireNonNull(effectiveCatalog).group(source).orElse(null);
-        var current = new GroupDefinition(group.getName(), group.getDescription(), group.getIcon(), group.getColor());
-        CatalogEntryState state = source == null
-                ? CatalogEntryState.YOURS
-                : offer == null
-                        ? CatalogEntryState.NO_LONGER_SHIPPED
-                        : Objects.equals(current, offer.effective())
-                                ? CatalogEntryState.FROM_HEPHAESTUS
-                                : Objects.equals(group.getCatalogBase(), offer.effective())
-                                        ? CatalogEntryState.EDITED_HERE
-                                        : CatalogEntryState.UPDATE_WAITING;
         return new PracticeGroupDTO(
                 EntityTagPrecondition.format(etag),
                 group.getId().toString(),
@@ -257,20 +223,14 @@ public class CatalogOriginPresenter {
                         effective.source(),
                         group.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOnFollowing(group, mode, workspaceWorkCopy)),
-                new CatalogOriginDTO(source, state, List.of(), null),
                 group.getCreatedAt(),
                 group.getUpdatedAt());
     }
 
     public List<PracticeDTO> presentPractices(Long workspaceId, List<Practice> practices) {
-        var effectiveCatalog = practices.stream().anyMatch(practice -> practice.getCatalogSlug() != null)
-                ? catalog.effectiveCatalog()
-                : null;
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var current = currentViews(workspaceId, practices);
-        var packages = workflows.comparison(
-                workspaceId, practices.stream().map(Practice::getCurrentVersion).toList());
         var histories = tags.histories(
                 workspaceId,
                 practices.stream().map(Practice::getId).toList(),
@@ -281,64 +241,21 @@ public class CatalogOriginPresenter {
         return practices.stream()
                 .map(practice -> present(
                         practice,
-                        effectiveCatalog,
                         mode,
                         workspaceWorkCopy,
                         Objects.requireNonNull(current.get(practice.getId())),
-                        packages,
                         tags.practice(practice, histories)))
                 .toList();
     }
 
     public List<PracticeGroupDTO> presentGroups(Long workspaceId, List<PracticeGroup> groups) {
-        var effectiveCatalog =
-                groups.stream().anyMatch(group -> group.getCatalogSlug() != null) ? catalog.effectiveCatalog() : null;
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var members = tags.members(
                 workspaceId, groups.stream().map(PracticeGroup::getId).toList());
         return groups.stream()
-                .map(group -> present(
-                        group,
-                        effectiveCatalog,
-                        mode,
-                        workspaceWorkCopy,
-                        tags.group(group, mode, workspaceWorkCopy, members)))
+                .map(group ->
+                        present(group, mode, workspaceWorkCopy, tags.group(group, mode, workspaceWorkCopy, members)))
                 .toList();
-    }
-
-    private CatalogOriginDTO origin(
-            Practice practice, @Nullable EffectiveCatalog effectiveCatalog, WorkflowComparison packages) {
-        String source = practice.getCatalogSlug();
-        CatalogPracticeDocument base = practice.getCatalogBase();
-        if (source == null) return new CatalogOriginDTO(null, CatalogEntryState.YOURS, List.of(), null);
-        var current = versions.definitionOf(practice.getCurrentVersion());
-        var comparableBase = base == null ? null : base.definition();
-        var edits = Arrays.stream(PracticeDefinitionField.values())
-                .filter(field -> comparableBase == null
-                        || !Objects.equals(
-                                PracticeDefinitionMerge.value(field, comparableBase),
-                                PracticeDefinitionMerge.value(field, current)))
-                .toList();
-        var offer = Objects.requireNonNull(effectiveCatalog)
-                .practice(source)
-                .filter(CatalogOffer::offered)
-                .orElse(null);
-        CatalogEntryState state = offer == null
-                ? CatalogEntryState.NO_LONGER_SHIPPED
-                : packages.offered(
-                                                practice.getCurrentVersion().getWorkflow(),
-                                                offer.effective().workflow())
-                                        == null
-                                && current.equals(offer.effective().definition())
-                        ? CatalogEntryState.FROM_HEPHAESTUS
-                        : Objects.equals(base, offer.effective())
-                                ? CatalogEntryState.EDITED_HERE
-                                : CatalogEntryState.UPDATE_WAITING;
-        return new CatalogOriginDTO(
-                source,
-                state,
-                base == null ? List.of() : edits,
-                offer == null ? null : digest.of(offer.effective().definition()));
     }
 }

@@ -175,17 +175,16 @@ If no attempt comes in that time, a retry can send the email later. Each attempt
 A deletion for an erasure, the confirmation of a consent withdrawal, and a restore check still reach Slack.
 The readback of a started write on the work still reaches GitHub and GitLab (`ConnectionPurpose.STARTED_WRITE`).
 Slack has no such purpose, so a Slack notice that started of a suspended workspace is not read back and ends `UNCERTAIN`.
-An erasure or a retention run that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 
 A purge does not wait for the outcome of a comment, because nobody can decide about it in a closed workspace.
-It refuses only while an attempt holds the write now (`StartedWrites`, `UnresolvedCopyPurgeGuard`).
+It refuses only while an attempt holds the write now (`StartedWrites`).
 The removal of a workspace runs these steps in this order:
 
 1. It suspends the workspace under the workspace lock. From then on, no attempt starts to write a comment on the work.
 2. It gives each comment of a review without an outcome one readback, before it ends a connection (`UnsettledComments.lookOnce`).
    An integration action has no readback then, because its client needs an active workspace.
-3. It counts the comments that stay unsettled, and deletes their feedback before it ends the connections.
-   The end of a connection refuses an unsettled comment (`WorkspaceFeedbackPurgeAdapter`).
+3. It counts the comments that stay unsettled.
+4. It deletes the recurring feedback, and then it ends the connections (`WorkspaceFeedbackPurgeAdapter`).
 
 The count is in the `workspace.purged` log record and in the audit entry of the workspace status (`unsettledComments`).
 

@@ -1,14 +1,18 @@
 package de.tum.cit.aet.hephaestus.evaluation.cases;
 
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
@@ -78,4 +82,26 @@ interface CaseExpectationRepository extends Repository<CaseExpectation, UUID> {
               AND about_role IS NOT DISTINCT FROM CAST(:#{#c.aboutRole()} AS varchar)
             """)
     int update(@Param("c") Change change, @Param("revision") long revision);
+
+    @NativeQuery("SELECT why FROM case_expectation WHERE workspace_id=:workspaceId AND changed_by=:account")
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<String> authoredWords(long workspaceId, long account);
+
+    interface Explanation {
+        UUID getId();
+
+        String getWords();
+    }
+
+    @NativeQuery("SELECT id, why AS words FROM case_expectation WHERE workspace_id=:workspaceId")
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<Explanation> explanations(long workspaceId);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("""
+            UPDATE case_expectation SET why='[erased]', revision=revision+1
+            WHERE workspace_id=:workspaceId AND id IN (:ids)
+            """)
+    int eraseExplanations(long workspaceId, List<UUID> ids);
 }

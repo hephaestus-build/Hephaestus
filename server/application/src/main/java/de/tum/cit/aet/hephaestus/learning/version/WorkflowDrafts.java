@@ -232,6 +232,8 @@ public class WorkflowDrafts {
                     .filter(p -> p.workflow().equals(key) && packages.dependenciesMatch(ws, p))
                     .orElseThrow(WorkflowDrafts::unknown);
             if (decision.automatic() && !version.equals(current.draft())) return false;
+            // No automatic adoption turns on a workflow that an admin turned off.
+            if (decision.automatic() && head.getOffVersionId() != null) return false;
             head.adopt(selected.id());
         }
         em.persist(new WorkflowDecision(

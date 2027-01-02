@@ -54,6 +54,10 @@ import tools.jackson.databind.node.ObjectNode;
 @AllArgsConstructor
 @RawCheckAccess
 public class Review {
+    public boolean isTrial() {
+        return kind == ReviewKind.TRIAL;
+    }
+
     /** This marker survives case deletion. A retry may never fall back to a live capture. */
     public boolean isSavedTrial() {
         return kind == ReviewKind.TRIAL && checks.path("savedTrial").asBoolean(false);
@@ -139,11 +143,6 @@ public class Review {
     /** The digest of the engine build that started the review. */
     @Column(name = "engine_build", length = 64)
     private @Nullable String engineBuild;
-
-    /** Whether Hephaestus may give feedback on this review of a board. The first accepted check decides it. */
-    @Column(name = "feedback_approved", nullable = false, insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private boolean feedbackApproved;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "stop_reason", length = 48)

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ResearchSubjectReference;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -40,23 +39,6 @@ class JournalIdSequenceTest {
                         JournalIdSequence.SLACK_MESSAGE, 7L,
                         JournalIdSequence.CONSENT_DECISION, 8L,
                         JournalIdSequence.LOGIN_PROVIDER, 9L));
-    }
-
-    @Test
-    void shouldFindTheAccountsAndConsentDecisionsThatAReleaseNames() {
-        Map<String, Object> refs = Map.of(
-                "workspaceId",
-                2L,
-                "subjectLinks",
-                List.of(
-                        new ResearchSubjectReference(40L, "row-1", 17L),
-                        new ResearchSubjectReference(41L, "row-2", 16L)));
-
-        assertThat(named(refs))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        JournalIdSequence.WORKSPACE, 2L,
-                        JournalIdSequence.ACCOUNT, 41L,
-                        JournalIdSequence.CONSENT_DECISION, 17L));
     }
 
     @Test

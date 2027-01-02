@@ -315,7 +315,7 @@ class CascadeTableTest extends BaseUnitTest {
             "Workflow conversations",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
-            "PostgreSQL texts of competencies and practices",
+            "PostgreSQL texts of outcomes, activities and resources",
             "PostgreSQL own changes to a Mentoring Plan",
             "PostgreSQL connected Figma files",
             "PostgreSQL Outline mirror",
@@ -336,6 +336,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL commit link corrections",
             "PostgreSQL contributor profiles",
             "PostgreSQL durable work",
+            "PostgreSQL recurring feedback",
             "PostgreSQL feedback plan of an item",
             "PostgreSQL host pairing requests",
             "PostgreSQL installed-client sessions",
@@ -356,7 +357,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL silent mode",
             "PostgreSQL publications of practice versions",
             "PostgreSQL saved cases",
-            "PostgreSQL work-copy generations",
             "PostgreSQL workflow decisions");
 
     /**
@@ -367,7 +367,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("agent_action", EnumSet.of(CascadeDependent.WAITING_SLACK_MESSAGE)),
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
             Map.entry("review_check", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
-            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
             Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_CHECK)));
 
     /**
@@ -395,11 +394,6 @@ class CascadeTableTest extends BaseUnitTest {
             "connection_audit",
             "consent_decision",
             "event_publication",
-            "feedback_basis",
-            "feedback_copy",
-            "feedback_copy_location",
-            "feedback_decision",
-            "feedback_decision_actor",
             "feedback_response",
             "git.commit",
             "git.actor",
@@ -503,11 +497,10 @@ class CascadeTableTest extends BaseUnitTest {
             "dispute_created_actor",
             "dispute_decided_actor",
             "evaluator_output_actor",
+            "board_answer",
             "provider_event",
             "provider_event_replay",
             "provider_event_closure",
-            "research_disclosure",
-            "research_disclosure_subject",
             "check_mark",
             "check_mark_created_actor",
             "check_mark_removed_actor",
@@ -528,14 +521,14 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_participant_consent",
             "personal_message_delivery",
             "personal_message_place",
+            "recurring_feedback",
             "slack_direct_message_grant",
             "slack_thread",
             "sync_job",
             "trial",
             "provider_user",
             "workspace",
-            "workspace_onboarding_settings",
-            "work_copy_generation");
+            "workspace_onboarding_settings");
 
     private static final Path MAP = Path.of("../../docs/admin/dsms/personal-data-map.mdx");
     private static final String MAIN_TABLE = "| Store / copy |";

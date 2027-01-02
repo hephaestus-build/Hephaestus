@@ -32,7 +32,16 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     /** The routes that only their person reads, as their controllers map them. */
     private static final List<String> PRIVATE_PATHS =
-            List.of("/conversation", "/mentoring-plans", "/user/personal-goal");
+            List.of("/conversation", "/notes", "/mentoring-plans", "/user/profile", "/profile/goals");
+
+    /** One address that nobody serves any more would leave the types of its person unprotected without a word. */
+    @Test
+    void shouldFindARouteOfThePersonForEachPrivateAddress() {
+        assertThat(PRIVATE_PATHS)
+                .allSatisfy(address -> assertThat(ownRoutes(List.of(address)))
+                        .as("routes of a person at %s", address)
+                        .isNotEmpty());
+    }
 
     @Test
     void shouldReturnNoPrivateContentFromAStaffRoute() {
@@ -76,10 +85,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     private static Set<Class<?>> privateTypes() {
         Set<Class<?>> types = new HashSet<>();
-        StaffResponses.handlers(classes)
-                .filter(StaffRoutesReturnNoPrivateContentTest::isPrivateRoute)
-                .filter(handler -> !StaffResponses.isStaff(handler))
-                .forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
+        ownRoutes(PRIVATE_PATHS).forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
         return types;
     }
 
@@ -105,9 +111,11 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .findFirst();
     }
 
-    private static boolean isPrivateRoute(Method handler) {
-        return Stream.concat(paths(handler.getDeclaringClass()), paths(handler))
-                .anyMatch(path -> PRIVATE_PATHS.stream().anyMatch(path::startsWith));
+    private static Stream<Method> ownRoutes(List<String> addresses) {
+        return StaffResponses.handlers(classes)
+                .filter(handler -> Stream.concat(paths(handler.getDeclaringClass()), paths(handler))
+                        .anyMatch(path -> addresses.stream().anyMatch(path::startsWith)))
+                .filter(handler -> !StaffResponses.isStaff(handler));
     }
 
     private static Stream<String> paths(AnnotatedElement element) {

@@ -54,10 +54,10 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Each store that a removal selects rows from holds them as its own kind only, until the removal completes: a result
-     * (#5223), a result whose text it clears, feedback (#5622) and a trial.
+     * (#5223), a result whose text it clears, and a trial.
      */
     @ParameterizedTest
-    @CsvSource({"review_check, id, CHECK", "feedback, id, FEEDBACK", "trial, id, TRIAL"})
+    @CsvSource({"review_check, id, CHECK", "trial, id, TRIAL"})
     void shouldHoldASelectedRowAsItsKindOnlyWhileItsErasureIsActive(String store, String column, Removals.Held kind) {
         for (var state : PersonDataRequest.State.values()) {
             UUID row = UUID.randomUUID();

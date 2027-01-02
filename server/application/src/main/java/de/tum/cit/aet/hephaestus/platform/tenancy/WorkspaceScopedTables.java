@@ -135,8 +135,7 @@ public class WorkspaceScopedTables {
             "instance_llm_settings",
             // The instance model for personal conversations, one for each tier; no workspace owner
             "personal_model_assignment",
-            // Instance-wide practice catalog overrides; no workspace owner
-            "catalog_entry",
+            // What the instance changed in the shipped Learning catalog; no workspace owner
             "learning_catalog_entry",
             // ECB daily reference rates for display-only currency conversion; not a
             // tenant's property

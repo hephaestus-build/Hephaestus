@@ -26,14 +26,16 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
             SELECT used.workflow_key FROM workflow_head used
             JOIN reviews.workflow_version_criterion asks
               ON asks.workspace_id=used.workspace_id AND asks.workflow_version_id=used.active_version_id
+            JOIN practice own ON own.workspace_id=used.workspace_id AND own.id=p.practice_id
+            JOIN public.learning_entry entry ON entry.workspace_id=own.workspace_id AND entry.key=own.slug
             WHERE used.workspace_id=p.workspace_id AND (EXISTS (SELECT FROM reviews.criterion_learning relevant
                 WHERE relevant.workspace_id=asks.workspace_id
                   AND relevant.criterion_version_id=asks.criterion_version_id
-                  AND relevant.learning_entry_id=p.practice_id)
-              OR EXISTS (SELECT FROM reviews.criterion_basis basis JOIN practice_version named
+                  AND relevant.learning_entry_id=entry.id)
+              OR EXISTS (SELECT FROM reviews.criterion_basis basis JOIN public.learning_entry_version named
                   ON named.workspace_id=basis.workspace_id AND named.id=basis.learning_entry_version_id
                 WHERE basis.workspace_id=asks.workspace_id AND basis.criterion_version_id=asks.criterion_version_id
-                  AND named.practice_id=p.practice_id))
+                  AND named.learning_entry_id=entry.id))
             ORDER BY used.workflow_key LIMIT 1
         ) asked ON true
         """;

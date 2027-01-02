@@ -1,52 +1,46 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackQueryRepository.Message;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackBasisDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingCheckDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingPracticeDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.StaffFindings;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.StaffFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.QuotesInText;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What staff read of the checks behind a piece of feedback. */
+/** What staff read of a piece of feedback and of the Finding behind it. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FeedbackBasisRead {
-    private final CheckFactsQuery checks;
-    private final CheckVisibilityPolicy visibility;
-    private final FeedbackViews views;
+    private final StaffFindings findings;
     private final QuotesInText quotes;
     private final SessionComments comments;
     private final ItemDescriptorRegistry descriptors;
 
-    record Snapshot(
-            Message message,
-            CheckFacts check,
-            boolean permitted,
-            @Nullable String body) {}
+    record Snapshot(Message message, Said finding, @Nullable String body) {}
 
     /** A comment can cover several Findings. One unavailable or changed source hides all its text. */
     public Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
-        var ids = rows.stream().map(Message::checkId).collect(Collectors.toSet());
+        var ids = rows.stream().map(Message::id).collect(Collectors.toSet());
         var live = new HashMap<Long, List<SessionComments.Comment>>();
         var byFinding = new HashMap<UUID, SessionComments.Comment>();
         for (var row : rows) {
@@ -54,64 +48,70 @@ public class FeedbackBasisRead {
             for (var comment : live.computeIfAbsent(row.itemId(), item -> comments.delivered(ws, item))) {
                 if (!row.receipt().equals(comment.receipt())) continue;
                 var refs = comment.original().findings();
-                if (refs.stream()
-                        .noneMatch(ref -> ref.finding().equals(row.id().toString())
-                                && ref.check().equals(row.checkId().toString()))) continue;
+                if (refs.stream().noneMatch(ref -> ref.finding().equals(row.id().toString()))) continue;
                 byFinding.put(row.id(), comment);
-                refs.forEach(ref -> ids.add(UUID.fromString(ref.check())));
             }
         }
-        var support = checks.facts(ws, ids);
-        var permitted = visibility.permitsHistory(ws, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var staff = checks.readableByStaff(ws, ids);
-        var byCheck = support.stream().collect(Collectors.toMap(CheckFacts::id, Function.identity()));
+        for (var comment : byFinding.values())
+            comment.original().findings().forEach(ref -> ids.add(UUID.fromString(ref.finding())));
+        var said = findings.of(ws, ids);
         var sources = new HashMap<UUID, List<UUID>>();
-        var findings = byFinding.values().stream()
-                .flatMap(c -> c.original().findings().stream())
-                .map(ref -> UUID.fromString(ref.finding()))
-                .distinct()
-                .toList();
-        var links = checks.support(ws, findings);
-        var result = new LinkedHashMap<UUID, Snapshot>();
         for (var row : rows) {
             var comment = byFinding.get(row.id());
             if (comment == null) continue;
             var refs = comment.original().findings();
             if (refs.stream().allMatch(ref -> {
-                var id = UUID.fromString(ref.check());
-                var check = byCheck.get(id);
-                var link = links.get(UUID.fromString(ref.finding()));
-                return check != null
-                        && check.itemId() == row.itemId()
-                        && DeliveredFeedback.sameVersion(descriptors, row.itemKind(), check, ref.version())
-                        && link != null
-                        && link.check().equals(id)
-                        && staff.contains(id)
-                        && permitted.contains(id);
+                var finding = said.get(UUID.fromString(ref.finding()));
+                return finding != null
+                        && finding.itemId() == row.itemId()
+                        && sameVersion(row.itemKind(), finding, ref.version());
             })) {
                 sources.put(
                         row.id(),
-                        refs.stream().map(ref -> UUID.fromString(ref.check())).toList());
+                        refs.stream().map(ref -> UUID.fromString(ref.finding())).toList());
             }
         }
         var words = quotes.of(ws, sources, access);
+        var result = new LinkedHashMap<UUID, Snapshot>();
         for (var row : rows) {
-            var check = Objects.requireNonNull(byCheck.get(row.checkId()));
+            var finding = said.get(row.id());
+            // An erasure that began after the rows were read takes the whole message away.
+            if (finding == null) continue;
             var allowed = words.get(row.id());
             String body = allowed == null
                     ? null
                     : allowed.shown(
                             Objects.requireNonNull(byFinding.get(row.id())).text());
-            result.put(row.id(), new Snapshot(row, check, permitted.contains(row.checkId()), body));
+            result.put(row.id(), new Snapshot(row, finding, body));
         }
         return result;
     }
 
-    public FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
-        var row = snapshot.message();
-        var permitted = snapshot.permitted() ? Set.of(row.checkId()) : Set.<UUID>of();
-        var bound = views.bound(ws, List.of(snapshot.check()), permitted, List.of(row.checkId()))
-                .getFirst();
-        return new FeedbackBasisDTO(row.checkId(), row.problemId(), 0, bound);
+    private boolean sameVersion(String kind, Said finding, @Nullable ProviderVersion version) {
+        return version != null
+                && descriptors
+                        .require(new ItemKind(kind))
+                        .providerVersion(new ItemVersion(finding.itemVersion(), null))
+                        .equals(version);
+    }
+
+    /** The statement can quote the item, so a reader who cannot open it gets only the questions and the answers. */
+    public FeedbackFindingDTO finding(long ws, Snapshot snapshot, QuoteAccess access) {
+        var version = snapshot.message().id();
+        var finding = snapshot.finding();
+        var statement = access.mayOpen(finding.itemId())
+                ? Objects.requireNonNull(quotes.of(ws, Map.of(version, List.of(version)), access)
+                                .get(version))
+                        .shown(finding.statement())
+                : null;
+        return new FeedbackFindingDTO(
+                finding.findingId(),
+                statement,
+                finding.practices().stream()
+                        .map(practice -> new FeedbackFindingPracticeDTO(practice.key(), practice.name()))
+                        .toList(),
+                finding.checks().stream()
+                        .map(check -> new FeedbackFindingCheckDTO(check.id(), check.question(), check.answer()))
+                        .toList());
     }
 }

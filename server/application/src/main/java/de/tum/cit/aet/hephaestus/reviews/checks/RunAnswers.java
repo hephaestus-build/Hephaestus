@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
+import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -36,13 +37,12 @@ public record RunAnswers(List<Coverage> coverage, List<Answer> answers, List<Cla
         }
     }
 
-    /**
-     * The sentence of an item that an answer is measured against. Its key is the digest of its words.
-     *
-     * @param quote absent when its writer was removed while the run worked
-     */
-    public record Requirement(
-            long item, String version, String key, @Nullable String quote) {}
+    /** The sentence of an item that an answer is measured against. Its key is the digest of its words. */
+    public record Requirement(String key, Proof said) {
+        public long item() {
+            return said.itemId();
+        }
+    }
 
     /**
      * @param places every subject of the criterion, when {@code complete}
@@ -135,8 +135,8 @@ public record RunAnswers(List<Coverage> coverage, List<Answer> answers, List<Cla
      * One statement of the run, which admission gives to a Finding.
      *
      * @param known the earlier Finding that the run states again
-     * @param basis the practices by whose right it is said, by their slug
-     * @param learning the practices that help to do better, by their slug
+     * @param@param basis the practices by whose right it is said, by their key
+     * @param@param learning the learning entries that help to do better, by their key
      */
     public record Claim(
             int number,
@@ -157,62 +157,8 @@ public record RunAnswers(List<Coverage> coverage, List<Answer> answers, List<Cla
 
         /** The place that it is about, or null when that is the whole item. */
         @Nullable
-        Proof about() {
+        public Proof about() {
             return evidence.stream().filter(Proof::subject).findFirst().orElse(null);
-        }
-    }
-
-    /**
-     * @param subject whether it is the place that its Finding is about
-     * @param people the {@code provider_user} of each writer of the quote
-     */
-    public record Proof(
-            String kind,
-            boolean subject,
-            long itemId,
-            String version,
-            @Nullable String partType,
-            @Nullable String partKey,
-            @Nullable String side,
-            @Nullable Integer startLine,
-            @Nullable Integer endLine,
-            @Nullable String quote,
-            @Nullable String quoteBefore,
-            @Nullable String quoteAfter,
-            @Nullable String sourceDigest,
-            @Nullable String searchText,
-            @Nullable String searchRelation,
-            @Nullable Integer searchedCount,
-            List<Long> people) {
-        public Proof {
-            people = List.copyOf(people);
-        }
-
-        public Proof asSubject() {
-            return new Proof(
-                    kind,
-                    true,
-                    itemId,
-                    version,
-                    partType,
-                    partKey,
-                    side,
-                    startLine,
-                    endLine,
-                    quote,
-                    quoteBefore,
-                    quoteAfter,
-                    sourceDigest,
-                    searchText,
-                    searchRelation,
-                    searchedCount,
-                    people);
-        }
-
-        /** The part that the evidence is from. A search is from no part. */
-        @Nullable
-        Spot cited() {
-            return partType == null || !kind.equals("LOCATION") ? null : new Spot(itemId, partType, partKey);
         }
     }
 
@@ -234,7 +180,6 @@ public record RunAnswers(List<Coverage> coverage, List<Answer> answers, List<Cla
             @Nullable String optionKey,
             @Nullable BigDecimal value,
             @Nullable BigDecimal total,
-            Instant recordedAt,
             Instant orderedAt,
             boolean corrected,
             Set<Spot> cited,
@@ -250,10 +195,10 @@ public record RunAnswers(List<Coverage> coverage, List<Answer> answers, List<Cla
             return (own != null && differs(subjectDigest, now.get(own)))
                     || digests.entrySet().stream().anyMatch(one -> differs(one.getValue(), now.get(one.getKey())));
         }
+    }
 
-        /** Without a digest on both sides nobody can tell, so nothing changed. */
-        static boolean differs(@Nullable String before, @Nullable String now) {
-            return before != null && now != null && !before.equals(now);
-        }
+    /** Without a digest on both sides nobody can tell, so nothing changed. */
+    public static boolean differs(@Nullable String before, @Nullable String now) {
+        return before != null && now != null && !before.equals(now);
     }
 }

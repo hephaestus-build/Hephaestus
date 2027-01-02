@@ -36,6 +36,7 @@ import tools.jackson.databind.ObjectMapper;
  * takes them back itself. The step waits for that, and an administrator gets the place of each one that it could not
  * take back. The export names only the comment: it is about somebody else.
  */
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 final class RestingComments implements PersonDataCatalog.Store {
     static final String STORE = "resting_comment";

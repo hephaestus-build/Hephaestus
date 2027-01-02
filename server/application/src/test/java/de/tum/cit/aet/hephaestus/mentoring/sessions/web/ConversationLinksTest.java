@@ -11,9 +11,13 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLinkDTO;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Check;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Opened;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.OwnCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Work;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,9 +39,9 @@ class ConversationLinksTest extends BaseUnitTest {
     private static final UUID GONE = UUID.fromString("46ca21eb-34b3-4668-9816-edc4de0b0dde");
 
     private final JsonMapper json = new JsonMapper();
-    private final AssessmentPort assessments = mock(AssessmentPort.class);
+    private final OwnChecks own = mock(OwnChecks.class);
     private final VisibleWork work = mock(VisibleWork.class);
-    private final ConversationLinks links = new ConversationLinks(assessments, work);
+    private final ConversationLinks links = new ConversationLinks(own, work);
 
     @BeforeEach
     void signIn() {
@@ -54,11 +58,20 @@ class ConversationLinksTest extends BaseUnitTest {
         SecurityContextHolder.clearContext();
     }
 
-    private static Check check(long item) {
-        var check = mock(Check.class);
-        when(check.practiceSlug()).thenReturn("tests");
-        when(check.itemId()).thenReturn(item);
-        return check;
+    private static Opened check(long item) {
+        var check = new OwnCheck(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                item,
+                "Does a test fail without the change?",
+                Outcome.MET,
+                null,
+                null,
+                Instant.EPOCH,
+                null,
+                List.of("tests", "reviews"),
+                new Work(item, "#" + item, null, null));
+        return new Opened(check, false, List.of(), List.of());
     }
 
     private JsonNode stored(UUID... ids) {
@@ -72,9 +85,9 @@ class ConversationLinksTest extends BaseUnitTest {
     void shouldShowTheWordsOnlyWhileTheReaderMayReadTheCheckAndTheItemOnlyWhileTheyMayOpenIt() {
         var open = check(42L);
         var closed = check(43L);
-        when(assessments.check(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
-        when(assessments.check(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
-        when(assessments.check(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
+        when(own.one(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
+        when(own.one(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
+        when(own.one(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
         var reference = mock(ProviderReference.Visible.class);
         var item = mock(AdmittedWorkItemDTO.class);
         when(item.reference()).thenReturn(reference);
@@ -108,6 +121,6 @@ class ConversationLinksTest extends BaseUnitTest {
     void shouldAskNothingForAMessageWithoutLinks() {
         assertThat(links.shown(WORKSPACE, json.createArrayNode())).isEmpty();
         assertThat(links.shown(WORKSPACE, json.missingNode())).isEmpty();
-        verifyNoInteractions(assessments, work);
+        verifyNoInteractions(own, work);
     }
 }

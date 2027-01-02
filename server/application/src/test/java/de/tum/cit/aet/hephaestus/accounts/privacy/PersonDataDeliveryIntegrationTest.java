@@ -18,8 +18,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -180,13 +178,13 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 mapper.writeValueAsString(Map.of("slack_message", new PersonDataStoreReceipt(3, Instant.now(), admin))),
                 request);
         assertThat(stateForTheAdmin(request, "slack_message")).isEqualTo("DONE");
-        assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_DONE");
+        assertThat(stateForTheAdmin(request, "review_check")).isEqualTo("NOT_DONE");
 
         jdbc.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED' WHERE id=?",
                 request);
         assertThat(stateForTheAdmin(request, "slack_message")).isEqualTo("DONE");
-        assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_CONFIRMED");
+        assertThat(stateForTheAdmin(request, "review_check")).isEqualTo("NOT_CONFIRMED");
     }
 
     /** The account is gone when a later step of the erasure stops, and its row holds a stand-in for the name. */
@@ -548,61 +546,6 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         deliver(request).isOk().expectBody(Void.class);
         assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
                 .containsExactly("{\"request\":\"" + request + "\",\"first\":true}");
-    }
-
-    /**
-     * The journal exports a research release fact while the person's mapping to that release exists. A download after
-     * the mapping is erased omits it, although the preview froze it (the personal-data map, privacy_journal row).
-     */
-    @Test
-    void shouldOmitAResearchReleaseWhenItsMappingWasErasedAfterThePreview() {
-        UUID release = UUID.randomUUID();
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            // The replica role skips foreign keys, not CHECK constraints: a linked subject needs a grant and a key.
-            WorkspaceTestFixtures.inWorkspace(
-                    jdbc,
-                    workspace.getId(),
-                    bound -> new SchemaRowSeeder(bound)
-                            .insert(
-                                    "research_disclosure_subject",
-                                    Map.of(
-                                            "workspace_id",
-                                            workspace.getId(),
-                                            "disclosure_id",
-                                            release,
-                                            "account_id",
-                                            person,
-                                            "grant_decision_id",
-                                            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                                            "participant_key",
-                                            "p_" + "a".repeat(26))));
-            new SchemaRowSeeder(jdbc)
-                    .insert("privacy_journal", Map.of("entry_id", release, "kind", "RESEARCH_DATASET_RELEASED"));
-        });
-        UUID request = previewPerson();
-        deliver(request).isOk().expectBody(Void.class);
-        assertThat(download(person, request)
-                        .path("stores")
-                        .path("privacy_journal")
-                        .toString())
-                .contains(release.toString());
-
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            WorkspaceTestFixtures.inWorkspace(
-                    jdbc,
-                    workspace.getId(),
-                    bound -> assertThat(bound.update(
-                                    "DELETE FROM research_disclosure_subject WHERE disclosure_id=?", release))
-                            .isOne());
-        });
-
-        assertThat(download(person, request)
-                        .path("stores")
-                        .path("privacy_journal")
-                        .toString())
-                .doesNotContain(release.toString());
     }
 
     @Test

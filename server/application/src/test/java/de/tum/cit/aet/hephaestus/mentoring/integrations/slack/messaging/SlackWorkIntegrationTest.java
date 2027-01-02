@@ -517,6 +517,12 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.nextCursor")
                 .value(cursor -> assertThat(ids(silent, THREADS + "?size=1&cursor=" + cursor))
                         .containsExactly(unsure));
+        get(silent, THREADS + "?size=3")
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(3)
+                .jsonPath("$.nextCursor")
+                .doesNotExist();
         get(silent, THREADS + "/" + longOne)
                 .expectStatus()
                 .isOk()

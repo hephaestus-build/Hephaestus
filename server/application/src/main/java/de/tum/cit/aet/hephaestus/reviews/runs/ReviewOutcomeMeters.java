@@ -16,7 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** Counts each review, and each of its items, once when the review's end commits. */
+/** Counts each review, and each of its Workflows, once when the review's end commits. */
 @Component
 @ConditionalOnServerRole
 class ReviewOutcomeMeters {
@@ -24,15 +24,15 @@ class ReviewOutcomeMeters {
     private static final Logger log = LoggerFactory.getLogger(ReviewOutcomeMeters.class);
 
     private final MeterRegistry registry;
-    private final ReviewItemRepository memberships;
+    private final ReviewWorkflows workflows;
 
     /**
      * Registers every review end at zero. A counter that first appears at 1 has no earlier sample, so
      * {@code increase()} would miss the first end of each status and reason after each start.
      */
-    ReviewOutcomeMeters(MeterRegistry registry, ReviewItemRepository memberships) {
+    ReviewOutcomeMeters(MeterRegistry registry, ReviewWorkflows workflows) {
         this.registry = registry;
-        this.memberships = memberships;
+        this.workflows = workflows;
         ended(ReviewStatus.COMPLETE, null);
         for (ReviewStatus status : ReviewStatus.values()) {
             if (!status.isTerminal() || status == ReviewStatus.COMPLETE) continue;
@@ -64,10 +64,10 @@ class ReviewOutcomeMeters {
         return registry.counter(PracticeMetrics.TRIAL_ENDED, "status", label(status.name()));
     }
 
-    /** Call in the transaction that gives the review its terminal status, after its items are final. */
+    /** Call in the transaction that gives the review its terminal status, after its Workflows are final. */
     void ended(Review review) {
         Counter ended = ended(review.getStatus(), review.getStopReason());
-        var items = memberships.endStates(review.getWorkspaceId(), review.getId());
+        var ends = workflows.of(review.getWorkspaceId(), review.getId());
         afterCommit(() -> {
             log.atInfo()
                     .addKeyValue("event.name", "practice_review.ended")
@@ -81,13 +81,13 @@ class ReviewOutcomeMeters {
                                     : label(review.getStopReason().name()))
                     .log("Review ended");
             ended.increment();
-            items.forEach(item -> registry.counter(
-                            PracticeMetrics.REVIEW_ITEMS_ENDED,
+            ends.forEach(workflow -> registry.counter(
+                            PracticeMetrics.REVIEW_WORKFLOWS_ENDED,
                             "state",
-                            label(item.getState()),
+                            label(workflow.state().name()),
                             "reason",
-                            PracticeMetrics.constantLabel(item.getReason()))
-                    .increment((double) item.getItems()));
+                            PracticeMetrics.constantLabel(workflow.reason()))
+                    .increment());
         });
     }
 

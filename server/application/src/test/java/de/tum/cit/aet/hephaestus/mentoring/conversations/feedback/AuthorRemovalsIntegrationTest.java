@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.AuthorRemovals.Shown;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
@@ -91,6 +93,25 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
         assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.HELD)));
         SilentModeRows.turnOff(fixtureSql);
         assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.ASKED)));
+    }
+
+    /** The backup cannot say whether the removal ran after it was taken, so the tool is asked first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveTheCommentOnceAfterARestore(boolean gone) {
+        var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        ask("w1");
+        var held = ActionTestSupport.raiseBarrier(context);
+        assertThat(holdsTheTool()).isTrue();
+        assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.HELD)));
+
+        ActionTestSupport.liftBarrier(context, held, gone ? new CheckResult.Found(null) : new CheckResult.Absent());
+        ask("w1");
+
+        assertThat(toolRemoves(new ActionResult.Done(null))).isEqualTo(!gone);
+        assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.REMOVED)));
+        ask("w1");
+        assertThat(toolRemoves(new ActionResult.Done(null))).isFalse();
     }
 
     @Test

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
@@ -280,7 +281,7 @@ class AdmittedSourceOperations implements SourceOperations {
             var result = new ArrayList<>(keys.get());
             result.add(new CanonicalDigest()
                     .add(item.kind().value())
-                    .add(address.part())
+                    .add(address.partType().map(PartType::wire).orElse("item"))
                     .add(revision)
                     .add(projection.get())
                     .add(access.audience())

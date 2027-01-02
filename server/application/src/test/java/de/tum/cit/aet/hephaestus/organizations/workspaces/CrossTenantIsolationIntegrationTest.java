@@ -85,9 +85,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ReviewIntegrationData data;
 
     @Autowired
-    private ItemPlans plans;
-
-    @Autowired
     private TogetherCalls together;
 
     @Autowired
@@ -160,12 +157,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                 .getFirst();
         var entry = new EntryKey(finding.requireProblemId(), People.person(author), Place.PRIVATE);
-        plans.reviewCompleted(
-                check.getWorkspaceId(),
-                check.getItemId(),
-                "review:" + check.getReviewId(),
-                Objects.requireNonNull(check.getRevision()),
-                List.of(ItemPlans.ProblemUpdate.found(entry.problem(), entry.person(), true, false, words, List.of())));
+        data.found(check, finding, ItemPlans.Told.inPrivate(entry.person()));
         data.answer(check.getWorkspaceId(), author, check.getItemId(), entry, words, together, sessions);
         return new TenantData(slug, check.getId(), finding.getId(), UUID.randomUUID());
     }

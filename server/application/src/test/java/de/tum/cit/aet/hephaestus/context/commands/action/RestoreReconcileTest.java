@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentActions;
@@ -188,7 +187,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private List<ActionAdapter> adapters() {
         var scripted = List.<ActionAdapter>of(
                 new Scripted(EmailAdapter.KIND),
-                new Scripted(FeedbackSendAdapter.KIND),
+                new Scripted(ActionTestSupport.WORK_COMMENT),
                 new Scripted(SlackMessageAdapter.NOTICE));
         return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
@@ -645,7 +644,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldRecordRestoreHeldWhenTheDeadlinePassesDuringTheCheck() {
         Instant heldSince = raiseAndLift();
         var request = scopedRequest(
-                FeedbackSendAdapter.KIND,
+                ActionTestSupport.WORK_COMMENT,
                 workspace(),
                 new RestoreScope.Target("work:" + UUID.randomUUID(), heldSince.minusSeconds(1)),
                 "target",
@@ -1317,7 +1316,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private UUID enqueueScoped(long workspaceId, RestoreScope scope, String n) {
         return actions.enqueue(scopedRequest(
-                scope instanceof RestoreScope.SourceTime ? SlackMessageAdapter.NOTICE : FeedbackSendAdapter.KIND,
+                scope instanceof RestoreScope.SourceTime ? SlackMessageAdapter.NOTICE : ActionTestSupport.WORK_COMMENT,
                 workspaceId,
                 scope,
                 n,
@@ -1378,7 +1377,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private UUID enqueueIn(long workspaceId, FeedbackSendAction operation, String lane, String n) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                FeedbackSendAdapter.KIND,
+                ActionTestSupport.WORK_COMMENT,
                 workspaceId,
                 lane,
                 "restore:" + UUID.randomUUID() + ":KNOWN",

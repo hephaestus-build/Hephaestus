@@ -12,11 +12,12 @@ import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyReposit
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationCleanup;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -30,9 +31,8 @@ import org.springframework.stereotype.Component;
  * Unless the checks reach their retention, the Hephaestus answers that showed the feedback in a conversation lose
  * their text in the same transaction, with what derives from them.
  *
- * <p>It locks the reviews, then the checks in id order, then reads and locks their feedback, then the copies, as
- * the feedback writer takes them. The writer holds each check it cites, so its feedback commits
- * before the read or waits until the checks are gone. The mentoring module holds the feedback side ({@link FeedbackErasure}).
+ * <p>It locks the reviews, then the checks in id order, then the problems that they sighted. The mentoring module
+ * then clears the words that its feedback plans copied from them ({@link FeedbackErasure}).
  * Unless the checks reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.
  */
@@ -41,7 +41,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedCheckEraser {
     private final PracticesPrivacyRepository rows;
-    private final Optional<CalibrationCleanup> calibration;
+    private final Optional<CalibrationPurge> calibration;
     private final ReviewTermination termination;
     private final EndedVersionRepository reviews;
     private final FeedbackErasure erasure;
@@ -145,9 +145,8 @@ class DerivedCheckEraser {
     }
 
     /**
-     * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's
-     * transaction; returns the rows erased. The cause tells the mentoring module whether the answers that showed the feedback
-     * go too.
+     * Erases {@code ids} and the words that the feedback plans copied from them, in the caller's transaction; returns
+     * the rows erased. Unless the cause is retention, it tells the sessions that read the checks.
      */
     int erase(long ws, List<UUID> ids, CheckErasureCause cause) {
         if (cause != CheckErasureCause.RETENTION) context.requireExcluded(ws);
@@ -161,12 +160,25 @@ class DerivedCheckEraser {
         var problems = rows.lockSightedProblems(ws, selected);
         var sighted = new FeedbackErasure.Sighted(
                 worked.stream().map(ErasedOfItem::getItemId).toList(), problems);
-        int erased = erasure.eraseBasedOn(ws, ids, sighted, cause);
+        erasure.forgetWords(ws, sighted);
         // Before the checks, which tell what the review judged.
         rows.deleteJudgedItems(ws, selected);
         checks.keepReplaced(ws, selected);
-        erased += rows.deleteChecks(ws, selected);
+        int erased = rows.deleteChecks(ws, selected);
         return erased + rows.deleteProblemsWithoutFinding(ws, problems.toArray(UUID[]::new));
+    }
+
+    /**
+     * Erases what {@code review} said about a version of a board that ended, in the caller's transaction. The feedback on
+     * these Findings goes with them. The caller holds the item.
+     *
+     * @return whether the review had said something
+     */
+    boolean eraseVersion(long ws, long item, UUID review, String version) {
+        context.requireExcluded(ws);
+        var since = answers.eraseVersion(ws, item, review, version);
+        since.ifPresent(first -> events.publishEvent(new ChecksErased(UUID.randomUUID(), ws, Set.of(item), first)));
+        return since.isPresent();
     }
 
     private void tell(long ws, List<ErasedOfItem> items) {

@@ -21,21 +21,11 @@ import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeReads;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.PracticePageFeedbackBasis;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.PracticePageFeedbackService;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageCleanWorkDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageFeedbackDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedQuery;
-import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSort;
@@ -58,23 +48,18 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
-import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,9 +76,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The reads behind the Practice profile page cost a fixed number of statements, however many checks and how
- * much Practice page feedback the developer's work has. Every row passes custody and source checks, so the whole
- * authorization path runs with explicit provider revisions for the synthetic work.
+ * The reads behind the Practice profile page cost a fixed number of statements, however many checks the developer's
+ * work has. Every row passes custody and source checks, so the whole authorization path runs with explicit provider
+ * revisions for the synthetic work.
  */
 class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -118,19 +103,10 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     PracticeGroupStandingService groupStandings;
 
     @Autowired
-    PracticePageFeedbackService practicePageFeedback;
-
-    @Autowired
-    SqlStatementCounter statements;
-
-    @Autowired
     PracticeProfileReviewService reviewList;
 
     @Autowired
     CheckQueryService checkList;
-
-    @Autowired
-    FeedbackRepository feedback;
 
     @Autowired
     IdentityProviderRepository providers;
@@ -151,9 +127,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PracticeVersionService practiceVersions;
 
-    @Autowired
-    PracticePageFeedbackBasis pageBasis;
-
     @MockitoBean
     ScmItemSourceAccess source;
 
@@ -162,9 +135,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     List<Scenario> works;
 
     Map<Long, ReviewCheck> newestOnWork = new HashMap<>();
-
-    @Nullable
-    ReviewCheck newestProblem;
 
     int seeded;
 
@@ -199,7 +169,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         seed(2 * works.size());
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         long workspace = scenario.workspace().getId();
-        var before = standings.getStandings(workspace, QuoteAccess.CLOSED);
+        var before = standings.getStandings(workspace);
         var page = overview.getOverview(context);
         assertThat(before).isNotEmpty();
         assertThat(page.latestReview()).isNotNull();
@@ -214,7 +184,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 """, state, state, state, workspace, trial.review().getId());
         }
 
-        assertThat(standings.getStandings(workspace, QuoteAccess.CLOSED)).isEqualTo(before);
+        assertThat(standings.getStandings(workspace)).isEqualTo(before);
         var after = overview.getOverview(context);
         assertThat(after.latestReview()).isEqualTo(page.latestReview());
         assertThat(after.changes()).isEqualTo(page.changes());
@@ -226,14 +196,10 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepEachProfileReadAtAFixedStatementCountWhenMoreResultsArriveOnTheSameWork() {
         seed(2 * works.size());
-        var few = costs(1);
+        var few = costs();
         seed(4 * works.size());
-        var many = costs(3);
+        var many = costs();
 
-        // The practice page records two things of every unread piece that it shows, one statement each: its egress
-        // check and its first read. What the pieces share (here one practice, work item and recipient) is read once.
-        long fewPage = Objects.requireNonNull(few.remove("practice page feedback"));
-        assertThat(many.remove("practice page feedback")).isEqualTo(fewPage + 2 * 2);
         assertThat(many).isEqualTo(few);
     }
 
@@ -291,7 +257,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
         clearInvocations(revisions);
         long started = System.nanoTime();
-        var read = standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED);
+        var read = standings.getStandings(scenario.workspace().getId());
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
         assertThat(read)
@@ -353,106 +319,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
     }
 
-    /**
-     * The Practice page asks whether later work closed each card. Only work that the change itself occasioned can
-     * close one, never a review the developer asked for, so the page reads the work behind none of those. Every check
-     * here comes from a requested review on its own piece of work, so a read of each later check would ask about
-     * nearly all 24.
-     */
-    @Test
-    void shouldReadTheWorkBehindNoRequestedReviewWhenThePracticePageLooksForWorkThatClosesACard() {
-        works = IntStream.range(0, 24).mapToObj(index -> onNewWork()).toList();
-        seed(works.size());
-
-        clearInvocations(revisions);
-        var cards = practicePageFeedback.getOwnPracticePageFeedback(
-                scenario.workspace().getId());
-
-        assertThat(cards).isNotEmpty();
-        assertThat(revisionReads()).isLessThanOrEqualTo(cards.size());
-    }
-
-    /** The page reads the practices of its cards at once, so 50 checks cost it no more statements than one. */
-    @Test
-    void shouldReadFiftyPracticePageCardsAtTheStatementCountOfOne() {
-        problemOnNewWork();
-        long one = practicePageCost(1);
-        for (int card = 1; card < 50; card++) problemOnNewWork();
-
-        assertThat(practicePageCost(50)).isEqualTo(one);
-    }
-
-    /** The time closes a card on the page and in the profile's changes. */
-    @Test
-    void shouldCloseACardWhenItsPracticeFirstAskedSomethingElse() {
-        var practice = scenario.practice();
-        var asked = practice.getCurrentVersion();
-        var definition = practiceVersions.definitionOf(asked);
-        practiceVersions.append(practice, definition, null);
-        var proposed = practiceVersions.propose(
-                practice, DefinitionTestFixtures.withCriteria(definition, "A proposed criterion."), null);
-        var card = UUID.randomUUID();
-        assertThat(pageBasis.practiceChangedAt(Map.of(card, List.of(checkedWith(asked)))))
-                .as("neither the same question nor a proposed version is a change")
-                .isEmpty();
-
-        var first = practiceVersions.append(
-                practice, DefinitionTestFixtures.withCriteria(definition, "A first other criterion."), null);
-        var second = practiceVersions.append(
-                practice, DefinitionTestFixtures.withCriteria(definition, "A second other criterion."), null);
-        var twoChecks = UUID.randomUUID();
-        var onTheProposed = UUID.randomUUID();
-        var onTheFirst = UUID.randomUUID();
-        var onTheSecond = UUID.randomUUID();
-        var withoutVersion = UUID.randomUUID();
-        var partlyWithoutVersion = UUID.randomUUID();
-
-        assertThat(pageBasis.practiceChangedAt(Map.of(
-                        card, List.of(checkedWith(asked)),
-                        twoChecks, List.of(checkedWith(first), checkedWith(asked)),
-                        onTheProposed, List.of(checkedWith(proposed)),
-                        onTheFirst, List.of(checkedWith(first)),
-                        onTheSecond, List.of(checkedWith(second)),
-                        withoutVersion, List.of(checkedWith(null)),
-                        partlyWithoutVersion, List.of(checkedWith(null), checkedWith(asked)))))
-                .containsOnly(
-                        Map.entry(card, usedAt(first)),
-                        Map.entry(twoChecks, usedAt(first)),
-                        Map.entry(onTheProposed, usedAt(first)),
-                        Map.entry(onTheFirst, usedAt(second)),
-                        Map.entry(partlyWithoutVersion, usedAt(first)));
-    }
-
-    @Test
-    void shouldShowThePresentTitleAndGuidanceOfAPracticeThatChangedAfterTheCheck() {
-        problemOnNewWork();
-        var original = DefinitionTestFixtures.definition();
-        practiceVersions.append(
-                scenario.practice(),
-                new PracticeDefinition(
-                        "Present title",
-                        original.reviewOn(),
-                        original.appliesWhen(),
-                        original.about(),
-                        original.reads(),
-                        original.reviewedBy(),
-                        original.criteria(),
-                        original.script(),
-                        original.commentAtPlace(),
-                        new PracticeGuidance("Present reason.", "Present example.", null, null, null)),
-                null);
-
-        assertThat(practicePageFeedback.getOwnPracticePageFeedback(
-                        scenario.workspace().getId()))
-                .singleElement()
-                .isInstanceOfSatisfying(PracticePageFeedbackDTO.class, card -> {
-                    assertThat(card.practiceName()).isEqualTo("Present title");
-                    assertThat(card.whyItMatters()).isEqualTo("Present reason.");
-                    assertThat(card.whatGoodLooksLike()).isEqualTo("Present example.");
-                    assertThat(card.groupSlug()).isEqualTo("review-quality");
-                });
-    }
-
     @Test
     void shouldBoundTheFinishedAttemptIndexReadByWorkspaceAndReviewOrder() {
         var ws = scenario.workspace().getId();
@@ -491,131 +357,8 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .hasSize(1);
     }
 
-    @Test
-    void shouldShowPracticePageFeedbackAsItStandsWhenTheReadingTransactionLoadedItBefore() {
-        seed(works.size());
-        var piece = practicePageFeedback(Objects.requireNonNull(newestProblem), true);
-        var cards = new TransactionTemplate(transactions).execute(status -> {
-            assertThat(feedback.findById(piece)).isPresent();
-            jdbc.update("UPDATE feedback SET body='Name each change after its intent.' WHERE id=?", piece);
-            return practicePageFeedback.getOwnPracticePageFeedback(
-                    scenario.workspace().getId());
-        });
-        assertThat(cards)
-                .filteredOn(card -> card.id().equals(piece))
-                .singleElement()
-                .isInstanceOfSatisfying(
-                        PracticePageFeedbackDTO.class,
-                        card -> assertThat(card.body()).isEqualTo("Name each change after its intent."));
-    }
-
-    /**
-     * A card's clean work names the checks that the resolution selected, so the page reads no row per piece
-     * of clean work: one piece and three cost the same.
-     */
-    @Test
-    void shouldReadACardsCleanWorkAtAFixedStatementCount() {
-        var start = Instant.now().minus(1, ChronoUnit.HOURS);
-        var card = cardAbout(start);
-        List<ReviewCheck> clean = new ArrayList<>(List.of(cleanWork(start.plusSeconds(60))));
-        long one = cleanWorkCost(card, clean);
-        clean.add(cleanWork(start.plusSeconds(120)));
-        clean.add(cleanWork(start.plusSeconds(180)));
-
-        assertThat(cleanWorkCost(card, clean)).isEqualTo(one);
-    }
-
-    /**
-     * Each piece of clean work names the developer's own row that counted it, not the newest row of its review on the
-     * same practice and work: a row with no person, recorded later in the same review, is never named.
-     */
-    @Test
-    void shouldNameTheRowThatCountedEachPieceOfCleanWork() {
-        var start = Instant.now().minus(1, ChronoUnit.HOURS);
-        var card = cardAbout(start);
-        var counted = cleanWork(start.plusSeconds(60));
-        var later = UUID.randomUUID();
-        // A second row of the same review, practice and work, with no person and a later time.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r) || jsonb_build_object("
-                            + "'id',CAST(? AS text),'about_account_id',NULL,'about_role',NULL,'recorded_at',r.recorded_at+interval '1"
-                            + " minute'))).* FROM review_check r WHERE r.id=?",
-                    later.toString(),
-                    counted.getId());
-        });
-
-        assertThat(cleanWorkOf(card)).singleElement().satisfies(work -> {
-            assertThat(work.checkId()).isEqualTo(counted.getId());
-            assertThat(work.reviewId()).isEqualTo(counted.getReviewId());
-        });
-    }
-
-    /** A delivered card about a problem recorded at {@code at}, whose later work can close it. */
-    private UUID cardAbout(Instant at) {
-        var problem = data.check(scenario, CheckOutcome.NOT_MET, at);
-        withCustody(problem);
-        return practicePageFeedback(problem, true);
-    }
-
-    /** A clean review of new work at {@code at}, occasioned by the work itself, as only such a review closes a card. */
-    private ReviewCheck cleanWork(Instant at) {
-        var check = data.check(onNewWork(), CheckOutcome.MET, at);
-        jdbc.update(
-                "UPDATE review SET origin='EVENT',requested_by_id=NULL WHERE workspace_id=? AND id=?",
-                check.getWorkspaceId(),
-                check.getReviewId());
-        withCustody(check);
-        return check;
-    }
-
-    private long cleanWorkCost(UUID card, List<ReviewCheck> clean) {
-        return writingCost(
-                () -> practicePageFeedback.getOwnPracticePageFeedback(
-                        scenario.workspace().getId()),
-                read -> assertThat(read)
-                        .filteredOn(each -> each.id().equals(card))
-                        .singleElement()
-                        .isInstanceOfSatisfying(
-                                PracticePageFeedbackDTO.class,
-                                each -> assertThat(each.cleanWork())
-                                        .extracting(PracticePageCleanWorkDTO::checkId)
-                                        .containsExactlyElementsOf(clean.stream()
-                                                .map(ReviewCheck::getId)
-                                                .toList())));
-    }
-
-    private List<PracticePageCleanWorkDTO> cleanWorkOf(UUID card) {
-        var cards = new TransactionTemplate(transactions)
-                .execute(status -> practicePageFeedback.getOwnPracticePageFeedback(
-                        scenario.workspace().getId()));
-        return Objects.requireNonNull(cards).stream()
-                .filter(each -> each.id().equals(card))
-                .map(PracticePageFeedbackDTO.class::cast)
-                .findFirst()
-                .orElseThrow()
-                .cleanWork();
-    }
-
-    /** An older card must not fall off the page because a developer has many others. */
-    @Test
-    void shouldListEveryPracticePageCardOfADeveloperWithManyOfThem() {
-        seed(works.size());
-        var problem = Objects.requireNonNull(newestProblem);
-        var pieces = IntStream.range(0, 25)
-                .mapToObj(index -> practicePageFeedback(problem, true))
-                .toList();
-
-        var cards = new TransactionTemplate(transactions)
-                .execute(status -> practicePageFeedback.getOwnPracticePageFeedback(
-                        scenario.workspace().getId()));
-
-        assertThat(cards).extracting(card -> card.id()).containsAll(pieces);
-    }
-
     /** Each read's statements, after checking that the read saw the seeded work. */
-    private Map<String, Long> costs(int unreadPieces) {
+    private Map<String, Long> costs() {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         Map<String, Long> costs = new LinkedHashMap<>();
         costs.put(
@@ -626,7 +369,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         costs.put(
                 "standings",
                 cost(
-                        () -> standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED),
+                        () -> standings.getStandings(scenario.workspace().getId()),
                         read -> assertThat(read)
                                 .singleElement()
                                 .satisfies(standing -> assertThat(
@@ -658,25 +401,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                                 new CheckFeedQuery(null, null, null, null, null, null, false, CheckSort.NEWEST),
                                 PageRequest.of(0, 10)),
                         read -> assertThat(read.getContent()).isNotEmpty()));
-        // Pieces no one has read yet go through the egress gate on every read.
-        List<UUID> unread = new ArrayList<>();
-        for (int piece = 0; piece < unreadPieces; piece++)
-            unread.add(practicePageFeedback(Objects.requireNonNull(newestProblem), false));
-        costs.put(
-                "practice page feedback",
-                writingCost(
-                        () -> practicePageFeedback.getOwnPracticePageFeedback(
-                                scenario.workspace().getId()),
-                        read -> assertThat(read).isNotEmpty()));
-        for (var piece : unread) {
-            assertThat(jdbc.queryForObject(
-                            "SELECT checks->'EGRESS' IS NOT NULL AND state='DELIVERED' FROM feedback WHERE id=?",
-                            Boolean.class,
-                            piece))
-                    .isTrue();
-            // Read now, it counts among the delivered history of the next measurement.
-            jdbc.update("UPDATE feedback SET state='DELIVERED',delivered_at=created_at WHERE id=?", piece);
-        }
         return costs;
     }
 
@@ -685,7 +409,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         Map<String, Runnable> reads = new LinkedHashMap<>();
         reads.put("overview", () -> overview.getOverview(context));
-        reads.put("standings", () -> standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED));
+        reads.put("standings", () -> standings.getStandings(scenario.workspace().getId()));
         reads.put(
                 "group standings",
                 () -> groupStandings.getGroupStandings(scenario.workspace().getId()));
@@ -714,14 +438,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         return measured.cost().statements();
     }
 
-    /** The Practice page read records first reads and locks the feedback it shows, so it runs in a writing transaction. */
-    private <T> long writingCost(Supplier<T> read, Consumer<T> check) {
-        var measured = statements.measure(() -> new TransactionTemplate(transactions).execute(status -> read.get()));
-        var value = Objects.requireNonNull(measured.value());
-        check.accept(value);
-        return measured.statements();
-    }
-
     /**
      * {@code count} more checks, recorded a minute apart across the works with complete custody. Each replaces the
      * work's previous check, as a new review of the work does.
@@ -733,54 +449,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             var work = works.get(seeded % works.size());
             var check = data.check(work, seeded % 3 == 0 ? CheckOutcome.NOT_MET : CheckOutcome.MET, at);
             newestOnWork.put(work.item().getId(), check);
-            if (check.getOutcome() == CheckOutcome.NOT_MET) {
-                practicePageFeedback(check, true);
-                newestProblem = check;
-            }
             seeded++;
             withCustody(check);
         }
-    }
-
-    /** A check of the scenario's practice, checked with {@code version}; null as in history from before versions. */
-    private CheckFacts checkedWith(@Nullable PracticeVersion version) {
-        return ReviewCheck.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(scenario.workspace().getId())
-                .reviewId(UUID.randomUUID())
-                .practiceId(scenario.practice().getId())
-                .practiceVersionId(version == null ? null : version.getId())
-                .itemId(scenario.item().getId())
-                .itemKind(scenario.item().getKind().value())
-                .aboutAccountId(scenario.account().getId())
-                .aboutRole("AUTHOR")
-                .outcome(CheckOutcome.NOT_MET)
-                .recordedAt(Instant.now())
-                .build()
-                .facts();
-    }
-
-    /** When the version came into use, which is later than its creation time. */
-    private Instant usedAt(PracticeVersion version) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT used_at FROM practice_version_use WHERE practice_version_id = ?",
-                        Timestamp.class,
-                        version.getId()))
-                .toInstant();
-    }
-
-    /** A problem on work of its own, with delivered Practice page feedback about it. */
-    private void problemOnNewWork() {
-        var check = data.check(onNewWork(), CheckOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
-        practicePageFeedback(check, true);
-        withCustody(check);
-    }
-
-    private long practicePageCost(int cards) {
-        return writingCost(
-                () -> practicePageFeedback.getOwnPracticePageFeedback(
-                        scenario.workspace().getId()),
-                read -> assertThat(read).hasSize(cards));
     }
 
     private void withCustody(ReviewCheck check) {
@@ -819,32 +490,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 null,
                 1,
                 scenario.account().getId()));
-    }
-
-    private UUID practicePageFeedback(ReviewCheck bound, boolean delivered) {
-        var id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE',?,'Keep each change focused.',?,?)",
-                id,
-                bound.getWorkspaceId(),
-                bound.getReviewId(),
-                bound.getItemId(),
-                bound.getItemId(),
-                bound.getWorkspaceId(),
-                bound.getAboutAccountId(),
-                delivered ? "DELIVERED" : "READY",
-                Timestamp.from(bound.getRecordedAt()),
-                delivered ? Timestamp.from(bound.getRecordedAt()) : null);
-        jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES(?,?,?,?,?,0)",
-                FeedbackIds.basis(id, bound.getId(), null),
-                bound.getWorkspaceId(),
-                id,
-                bound.getId(),
-                bound.getAboutAccountId());
-        return id;
     }
 
     private void inShownGroup() {

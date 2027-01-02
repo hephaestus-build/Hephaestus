@@ -71,6 +71,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "learning_goal",
                         "feedback_preference",
                         "own_note",
+                        "notification_subscription",
                         "evaluation_case",
                         "workflow_conversation",
                         "captured_version",
@@ -79,7 +80,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
                         .flatMap(type -> Arrays.stream(
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
-                .contains(EXPORT_TABLE)
+                .contains(EXPORT_TABLE, "notification_subscription")
                 .doesNotContain("learning_goal", "feedback_preference", "own_note");
     }
 
@@ -109,10 +110,16 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         List.of("editNote", "delete"),
                         "TrialComparisonsService",
                         List.of("start", "cancelTrial"))
-                .forEach((type, writes) -> writes.forEach(write -> assertThat(
-                                classes.get("de.tum.cit.aet.hephaestus.reviews.runs." + type).getMethods().stream()
-                                        .filter(m -> m.getName().equals(write))
-                                        .flatMap(m -> m.getMethodCallsFromSelf().stream()))
+                .forEach((type, writes) -> writes.forEach(write -> assertThat(classes
+                                .get("de.tum.cit.aet.hephaestus."
+                                        + (type.equals("TrialComparisonsService")
+                                                ? "reviews.runs."
+                                                : "evaluation.cases.")
+                                        + type)
+                                .getMethods()
+                                .stream()
+                                .filter(m -> m.getName().equals(write))
+                                .flatMap(m -> m.getMethodCallsFromSelf().stream()))
                         .as("%s.%s", type, write)
                         .anyMatch(call -> call.getTargetOwner().equals(holds)
                                 && call.getName().equals(type.equals("TrialComparisonsService") ? "trial" : "hold"))));

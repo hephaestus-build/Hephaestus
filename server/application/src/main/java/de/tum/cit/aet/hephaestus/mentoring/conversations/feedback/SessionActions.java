@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -46,16 +45,6 @@ class SessionActions implements IntegrationActions.Authority {
     }
 
     @Override
-    public Optional<ScopedValue.Carrier> prepare(Source source) {
-        long ws = source.owner().workspace();
-        if (source.undo()) return Optional.empty();
-        return sends.find(ws, source.decision())
-                .filter(saved -> saved.kind() == Intent.Kind.TELL)
-                .filter(saved -> source.requireItem().equals(Long.toString(saved.itemId())))
-                .map(saved -> points.prepare(ws, saved.covers()));
-    }
-
-    @Override
     public boolean hold(Source source) {
         long ws = source.owner().workspace();
         sends.holdWorkspace(ws);
@@ -66,7 +55,7 @@ class SessionActions implements IntegrationActions.Authority {
         if (source.undo()) return sends.hold(ws, item, source.decision()).isPresent();
         if (!items.holdForAction(source.owner(), item)) return false;
         if (saved.kind() == Intent.Kind.TELL
-                && points.hold(ws, saved.covers()).refusal().isPresent()) return false;
+                && points.hold(ws, item, saved.covers()).refusal().isPresent()) return false;
         var intent = sends.hold(ws, item, source.decision()).orElse(null);
         if (intent == null) return false;
         if (!Sessions.shared(item).equals(intent.by())) {

@@ -6,9 +6,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCheckErasure;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.persistence.NativePracticeFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
@@ -57,15 +55,13 @@ class ReviewOperationPrivacyDatabaseTest {
         var catalog = new PracticesPersonDataCatalog(
                 new NamedParameterJdbcTemplate(source),
                 JsonMapper.builder().build(),
-                mock(FeedbackCopyCleanupCustody.class),
-                mock(FeedbackCopyLocations.class),
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
                         mock(SourceItems.class),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
-                mock(FeedbackCheckErasure.class),
+                mock(ErasedCheckLocks.class),
                 mock(SlackDeliveries.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),

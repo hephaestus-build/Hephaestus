@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * records, erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
  * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations, deleted
- * login providers and consent withdrawals, and last the research disclosure facts. It runs only in a server with
+ * login providers and consent withdrawals. It runs only in a server with
  * background work off, so no scheduled task, claimer or inbox subscriber writes while it skips the purge's quiescence
  * guards; the {@code erasure-recovery} profile turns background work off, and startup stops if anything turns it on
  * again.
@@ -74,7 +74,6 @@ final class PersonDataRecovery implements SmartLifecycle {
     private final Environment environment;
     private final RecoverySteps steps;
     private final RecoveryWorkspaceSteps workspaceSteps;
-    private final RecoveryResearchSteps researchSteps;
     private final RecoveryJournal journal;
     private final RestoredPersonErasures erasures;
     private final List<RestrictedRowRepair> repairs;
@@ -88,7 +87,6 @@ final class PersonDataRecovery implements SmartLifecycle {
             Environment environment,
             RecoverySteps steps,
             RecoveryWorkspaceSteps workspaceSteps,
-            RecoveryResearchSteps researchSteps,
             RecoveryJournal journal,
             RestoredPersonErasures erasures,
             List<RestrictedRowRepair> repairs,
@@ -99,7 +97,6 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.environment = environment;
         this.steps = steps;
         this.workspaceSteps = workspaceSteps;
-        this.researchSteps = researchSteps;
         this.journal = journal;
         this.erasures = erasures;
         this.repairs = List.copyOf(repairs);
@@ -220,8 +217,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                 Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
                 workspaceSteps.reapplyNamespaces(replays);
                 steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
-                int releasesWithoutDisclosure =
-                        researchSteps.reapply(replays, manifest.restorePoint()).size();
                 // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing
                 // reads it before every repair removed it (#6185). A repair leaves rows that an incomplete erasure
                 // counts.
@@ -243,15 +238,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                         // A fact about an account did not reach these, so an operator checks the person by hand.
                         .addKeyValue("person_data.recovery.identities.not_reached", reach.notReached())
                         .addKeyValue("person_data.recovery.identities.reerased", reerased)
-                        .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
                         // A stop that a fact of an earlier release cannot restore: an operator stops the project by
                         // hand.
                         .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
                         .addKeyValue("person_data.recovery.login_provider.available", signInAvailable)
-                        // An operator reads the status first: a release that the restore cannot reapply needs a person.
-                        .addKeyValue(
-                                "person_data.recovery.status",
-                                releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
+                        .addKeyValue("person_data.recovery.status", "COMPLETED")
                         .log("Erasure recovery completed");
                 if (!signInAvailable) {
                     log.atWarn()

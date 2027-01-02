@@ -96,9 +96,14 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 "/practices/reviews",
                 "/practices/reviews/problems",
                 "/practices/reviews/feedback",
-                "/practices/reviews/feedback/locations",
+                "/practices/reviews/feedback/destinations",
                 "/practices/reviews/feedback/reasons")) {
             get(path + "?personId=" + scenarioAccountId).expectStatus().isOk().expectBody(Void.class);
+        }
+        for (var path : List.of("/practices/reviews/feedback", "/practices/reviews/feedback/destinations")) {
+            for (var tool : List.of("github", "A".repeat(64))) {
+                get(path + "?tool=" + tool).expectStatus().isBadRequest().expectBody(Void.class);
+            }
         }
     }
 
@@ -357,33 +362,16 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .exists();
     }
 
+    /** The private answer of the developer to what the check says about its problem. The Finding names it. */
     private void disagree(ReviewCheck check, String explanation, Instant at) {
-        var feedback = UUID.randomUUID();
         long ws = scenario.workspace().getId();
-        jdbc.sql(
-                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
-                                + "created_at,delivered_at) VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'PRACTICE_PAGE','DELIVERED',"
-                                + "'Private page text.',:at,:at)")
-                .param("id", feedback)
-                .param("ws", ws)
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", check.getAboutAccountId())
-                .param("at", Timestamp.from(at))
-                .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:check,:developer,0)")
+        var feedback = data.commentAt(check, at);
+        jdbc.sql("INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,comment,created_at)"
+                        + " VALUES(:id,:ws,:developer,:feedback,'DISAGREE',:comment,:at)")
                 .param("id", UUID.randomUUID())
                 .param("ws", ws)
                 .param("feedback", feedback)
-                .param("check", check.getId())
                 .param("developer", check.getAboutAccountId())
-                .update();
-        jdbc.sql("INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)"
-                        + " VALUES(:id,:ws,:feedback,'DISAGREE',:comment,:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedback)
                 .param("comment", explanation)
                 .param("at", Timestamp.from(at))
                 .update();

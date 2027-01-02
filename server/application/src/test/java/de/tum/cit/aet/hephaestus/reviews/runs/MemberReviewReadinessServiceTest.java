@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import static de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowFixtures.about;
+import static de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowFixtures.onItem;
+import static de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowFixtures.requiring;
+import static de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowFixtures.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -11,39 +15,32 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewLimit;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewedBy;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewReadinessBlocker;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowFixtures;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowInUse;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final long ACCOUNT = 10L;
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
-    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
+    private final List<WorkflowInUse> stored = new ArrayList<>();
+    private final WorkflowsInUse workflows = WorkflowFixtures.inUse(stored);
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
     private final MemberReviewAiReadiness ai = mock(MemberReviewAiReadiness.class);
@@ -52,14 +49,13 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
             List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
     private final MemberReviewReadinessService service = new MemberReviewReadinessService(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(practices, items, new JsonMapper(), ReviewSwitchFixtures.on()),
+            new ReviewGate(workflows, items, ReviewSwitchFixtures.on()),
             coverage,
             selection,
             ai,
-            practices,
+            workflows,
             items);
     private final Workspace workspace = new Workspace();
-    private final List<PracticeFacts> stored = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -69,11 +65,10 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         workspace.getFeatures().setPracticeReviewEventEnabled(true);
         workspace.getFeatures().setPracticeReviewRequestEnabled(true);
         lenient().when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
-        lenient().when(practices.inUse(WORKSPACE)).thenReturn(stored);
         lenient().when(coverage.scope(any())).thenReturn(WorkspaceReviewScope.ALL);
         lenient().when(selection.eligibleAccountIds(anyLong(), anyCollection())).thenReturn(Set.of(ACCOUNT));
         lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.empty());
-        stored.add(practice(1, DefinitionTestFixtures.definition()));
+        stored.add(workflow("code", "opened"));
     }
 
     @Test
@@ -184,10 +179,10 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportNoPracticeWhenNoReviewedPracticeIsAboutThePersonWhoDidTheWork() {
+    void shouldReportNoPracticeWhenNoWorkflowAsksAboutAPerson() {
         stored.clear();
-        stored.add(practice(2, DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null)));
-        stored.add(practice(3, reviewedBy(ReviewedByKind.PEOPLE)));
+        stored.add(about(workflow("words", "opened")));
+        stored.add(onItem(workflow("nowhere", "opened"), "dashboard"));
 
         var readiness = service.readiness(WORKSPACE, ACCOUNT);
 
@@ -196,15 +191,14 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldListTheSortedDistinctEventsOfOnlyThePracticesThatReviewTheMember() {
+    void shouldListTheSortedDistinctEventsOfOnlyTheWorkflowsThatAskAboutAPerson() {
         stored.clear();
-        stored.add(practice(1, withEvents(DefinitionTestFixtures.definition(), "new_version", "opened")));
-        stored.add(practice(2, withEvents(DefinitionTestFixtures.definition(), "ready_for_review", "opened")));
-        // About nobody, reviewed by people, or bound to an event its item kind does not raise: none reviews the member.
-        stored.add(practice(
-                3, withEvents(DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null), "merged")));
-        stored.add(practice(4, withEvents(reviewedBy(ReviewedByKind.PEOPLE), "closed")));
-        stored.add(practice(5, withEvents(DefinitionTestFixtures.definition(), "submitted")));
+        stored.add(workflow("first", "new_version", "opened"));
+        stored.add(workflow("second", "ready_for_review", "opened"));
+        // About nobody, without a part that the tool has, or at an event that the tool does not give.
+        stored.add(about(workflow("words", "merged")));
+        stored.add(requiring(workflow("unreadable", "closed"), "transcript"));
+        stored.add(workflow("never", "submitted"));
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).events())
                 .containsExactly("change.new_version", "change.opened", "change.ready_for_review");
@@ -222,28 +216,5 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
                         new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of()));
         lenient().when(selection.eligibleAccountIds(anyLong(), anyCollection())).thenReturn(Set.of());
         lenient().when(ai.practiceReviewRefusal(WORKSPACE, ACCOUNT)).thenReturn(Optional.of(reason));
-    }
-
-    private static PracticeFacts practice(long id, PracticeDefinition definition) {
-        return ReviewTestData.practice(WORKSPACE, id, "practice-" + id, definition);
-    }
-
-    private static PracticeDefinition withEvents(PracticeDefinition definition, String... events) {
-        return DefinitionTestFixtures.withReviewOn(definition, new ReviewOn(List.of(events), Map.of()));
-    }
-
-    private static PracticeDefinition reviewedBy(ReviewedByKind by) {
-        var original = DefinitionTestFixtures.definition();
-        return new PracticeDefinition(
-                original.name(),
-                original.reviewOn(),
-                null,
-                original.about(),
-                original.reads(),
-                new ReviewedBy(by, new ReviewLimit("MANUAL_REVIEW", "People review this practice."), List.of()),
-                original.criteria(),
-                null,
-                true,
-                original.guidance());
     }
 }

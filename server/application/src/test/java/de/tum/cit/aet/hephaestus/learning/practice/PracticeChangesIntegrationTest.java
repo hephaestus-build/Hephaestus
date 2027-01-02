@@ -12,9 +12,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
@@ -120,9 +118,6 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     PracticeWorkflows workflows;
 
     @Autowired
-    FeedbackPractices research;
-
-    @Autowired
     PracticeWorkspacePurgeContributor purge;
 
     @Autowired
@@ -226,10 +221,6 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         changes.use(ctx, use);
         assertThat(uses()).as("the same use again").containsExactly(first, second);
         assertThat(currentPins(meanings, workspace, Set.of(first, second))).containsExactlyInAnyOrder(first, second);
-        assertThat(research.bundleMatches(workspace, Set.of(), Set.of(first, second))
-                        .versions())
-                .extracting(BundleMatch.ResearchVersion::id, BundleMatch.ResearchVersion::hasWorkflow)
-                .containsExactlyInAnyOrder(tuple(first, false), tuple(second, true));
         assertThat(drafts.proposals(ctx)).isEmpty();
         assertThatThrownBy(() -> drafts.dismissProposal(ctx, second)).isInstanceOf(InvalidInputException.class);
 
@@ -425,7 +416,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                 0,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         long stopped = scriptedAfter(id(draft.getCurrentVersion()));
         jdbc.update(
                 "UPDATE practice SET current_version_id = ? WHERE workspace_id = ? AND slug = ?",

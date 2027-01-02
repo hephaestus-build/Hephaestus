@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
@@ -10,11 +11,14 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ReviewStores;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -43,7 +47,8 @@ import tools.jackson.databind.ObjectMapper;
             "evidence_person",
             "dispute_created_actor",
             "dispute_decided_actor",
-            "evaluator_output_actor"
+            "evaluator_output_actor",
+            "board_answer"
         },
         dependents = {
             @PersonDataStores.Dependent(table = "run_event", store = "review_target"),
@@ -60,7 +65,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     /** The account of the person, or an identity of the person from a time without an account. */
     private static final String PERSON = """
             t.account_id=:account OR t.provider_user_id IN (
-                SELECT u.id FROM public.provider_user u
+                SELECT u.id FROM public.provider_user_view u
                 JOIN jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("serverId" bigint, subject text, "teamId" text)
                   ON i."serverId"=u.server_id AND i.subject=u.provider_user_key
                     AND coalesce(i."teamId",'')=u.provider_team_id)
@@ -71,6 +76,8 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     private final OwnerScope owners;
     private final Workspaces workspaces;
     private final PlatformTransactionManager transactions;
+    private final ItemIndexService items;
+    private final CriterionChecks answers;
 
     private <T> T inWorkspace(long workspace, Supplier<T> work) {
         if (workspace <= 0) throw new SecurityException();
@@ -118,8 +125,47 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                         "t.account_id=:account",
                         "workspace_id,check_id,position,status,option_key,value,total",
                         "workspace_id,check_id,position",
-                        "account_id=NULL"));
+                        "account_id=NULL"),
+                boards());
     }
+
+    /**
+     * Each answer and each Finding about a board that the person asked for. They name nobody, and they can quote the
+     * board. The same rule deletes them when the version of the board ends.
+     */
+    private PersonDataContributor boards() {
+        return new WorkspaceStore(
+                "board_answer",
+                "reviews.review_coverage",
+                """
+                EXISTS (SELECT FROM public.review r WHERE r.id=t.review_id AND r.workspace_id=t.workspace_id
+                    AND r.version_kind='SUBMITTED_VERSION' AND r.requested_by_id=:account)
+                """,
+                "workspace_id,review_id,criterion_id,item_id,item_version",
+                "workspace_id,review_id,criterion_id,item_id",
+                "") {
+            @Override
+            long eraseHere(PersonDataSelection keys, PersonScope scope) {
+                var rows = exportMatchingScope(keys, scope);
+                rows.stream()
+                        .map(row -> new AnsweredVersion(
+                                row.path("workspace_id").asLong(),
+                                row.path("item_id").asLong(),
+                                UUID.fromString(row.path("review_id").asString()),
+                                row.path("item_version").asString()))
+                        .distinct()
+                        .sorted(Comparator.comparingLong(AnsweredVersion::item))
+                        .forEach(answered -> {
+                            items.lock(answered.workspace(), answered.item());
+                            answers.eraseVersion(
+                                    answered.workspace(), answered.item(), answered.review(), answered.version());
+                        });
+                return rows.size();
+            }
+        };
+    }
+
+    private record AnsweredVersion(long workspace, long item, UUID review, String version) {}
 
     /** The answer stays as an answer about the work. Only the person it names goes. */
     private PersonDataContributor checks() {
@@ -267,6 +313,10 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
             return exportMatchingScope(keys, scope);
         }
 
+        long eraseHere(PersonDataSelection keys, PersonScope scope) {
+            return eraseSelectedStillMatching(keys, scope);
+        }
+
         @Override
         public final List<JsonNode> export(PersonDataSelection keys, PersonScope scope) {
             var rows = new ArrayList<JsonNode>();
@@ -280,8 +330,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
         public final long erase(PersonDataSelection keys, PersonScope scope) {
             long count = 0;
             if (authorized(scope)) {
-                for (long ws : workspaces(keys))
-                    count += inWorkspace(ws, () -> eraseSelectedStillMatching(keys, scope));
+                for (long ws : workspaces(keys)) count += inWorkspace(ws, () -> eraseHere(keys, scope));
             }
             return count;
         }

@@ -1,13 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
-import de.tum.cit.aet.hephaestus.learning.catalog.BundledStandards;
-import de.tum.cit.aet.hephaestus.learning.catalog.ResearchPracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.learning.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackContext;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.learning.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
@@ -26,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
-/** Workspace reads for Hephaestus and research. A missing or foreign ID has no answer. */
+/** Workspace reads for Hephaestus. A missing or foreign ID has no answer. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -36,8 +32,6 @@ class PracticeReadService implements FeedbackPractices {
     private final PracticeVersionRepository versions;
     private final PracticeVersionService definitions;
     private final WorkspaceReviewDefaultsProvider defaults;
-    private final ResearchPracticeRepository research;
-    private final BundledStandards bundled;
 
     @Override
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
@@ -62,10 +56,7 @@ class PracticeReadService implements FeedbackPractices {
                             guidance.whyItMatters(),
                             guidance.whatGoodLooksLike(),
                             guidance.visual() == null ? null : guidance.visual().alt(),
-                            guidance.guide() == null
-                                    ? null
-                                    : PracticeGuidanceRules.describeFigures(
-                                            guidance.guide().markdown()));
+                            guidance.guide() == null ? null : guidance.guide().described());
                 })
                 .toList();
     }
@@ -114,23 +105,5 @@ class PracticeReadService implements FeedbackPractices {
                             .toList());
         }
         return Map.copyOf(required);
-    }
-
-    @Override
-    public BundleMatch bundleMatches(long workspaceId, Set<Long> practiceIds, Set<Long> versionIds) {
-        var origins = research.practices(workspaceId, practiceIds.toArray(Long[]::new)).stream()
-                .map(row -> new BundleMatch.ResearchPractice(row.getId(), row.getCatalogSlug()))
-                .toList();
-        var recorded = research.versions(workspaceId, versionIds.toArray(Long[]::new)).stream()
-                .map(row -> new BundleMatch.ResearchVersion(
-                        row.getId(),
-                        row.getPracticeId(),
-                        row.getReviewDigest(),
-                        row.getPracticeKey() == null
-                                ? null
-                                : new BundleMatch.Workflow(
-                                        row.getPracticeKey(), Objects.requireNonNull(row.getWorkflowDigest()))))
-                .toList();
-        return new BundleMatch(origins, recorded, bundled.bySlug());
     }
 }

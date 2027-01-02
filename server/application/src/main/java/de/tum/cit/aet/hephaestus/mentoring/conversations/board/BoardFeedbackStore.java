@@ -36,7 +36,7 @@ public class BoardFeedbackStore {
         }
     }
 
-    /** A result or a version went between the read and the write. */
+    /** A Finding or a version of the board went between the read and the write. */
     public static final class SourceGone extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;

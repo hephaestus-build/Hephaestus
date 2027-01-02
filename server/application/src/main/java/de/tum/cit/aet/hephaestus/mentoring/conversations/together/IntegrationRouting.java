@@ -158,7 +158,7 @@ class IntegrationRouting implements EventRouter.Routing {
                 var step = plans.lock(ws, item);
                 if (step.arrived(cause.id()) != null) return;
                 String what = route.finding()
-                        .map(f -> "check:" + f.check() + "/finding:" + f.finding())
+                        .map(finding -> "finding:" + finding.finding())
                         .orElse(event.kind().name());
                 var touches = new ArrayList<String>();
                 event.thread().map(Touch::thread).ifPresent(touches::add);

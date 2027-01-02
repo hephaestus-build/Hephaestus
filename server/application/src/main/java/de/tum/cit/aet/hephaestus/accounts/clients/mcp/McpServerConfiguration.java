@@ -62,6 +62,8 @@ class McpServerConfiguration {
             - Use get_review_queue to see what runs or waits now. Use get_review_timing to see how long each stage took.
             - Use list_reviews to find reviews by item, status, queue state or time. Open a review with get_review \
             to see its results and reason codes. Use list_review_calls and get_review_call to inspect individual calls.
+            - To see what a review answered about the work, pass its reviewId to get_review_answers.
+            - To compare it with the previous review of the same work, pass its reviewId to get_review_comparison.
             - To inspect a check, pass its checkId to get_review_check. To find checks that someone marked incorrect, \
             use list_reviews with signal INCORRECT. To find disagreements, use signal DISAGREE and pass the \
             feedbackId to get_review_feedback.
@@ -76,9 +78,9 @@ class McpServerConfiguration {
             names the current version, and changes nothing if the practice changed since.
             - For a new practice, run check_practice_files first. Then follow the same four steps. \
             Use list_practice_proposals to find drafts and saved versions that are not in use yet.
-            - To compare versions on the same work, use save_practice_case. plan_practice_comparison \
+            - To compare versions on the same work, use save_test_case. plan_practice_comparison \
             estimates the cost. Use start_practice_comparison, then get_practice_comparison and get_practice_trial. \
-            Use list_practice_cases to find saved work. delete_practice_case removes the work and ends its comparisons.
+            Use list_test_cases to find saved work. delete_test_case removes the work and ends its comparisons.
             - What Hephaestus reviews: get_review_settings, list_repositories and list_members. The default feedback \
             mode: get_practice_settings. Where Hephaestus takes part in conversations: \
             get_mentoring_settings.

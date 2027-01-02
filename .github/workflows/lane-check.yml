@@ -1,0 +1,46 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (test)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  tests:
+    name: Named tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Run the named tests
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:integrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountContentExportIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportMessageErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.ActiveErasureRequestReadPlanIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.disputes.AnotherLookIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.AnswersOfAPersonPlanIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.checks.BoardAudienceIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.BoardContentCanarySweepIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.BoardFindingsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.CheckAccountAbsorptionIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckAdmissionIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFactsQueryIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.checks.CheckHistoryIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReadersIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.checks.CheckSourceKindsIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.consent.ConsentSignInBootstrapIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.CopiedWordsErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.checks.CriterionChecksIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.CurrentResultIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.EarlierRunIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.EndedVersionCheckSweeperIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.ErasedResultPlanWordsIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.ErasureOrderIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.export.ErasurePendingAccountExportIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.ErasureRecoveryRestoreIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.adapter.EvidenceDeliveryAuthorizationIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.checks.FeedbackRetentionIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.HiddenReviewTimesIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.host.HostBoardReviewControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.LeftoverOutlineErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.OwnPracticeWorkflowIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryIntegrationTest --tests de.tum.cit.aet.hephaestus.architecture.PersonalDataMapArchTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceElevationRefusalTest --tests de.tum.cit.aet.hephaestus.reviews.checks.history.PracticeProfileReadCostIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.checks.history.PracticeProfileReviewIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.PracticeReviewOutputControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalReplyIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ProviderDerivedErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.sessions.QuestionDuringErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.RecurringFeedbackRowsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchDriverIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckListVisibilityIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewClosureIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewCommandSettlementIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCountsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewFiguresFloorIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewLineageRepositoryIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewLiveReadsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewOperationalViewsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestPinIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewTabCountsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewsOfAPurgedWorkspaceIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.RunningReviewErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ScmEventReviewIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.SlackAnswerErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.SwitchedOffReviewsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.WorkflowSettingsControllerIntegrationTest :application:test --tests de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilterTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.CascadeTableTest --tests de.tum.cit.aet.hephaestus.reviews.checks.CheckRetentionLockOrderTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.CheckStepLockOrderTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.DerivedCheckEraserOrderTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.DeveloperPracticeStandingsAdapterTest --tests de.tum.cit.aet.hephaestus.platform.privacy.ExportRunnerTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.PracticeStandingServiceTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.acrossworkspace.PracticesAcrossWorkspaceServiceTest --tests de.tum.cit.aet.hephaestus.reviews.runs.checks.QuotesInTextTest --tests de.tum.cit.aet.hephaestus.context.evidence.pin.ResultProofTest --tests de.tum.cit.aet.hephaestus.reviews.runs.ReviewOverviewServiceTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ReviewsDataOwnerTest --tests de.tum.cit.aet.hephaestus.reviews.runs.RunOutcomesTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.RuntimePersonDataTest --tests de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReferencesTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.SlackReplyDeletionPersonDataStoreTest :application:architectureTest --tests de.tum.cit.aet.hephaestus.architecture.ExactQuoteReadersArchitectureTest :application:databaseTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.ReviewOperationPrivacyDatabaseTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn

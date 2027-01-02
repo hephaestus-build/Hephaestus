@@ -920,10 +920,10 @@ The comparison grants no access. Each approval creates a separate grant for the 
 `get_review_result` returns no `citationCalls`. The links came from the stored calls of the earlier review engine, which runs no more reviews.
 `list_review_calls` and `get_review_call` read the run of a review.
 
-## Update — 2027-01-01: competencies and practices have one set of tools
+## Update — 2027-01-02: outcomes, activities and resources have one set of tools
 
-Learning now keeps competencies and practices as entries with the same life: a draft, published versions, a state, and a text of the catalog.
-One set of tools serves both kinds. Each tool takes the `key` of the entry.
+Learning now keeps outcomes, activities and resources as entries with the same life: a draft, published versions, a state, and a text of the catalog.
+One set of tools serves every type. Each tool takes the `key` of the entry.
 
 | Tool | Maps to | Scope | Reverse |
 |---|---|---|---|
@@ -939,13 +939,14 @@ One set of tools serves both kinds. Each tool takes the `key` of the entry.
 | `save_learning_draft` | `LearningEntryController.saveDraft` | write | `save_learning_draft` with the earlier words, or `discard_learning_draft` |
 | `discard_learning_draft` | `LearningEntryController.discardDraft` | write | none: save the words again |
 | `set_learning_entry_state` | `LearningEntryController.state` | write | the same tool with the other state |
-| `delete_learning_entry` | `LearningEntryController.delete` | write | none: the versions are gone |
-| `set_material_competencies` | `LearningEntryController.competencies` | write | the same tool with `from` and `to` exchanged |
-| `set_competency_material`, `set_competency_order` | `CompetencyController.material`, `.order` | write | the same tool with `from` and `to` exchanged |
-| `set_competency_look` | `CompetencyController.look` | write | the same tool with the earlier icon and color |
+| `delete_learning_entry` | `LearningEntryController.delete` | write | none: write the draft again. It takes only an entry that nobody published |
+| `set_learning_helps_with` | `LearningEntryController.helpsWith` | write | the same tool with `from` and `to` exchanged |
+| `set_learning_helped_by` | `LearningEntryController.helpedBy` | write | the same tool with `from` and `to` exchanged |
+| `set_competency_order` | `LearningOutcomeController.order` | write | the same tool with `from` and `to` exchanged |
+| `set_competency_look` | `LearningOutcomeController.look` | write | the same tool with the earlier icon and color |
 | `publish_learning_draft` | `LearningEntryController.publish` | publish | `use_learning_version` with the earlier version |
 | `use_learning_version` | `LearningEntryController.use` | publish | the same tool with the earlier version |
-| `take_from_learning_catalog` | `LearningAdoptionController.take` | publish | `set_learning_entry_state` or `delete_learning_entry` |
+| `take_from_learning_catalog` | `LearningAdoptionController.take` | publish | `set_learning_entry_state` |
 | `take_learning_release` | `LearningAdoptionController.takeRelease` | publish | `use_learning_version` with the earlier version |
 | `keep_own_learning_text` | `LearningAdoptionController.keepOwn` | publish | `use_learning_version` with the text of the catalog |
 
@@ -953,7 +954,7 @@ One set of tools serves both kinds. Each tool takes the `key` of the entry.
 - **No tool names a person.** A draft and its conflict leave out who saved it, which the web API says.
 - **A picture travels alone.** An entry lists the names of its pictures. `picture` asks for the SVG of one of them.
   A save with `svg: null` keeps the stored picture of that name, so a client does not send every drawing again.
-- The name, the summary, the page and the pictures are workspace configuration in the data contract.
+- The name, the summary, the page, the pictures, the other fields of an activity or a resource, and the links are workspace configuration in the data contract.
 
 ## Update — 2027-01-01: two switches for conversations replace the pause
 
@@ -966,3 +967,25 @@ An organization admin can turn Mentoring or Reviews off for every workspace.
 - No tool changes the switches of a connection or of the organization.
 
 `McpWriteToolsIntegrationTest` changes one switch and reads the other one unchanged.
+
+## Update — 2027-01-02: no tool takes a practice from a catalog
+
+The catalog of practices is gone ([ADR 0028](0028-source-synced-practice-catalog.md#update--2027-01-02-the-catalog-holds-the-entries-of-learning)).
+These tools went with it: `list_catalog_practices`, `preview_catalog_practice`, `preview_catalog_group`, `preview_practice_reset`, `adopt_catalog_practice`, `adopt_catalog_group`, `list_practice_releases`, `get_practice_release`, `preview_practice_release`, `accept_practice_release`, `decline_practice_release` and `reset_practice`.
+The tools of the catalog of Learning replace them for the text of an entry.
+
+- `list_practices` and `get_practice` return no catalog state and no locally edited fields.
+- The reverse of `update_practice` is `update_practice` with the earlier definition. The reverse of `remove_practice` is `create_practice`.
+
+## Update — 2027-01-02: a test result outlives access to its source
+
+This replaces the rule of 23 December about a report after removal of the work.
+The report can quote work that the requester can no longer open.
+A stored report gives no right to read those words.
+[Read a trial](../admin/mcp-clients.mdx#read-a-trial) gives the rule for the web app, the MCP client and the account export.
+
+## Update — 2027-01-02: one set of test case tools
+
+The three test case tools replace the separate tools for saved work.
+[List and compare test cases](../admin/mcp-clients.mdx#compare-practice-versions-on-saved-work) gives the names and permissions.
+A read grant alone does not give a client access to the private notes of the requester.

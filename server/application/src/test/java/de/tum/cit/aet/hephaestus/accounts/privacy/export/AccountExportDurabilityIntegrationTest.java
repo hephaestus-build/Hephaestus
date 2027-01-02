@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob;
+import de.tum.cit.aet.hephaestus.platform.jobs.PublicationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -193,7 +193,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 owed.get("serialized_event"),
                 Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))));
 
-        fixtureSql.first().bind().run(() -> new NotificationRedeliveryJob(failedPublications).resubmitFailed());
+        fixtureSql.first().bind().run(() -> new PublicationRedeliveryJob(failedPublications).resubmitFailed());
 
         assertThat(status(exportId[0])).isEqualTo("READY");
         assertThat(fixtureRows.queryForList(

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -483,7 +484,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         caller.run(() -> transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace.getId());
             for (var item : List.of(other, shared)) {
-                itemText.stored(item, "body", "3", List.of(), Map.of("title", TITLE, "text", BODY));
+                itemText.stored(item, PartType.TEXT, "3", List.of(), Map.of("text", TITLE + "\n\n" + BODY));
             }
         }));
         var parts = caller.call(() ->
@@ -502,7 +503,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 caller.call(() -> Objects.requireNonNull(documents.mirrorId(other))));
 
-        var body = new ItemParts.Address(kind, text(shared.itemId()), "body", Optional.empty(), Optional.of("3"));
+        var body = ItemParts.Address.item(kind, text(shared.itemId())).at("3");
         var search = new ItemParts.Find(kind, "queue", new ItemParts.Page(0, 1));
         caller.run(() -> {
             var result = parts.find(search);
@@ -512,13 +513,14 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(parts.find(new ItemParts.Find(kind, "", new ItemParts.Page(0, 10)))
                             .items())
                     .containsExactly(body);
-            var content = (ItemParts.Content) parts.open(body);
+            var document = (ItemParts.Content) parts.open(body);
+            assertThat(document.value().fields()).containsEntry("title", TITLE).doesNotContainKey("collection");
+            var content = (ItemParts.Content) parts.open(body.part(PartType.TEXT, "text"));
             assertThat(content.value().parts())
                     .extracting(part -> part.content())
-                    .containsExactly(TITLE, BODY);
-            assertThat(parts.describe(body).orElseThrow().parts()).doesNotContainKey("collection");
-            assertThat(parts.open(new ItemParts.Address(
-                            kind, text(other.itemId()), "body", Optional.empty(), Optional.of("3"))))
+                    .containsExactly(BODY);
+            assertThat(parts.open(
+                            ItemParts.Address.item(kind, text(other.itemId())).at("3")))
                     .isEqualTo(ItemParts.Gap.REFUSED);
         });
 
@@ -560,8 +562,8 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var place = collection(connection);
         var item = publish(connection, place, "export", null, collections.databaseNow(), List.of());
         var caller = OrganizationJobs.workspace(workspace.getId());
-        var body = new ItemParts.Address(
-                DocumentEvents.DOCUMENT.value(), text(item.itemId()), "body", Optional.empty(), Optional.of("3"));
+        var body = ItemParts.Address.item(DocumentEvents.DOCUMENT.value(), text(item.itemId()))
+                .at("3");
         var parts = caller.call(() ->
                 itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW));
         var before = caller.call(() -> parts.visibility(body));

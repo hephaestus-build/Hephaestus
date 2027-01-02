@@ -268,7 +268,7 @@ public class CheckProofMapper {
      *
      * @throws IllegalArgumentException when a check is no admissible proof, or a quote or a basis of it is gone
      */
-    public Map<UUID, AdmittedCheckSnapshot> snapshots(long workspaceId, Collection<ReviewCheck> checks) {
+    private Map<UUID, AdmittedCheckSnapshot> snapshots(long workspaceId, Collection<ReviewCheck> checks) {
         if (checks.isEmpty()) return Map.of();
         var ids = checks.stream().map(ReviewCheck::getId).distinct().toList();
         var quotes = quotes(workspaceId, checks);

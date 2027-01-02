@@ -23,8 +23,8 @@ public record EmailRateLimitProperties(
         }
     }
 
-    public BucketLimit total() {
-        return new BucketLimit(dailyCapacity, Duration.ofDays(1));
+    public BucketLimit reserved() {
+        return new BucketLimit(dailyCapacity - optionalDailyCapacity, Duration.ofDays(1));
     }
 
     public BucketLimit optional() {

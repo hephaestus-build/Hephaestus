@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
+import de.tum.cit.aet.hephaestus.learning.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -37,6 +37,11 @@ public record PracticeGuide(
         // Sorted, so equal guides digest and serialize the same whatever order the figures arrived
         // in.
         figures = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(figures, "figures")));
+    }
+
+    /** The text for a reader without pictures. */
+    public String described() {
+        return PracticeGuidanceRules.describeFigures(markdown);
     }
 
     /**

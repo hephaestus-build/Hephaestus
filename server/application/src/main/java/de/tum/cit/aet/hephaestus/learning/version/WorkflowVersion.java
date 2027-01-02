@@ -73,6 +73,13 @@ class WorkflowVersion {
     @Column(name = "runtime_package", columnDefinition = "jsonb", updatable = false)
     private @Nullable JsonNode runtimePackage;
 
+    /** The practice of an admin whose words this version asks about, and the version with these words. */
+    @Column(name = "learning_entry_id", updatable = false)
+    private @Nullable Long learningEntryId;
+
+    @Column(name = "learning_entry_version_id", updatable = false)
+    private @Nullable Long learningEntryVersionId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private @Nullable Instant createdAt;
@@ -98,6 +105,19 @@ class WorkflowVersion {
         files = Map.copyOf(authored);
         digest = hash;
         runtimePackage = compiled;
+    }
+
+    /** The version that the server makes from a practice. Every later edit by hand gives a version without one. */
+    WorkflowVersion(
+            long ws,
+            String key,
+            int number,
+            ShippedWorkflows.ForPractice made,
+            long learningEntryId,
+            long learningEntryVersionId) {
+        this(ws, key, number, made.files(), WorkflowFiles.digest(made.files()), made.compiled());
+        this.learningEntryId = learningEntryId;
+        this.learningEntryVersionId = learningEntryVersionId;
     }
 
     long getId() {

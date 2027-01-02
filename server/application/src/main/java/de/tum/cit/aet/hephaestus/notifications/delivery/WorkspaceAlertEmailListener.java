@@ -11,13 +11,13 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -79,12 +79,12 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     public Prepared prepare(WorkspaceAlertEmailRequested event) {
         var change = event.change();
         if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !problems.isCurrent(change)) {
-            return Prepared.withhold(Outcome.EXPIRED);
+            return Prepared.withhold(EmailOutcome.EXPIRED);
         }
         var token = subscriptions.unsubscribeToken(
                 event.accountId(), NotificationSubscriptionKind.WORKSPACE_ALERTS, change.occurredAt());
         if (token.isEmpty()) {
-            return Prepared.withhold(Outcome.UNSUBSCRIBED);
+            return Prepared.withhold(EmailOutcome.UNSUBSCRIBED);
         }
         var recipient = contacts.activeVerifiedPrimaryEmail(event.accountId());
         var workspace = memberships.membershipsForAccount(event.accountId()).stream()
@@ -92,14 +92,14 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 .filter(membership -> membership.role() == Role.ADMIN || membership.role() == Role.OWNER)
                 .findFirst();
         if (recipient.isEmpty() || workspace.isEmpty()) {
-            return Prepared.withhold(Outcome.NO_RECIPIENT);
+            return Prepared.withhold(EmailOutcome.NO_RECIPIENT);
         }
         if (!emails.configured()) {
-            return Prepared.withhold(Outcome.NOT_CONFIGURED);
+            return Prepared.withhold(EmailOutcome.NOT_CONFIGURED);
         }
         var action = problems.findAction(change).orElse(null);
         if (action == null) {
-            return Prepared.withhold(Outcome.EXPIRED);
+            return Prepared.withhold(EmailOutcome.EXPIRED);
         }
         var tool = tools.stream()
                 .filter(candidate -> candidate.kind().equals(change.kind()))

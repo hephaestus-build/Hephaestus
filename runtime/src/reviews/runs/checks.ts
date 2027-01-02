@@ -14,6 +14,7 @@ import type {
 	SubjectRef,
 } from "#src/reviews/workflows/contract/checks.ts";
 import type { Page, Quote, Read, Some } from "#src/reviews/workflows/contract/review.ts";
+import type { ReadName, ReadResult } from "#src/reviews/workflows/contract/work.ts";
 
 /** One question about one subject. */
 export interface Asked {
@@ -137,28 +138,66 @@ function questionText(criterion: Assigned) {
 	].join("\n");
 }
 
+function nameOf({ receipt, facts }: Evidence) {
+	const { query, pin, scope } = receipt;
+	if (query.op === "follow") {
+		return `linked by ${query.relation}`;
+	}
+	if (facts === undefined) {
+		return scope;
+	}
+	return "item" in query && query.item === pin.work ? "the item itself" : "a linked item";
+}
+
 /** What a request shows: pages and sources under numbers of this request, so a model never writes an address. */
 class Shown {
 	readonly pages: Page[] = [];
 	readonly complete: Read["receipt"][] = [];
+	/** Where a list that is shown from its start goes on. */
+	private readonly next = new Set<string>();
 	page(page: Page, name = page.path) {
 		this.pages.push(page);
-		const by = page.byline ? ` | ${JSON.stringify(attribution(page.byline))}` : "";
+		const by = page.writer ? ` | ${JSON.stringify(attribution(page.writer))}` : "";
 		return `[page ${this.pages.length}] ${name}${by}\n${page.text}`;
 	}
 	source(read: Evidence, hidden: ReadonlySet<string>) {
-		const { receipt, piece } = read;
-		const { query } = receipt;
-		const name = query.op === "follow" ? `linked by ${query.relation}` : receipt.scope;
-		const whole = receipt.status === "complete" && piece === undefined;
-		if (whole) {
-			this.complete.push(receipt);
-		}
-		const state = whole
-			? `[source ${this.complete.length}] ${name}, read to its end`
-			: `${name}, ${piece ?? "not read to its end"}`;
+		const { receipt } = read;
+		const name = nameOf(read);
+		const state = this.ends(read)
+			? `[source ${this.complete.push(receipt)}] ${name}, read to its end`
+			: `${name}, ${read.piece ?? (receipt.status === "complete" ? "not all of it is here, so it shows nothing about what is missing" : "not read to its end")}`;
 		const pages = read.pages.filter(({ id }) => !hidden.has(id)).map((page) => this.page(page));
-		return [`### ${state}`, ...pages].join("\n\n");
+		const facts = read.facts === undefined ? [] : [`Facts: ${JSON.stringify(read.facts)}`];
+		const found =
+			read.result?.state === "candidates" && read.result.items.length > 0
+				? [
+						`Found (data): ${JSON.stringify(
+							read.result.items.map(({ title, kind, item, partType, partKey, version }) => ({
+								title,
+								kind,
+								item,
+								partType,
+								partKey,
+								version,
+							})),
+						)}`,
+					]
+				: [];
+		return [`### ${state}`, ...facts, ...found, ...pages].join("\n\n");
+	}
+	/** Everything up to the end was shown, so what is not there is missing. Found items are named only. */
+	private ends(read: Evidence) {
+		const { receipt, piece, inPieces } = read;
+		const { cursor, ...query } = receipt.query;
+		const at = (place: string) => JSON.stringify([query, place]);
+		const from = cursor === undefined || this.next.has(at(cursor));
+		if (!from || piece !== undefined || !(inPieces === true || shownWhole(read))) {
+			return false;
+		}
+		if (receipt.cursor !== undefined) {
+			this.next.add(at(receipt.cursor));
+		}
+		return receipt.status === "complete";
 	}
 	quote({ page: number, quote }: z.infer<typeof cite>): Quote | undefined {
 		const page = this.pages[number - 1];
@@ -175,8 +214,22 @@ class Shown {
 	}
 }
 
-/** A source that is shown in pieces says which one this is, because one piece proves no absence. */
-export type Evidence = Read & { piece?: string };
+/**
+ * A source that is shown in pieces says which one this is, because one piece proves no absence. A last step gets what
+ * each piece said, so for it the source was read whole.
+ */
+export type Evidence = Read & {
+	cut?: boolean;
+	piece?: string;
+	inPieces?: boolean;
+	/** What the tool says about the item itself. */
+	facts?: Readonly<Record<string, unknown>>;
+	/** What a read during the call found. The model opens it by these names. */
+	result?: ReadResult<ReadName>;
+};
+/** Every page of this read is here, uncut. An item that was only found has no page here. */
+export const shownWhole = ({ receipt, pages, cut }: Evidence) =>
+	cut !== true && pages.length === receipt.matches;
 interface Request {
 	asked: readonly Asked[];
 	evidence: readonly Evidence[];
@@ -193,7 +246,7 @@ Answer every question about every subject that is listed for it. Each answer sta
 1. Decide whether the question applies to the subject. If it does not, set applies to false and say why in because.
 2. Otherwise choose the one option whose description fits what the pages show. Judge only what you can see.
 3. If the pages cannot settle it, leave out option and name in missing what you would have to read.
-4. Show what each chosen option rests on: at least one quote, or in searched the numbers of the sources that were read to their end, when something is missing there. Write because, in one short sentence, when the description of the option does not already say what you saw.
+4. Show what each chosen option rests on: at least one quote, or in searched the numbers of the sources that were read to their end, when something is missing there or its facts show it. Write because, in one short sentence, when the description of the option does not already say what you saw.
 A finding is a conclusion of its own, never the answer again. Report one only for a fact that explains an answer and that the person who reads it does not see from the answer, and name its number in findings of that answer. No answer needs one. State one fact in one short sentence, and in why what follows from it. Give two answers the same finding when they rest on the same fact. A NEGATIVE one needs a severity, and every finding needs its own quote or searched. Quote first the place that it is about.
 A quote is an exact, distinctive part of one line of one page, and it occurs once on that page. A source that was not read to its end cannot show that something is missing.`;
 
@@ -221,9 +274,7 @@ export function form(request: Request) {
 						`A person corrected an earlier answer to ${criterion.key}${requirement === undefined ? "" : ` about “${requirement}”`} (data): “${answer}”, because: ${reason}\nKeep that answer, unless a page shows something that this person did not go by. Then quote it.`,
 				),
 			),
-			...subject.pages.map((page) =>
-				shown.page(page, page.path.replace(`${subject.partKey ?? ""}:`, "")),
-			),
+			...subject.pages.map((page) => shown.page(page, page.path)),
 		].join("\n\n");
 	});
 	const hidden = new Set(subjects.flatMap(({ pages }) => pages.map(({ id }) => id)));

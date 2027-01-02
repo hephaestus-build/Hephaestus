@@ -5,12 +5,10 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.account.spi.ResearchParticipationQuery.GrantStanding;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -76,7 +74,7 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
         var before = service.status(id);
         assertThat(before.completed()).isFalse();
         assertThat(before.participateInResearch()).isFalse();
-        assertThat(inTransaction(() -> service.currentGrants(List.of(id)))).isEmpty();
+        assertThat(service.participates(id)).isFalse();
 
         var request = new ConsentService.FirstLoginConsentDTO(ConsentService.WORDING_VERSION, true, true, "AET");
         var after = complete(id, request);
@@ -97,29 +95,22 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordWithdrawalAndANewGrantWithoutRevivingTheOldGrant() {
+    void shouldRecordWithdrawalAndANewGrant() {
         long id = recordConsent();
         long originalGrant = latestResearchId(id);
-        assertThat(inTransaction(() -> service.grantStandings(Map.of(id, originalGrant))))
-                .containsEntry(id, GrantStanding.CURRENT);
+        assertThat(service.participates(id)).isTrue();
 
         inTransaction(() -> service.setResearchParticipation(
                 id, new ConsentService.ResearchConsentDTO(ConsentService.WORDING_VERSION, false, "AET")));
 
         assertThat(service.participates(id)).isFalse();
-        assertThat(inTransaction(() -> service.currentGrants(List.of(id)))).isEmpty();
-        assertThat(inTransaction(() -> service.grantStandings(Map.of(id, originalGrant))))
-                .containsEntry(id, GrantStanding.WITHDRAWN);
 
         inTransaction(() -> service.setResearchParticipation(
                 id, new ConsentService.ResearchConsentDTO(ConsentService.WORDING_VERSION, true, "AET")));
 
         long newGrant = latestResearchId(id);
         assertThat(newGrant).isNotEqualTo(originalGrant);
-        assertThat(inTransaction(() -> service.currentGrants(List.of(id))))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(id, newGrant));
-        assertThat(inTransaction(() -> service.grantStandings(Map.of(id, originalGrant))))
-                .containsEntry(id, GrantStanding.WITHDRAWN);
+        assertThat(service.participates(id)).isTrue();
         assertThat(versionsOf(id))
                 .containsExactlyInAnyOrder(
                         ConsentService.WORDING_VERSION,
@@ -140,8 +131,7 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
                 new ConsentService.FirstLoginConsentDTO(
                         ConsentService.WORDING_VERSION, true, false, "New research organisation"));
 
-        assertThat(inTransaction(() -> service.grantStandings(Map.of(id, originalGrant))))
-                .containsEntry(id, GrantStanding.WITHDRAWN);
+        assertThat(service.participates(id)).isFalse();
         assertThat(jdbc.queryForList("""
             SELECT refs->>'consentId' FROM privacy_journal
             WHERE kind='CONSENT_WITHDRAWN' AND refs->>'accountId'=?

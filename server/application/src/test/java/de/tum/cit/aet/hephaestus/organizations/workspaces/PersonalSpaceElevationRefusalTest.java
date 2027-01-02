@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.JwtSigningKeyService;
@@ -95,17 +96,27 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldAnswerNotFoundToAnInstanceAdminOnEveryMappedSlugRouteOfAnotherPersonsPersonalSpace() {
+    void shouldHideAnotherPersonsPersonalSpaceFromAdministratorsOnEveryMappedSlugRoute() {
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
+        String instance = "mock-jwt-verified-admin-" + adminId;
+        String organization = "mock-jwt-organization-admin-"
+                + persistAccount("Organization admin").getId();
         var answered = new ArrayList<String>();
         for (var route : workspaceRoutes()) {
             if (ofEditorHost(route)) {
                 continue;
             }
-            int status = statusForInstanceAdmin(route, slug, csrf);
-            // An operation of the organization refuses an instance admin before it looks for the workspace.
-            if (status == 403 && statusForInstanceAdmin(route, "no-such-workspace", csrf) == 403) {
-                continue;
+            int status = statusForAdmin(route, slug, csrf, instance);
+            if (route.organizationAdmin()) {
+                // A role refusal alone never exercises the workspace lookup.
+                assertThat(status).as("%s", route).isEqualTo(403);
+                assertThat(statusForAdmin(route, "no-such-workspace", csrf, instance))
+                        .as("%s", route)
+                        .isEqualTo(403);
+                assertThat(statusForAdmin(route, "no-such-workspace", csrf, organization))
+                        .as("%s", route)
+                        .isEqualTo(404);
+                status = statusForAdmin(route, slug, csrf, organization);
             }
             if (status != 404) {
                 answered.add(route.method() + " " + route.path() + " -> " + status);
@@ -113,16 +124,16 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         }
 
         assertThat(answered)
-                .as("routes of a personal space that an instance admin reached")
+                .as("routes of a personal space that an administrator reached")
                 .isEmpty();
         assertNoElevation();
     }
 
-    private int statusForInstanceAdmin(Route route, String workspaceSlug, String csrf) {
+    private int statusForAdmin(Route route, String workspaceSlug, String csrf, String token) {
         var request = webTestClient
                 .method(route.method())
                 .uri(route.path().replace("{workspaceSlug}", workspaceSlug))
-                .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
+                .headers(headers -> headers.setBearerAuth(token))
                 .headers(TestAuthUtils.withCsrf(csrf));
         // A body, so that a route outside /workspaces reaches its workspace lookup rather than refusing the input.
         var exchange = HttpMethod.GET.equals(route.method()) || HttpMethod.DELETE.equals(route.method())
@@ -175,7 +186,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         // The control: the admin's editor reads the admin's own workspace.
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/host/practices", team.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/host/workflows", team.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -290,7 +301,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         return new Answer(result.getStatus().value(), headers, body);
     }
 
-    private record Route(HttpMethod method, String path) {}
+    private record Route(HttpMethod method, String path, boolean organizationAdmin) {}
 
     /** Asks the chain itself, so a new route of an editor host needs no entry here. */
     private boolean ofEditorHost(Route route) {
@@ -301,7 +312,8 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     private List<Route> editorHostRoutes() {
         var routes = workspaceRoutes().stream()
                 .filter(this::ofEditorHost)
-                .map(route -> new Route(route.method(), route.path().replaceAll("/1(?=/|$)", "/" + ID)))
+                .map(route -> new Route(
+                        route.method(), route.path().replaceAll("/1(?=/|$)", "/" + ID), route.organizationAdmin()))
                 .toList();
         assertThat(routes).as("editor-host routes of a workspace").isNotEmpty();
         return routes;
@@ -313,7 +325,9 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
      */
     private Set<Route> workspaceRoutes() {
         var routes = new LinkedHashSet<Route>();
-        handlerMapping.getHandlerMethods().keySet().forEach(info -> {
+        handlerMapping.getHandlerMethods().forEach((info, handler) -> {
+            boolean organizationAdmin = handler.getBeanType().isAnnotationPresent(RequireOrganizationAdmin.class)
+                    || handler.hasMethodAnnotation(RequireOrganizationAdmin.class);
             var patterns = info.getPathPatternsCondition();
             if (patterns == null) {
                 return;
@@ -327,11 +341,12 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
                         .replaceAll("\\{(?!workspaceSlug})[^}]*}", "1")
                         .replace("**", "x");
                 if (methods.isEmpty()) {
-                    routes.add(new Route(HttpMethod.GET, path));
+                    routes.add(new Route(HttpMethod.GET, path, organizationAdmin));
                 }
                 methods.stream()
                         .filter(method -> method != RequestMethod.OPTIONS)
-                        .forEach(method -> routes.add(new Route(HttpMethod.valueOf(method.name()), path)));
+                        .forEach(method ->
+                                routes.add(new Route(HttpMethod.valueOf(method.name()), path, organizationAdmin)));
             }
         });
         assertThat(routes).as("workspace routes").hasSizeGreaterThan(50);

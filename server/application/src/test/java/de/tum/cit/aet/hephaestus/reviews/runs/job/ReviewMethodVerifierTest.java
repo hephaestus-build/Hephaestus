@@ -14,9 +14,7 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.reviews.requests.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.requests.job.ReviewJobStateConflictException;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -45,7 +43,7 @@ class ReviewMethodVerifierTest extends BaseUnitTest {
     @Test
     void shouldAcceptUnchangedNumericOptionsAfterTheirJsonRoundTrip() {
         var method = persisted();
-        assertThatCode(() -> verifier.requireReviewModel(List.of(assignment(method)), binding))
+        assertThatCode(() -> verifier.requireReviewModel(List.of(method), binding))
                 .doesNotThrowAnyException();
     }
 
@@ -53,14 +51,14 @@ class ReviewMethodVerifierTest extends BaseUnitTest {
     void shouldRefuseAnActualOptionChangeAfterItsJsonRoundTrip() {
         var method = persisted();
         when(models.pin(binding)).thenReturn(new ModelPin("openai-completions", "model", 32000, 16001, null));
-        assertThatThrownBy(() -> verifier.requireReviewModel(List.of(assignment(method)), binding))
+        assertThatThrownBy(() -> verifier.requireReviewModel(List.of(method), binding))
                 .isInstanceOf(ReviewJobStateConflictException.class);
     }
 
     @Test
     void shouldIgnoreAPracticeWithoutAModelAndStillCheckTheOneBesideIt() {
         var method = persisted();
-        var assigned = List.of(assignment(new ReviewMethod(1, "c".repeat(64), List.of())), assignment(method));
+        var assigned = List.of(new ReviewMethod(1, "c".repeat(64), List.of()), method);
         assertThatCode(() -> verifier.requireReviewModel(assigned, binding)).doesNotThrowAnyException();
 
         when(models.pin(binding)).thenReturn(new ModelPin("openai-completions", "other", 32000, 16000, null));
@@ -68,22 +66,5 @@ class ReviewMethodVerifierTest extends BaseUnitTest {
                 .isInstanceOf(ReviewJobStateConflictException.class);
         assertThatCode(() -> verifier.requireReviewModel(assigned.subList(0, 1), binding))
                 .doesNotThrowAnyException();
-    }
-
-    private static ReviewAssignmentSnapshot assignment(ReviewMethod method) {
-        var fixture = RuntimeReviewTestData.assignment(null, null);
-        var practice = fixture.practice();
-        return new ReviewAssignmentSnapshot(
-                fixture.id(),
-                fixture.item(),
-                fixture.version(),
-                fixture.people(),
-                fixture.practiceSlug(),
-                new PinnedPractice(
-                        practice.practiceId(),
-                        practice.practiceVersionId(),
-                        practice.definition(),
-                        practice.reviewDigest(),
-                        method));
     }
 }

@@ -381,7 +381,6 @@ await test("the server knows the size of the bundled PostgreSQL volume, and of n
 await test("the server's operator settings reach the server alone", () => {
 	const settings = [
 		"HEPHAESTUS_RESEARCH_ORGANIZATION",
-		"HEPHAESTUS_RESEARCH_MIN_PEOPLE",
 		"HEPHAESTUS_WORKSPACE_CREATIONPOLICY",
 		"HEPHAESTUS_LLM_DISPLAY_CURRENCY",
 		"HEPHAESTUS_AUTH_PASSKEYS_INSTANCE_ADMIN_REQUIRED",
@@ -405,7 +404,6 @@ await test("the server's operator settings reach the server alone", () => {
 		settings.map((name) => envValue(defaults, name)),
 		[
 			"",
-			"20",
 			"ADMIN_ONLY",
 			"",
 			"true",
@@ -429,7 +427,6 @@ await test("the server's operator settings reach the server alone", () => {
 		{
 			config: {
 				researchOrganization: "A research group",
-				researchMinPeople: 25,
 				workspaceCreationPolicy: "SELF_SERVICE",
 				llmDisplayCurrency: "EUR",
 				auth: {
@@ -460,7 +457,6 @@ await test("the server's operator settings reach the server alone", () => {
 		settings.map((name) => envValue(workload(resources, "server"), name)),
 		[
 			"A research group",
-			"25",
 			"SELF_SERVICE",
 			"EUR",
 			"false",
@@ -486,10 +482,6 @@ await test("the server's operator settings reach the server alone", () => {
 				{ config: { email: { rateLimit: { dailyCapacity: 100, optionalDailyCapacity: 100 } } } },
 			]),
 		/optionalDailyCapacity must be lower than dailyCapacity/u,
-	);
-	assert.throws(
-		() => rendered([...layersFor("small"), { config: { researchMinPeople: 19 } }]),
-		/researchMinPeople/u,
 	);
 	assert.throws(
 		() => rendered([...layersFor("small"), { config: { sync: { runOnStartup: false } } }]),

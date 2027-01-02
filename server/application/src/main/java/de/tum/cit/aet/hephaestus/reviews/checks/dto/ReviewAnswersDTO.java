@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.dto;
 
+import de.tum.cit.aet.hephaestus.reviews.workflows.contract.AnswerForm;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.math.BigDecimal;
@@ -17,14 +18,6 @@ public record ReviewAnswersDTO(
     public ReviewAnswersDTO {
         criteria = List.copyOf(criteria);
         findings = List.copyOf(findings);
-    }
-
-    @Schema(name = "AnswerForm")
-    public enum AnswerForm {
-        DECISION,
-        RUBRIC,
-        CATEGORY,
-        MEASUREMENT
     }
 
     @Schema(name = "AnswerStatus")
@@ -74,6 +67,12 @@ public record ReviewAnswersDTO(
     public enum EvidenceForm {
         LOCATION,
         SEARCH
+    }
+
+    @Schema(name = "EvidenceSide")
+    public enum EvidenceSide {
+        OLD,
+        NEW
     }
 
     @Schema(name = "Interpretation")
@@ -180,6 +179,10 @@ public record ReviewAnswersDTO(
     public record EarlierAnswerDTO(
             @NonNull AnswerStatus status,
             @Nullable String optionKey,
+
+            @Schema(description = "The name that the option had then. This review can name it another way") @Nullable
+            String label,
+
             @Nullable BigDecimal value,
             @Nullable BigDecimal total,
             @Nullable AnswerEnd endReason) {}
@@ -195,10 +198,17 @@ public record ReviewAnswersDTO(
     public record NamedPracticeDTO(
             @NonNull String slug, @NonNull String name) {}
 
-    /** A conclusion about the work. It can explain answers of this review, and it can stand alone. */
+    /**
+     * A conclusion about the work, as this review said it. It can explain answers of this review, and it can stand
+     * alone.
+     */
     public record WorkFindingDTO(
             @NonNull UUID id,
             @NonNull UUID versionId,
+
+            @Schema(description = "What it says now, when a later review or a later decision changed it") @Nullable
+            NewerFindingDTO now,
+
             @NonNull FindingKind kind,
             @NonNull FindingState state,
             @NonNull String statement,
@@ -226,14 +236,36 @@ public record ReviewAnswersDTO(
         }
     }
 
-    /** A place without its words is in work that the reader cannot open now, or its words were erased. */
+    public record NewerFindingDTO(
+            @NonNull UUID versionId,
+            @NonNull FindingState state,
+            @NonNull String statement) {}
+
+    /** A place without words was named without a quote, is in work that the reader cannot open now, or lost its words. */
     public record WorkEvidenceDTO(
             @NonNull EvidenceForm kind,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether the source is the reviewed work, and not work that it links to")
+            boolean ofReviewedWork,
+
+            @Schema(description = "The version of the source that the review read") @Nullable
+            String version,
+
+            @Schema(description = "The side of a change that the lines count on") @Nullable
+            EvidenceSide side,
+
             @Nullable String partType,
             @Nullable String partKey,
             @Nullable Integer startLine,
             @Nullable Integer endLine,
             @Nullable String quote,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether the place had a quote that was erased. False without access to the source")
+            boolean quoteErased,
 
             @Schema(requiredMode = RequiredMode.REQUIRED, description = "Whether the reader can open the source now")
             boolean open,

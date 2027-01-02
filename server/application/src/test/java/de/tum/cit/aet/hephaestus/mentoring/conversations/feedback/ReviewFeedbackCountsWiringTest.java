@@ -18,13 +18,11 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
 
     /**
-     * The beans on the path from the review check list to the feedback reads. FeedbackBasisRead reads checks through
-     * FeedbackViews, which binds them with ReviewCheckQueryService, so a count port that needed FeedbackReadService
-     * would close a constructor cycle. The implementation of FeedbackViews is internal to Reviews.
+     * The beans on the path from the review check list to the feedback reads. ReviewCheckQueryService needs the count
+     * port, so a count port that needed ReviewCheckQueryService again would close a constructor cycle.
      */
     private static final List<Class<?>> PATH = List.of(
             ReviewCheckQueryService.class,
-            reviewsClass("runs.checks.FeedbackViewsService"),
             ReviewFeedbackCounts.class,
             ReviewFeedbackTabCountAdapter.class,
             FeedbackReadService.class,
@@ -46,14 +44,6 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewFeedbackCounts.class);
             assertThat(app).hasSingleBean(ReviewFeedbackTabCount.class);
         });
-    }
-
-    private static Class<?> reviewsClass(String name) {
-        try {
-            return Class.forName("de.tum.cit.aet.hephaestus.reviews." + name);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /** Every constructor dependency of the path that the path does not provide itself. */

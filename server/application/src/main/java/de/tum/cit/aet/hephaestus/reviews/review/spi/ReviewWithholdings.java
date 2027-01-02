@@ -54,6 +54,12 @@ public final class ReviewWithholdings {
     public static final String CONSENT_WITHHELD = "CONSENT_WITHHELD";
 
     /**
+     * The run ended without the answers, because it may not read the work or may not store them: the access of the run
+     * ended, or a person whose work it read has not allowed it or was removed.
+     */
+    private static final String WITHHELD = "WITHHELD";
+
+    /**
      * An admin stopped the practice after the review was asked for and before it started. Nothing carries it, so a
      * resume replays no review: a later event or request reviews the practice again.
      */
@@ -143,12 +149,12 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
-     * The reason for a reader who is not an admin of the workspace: a member on their own page, or a research dataset.
+     * The reason for a reader who is not an admin of the workspace: a member on their own page.
      * The missing consent can be another person's. Only an admin reads the stored reason (ADR 0202). Others see
-     * a role that no eligible person holds, a reason that other practices have too.
+     * a role that no eligible person holds, a reason that other Workflows have too.
      */
     public static @Nullable String outsideAdministration(@Nullable String stored) {
-        return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
+        return CONSENT_WITHHELD.equals(stored) || WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
     }
 
     private ReviewWithholdings() {}

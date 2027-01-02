@@ -1,6 +1,6 @@
 ---
 title: Practices
-description: Add practices from the instance catalog, write your own, organize them in groups, and accept or decline catalog updates.
+description: Change the practices that your workspace starts with, write your own, and organize them in groups.
 page_type: feature
 ---
 
@@ -11,12 +11,11 @@ Members see the practices on their Practices pages.
 
 <Screenshot src="practices/setup" alt="Practice setup with practices grouped by the work they cover." />
 
-## Your practices and the instance catalog
+## The practices of your workspace
 
-The instance catalog holds the practices and practice groups that your instance admin includes.
-A new workspace starts with its own copy of each of them.
-When you add another practice from the catalog later, your workspace gets its own copy of that too.
-Your copy changes only when you edit it or accept a catalog update.
+A new workspace starts with the practices and practice groups that Hephaestus ships.
+They belong to your workspace, so you can change, stop or delete them.
+A later release of Hephaestus does not change them.
 
 Each practice belongs to a practice group, or it is **Unassigned**.
 Groups organize the practices on Practices pages.
@@ -24,24 +23,6 @@ Groups organize the practices on Practices pages.
 When you change a practice and save it, Hephaestus keeps the earlier version.
 Earlier Checks keep the version that judged them, so your edits never rewrite history.
 
-A badge on each practice tells you how it compares with the catalog:
-
-| Badge | What it means |
-| --- | --- |
-| **Same as the catalog** | Your copy matches the catalog. |
-| **Edited here** | Your workspace changed the practice. |
-| **Catalog update waiting** | The catalog has a newer version. Your copy stays as it is until you decide in **Catalog updates**. |
-| **No longer in the catalog** | New workspaces cannot add it. Your copy keeps working as it is. |
-
-## Add practices from the catalog
-
-1. Open **Practice setup**, with the button on **Practices**.
-2. Select **Show catalog**.
-3. Select a practice, or select **Add group** on a group that your workspace does not have yet.
-4. Read what adding it does.
-5. Select **Add practice**. For a group, select **Add** with the number of practices.
-
-The practice appears in its group, ready for review.
 [Practice reviews and feedback mode](./practice-reviews.mdx) explains how to turn on reviews and choose who reviews.
 
 ## Create a practice
@@ -105,7 +86,7 @@ Under **Feedback mode**, select the practices, then choose **Change selected pra
 Each change saves a new version, so an earlier reason stays in the version history.
 A practice that Hephaestus cannot review, or that someone changed meanwhile, stays as it was, and the summary names it.
 
-Your own practice runs beside the catalog practices, and nothing compares them.
+Hephaestus does not compare your practices with each other.
 Two practices that judge the same concern can give opposite results on the same work.
 Keep one of them, and [stop](#stop-a-practice) the other.
 The feedback mode **Off** stops feedback, but reviews still run.
@@ -165,7 +146,7 @@ If the workflow cannot run, the practice gets no result. Hephaestus does not swi
 
 A practice has no technology field.
 To limit a practice to one platform, add the condition **A file changed** with its paths, such as `**/*.swift`.
-To make a catalog practice stricter for your course, edit your copy and save it.
+To make a practice stricter for your course, edit it and save it.
 Do not create one copy of a practice for each technology. The copies drift apart, and their Checks stop being comparable.
 
 ## Review drafts
@@ -274,36 +255,6 @@ A link in a guide opens in a new tab.
 
 The switch on a group shows or hides it on Practices pages.
 
-## Review catalog updates
-
-When the catalog changes a practice that you added, the change waits for you.
-Each workspace decides for itself.
-
-1. In **Practice setup**, select **Catalog updates**.
-2. Open an update.
-3. For each changed field, compare **Base**, **Current**, and **Proposed**.
-   **Conflict** marks a field that both your workspace and the catalog changed.
-4. Review the guide and the check separately. For Standard, choose instructions and engine separately.
-   Take or keep a workflow package as a whole. Check which local edits or files you would lose.
-5. Choose the practices you want to change, then select **Accept selected fields**.
-   If your choices make a combination that has no test, first confirm **Use this combination without a test**.
-
-<Screenshot src="practices/updates" alt="A catalog update compares the base, current and proposed values for a practice." />
-
-To keep your version, decline the update. You can reopen it later and compare it with your latest changes.
-If the offer changed, review the new preview before you decide.
-
-## Reset a practice to the catalog
-
-1. Open the practice.
-2. Select **Reset to catalog**.
-3. Read **What the reset changes**.
-4. Select **Reset to catalog**.
-
-The catalog's version is saved as a new version of your practice.
-Earlier versions and their Checks stay. To undo the reset, [go back to the previous version](#review-drafts).
-On a group, **Reset to catalog** under **More actions** brings back the catalog's name, description, icon, and color.
-
 ## Stop a practice
 
 Stop a practice when Hephaestus should not review it for a while.
@@ -320,7 +271,7 @@ The practice shows **Stopped**. It keeps its version, Checks, feedback mode, and
 - You can still change the practice and try it.
 
 To start it again, select **Resume practice**.
-Before you resume a practice that its script stopped, select **Reset to catalog** under **More actions**, or publish and use a version without it.
+Before you resume a practice that its script stopped, publish and use a version without the script.
 Work that changes from then on is reviewed again.
 Feedback that waited when you stopped the practice is not sent, even after you resume it.
 If only a part of the feedback was already posted, the rest is not sent.

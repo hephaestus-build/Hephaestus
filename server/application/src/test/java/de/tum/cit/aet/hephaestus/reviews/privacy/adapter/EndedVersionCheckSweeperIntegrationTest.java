@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -97,9 +98,14 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
         for (ReviewCheck gone : new ReviewCheck[] {ofDeleted, ofExpired, ofRemovedBoard}) {
             assertThat(rows("review_check", "id", gone.getId())).isZero();
             assertThat(rows("finding", "check_id", gone.getId())).isZero();
+            assertThat(said(gone.getReviewId())).isZero();
             assertThat(rows("review_item", "review_id", gone.getReviewId())).isZero();
             assertThat(rows("review", "id", gone.getReviewId())).isOne();
         }
+        for (ReviewCheck kept : new ReviewCheck[] {ofAvailable, theirCheck})
+            assertThat(said(kept.getReviewId()))
+                    .as("the answer, the Finding and both quotes")
+                    .isEqualTo(4);
         for (ReviewCheck kept : new ReviewCheck[] {ofAvailable, theirCheck, ofWork}) {
             assertThat(rows("review_check", "id", kept.getId())).isOne();
             assertThat(rows("review_item", "review_id", kept.getReviewId())).isOne();
@@ -191,7 +197,28 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
     private ReviewCheck boardCheck(BoardWork work, String version) {
         ReviewCheck check = data.check(work.scenario(), CheckOutcome.NOT_MET, hourAgo(), hourAgo(), version);
         submitted(check.getReviewId());
+        transactions.executeWithoutResult(status -> BoardAnswerRows.store(
+                jdbc,
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                work.scenario().item().getId(),
+                version,
+                BoardStorageData.ELEMENT,
+                "Nobody returns the cups",
+                hourAgo()));
         return check;
+    }
+
+    /** The rows that hold what the review answered and found. */
+    private static long said(UUID review) {
+        UUID answer = BoardAnswerRows.answerOf(review);
+        UUID finding = BoardAnswerRows.findingVersionOf(review);
+        return Objects.requireNonNull(
+                PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                SELECT (SELECT count(*) FROM reviews.review_check WHERE id = ?)
+                    + (SELECT count(*) FROM reviews.finding_version WHERE id = ?)
+                    + (SELECT count(*) FROM reviews.evidence WHERE check_id = ? OR finding_version_id = ?)
+                """, Long.class, answer, finding, answer, finding));
     }
 
     private void submitted(UUID review) {

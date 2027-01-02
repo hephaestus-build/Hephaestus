@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,11 +39,28 @@ class OpenableWork implements OpenableItems {
 
     @Override
     public Opening open(long workspaceId, long accountId, Collection<Long> itemIds) {
+        return open(workspaceId, accountId, itemIds, UnaryOperator.identity());
+    }
+
+    @Override
+    public Opening through(long workspaceId, long accountId, @Nullable Long connectionId, Collection<Long> itemIds) {
+        return open(
+                workspaceId,
+                accountId,
+                itemIds,
+                candidates -> candidates.stream()
+                        .flatMap(row -> row.through(connectionId).stream())
+                        .toList());
+    }
+
+    private Opening open(
+            long workspaceId, long accountId, Collection<Long> itemIds, UnaryOperator<List<Candidate>> select) {
         var ids = itemIds.stream().distinct().sorted().toList();
         if (ids.isEmpty() || !members.isMember(workspaceId, accountId)) return Opened.NONE;
         var admitted = new ArrayList<Admitted>();
         for (var batch : batches(ids))
-            admitted.addAll(admission.admit(workspaceId, accountId, rows.current(workspaceId, accountId, batch)));
+            admitted.addAll(
+                    admission.admit(workspaceId, accountId, select.apply(rows.current(workspaceId, accountId, batch))));
         if (admitted.isEmpty()) return Opened.NONE;
         var revisions = new HashMap<Long, String>();
         for (var row : admitted) {
@@ -51,10 +70,11 @@ class OpenableWork implements OpenableItems {
         return new Opened(
                 admitted.stream().map(row -> row.ref().itemId()).collect(Collectors.toSet()),
                 revisions,
-                () -> recheck(workspaceId, accountId, admitted));
+                () -> recheck(workspaceId, accountId, admitted, select));
     }
 
-    private Set<Long> recheck(long workspaceId, long accountId, List<Admitted> admitted) {
+    private Set<Long> recheck(
+            long workspaceId, long accountId, List<Admitted> admitted, UnaryOperator<List<Candidate>> select) {
         if (!members.isMember(workspaceId, accountId)) return Set.of();
         var refs = new HashMap<Long, ItemRef>();
         var proofs = new HashSet<Batch>();
@@ -64,8 +84,8 @@ class OpenableWork implements OpenableItems {
         }
         var open = new HashSet<Long>();
         for (var batch : batches(refs.keySet().stream().sorted().toList()))
-            for (var row :
-                    admission.recheck(workspaceId, accountId, rows.current(workspaceId, accountId, batch), proofs))
+            for (var row : admission.recheck(
+                    workspaceId, accountId, select.apply(rows.current(workspaceId, accountId, batch)), proofs))
                 if (row.ref().equals(refs.get(row.ref().itemId())))
                     open.add(row.ref().itemId());
         return open;

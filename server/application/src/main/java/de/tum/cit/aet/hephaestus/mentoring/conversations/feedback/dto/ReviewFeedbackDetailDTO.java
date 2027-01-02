@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.MarkedCommentState;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.decision.dto.FeedbackDecisionDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
@@ -36,8 +34,6 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         FeedbackStopReason stopReason,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackLocation location,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         UUID replacesId,
@@ -74,17 +70,13 @@ public record ReviewFeedbackDetailDTO(
         @Nullable
         FeedbackResponseDTO response,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackBasisDTO> basis,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackFindingDTO finding,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCopyDTO> copies,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackSendDTO> sends,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackDecisionDTO> decisions,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCheckDTO> checks) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackDecisionDTO> decisions) {
     public ReviewFeedbackDetailDTO {
-        basis = List.copyOf(basis);
         copies = List.copyOf(copies);
         sends = List.copyOf(sends);
         decisions = List.copyOf(decisions);
-        checks = List.copyOf(checks);
     }
 }

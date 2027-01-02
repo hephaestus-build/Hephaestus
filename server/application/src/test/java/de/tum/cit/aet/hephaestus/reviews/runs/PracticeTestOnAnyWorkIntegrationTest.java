@@ -57,8 +57,8 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -79,6 +79,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -361,28 +362,74 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Test
     void shouldExportAndEraseTheCaseWithItsOwner(
-            @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
+            @Autowired List<PersonDataCatalog> catalogs, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
-        var id = save(tried).caseRef();
+        var id = caseForAdoption(tried).id();
         var person = new PersonScope(tried.admin(), List.of(), List.of());
-        var store = store(captures, "evaluation_case");
+        var store = store(catalogs, "evaluation_case");
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
-            assertThat(store.export(selection, person))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
+            assertThat(store.export(selection, person)).singleElement().satisfies(row -> {
+                assertThat(row.path("id").asString()).isEqualTo(id.toString());
+                var answer = row.path("expectations").path(0);
+                assertThat(answer.path("expected").asString()).isEqualTo("MET");
+                assertThat(answer.path("why").asString()).isEqualTo("The decision is clear.");
+                assertThat(answer.propertyNames()).containsExactlyInAnyOrder("practiceVersionId", "expected", "why");
+            });
             assertThat(store.erase(selection, person)).isOne();
         });
         assertThat(storedCases(tried)).isZero();
     }
 
-    private static PersonDataCatalog.Store store(PersonDataCatalog catalog, String name) {
-        return catalog.contributors().stream()
+    private static PersonDataCatalog.Store store(List<PersonDataCatalog> catalogs, String name) {
+        return catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
                 .filter(c -> c.store().equals(name))
                 .map(PersonDataCatalog.Store.class::cast)
                 .findFirst()
                 .orElseThrow();
+    }
+
+    @Test
+    void shouldCancelOnlyAnOwnedTrialWhileItsSavedThreadIsAvailable(@Autowired WorkspaceRepository workspaces)
+            throws Exception {
+        var tried = tried(Kind.THREAD);
+        var saved = save(tried);
+        var version =
+                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var started = Objects.requireNonNull(client.post()
+                .uri("/workspaces/{slug}/practice-trials/comparisons", tried.slug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .bodyValue(new ComparisonRequestDTO(saved.caseRef(), List.of(version.toString())))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(ComparisonStartedDTO.class)
+                .returnResult()
+                .getResponseBody());
+        var trial = started.reviewIds().getFirst();
+        var other = persistUser("other-" + System.nanoTime());
+        ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
+        cancel(as(claimed(accountId(other)), tried), trial).expectStatus().isNotFound();
+        endAccess(Kind.THREAD, tried);
+        cancel(tried, trial).expectStatus().isNotFound();
+        var requested = "SELECT cancel_requested FROM review WHERE workspace_id=? AND id=?";
+        assertThat(jdbc.queryForObject(requested, Boolean.class, tried.workspace(), trial))
+                .isFalse();
+
+        jdbc.update("UPDATE slack.channel SET consent_state='ACTIVE' WHERE workspace_id=?", tried.workspace());
+        cancel(tried, trial).expectStatus().isNoContent();
+        assertThat(jdbc.queryForObject(requested, Boolean.class, tried.workspace(), trial))
+                .isTrue();
+    }
+
+    private WebTestClient.ResponseSpec cancel(Tried tried, UUID trial) {
+        return client.post()
+                .uri("/workspaces/{slug}/practices/reviews/{review}/cancel", tried.slug(), trial)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .exchange();
     }
 
     @ParameterizedTest
@@ -434,12 +481,12 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
                         .content())
                 .containsExactly(saved.withoutWork());
-        for (var path : List.of("", "/cases"))
+        for (var path : List.of("/practice-trials", "/calibration/test-cases"))
             client.post()
-                    .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
+                    .uri("/workspaces/{slug}" + path, tried.slug())
                     .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                     .header("Idempotency-Key", UUID.randomUUID().toString())
-                    .bodyValue(path.isEmpty() ? target(tried) : Map.of("trial", target(tried)))
+                    .bodyValue(path.equals("/practice-trials") ? target(tried) : Map.of("trial", target(tried)))
                     .exchange()
                     .expectStatus()
                     .isNotFound()
@@ -472,7 +519,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
         assertThat(outcome(tried, trial))
-                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET,
+                        "",
+                        "",
+                        List.of(),
+                        List.of(),
+                        null,
+                        DetailWithheldReason.ACCESS_REQUIRED));
     }
 
     private UUID endedTrial(ReviewAdmissionData admissions, ReviewIntegrationData.Scenario scenario, Kind kind) {
@@ -581,23 +635,30 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     private WebTestClient.ResponseSpec post(Tried tried) {
         return client.post()
-                .uri("/workspaces/{slug}/practice-trials/cases", tried.slug())
+                .uri("/workspaces/{slug}/calibration/test-cases", tried.slug())
                 .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                 .bodyValue(Map.of("trial", target(tried)))
                 .exchange();
     }
 
     private SavedCaseDTO save(Tried tried) {
-        return Objects.requireNonNull(post(tried)
+        var saved = Objects.requireNonNull(post(tried)
                 .expectStatus()
                 .isCreated()
-                .expectBody(SavedCaseDTO.class)
+                .expectBody(ObjectNode.class)
                 .returnResult()
                 .getResponseBody());
+        UUID id = UUID.fromString(saved.path("id").asString());
+        return inWorkspace(tried, () -> cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10))
+                .content()
+                .stream()
+                .filter(row -> row.caseRef().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     private void purge() {
-        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        ScheduledLocks.free(jdbc, AopUtils.getTargetClass(retention), "purge");
         retention.purge();
     }
 

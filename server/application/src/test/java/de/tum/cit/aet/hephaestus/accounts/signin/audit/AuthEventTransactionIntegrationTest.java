@@ -29,22 +29,22 @@ class AuthEventTransactionIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldCommitOneResearchAuditWithItsOwningTransaction() {
+    void shouldCommitOneAuditWithItsOwningTransaction() {
         String details = details();
 
         new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> assertThat(release(details).recordInCurrentTransaction())
-                        .isTrue());
+                .executeWithoutResult(status ->
+                        assertThat(event(details).recordInCurrentTransaction()).isTrue());
 
         assertThat(count(details)).isOne();
     }
 
     @Test
-    void shouldRollBackResearchAuditWhenItsOwningTransactionRollsBack() {
+    void shouldRollBackAuditWhenItsOwningTransactionRollsBack() {
         String details = details();
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(release(details).recordInCurrentTransaction()).isTrue();
+            assertThat(event(details).recordInCurrentTransaction()).isTrue();
             events.flush();
             assertThat(count(details)).isOne();
             status.setRollbackOnly();
@@ -58,7 +58,7 @@ class AuthEventTransactionIntegrationTest extends BaseIntegrationTest {
         String details = details();
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(release(details).record()).isTrue();
+            assertThat(event(details).record()).isTrue();
             status.setRollbackOnly();
         });
 
@@ -69,24 +69,24 @@ class AuthEventTransactionIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseJoinedAuditWithoutAnOwningTransaction() {
         String details = details();
 
-        assertThat(release(details).recordInCurrentTransaction()).isFalse();
+        assertThat(event(details).recordInCurrentTransaction()).isFalse();
 
         assertThat(count(details)).isZero();
     }
 
-    private AuthEventLogger.Draft release(String details) {
-        return logger.event(AuthEvent.EventType.RESEARCH_DATASET_RELEASED, AuthEvent.Result.SUCCESS)
+    private AuthEventLogger.Draft event(String details) {
+        return logger.event(AuthEvent.EventType.ACCOUNT_STATUS_CHANGED, AuthEvent.Result.SUCCESS)
                 .details(details);
     }
 
     private long count(String details) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM auth_event WHERE event_type='RESEARCH_DATASET_RELEASED' AND details=?",
+                "SELECT count(*) FROM auth_event WHERE event_type='ACCOUNT_STATUS_CHANGED' AND details=?",
                 Long.class,
                 details));
     }
 
     private static String details() {
-        return "{\"disclosureId\":\"" + UUID.randomUUID() + "\"}";
+        return "{\"requestId\":\"" + UUID.randomUUID() + "\"}";
     }
 }

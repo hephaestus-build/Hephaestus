@@ -5,8 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Part;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests.Report;
@@ -58,6 +62,7 @@ class GitLabChecksTest extends BaseUnitTest {
             null,
             null,
             "base");
+    private static final Address JOBS = Address.item(WORK.kind(), WORK.id()).parts(PartType.CI_JOB);
     private static final Report FIRST = new Report(WORK.path(), WORK.iid(), Optional.empty(), Optional.empty());
     private static final Report JOB = new Report(WORK.path(), WORK.iid(), Optional.of("88"), Optional.empty());
     private final Requests.ConnectionClient client = mock();
@@ -177,15 +182,20 @@ class GitLabChecksTest extends BaseUnitTest {
                 summary(1, Optional.empty()));
         serve(JOB, cases(Optional.of("case")));
         serve(new Report(WORK.path(), WORK.iid(), JOB.build(), Optional.of("case")), cases(Optional.empty()));
-        var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
+        var answer = (Content) checks.open(WORK, ORIGIN, JOBS);
         assertThat(answer.gap()).isEmpty();
-        var parts = answer.value().parts();
-        assertThat(parts).hasSize(2);
-        assertThat(parts.getFirst().content()).contains("source-sha", "MERGED_RESULT", "merge-sha");
-        assertThat(parts.getLast().content())
-                .contains("QueueTest.rejectsDuplicate", "Expected 2 but got 3", JOB.jobId())
-                .doesNotContain("Frame", "user input");
-        assertThat(parts.getLast().links()).containsExactly(ORIGIN.resolve("/group/project/-/jobs/88"));
+        assertThat(answer.value().fields())
+                .containsEntry("commit", "source-sha")
+                .containsEntry("tested", "MERGED_RESULT")
+                .containsEntry("testedCommit", "merge-sha");
+        assertThat(answer.value().parts()).singleElement().satisfies(job -> {
+            assertThat(job.ref()).isEqualTo(PartRef.of(PartType.CI_JOB, "verify"));
+            assertThat(job.content())
+                    .contains("QueueTest.rejectsDuplicate", "Expected 2 but got 3")
+                    .doesNotContain("Frame", "user input");
+            assertThat(job.fields()).containsEntry("attempt", JOB.jobId());
+            assertThat(job.links()).containsExactly(ORIGIN.resolve("/group/project/-/jobs/88"));
+        });
     }
 
     @Test
@@ -194,7 +204,7 @@ class GitLabChecksTest extends BaseUnitTest {
         var second = cases(Optional.empty());
         second.setId("gid://gitlab/Ci::Pipeline/100");
         serve(JOB, second);
-        assertThat(checks.open(WORK, ORIGIN, Optional.empty())).isEqualTo(Gap.UNAVAILABLE);
+        assertThat(checks.open(WORK, ORIGIN, JOBS)).isEqualTo(Gap.UNAVAILABLE);
     }
 
     @Test
@@ -210,14 +220,17 @@ class GitLabChecksTest extends BaseUnitTest {
         next.getJob().setWebPath("/group/project/-/jobs/89");
         serve(other, next);
 
-        var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
+        var answer = (Content) checks.open(WORK, ORIGIN, JOBS);
         assertThat(answer.gap()).isEmpty();
+        assertThat(answer.value().fields())
+                .containsEntry("commit", "source-sha")
+                .containsEntry("tested", "MERGE_TRAIN")
+                .containsEntry("testedCommit", "merge-sha");
         var parts = answer.value().parts();
-        assertThat(parts).hasSize(3);
-        assertThat(parts.getFirst().content()).contains("MERGE_TRAIN", "merge-sha", "source-sha");
-        assertThat(parts.get(1).content()).contains("verify", JOB.jobId());
-        assertThat(parts.get(2).content()).contains("verify", other.jobId());
-        assertThat(parts.get(2).links()).containsExactly(ORIGIN.resolve("/group/project/-/jobs/89"));
+        assertThat(parts).extracting(Part::partKey).containsExactly("verify", "verify #2");
+        assertThat(parts.get(0).fields()).containsEntry("attempt", JOB.jobId());
+        assertThat(parts.get(1).fields()).containsEntry("attempt", other.jobId());
+        assertThat(parts.get(1).links()).containsExactly(ORIGIN.resolve("/group/project/-/jobs/89"));
     }
 
     @Test
@@ -226,9 +239,9 @@ class GitLabChecksTest extends BaseUnitTest {
         var attempt = cases(Optional.empty());
         attempt.getJob().setRetried(true);
         serve(JOB, attempt);
-        var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
+        var answer = (Content) checks.open(WORK, ORIGIN, JOBS);
         assertThat(answer.gap()).contains(Gap.INCOMPLETE);
-        assertThat(answer.value().parts()).hasSize(1);
+        assertThat(answer.value().parts()).isEmpty();
     }
 
     @Test
@@ -236,7 +249,7 @@ class GitLabChecksTest extends BaseUnitTest {
         var source = summary(0, Optional.empty());
         source.setMergeRequestEventType(GLPipelineMergeRequestEventType.DETACHED);
         serve(FIRST, source);
-        assertThat(checks.open(WORK, ORIGIN, Optional.empty())).isEqualTo(Gap.UNAVAILABLE);
+        assertThat(checks.open(WORK, ORIGIN, JOBS)).isEqualTo(Gap.UNAVAILABLE);
     }
 
     @Test
@@ -245,10 +258,12 @@ class GitLabChecksTest extends BaseUnitTest {
         source.setMergeRequestEventType(GLPipelineMergeRequestEventType.DETACHED);
         source.setSha(WORK.version());
         serve(FIRST, source);
-        var report = (Content) checks.open(WORK, ORIGIN, Optional.empty());
-        assertThat(report.value().parts().getFirst().content()).contains("No test results reported", "Tested source");
+        var report = (Content) checks.open(WORK, ORIGIN, JOBS);
+        assertThat(report.gap()).isEmpty();
+        assertThat(report.value().fields()).containsEntry("tests", "0").containsEntry("tested", "source");
+        assertThat(report.value().parts()).isEmpty();
         when(client.send(GitLabWorkRequests.TESTS, FIRST)).thenThrow(new SecurityException());
-        assertThat(checks.open(WORK, ORIGIN, Optional.empty())).isEqualTo(Gap.REFUSED);
+        assertThat(checks.open(WORK, ORIGIN, JOBS)).isEqualTo(Gap.REFUSED);
     }
 
     @Test
@@ -256,9 +271,9 @@ class GitLabChecksTest extends BaseUnitTest {
         serve(FIRST, summary(1, Optional.empty()));
         serve(JOB, cases(Optional.of("case")));
         serve(new Report(WORK.path(), WORK.iid(), JOB.build(), Optional.of("case")), cases(Optional.of("case")));
-        var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
+        var answer = (Content) checks.open(WORK, ORIGIN, JOBS);
         assertThat(answer.gap()).contains(Gap.INCOMPLETE);
-        assertThat(answer.value().parts()).hasSize(1);
+        assertThat(answer.value().parts()).isEmpty();
     }
 
     @Test

@@ -16,7 +16,7 @@ Two kinds run on one class (`runtime/src/mentoring/sessions/session/session.ts`)
 
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
-| Personal session | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `checks`, `take`, `profile` |
+| Personal session | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `checks`, `take`, `profile`, `quiet`, `feedback` |
 | Shared session | `shared:<item>`, or `shared:<workspace>/<server>/<channel>` for a Slack channel | Decides what Hephaestus says on one item, from its Checks, its news and the messages about it. Answers the questions in its place | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/mentoring/sessions/personal/kind.ts` and `runtime/src/platform/runtime/shared/kind.ts` hold what differs between them.
@@ -48,10 +48,10 @@ The profile of a person is rows in PostgreSQL: `learning_goal`, `feedback_prefer
 They belong to the account, so each personal session of the person reads the same profile.
 A personal session changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
 
-A goal can name a competency of a workspace.
-A session gets the words of such a goal and not the competency.
-The goal stays in that workspace when the competency is deleted, so no session of another workspace gets it.
-It does not get a goal without words.
+A goal can name an outcome of a workspace.
+A session of that workspace gets the name of the outcome and the words, if the goal has words.
+The goal stays in that workspace without its outcome, also after the workspace is deleted.
+A session of another workspace does not get that goal and cannot change it, until the person keeps it as their own.
 
 ### Owner and tenancy
 
@@ -315,6 +315,19 @@ When the turn ends, the session reports which entries it told. The other entries
 
 Something from a private conversation reaches the work only in words that the person saw first.
 
+## Recurring feedback [#recurring-feedback]
+
+The same question can be not met on two or more pieces of work of one person.
+Then their personal session writes one card for the practice page.
+`DueRecurringFeedback` has the rules. It reads the stored answers each time, so a lost wake or a pause leaves no stale state.
+`RecurringProblems` wakes the session when a review stores such an answer. The end of a quiet time wakes it too.
+
+A turn in which nobody asked gets what is due with the other rows of now, so the transcript does not keep the facts.
+The tool `feedback` saves the text. Java checks again that the same answers are due, and it saves each text one time.
+
+The row also keeps what the session had looked at beside the work of these answers. See [what a tool showed](/contributor/unified-pi-runtime#copies).
+The turn sends no message. The text stays in the personal session and on the page of that person. A shared session never reads it.
+
 A personal session reads the Checks of its person with `checks`: a list, or one Check with its evidence.
 The server gives a quote of the work only when the person can open that work in its tool now.
 
@@ -417,7 +430,10 @@ The erasure of a person publishes `PersonWorkErased`, in pages of at most 1,000 
 A name is an item, or the code and history of a repository, which a look at a change reaches too.
 A look that only read facts about a repository, and not its code, does not name it.
 `ShownWork` finds the names before the erasure deletes the rows that show whose work they are.
+
 The same comparison also covers a comment that Hephaestus posted on someone else's shared work: `RestingComments` takes such a comment back in its tool.
+`ToolDisconnects` deletes the recurring feedback that rests on such a look, before it tells the sessions and again after that.
+A look that nobody can name counts as a look at the work of each person in the workspace.
 
 The row of a session keeps the time and the items until the session has confirmed the end.
 The columns are `copies_gone_from`, `copies_gone_to` and `copies_gone_items`.

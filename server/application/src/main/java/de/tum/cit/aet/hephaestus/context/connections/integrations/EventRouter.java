@@ -29,7 +29,7 @@ public final class EventRouter {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Finding(String check, String finding, ProviderVersion version) {}
+    public record Finding(String finding, ProviderVersion version) {}
 
     /** @param off why Hephaestus may not write here, or empty when it may */
     @NamedInterface(name = "integrations", propagate = false)

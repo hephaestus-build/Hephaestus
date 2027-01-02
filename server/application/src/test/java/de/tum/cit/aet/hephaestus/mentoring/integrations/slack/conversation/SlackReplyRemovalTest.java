@@ -45,7 +45,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private static final UUID QUESTION = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
     private static final String KEY = "slack:v1:" + "a".repeat(40);
     private static final String TS = "1798098000.000100";
-    private static final String FROZEN = "slack:T1/D9/" + TS + "?question=" + QUESTION + "&dm=unrecorded";
+    private static final String FROZEN = "slack:T1/D9/" + TS + "?question=" + QUESTION;
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final SlackReplyDeletion port = mock(SlackReplyDeletion.class);
     private final SlackMessageService client = mock(SlackMessageService.class);

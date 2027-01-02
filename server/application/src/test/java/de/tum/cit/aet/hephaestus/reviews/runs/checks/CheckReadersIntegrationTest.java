@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
@@ -11,9 +12,13 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
@@ -25,6 +30,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +68,9 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
     @Autowired
     TogetherCalls together;
 
+    @Autowired
+    Members members;
+
     Scenario scenario;
     long workspace;
     long colleague;
@@ -85,6 +94,29 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
                         .param("ws", workspace)
                         .update())
                 .isOne();
+    }
+
+    @Test
+    void aQuoteRequiresTheRecordedImportEvenWhenTheReaderCanOpenTheWork() {
+        var item = scenario.item().getId();
+        var connection = jdbc.sql(
+                        "SELECT connection_id FROM item_connection WHERE workspace_id = :ws AND item_id = :item")
+                .param("ws", workspace)
+                .param("item", item)
+                .query(Long.class)
+                .single();
+        var visible = readers.withQuotes(
+                workspace,
+                colleague,
+                access -> List.of(
+                        access.mayOpen(item),
+                        access.mayQuote(item, connection),
+                        access.mayQuote(item, connection + 1),
+                        access.mayQuote(item, null)));
+        assertThat(visible).containsExactly(true, true, false, false);
+        closeTheRepository();
+        boolean closed = readers.withQuotes(workspace, colleague, access -> access.mayQuote(item, connection));
+        assertThat(closed).isFalse();
     }
 
     @Test
@@ -226,55 +258,75 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
     }
 
     @Test
-    void shouldGiveTheWordsOfATakenFindingOnlyToTheMentorOfItsPersonWhileTheyAreAMember() {
+    void shouldGiveTheWordsOfATakenFindingOnlyToTheMentorOfItsPersonWhileTheWorkIsOpenToThem(
+            @Autowired FindingRepository findings) {
         var at = Instant.now();
         var check = data.checkWithCustody(scenario, CheckOutcome.NOT_MET, at, at, "version-1", CAPTURED);
-        UUID problem = jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id = :ws AND check_id = :check")
-                .param("ws", workspace)
-                .param("check", check.getId())
-                .query(UUID.class)
-                .single();
+        var finding = findings.findSeen(workspace, List.of(check.getId())).getFirst();
+        UUID problem = finding.requireProblemId();
+        data.found(check, finding, ItemPlans.Told.onWork(People.person(account())));
+        // The colleague knows the same work from another Finding.
         plans.reviewCompleted(
                 workspace,
                 check.getItemId(),
-                "review-1",
+                UUID.randomUUID(),
+                "review-2",
                 "version-1",
-                List.of(new ItemPlans.ProblemUpdate(
-                        problem,
-                        List.of(People.person(account()), People.person(colleague)),
-                        true,
-                        false,
-                        true,
-                        null,
-                        null)));
+                List.of(new ItemPlans.Update(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        ItemPlans.Became.SAID,
+                        "MINOR",
+                        List.of(ItemPlans.Told.inPrivate(People.person(colleague))),
+                        List.of(),
+                        List.of())));
 
-        assertThat(evidence(account(), check, problem)).singleElement().satisfies(one -> {
-            assertThat(one.path("entry").asString())
-                    .isEqualTo(new EntryKey(problem, People.person(account()), Place.PRIVATE).text());
-            assertThat(one.path("text").asString()).isEqualTo("A recorded problem");
-            assertThat(one.path("problem").path("id").asString()).isEqualTo(problem.toString());
-            assertThat(one.path("sources").path(0).path("id").asString()).isEqualTo(Long.toString(check.getItemId()));
-        });
-        assertThat(evidence(colleague, check, problem)).isEmpty();
+        assertThat(take(account(), account(), check, problem).path("evidence"))
+                .singleElement()
+                .satisfies(one -> {
+                    assertThat(one.path("entry").asString())
+                            .isEqualTo(new EntryKey(problem, People.person(account()), Place.PRIVATE).text());
+                    assertThat(one.path("text").asString()).startsWith("A recorded problem");
+                    assertThat(one.path("problem").path("id").asString()).isEqualTo(problem.toString());
+                    assertThat(one.path("sources").path(0).path("id").asString())
+                            .isEqualTo(Long.toString(check.getItemId()));
+                });
+        var refused = take(colleague, account(), check, problem);
+        assertThat(refused.path("ok").asBoolean()).isFalse();
+        assertThat(refused.path("evidence")).isEmpty();
+        assertThat(mayAsk(account())).isInstanceOf(ServingAnswer.Go.class);
+        closeTheRepository();
+        assertThatThrownBy(() -> take(account(), account(), check, problem)).isInstanceOf(SecurityException.class);
+    }
+
+    /** {@link Members} is the door of every call of a personal session, so nobody takes a Finding after they left. */
+    @Test
+    void shouldNotServeThePersonalSessionOfAPersonWhoLeft() {
+        assertThat(mayAsk(account())).isInstanceOf(ServingAnswer.Go.class);
+
         jdbc.sql("UPDATE membership SET left_at = now() WHERE workspace_id = :ws AND account_id = :account")
                 .param("ws", workspace)
                 .param("account", account())
                 .update();
-        assertThat(evidence(account(), check, problem)).isEmpty();
+
+        assertThat(mayAsk(account())).isInstanceOf(ServingAnswer.Ended.class);
     }
 
-    /** Takes the person's private entry as Hephaestus. The same token gives the same answer again. */
-    private JsonNode evidence(long person, ReviewCheck check, UUID problem) {
+    private ServingAnswer mayAsk(long person) {
+        return members.mayServe(new Members.Work(
+                workspace, new Members.People(Set.of(person)), ServingUse.PERSONAL_QUESTION, Instant.now()));
+    }
+
+    /** Takes the private entry of {@code whose} as the session of {@code person}. The same token gives the same answer. */
+    private JsonNode take(long person, long whose, ReviewCheck check, UUID problem) {
         String session = Sessions.personal(workspace, person);
         var request = JsonNodeFactory.instance
                 .objectNode()
                 .put("item", Long.toString(check.getItemId()))
                 .put("personal", session)
                 .put("token", "turn-" + person);
-        request.putArray("entries").add(new EntryKey(problem, People.person(person), Place.PRIVATE).text());
-        JsonNode taken = together.call(workspace, session, "take", "turn-" + person, request, null);
-        assertThat(taken.path("ok").asBoolean()).isTrue();
-        return taken.path("evidence");
+        request.putArray("entries").add(new EntryKey(problem, People.person(whose), Place.PRIVATE).text());
+        return together.call(workspace, session, "take", "turn-" + person, request, null);
     }
 
     @Test

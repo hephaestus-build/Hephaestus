@@ -104,8 +104,9 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback.withheld()).isZero();
         });
         assertThat(counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()})
-                        .reviewsByPractice())
-                .isEqualTo(Map.of(scenario.practice().getId(), 7));
+                        .reviewsOf(
+                                scenario.practice().getId(), scenario.practice().getSlug()))
+                .isEqualTo(7);
     }
 
     @Test
@@ -145,15 +146,15 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                         .extracting(row -> row.delivered())
                         .isEqualTo(5));
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
-                        .reviewsByPractice())
-                .isEqualTo(Map.of(local.practice().getId(), 5));
+                        .reviewsOf(local.practice().getId(), local.practice().getSlug()))
+                .isEqualTo(5);
 
         for (int i = 0; i < 20; i++) {
             data.operationalCheck(data.onOtherWork(local), CheckOutcome.MET, from);
         }
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
-                        .reviewsByPractice())
-                .isEqualTo(Map.of(local.practice().getId(), 25));
+                        .reviewsOf(local.practice().getId(), local.practice().getSlug()))
+                .isEqualTo(25);
         var larger = reads.measure(() -> overview.overview(workspaceId, range));
         assertThat(larger.sql())
                 .filteredOn(sql -> sql.contains("practice_id"))
@@ -195,7 +196,10 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var second = checks.findByIdAndWorkspaceId(ids.getLast(), workspaceId).orElseThrow();
 
         var figures = counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()});
-        assertThat(figures.reviewsByPractice()).isEqualTo(Map.of(first.getPracticeId(), 1, second.getPracticeId(), 1));
+        assertThat(figures.practices())
+                .containsExactlyInAnyOrder(
+                        new ReviewFeedbackCounts.PracticeReview(first.getPracticeId(), null, review.getId()),
+                        new ReviewFeedbackCounts.PracticeReview(second.getPracticeId(), null, review.getId()));
         assertThat(figures.states()).contains(new ReviewFeedbackCounts.StateCount(null, null, 0, 0));
         assertThat(overview.checkReviews(workspaceId, from, to)).isOne();
     }

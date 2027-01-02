@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Touch;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,7 +59,6 @@ class SessionComments implements PersonalFeedback.Delivery {
     private final ObservedItems items;
     private final ItemSends sends;
     private final PointsOnWork points;
-    private final FeedbackReviews reviews;
     private final SessionDeliveries deliveries;
     private final ProvenanceSigner provenance;
     private final Clock clock;
@@ -92,7 +90,7 @@ class SessionComments implements PersonalFeedback.Delivery {
         var account = clients.open(new Receiver(workspace, connection.get()))
                 .principal()
                 .account();
-        return tools.discussion(workspace, item)
+        return tools.messages(workspace, item)
                 .map(found -> PlaceNews.of(
                         found.messages(), account, thread, items.onItem(workspace, item, thread), question, since));
     }
@@ -212,29 +210,6 @@ class SessionComments implements PersonalFeedback.Delivery {
         return result;
     }
 
-    void withdraw(Comment comment, String decision) {
-        var source = comment.original().source();
-        var now = clock.instant();
-        var withdrawal = new IntegrationActions.Source(
-                source.owner(),
-                new Cause(source.cause().receiver(), Optional.empty(), decision, now),
-                source.authority(),
-                decision,
-                source.requireItem(),
-                source.thread(),
-                source.requireState(),
-                source.action(),
-                source.key(),
-                true,
-                source.findings());
-        actions.enqueue(
-                withdrawal,
-                new ActionInput.Remove(new ActionInput.Address(source.requireItem(), source.thread()), source.key()),
-                null,
-                null,
-                now.plus(Duration.ofMinutes(30)));
-    }
-
     private static List<Input> inputs(Offered offer) {
         return switch (offer.operation()) {
             case REPLY ->
@@ -291,40 +266,30 @@ class SessionComments implements PersonalFeedback.Delivery {
             return refuse(ws, item, send);
         var findings = new HashSet<Finding>();
         var pins = new HashMap<EntryKey, UUID>();
-        var quotes = new ArrayList<String>();
         var now = clock.instant();
         var at = now;
         String cause = send.key();
         // The latest Review can have withdrawn the very finding that the correction must name.
         if (!withdrawal) {
-            var held = points.hold(ws, send.covers());
+            var held = points.hold(ws, item, send.covers());
             if (held.refusal().isPresent() || !held.allowed().keySet().containsAll(send.covers()))
                 return refuse(ws, item, send);
             for (var entry : send.covers()) {
                 var point = Objects.requireNonNull(held.allowed().get(entry));
-                if (inputs.containsKey("place") && !point.commentAtPlace()) return refuse(ws, item, send);
-                var said = point.said();
-                if (!silentMode.allowsSendFor(said.reviewedAt()))
+                var said = point.newest();
+                if (!silentMode.allowsSendFor(said.saidAt()))
                     return sends.notAllowed(ws, item, send, WorkDoor.HELD_BACK);
-                var target = reviews.target(ws, said.reviewId()).orElse(null);
-                if (target == null
-                        || said.findingId() == null
-                        || target.itemId() != item
-                        || target.itemVersion() == null
-                        || !current.seen()
-                                .version()
-                                .equals(descriptor.providerVersion(new ItemVersion(target.itemVersion(), null))))
+                if (!current.seen()
+                        .version()
+                        .equals(descriptor.providerVersion(new ItemVersion(said.revision(), null))))
                     return refuse(ws, item, send);
-                pins.put(entry, said.findingId());
-                findings.add(new Finding(
-                        said.checkId().toString(),
-                        said.findingId().toString(),
-                        current.seen().version()));
-                if (said.reviewedAt().isBefore(at)) {
-                    at = said.reviewedAt();
-                    cause = said.reviewId().toString();
+                pins.put(entry, said.version());
+                findings.add(
+                        new Finding(said.version().toString(), current.seen().version()));
+                if (said.saidAt().isBefore(at)) {
+                    at = said.saidAt();
+                    cause = said.review().toString();
                 }
-                said.quotes().forEach(q -> quotes.add(q.text()));
             }
         }
         var action = offer;
@@ -428,7 +393,7 @@ class SessionComments implements PersonalFeedback.Delivery {
         if (words.isBlank() || words.length() > 60000) return refuse(ws, item, send);
         boolean reply = offer.operation() == Operation.REPLY && send.covers().isEmpty();
         var policy =
-                reply ? FeedbackTextPolicy.forReply(current.readableLinks()) : FeedbackTextPolicy.suppliedBy(quotes);
+                reply ? FeedbackTextPolicy.forReply(current.readableLinks()) : FeedbackTextPolicy.suppliedBy(List.of());
         var blocked = policy.refusal(Map.of("comment", words));
         var admittedText = send;
         if (reply && addressed != null && blocked != null && blocked.rule() == FeedbackTextPolicy.Rule.LINK) {

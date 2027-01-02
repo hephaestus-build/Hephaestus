@@ -283,7 +283,7 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
                 """
                 INSERT INTO config_audit_event(occurred_at, actor_kind, actor_account_id, acting_account_id, entity_type,
                     entity_id, action, changed_keys, old_value, new_value)
-                VALUES (now(), ?, ?, ?, 'CATALOG_PRACTICE', '1', 'UPDATED', ARRAY['name'], '{"name":"Test"}'::jsonb,
+                VALUES (now(), ?, ?, ?, 'LEARNING_CATALOG_ENTRY', '1', 'UPDATED', ARRAY['name'], '{"name":"Test"}'::jsonb,
                     '{"name":"Tests"}'::jsonb)
                 RETURNING id
                 """, Long.class, actingAccountId == null ? "USER" : "IMPERSONATED", actorAccountId, actingAccountId));

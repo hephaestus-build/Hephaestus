@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -25,7 +23,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class RunReaders {
     private final ReviewRunRepository runs;
-    private final ReviewTargetRepository targets;
     private final ReviewRepository reviews;
     private final StandingWorkspaceAccess access;
     private final McpWorkspaceDirectory memberships;
@@ -69,15 +66,13 @@ class RunReaders {
         long ws = reader.workspace();
         long account = reader.account();
         var review = find(ws, run).orElseThrow(RunReaders::missing);
-        var id = review.getId();
         var own = reader.ownReview();
         if (own != null) {
-            if (!id.equals(own) || review.getAudience() != ReviewAudience.PERSONAL || !access.isMember(ws, account))
-                throw missing();
-            var named = live.requireOwn(ws, review.getItemId(), id, account).practices();
-            // The step can contain inputs of sibling targets. Every target must belong to this reader.
-            if (!ownedRuns(targets.findByWorkspaceIdAndReviewIdOrderById(ws, id), account, named)
-                    .contains(run)) throw missing();
+            if (!review.getId().equals(own)
+                    || review.getAudience() != ReviewAudience.PERSONAL
+                    || !access.isMember(ws, account)) throw missing();
+            live.requireOwn(ws, review.getItemId(), own, account);
+            if (!isAlone(review, account)) throw missing();
         } else {
             if (review.getAudience() != ReviewAudience.OPERATIONAL || !memberships.hasAdminMembership(account, ws))
                 throw missing();
@@ -109,17 +104,9 @@ class RunReaders {
                 reader.account());
     }
 
-    /** The runs whose every target belongs to this person and to a named practice. */
-    static Set<UUID> ownedRuns(List<ReviewTarget> selected, long account, Set<Long> named) {
-        var owned = new HashSet<UUID>();
-        var shared = new HashSet<UUID>();
-        for (var target : selected) {
-            if (Objects.equals(target.getPerson(), account) && named.contains(target.getPracticeId()))
-                owned.add(target.getRunId());
-            else shared.add(target.getRunId());
-        }
-        owned.removeAll(shared);
-        return owned;
+    /** Whether the review is about the work of nobody else. A step can hold what the run read about each person. */
+    boolean isAlone(Review review, long account) {
+        return runs.people(review.getWorkspaceId(), review.getId()).equals(Set.of(account));
     }
 
     /** Whether this run may still use the kept work of its own review. */

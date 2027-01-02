@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
@@ -17,16 +18,15 @@ import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
-import de.tum.cit.aet.hephaestus.learning.contract.CatalogPractice;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -54,7 +54,6 @@ class SessionCallsTest {
     private final JsonMapper json = new JsonMapper();
     private final TogetherCalls together = mock(TogetherCalls.class);
     private final Members members = mock(Members.class);
-    private final FeedbackPractices practices = mock(FeedbackPractices.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionModel models = mock(SessionModel.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
@@ -62,21 +61,35 @@ class SessionCallsTest {
     private final WorkTools tools = mock(WorkTools.class);
     private final WorkReads reads = mock(WorkReads.class);
     private final SessionProfile profile = mock(SessionProfile.class);
+    private final SessionCalls calls = new SessionCalls(
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            models,
+            together,
+            mock(LearningEntries.class),
+            mock(OwnerScope.class),
+            workspaces,
+            new SessionTurns(meters),
+            tools,
+            reads,
+            profile);
+    private final PersonalCallbacks personal = new PersonalCallbacks(
+            mock(),
+            members,
+            Clock.systemUTC(),
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            models,
+            calls,
+            profile,
+            mock(),
+            mock(),
+            mock(),
+            mock());
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             mock(WorkspaceLocks.class),
             Clock.systemUTC(),
             models,
-            new SessionCalls(
-                    new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                    models,
-                    together,
-                    practices,
-                    workspaces,
-                    new SessionTurns(meters),
-                    tools,
-                    reads,
-                    profile),
+            calls,
             looks,
             mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
@@ -129,6 +142,9 @@ class SessionCallsTest {
         assertThatThrownBy(() -> work.invoke(
                         channel, "told", json.readTree("{\"told\":[{\"item\":\"x\",\"id\":\"m\",\"words\":\"\"}]}")))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> work.invoke(
+                        channel, "told", json.readTree("{\"told\":[{\"item\":\"5\",\"id\":\" \",\"words\":\"\"}]}")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
@@ -172,6 +188,20 @@ class SessionCallsTest {
         assertThatThrownBy(() -> work.invoke(WORK, "profile", json.createObjectNode()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("unsupported");
+    }
+
+    @Test
+    void shouldRefuseACallOfThePersonalSessionOfAPersonWhoLeft() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.NOT_A_MEMBER));
+        var person = new Binding(11, PersonalSessionOperations.address(11, 7), 7, 1, "PERSONAL");
+
+        assertThatThrownBy(() -> personal.invoke(person, "together", call("take")))
+                .isInstanceOf(SecurityException.class);
+
+        var asked = ArgumentCaptor.forClass(Members.Work.class);
+        verify(members).mayServeHeld(asked.capture());
+        assertThat(asked.getValue().audience()).isEqualTo(new Members.People(Set.of(7L)));
+        verifyNoInteractions(together);
     }
 
     @Test
@@ -264,29 +294,6 @@ class SessionCallsTest {
     }
 
     @Test
-    void shouldShowThePracticesOfItsOwnWorkspaceOnly() {
-        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
-        when(workspaces.find(11))
-                .thenReturn(Optional.of(
-                        new WorkspaceFacts(11, "payments", "Payments", false, WorkspaceFacts.State.ACTIVE)));
-        when(practices.list(11))
-                .thenReturn(List.of(new CatalogPractice(
-                        "errors",
-                        "Errors are handled",
-                        "Each error has an owner",
-                        "A silent one hides",
-                        null,
-                        null,
-                        null)));
-        assertThat(work.invoke(WORK, "practices", json.readTree("{\"workspace\":12}")))
-                .isEqualTo(json.readTree("""
-                        {"workspace":"Payments","practices":[{"id":"errors","title":"Errors are handled",
-                        "criteria":"Each error has an owner","whyItMatters":"A silent one hides"}]}
-                        """));
-        verify(practices, never()).list(12);
-    }
-
-    @Test
     void shouldGiveNothingToASessionThatMayNotGoOn() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
         assertThatThrownBy(() -> work.invoke(WORK, "together", call("inbox"))).isInstanceOf(SecurityException.class);
@@ -316,9 +323,9 @@ class SessionCallsTest {
         when(looks.request(
                         eq(new AnotherLook.Look(11, 5, "shared:5", "k", null, "Is the retry safe?", "message-1")),
                         any()))
-                .thenReturn(new AnotherLook.Answer.Refused("No practice reviews this item now."));
+                .thenReturn(new AnotherLook.Answer.Refused("No workflow reviews this item now."));
         assertThat(work.invoke(WORK, "review", look))
-                .isEqualTo(json.readTree("{\"refused\":\"No practice reviews this item now.\"}"));
+                .isEqualTo(json.readTree("{\"refused\":\"No workflow reviews this item now.\"}"));
 
         var foreign = look.deepCopy().put("item", "6");
         assertThatThrownBy(() -> work.invoke(WORK, "review", foreign)).isInstanceOf(SecurityException.class);

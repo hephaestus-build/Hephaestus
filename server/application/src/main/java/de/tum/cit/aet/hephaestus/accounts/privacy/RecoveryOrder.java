@@ -15,10 +15,6 @@ import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.REPOSITORY_REMOVED;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.RESEARCH_DATASET_RELEASED;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.RESEARCH_MAPPING_ERASED;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.RESEARCH_REMOVAL_OWED;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SESSION_REVOKED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_CHANNEL_ERASED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
@@ -70,14 +66,11 @@ final class RecoveryOrder {
             // After the people, who find their own workspaces by the login that this step removes.
             NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
+            PrivacyJournalKind.CONNECTION_ALERTS_CHANGED,
             SESSION_REVOKED,
             LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,
             AI_CHOICE_NARROWED,
-            RESEARCH_REMOVAL_OWED,
-            RESEARCH_REMOVAL_RECORDED,
-            RESEARCH_MAPPING_ERASED,
-            RESEARCH_DATASET_RELEASED,
             PrivacyJournalKind.ORGANIZATION_ERASED);
 
     private static final Comparator<Replay> ORDER = Comparator.<Replay>comparingInt(

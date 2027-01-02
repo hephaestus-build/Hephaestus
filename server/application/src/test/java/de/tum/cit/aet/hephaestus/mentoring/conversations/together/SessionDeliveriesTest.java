@@ -58,7 +58,7 @@ class SessionDeliveriesTest {
         var plans = new PlanLock(
                 mock(), mock(), numbers, news, mock(), mock(), mock(), mock(), mock(), mock(), events::add);
         var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, 11L);
-        var finding = new Finding("check", "finding", new ProviderVersion("rev"));
+        var finding = new Finding("finding", new ProviderVersion("rev"));
         var input = new SessionDeliveries.Input(
                 2,
                 new ProviderVersion("rev"),

@@ -173,6 +173,9 @@ public final class CalibrationDTO {
             @Schema(requiredMode = RequiredMode.REQUIRED) Instant capturedAt,
             @Schema(requiredMode = RequiredMode.REQUIRED) Instant expiresAt,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<String> limitations,
+            @Nullable String note,
+            @Nullable Instant noteEditedAt,
+            @Nullable String noteWithheldReason,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<ExpectationDTO> expectations) {}
 
     public record RunTestsDTO(

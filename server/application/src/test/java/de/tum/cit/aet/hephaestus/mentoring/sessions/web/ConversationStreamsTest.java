@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -23,8 +23,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.ServletServerHttpResponse;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter.DataWithMediaType;
 import tools.jackson.databind.JsonNode;
@@ -34,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ConversationStreamsTest {
     private final JsonMapper json = new JsonMapper();
     private final PersonalSessionOperations operations = mock(PersonalSessionOperations.class);
-    private final ConversationLinks links = new ConversationLinks(mock(AssessmentPort.class), mock(VisibleWork.class));
+    private final ConversationLinks links = new ConversationLinks(mock(OwnChecks.class), mock(VisibleWork.class));
     private final ConversationStreams streams = new ConversationStreams(
             new ConversationTimeline(operations, json, mock(ConversationSubjects.class), links),
             json,
@@ -72,6 +76,20 @@ class ConversationStreamsTest {
             if (++reads[0] > ConversationStreams.QUIET_READS && last != null) throw last;
             return json.readTree("{\"position\":3}");
         });
+    }
+
+    /** The writer has its own thread, so the headers of the request have to be out before it can send. */
+    @Test
+    void shouldSendTheHeadersBeforeAnyEvent() {
+        var servlet = new MockHttpServletResponse();
+        var response = new ServletServerHttpResponse(servlet);
+        response.getHeaders().set("X-Frame-Options", "DENY");
+
+        mock(ConversationEventEmitter.class, Mockito.CALLS_REAL_METHODS).extendResponse(response);
+
+        assertThat(servlet.isCommitted()).isTrue();
+        assertThat(servlet.getHeader("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(servlet.getContentType()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
     }
 
     @Test

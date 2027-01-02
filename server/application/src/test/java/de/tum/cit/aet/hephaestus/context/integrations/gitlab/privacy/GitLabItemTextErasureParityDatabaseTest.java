@@ -120,6 +120,12 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
         assertTheTriggerLeavesTheRowOfTheStore(table, id);
     }
 
+    @ParameterizedTest
+    @CsvSource({"gitlab.issue, gitlab.work_item, 997703", "gitlab.merge_request, gitlab.merge_request, 997701"})
+    void shouldClearTheWordsAndEachMentionOfAMarkedText(String table, String kind, long id) throws Exception {
+        assertAMarkClearsTheIndexOfTheText(table, kind, id);
+    }
+
     @Test
     void shouldKeepThePersonWhoMergedAMarkedMergeRequest() throws Exception {
         assertAMarkKeepsTheMerger("gitlab.merge_request", "merge_user_id", MERGED);

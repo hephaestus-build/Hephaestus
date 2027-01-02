@@ -40,7 +40,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.PublicationRewriteDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.platform.persistence.GitHubRepositoryObservationDatabaseTest": 3.9,
 		"de.tum.cit.aet.hephaestus.platform.persistence.GitLabProjectObservationDatabaseTest": 3.9,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ResearchDisclosureDatabaseTest": 2.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.RestoreClosePublicPagesTest": 34,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ResultItemDatabaseTest": 10.3,
 		"de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.ReviewOperationPrivacyDatabaseTest": 3.2,

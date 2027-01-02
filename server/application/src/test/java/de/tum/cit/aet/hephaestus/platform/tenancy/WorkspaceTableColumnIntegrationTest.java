@@ -74,7 +74,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "an account's audit trail; workspace_id only names the workspace of an event that has one"),
             Map.entry(
                     "learning_goal",
-                    "a goal belongs to an account; workspace_id only names the workspace of the competency"),
+                    "a goal belongs to an account; workspace_id names the only workspace that shows it, also after that"
+                            + " workspace is deleted"),
             Map.entry("llm_call_permit", "instance-owned provider capacity. The workspace only orders fair grants"),
             Map.entry(
                     "workspace_slug_history",

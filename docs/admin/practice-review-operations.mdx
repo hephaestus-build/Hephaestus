@@ -66,16 +66,14 @@ An event that is still pending seven days after the server recorded it expires.
 | `QUIET_WINDOW` | The window is open. When it closes, one review runs at the newest event. |
 | `COALESCED` | A newer event of the same window started the review. |
 | `CONCURRENT_DUPLICATE` | An earlier event of the same kind already recorded this version of the work. |
-| `REVIEW_IN_PROGRESS` | An earlier review of the same work still measures a practice that the event selects. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
-| `NO_ACTIVE_PRACTICE` | No practice could review on the event. Check that the workspace has an active practice for this kind of work. |
+| `REVIEW_IN_PROGRESS` | An earlier review of the same work still answers a workflow that the event starts. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
+| `NO_ACTIVE_PRACTICE` | No workflow could review on the event. Check that the workspace has a workflow for this kind of work, and that it is on for this event. An event on a draft starts no review. |
 | `ITEM_NOT_VISIBLE` | Hephaestus cannot see the work. Check the connection of the tool under **Administration → Integrations**. |
 | `CONSENT_WITHHELD` | Hephaestus lacks consent to read the work. For a Slack thread, check in the channel settings whether the channel is paused. After you resume the channel, the event can start its review until it expires, but only if the recorded version still matches. If the channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
 | `COMMIT_AUTHOR_UNKNOWN` | A commit names an author, a committer or a co-author whose email address leads to no user of the provider, or to more than one. If a sync links the address before the event expires, the review starts. [Practice feedback](/user/ai-code-review#an-email-address-in-the-commits) says what the person can do. |
 | `COMMITS_UNREADABLE` | The server could not fetch or read the commits of the pull request. Or the target branch already contains the commits, and no merge commit shows where the change started. The log line `Review waits for commits that cannot be read` names the workspace, the repository and the error type. Check the connection of the repository. The event tries again until it expires. |
-| `CHECKS_PENDING`, `CHECKS_AWAITING_APPROVAL`, `NO_CHECKS_REPORTED` | A practice needs the work's checks, and the checks have not finished. The next event on the work selects the practice again. |
 | `EVIDENCE_TOO_LARGE` | The evidence of the work is larger than a review holds. The event ends at once, and a newer version of the work starts a new event. |
-| `ALREADY_CURRENT` | Each practice that the event selects already has a current Check. |
-| `FEEDBACK_MODE_OFF` | Each practice that the push or edit selects has feedback mode Off. Each also reviews on a milestone of the work, such as opened, marked ready or merged, and records its Check then. |
+| `ALREADY_CURRENT` | Each workflow that the event starts already has an answer from a review that began after the event. |
 
 [Select a review](/contributor/practice-review-pipeline#select-a-review) explains the selection.
 
@@ -125,7 +123,7 @@ The server exports these meters.
 | `practice.review.wake.age_seconds` | The time in seconds that the oldest due check has waited. This is a request that no worker finished, or an event whose next check time has passed. `0` when no check is due. After a failed read, the worker waits five minutes before it tries again. In Practice reviews, the history of the work item shows when the next check is due. |
 | `practice.review.run.age_seconds` | The time in seconds since the last progress of the review that waits longest, or since its expected wake. `0` when no review runs. |
 | `practice.review.ended` | Reviews that ended, by `status` and `reason`. |
-| `practice.review.items.ended` | Practices of ended reviews, by `state` and `reason`. |
+| `practice.review.workflows.ended` | Workflows of ended reviews, by `state` and `reason`. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls that the instance cap refused. |
 | `practice.review.refused` | Work that could not enter a review, by `phase` and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. The reason `EVENT_HEAD_NOT_STORED` counts GitLab webhooks of a new comment that starts a discussion on a diff line. It counts only those that name another commit than the stored merge request has. |
 

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /** The locks of each write to an admin's saved cases and comparisons, in their order. */
@@ -16,7 +17,8 @@ import org.springframework.stereotype.Component;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class CaseHold {
+@NamedInterface(name = "review", propagate = false)
+public class CaseHold {
     private final PersonDataCopyFence fence;
     private final OwnerScope owners;
     private final WorkspaceQueries workspaces;
@@ -25,7 +27,7 @@ class CaseHold {
     private final ReviewRequestTransactions transactions;
 
     /** Returns the account of the act, which owns the transaction from here on. */
-    long hold(PersonAct act, long ws) {
+    public long hold(PersonAct act, long ws) {
         fence.holdForCapture();
         long owner = owners.fromPrincipal(act);
         holdWorkspace(ws, owner);
@@ -48,7 +50,7 @@ class CaseHold {
                     "The workspace is being updated. Try again in a minute.");
     }
 
-    static EntityNotFoundException unknown() {
+    public static EntityNotFoundException unknown() {
         return new EntityNotFoundException("We could not find that saved case.");
     }
 }

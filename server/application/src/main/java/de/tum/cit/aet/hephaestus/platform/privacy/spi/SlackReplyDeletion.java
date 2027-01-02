@@ -19,19 +19,9 @@ public interface SlackReplyDeletion {
     /** The person-data store that freezes the replies an erasure deletes, by their locators (#5447). */
     String STORE = "slack_reply_deletion";
 
-    /**
-     * Ends a locator whose channel is the conversation's DM of now, because the send recorded none. The reply can be in
-     * an earlier DM, so no answer about this channel proves it gone.
-     */
-    String DM_UNRECORDED = "&dm=unrecorded";
-
-    /**
-     * The one locator form that names a message: {@code slack:<team>/<channel>/<ts>?question=<entry id>}, with
-     * {@link #DM_UNRECORDED} where it applies.
-     */
+    /** The one locator form that names a message: {@code slack:<team>/<channel>/<ts>?question=<entry id>}. */
     Pattern MESSAGE = Pattern.compile(
-            "slack:(?<team>[A-Z0-9]+)/(?<channel>[A-Z0-9]+)/(?<ts>[0-9]+\\.[0-9]+)\\?question=(?<question>[0-9a-f-]{36})"
-                    + "(?<unrecorded>" + DM_UNRECORDED + ")?");
+            "slack:(?<team>[A-Z0-9]+)/(?<channel>[A-Z0-9]+)/(?<ts>[0-9]+\\.[0-9]+)\\?question=(?<question>[0-9a-f-]{36})");
 
     /**
      * One line for all answers in a DM that Slack may hold without having confirmed them:
@@ -62,7 +52,7 @@ public interface SlackReplyDeletion {
         return "slack:" + team + "/" + channel + "?after=" + after + "&answers=1";
     }
 
-    /** The locator of a reply whose send recorded its DM. */
+    /** The locator of a reply. */
     static String locator(String team, String channel, String ts, String question) {
         return "slack:" + team + "/" + channel + "/" + ts + "?question=" + question;
     }
@@ -97,16 +87,11 @@ public interface SlackReplyDeletion {
     }
 
     /**
-     * The message that a locator names, without its DM: its timestamp and its question. Without a recorded DM, the same
-     * message has another locator once the conversation moves. A locator of another form stands for itself.
+     * The message that a locator names, without its DM: its timestamp and its question. A locator of another form
+     * stands for itself.
      */
     static String messageOf(String locator) {
-        var message = MESSAGE.matcher(locator);
-        if (!message.matches()) return locator;
-        String named = message.group("unrecorded") == null
-                ? locator
-                : locator.substring(0, locator.length() - DM_UNRECORDED.length());
-        return named.substring(named.lastIndexOf('/'));
+        return MESSAGE.matcher(locator).matches() ? locator.substring(locator.lastIndexOf('/')) : locator;
     }
 
     /**
@@ -133,8 +118,7 @@ public interface SlackReplyDeletion {
          *
          * @param code Slack's error code, or {@code invalid_locator}, {@code no_active_slack_connection} or
          * {@code credential_unreadable}. {@code channel_not_found} is here, not {@link AlreadyGone}: the app may only
-         * have lost sight of a private channel, so the message is not proved gone. So is {@code message_not_found} for
-         * a locator with {@link #DM_UNRECORDED}: the message can be in an earlier DM.
+         * have lost sight of a private channel, so the message is not proved gone.
          */
         record NotDeletable(String code) implements Outcome {}
 

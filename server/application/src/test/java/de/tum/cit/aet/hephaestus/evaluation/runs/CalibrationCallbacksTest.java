@@ -125,7 +125,7 @@ class CalibrationCallbacksTest {
         when(trials.pin(3, 7, saved)).thenReturn(pin);
         var body = json.createObjectNode();
         var owner = body.putObject("owner").put("kind", "case").put("id", conversation.toString());
-        var input = body.putObject("input").put("item", "8").put("part", "record");
+        var input = body.putObject("input").put("item", "8").put("partType", "text");
         var answer = json.createObjectNode().put("state", "opened");
         when(evidence.readCase(any(), eq(saved), eq(pin), eq(input.deepCopy().put("op", "open"))))
                 .thenReturn(answer);

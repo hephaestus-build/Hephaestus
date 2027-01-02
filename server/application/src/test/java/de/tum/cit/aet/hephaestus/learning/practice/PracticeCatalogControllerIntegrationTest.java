@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogCustomizationService;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
@@ -70,12 +68,6 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     PracticeVersionService versions;
 
     @Autowired
-    CatalogService catalog;
-
-    @Autowired
-    CatalogCustomizationService customization;
-
-    @Autowired
     PracticeRepository practices;
 
     @Autowired
@@ -96,6 +88,56 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
+    void shouldGiveTheSameReasonsTheSameCodesAndKeepAWrittenCode() {
+        var owner = persistUser("admin");
+        var workspace = connectedWorkspace("practice-codes", "Codes", "codes-org", AccountType.ORG, owner);
+        var first = reviewedByPeople(workspace, "reviewed-by-people");
+
+        assertThat(first.humanReason()).isNotNull();
+        assertThat(first.humanReason().description()).isEqualTo("The team reviews this decision together.");
+        assertThat(first.limits())
+                .extracting(limit -> limit.description())
+                .containsExactlyInAnyOrder("Runtime behavior was not observed.", "Keep this recorded code.");
+        assertThat(first.limits())
+                .filteredOn(limit -> limit.description().equals("Keep this recorded code."))
+                .extracting(limit -> limit.code())
+                .containsExactly("AUTHORED_LIMIT");
+        assertThat(reviewedByPeople(workspace, "reviewed-by-people-again")).isEqualTo(first);
+    }
+
+    private ReviewedBy reviewedByPeople(Workspace workspace, String slug) {
+        ObjectNode body = JsonMapper.builder()
+                .build()
+                .valueToTree(new CreatePracticeRequestDTO(
+                        slug,
+                        "change",
+                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
+                        null,
+                        null));
+        var reviewedBy = (ObjectNode) body.path("definition").path("reviewedBy");
+        reviewedBy.put("by", "PEOPLE");
+        reviewedBy.putObject("humanReason").put("description", "The team reviews this decision together.");
+        var limits = reviewedBy.putArray("limits");
+        limits.addObject().put("description", "Runtime behavior was not observed.");
+        limits.addObject().put("code", "AUTHORED_LIMIT").put("description", "Keep this recorded code.");
+        client.post()
+                .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+        return versions.definitionOf(practices
+                        .findByWorkspaceIdAndSlug(workspace.getId(), slug)
+                        .orElseThrow()
+                        .getCurrentVersion())
+                .reviewedBy();
+    }
+
+    @Test
+    @WithAdminUser
     void shouldSaveEveryOfferedKindAndSelectItForAllItsProviders() {
         var owner = persistUser("admin");
         var workspace = connectedWorkspace("practice-kinds", "Kinds", "kinds-org", AccountType.ORG, owner);
@@ -113,19 +155,31 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 new PracticeGuidance(null, null, null, null, null));
         var reviewable =
                 descriptors.all().stream().filter(ItemDescriptor::reviewable).toList();
-        // GitHub offers changes and issues. Every workspace can review submitted work.
+        // GitHub offers changes, their reviews and issues. Every workspace can review submitted work.
         var offered = Stream.concat(
-                        Stream.of("change", "issue"),
+                        Stream.of("change", "review", "issue"),
                         reviewable.stream()
                                 .map(ItemDescriptor::kind)
                                 .filter(ItemKind::isCapturedWork)
                                 .map(ItemKind::common))
                 .distinct()
                 .toList();
-        var kinds = options.options(ws).itemTypes().stream()
-                .map(PracticeItemTypeOptionDTO::kind)
-                .toList();
+        var types = options.options(ws).itemTypes();
+        var kinds = types.stream().map(PracticeItemTypeOptionDTO::kind).toList();
         assertThat(kinds).containsExactlyInAnyOrderElementsOf(offered);
+        assertThat(types)
+                .filteredOn(type -> type.kind().equals("change"))
+                .flatExtracting(PracticeItemTypeOptionDTO::applicabilitySources)
+                .extracting(source -> source.source(), source -> source.label())
+                .containsExactly(
+                        tuple("scm.review-threads", "Review threads"),
+                        tuple("scm.review-decision-bodies", "Review decision bodies"),
+                        tuple("scm.inline-review-comments", "Inline review comments"),
+                        tuple("scm.general-review-comments", "General review comments"));
+        assertThat(types)
+                .filteredOn(type -> type.kind().equals("issue"))
+                .flatExtracting(PracticeItemTypeOptionDTO::applicabilitySources)
+                .isEmpty();
         for (String kind : kinds) {
             String slug = "practice-" + kinds.indexOf(kind);
             client.post()

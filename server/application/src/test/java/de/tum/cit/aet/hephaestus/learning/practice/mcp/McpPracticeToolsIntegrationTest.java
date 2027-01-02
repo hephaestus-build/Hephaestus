@@ -150,7 +150,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 "{\"cursor\":2}")) {
             flow.callTool(writeToken, workspace.getWorkspaceSlug(), """
                             {"jsonrpc":"2.0","id":2,"method":"tools/call",
-                             "params":{"name":"list_practice_cases","arguments":%s}}
+                             "params":{"name":"list_test_cases","arguments":%s}}
                             """.formatted(arguments))
                     .expectStatus()
                     .isOk()
@@ -212,7 +212,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "publish_practice",
                                         "use_practice_version",
                                         "set_practice_state",
-                                        "list_practice_cases"));
+                                        "list_test_cases"));
     }
 
     /** A client follows the tool names in the instructions and descriptions, so each one must be a tool it can call. */

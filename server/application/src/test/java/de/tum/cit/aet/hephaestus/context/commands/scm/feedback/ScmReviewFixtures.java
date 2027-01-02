@@ -232,6 +232,7 @@ public final class ScmReviewFixtures {
     private void delivered(ApplicationContext context, long workspace, Work issue, String revision, String ref) {
         var recorded = result(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, revision, Instant.now());
         ReviewIntegrationData.comment(
+                context.getBean(FixtureSql.class),
                 context.getBean(ItemPlans.class),
                 context.getBean(ItemSends.class),
                 workspace,

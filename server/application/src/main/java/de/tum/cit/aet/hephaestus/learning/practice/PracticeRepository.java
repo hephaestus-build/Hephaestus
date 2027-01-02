@@ -22,8 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * must not hide them: while one is enabled in a session, Hibernate keeps no query plan and translates each JPQL query
  * again on every call.
  */
-@WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation;"
-        + " the instance catalog reads workspace IDs to count where an offer is in use")
+@WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation")
 @Transactional(readOnly = true)
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
@@ -178,12 +177,4 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     boolean existsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
     boolean existsWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
-
-    /** Workspace IDs for the instance catalog's count of active team workspaces. */
-    @Query("""
-        SELECT DISTINCT p.workspaceId FROM Practice p
-        WHERE p.catalogSlug = :catalogSlug
-          AND p.state <> de.tum.cit.aet.hephaestus.learning.practice.PracticeState.DRAFT
-        """)
-    List<Long> findWorkspaceIdsByCatalogSlug(String catalogSlug);
 }

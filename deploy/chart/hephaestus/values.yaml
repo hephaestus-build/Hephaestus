@@ -336,9 +336,6 @@ config:
   scmPrivateHosts: []
   # The organization that runs research on this instance, as the privacy notice names it.
   researchOrganization: ""
-  # The smallest research dataset that an export may hold. At least 20: the server does not start
-  # with a lower value. docs/admin/research-program.mdx.
-  researchMinPeople: 20
   # Who creates workspaces. ADMIN_ONLY: only the admins of the organization create them.
   # SELF_SERVICE: every signed-in user can create one. A GitHub App installation never creates a
   # workspace: a person connects it to one. docs/admin/github-integration.mdx.

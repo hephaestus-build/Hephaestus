@@ -1,76 +1,27 @@
-# board-audience-readers: every read of a table that holds a BOARD review's content and that no BoardAudience or FeedbackAudience fragment guards
+# board-audience-readers: every read of a table that holds a BOARD review's content and that no BoardAudience fragment guards
 # in its own query (BoardAudienceReadersArchTest). One line per read: <Repository#method> <class> <reason>.
 # Classes: ONE_REVIEW (one review the caller already let the reader read, or the review being written),
 # CHECKED_IN_JAVA (the caller checks the audience in code), ALL_ROWS (every row, whatever its audience).
 # An ALL_ROWS reason starts with one tag: NEVER_SERVED (a job, erasure, a lock or a writer: no row reaches a reader),
 # NEVER_BOARD (a BOARD review never holds these rows), AGGREGATE_NO_TEXT (no text and no outcome per review), or
-# OWN_EXPORT_E2 (the person's own export, decision E2). A read that no tag fits gets a BoardAudience or FeedbackAudience fragment instead.
+# OWN_EXPORT_E2 (the person's own export, decision E2). A read that no tag fits gets a BoardAudience fragment instead.
 CapturedPersonDataContributor#ownedReferences ALL_ROWS OWN_EXPORT_E2 the person's own export: which of the exported checks, problems and feedback are the person's, with those of the board reviews that the account asked for (decision E2); ids only
 CapturedPersonDataContributor#reviewItems ALL_ROWS OWN_EXPORT_E2 the person's own export: which of the exported items have only checks about the person; keys only
-BoardReviewExportRepository#findChecks ALL_ROWS OWN_EXPORT_E2 the person's own export: the checks of the board reviews that the account asked for (decision E2)
-BoardReviewExportRepository#findProblems ALL_ROWS OWN_EXPORT_E2 the person's own export: the problems of those checks (decision E2)
-BoardReviewOutputRepository#findByWorkspaceIdAndReviewIdAndId ONE_REVIEW BoardReviewReads checks the board key, review, item version and readable check before opening the citation
-BoardReviewOutputRepository#findNewest ONE_REVIEW BoardReviewReads reads the checks of a review of the board whose key the member showed
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job ends a withdrawn version's content in every review that holds it
 EndedVersionRepository#checkIds ALL_ROWS NEVER_SERVED the withdrawal job deletes the checks of a withdrawn version's review
 EvidenceRepository#findByWorkspaceIdAndProblemIdInOrderByCheckIdAscOrdinalAsc ALL_ROWS NEVER_SERVED admission asks whether every earlier quote of a problem is gone from the newer copy of the same work; it serves no row
 EvidenceRepository#findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc CHECKED_IN_JAVA quotes of checks that the caller already admitted or writes: presentation, proofs, the check route, the lines of what a capture left out. A run learns the quotes of the earlier problems of its own item, and a board has its own item
 EvidenceRepository#findProblemQuotes ALL_ROWS NEVER_SERVED source authorization and erasure read the source and the path of the quotes of checks they hold; no quote text, never shown
-ExternalFeedbackPersonDataStore#unresolved ALL_ROWS NEVER_SERVED erasure names the review of a feedback copy whose provider write is unresolved, in its refusal; ids only
-FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc ALL_ROWS NEVER_SERVED the feedback gate and practice-page preparation read the basis of pieces they evaluate; they serve no row
-FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc ALL_ROWS NEVER_SERVED the gate, preparation and supersession read the basis of the piece they write
-FeedbackBasisRepository#findByWorkspaceIdAndCheckId ALL_ROWS NEVER_SERVED the mark listener finds the pieces that rest on a check that was just marked, to act on them
-FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
-FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under BoardFeedbackAudience.feedbackShown, the gate and readback the pieces they write; ids only
-FeedbackCopyLocationRepository#copyIds ALL_ROWS NEVER_SERVED retention and source erasure find the copy ids of the feedback they delete
-FeedbackCopyLocationRepository#places ALL_ROWS NEVER_SERVED retention and erasure keep the external copy references to request removal after deleting feedback
-FeedbackCopyRows#commentsToDelete ALL_ROWS NEVER_SERVED erasure locks the copies it deletes with their placements
-FeedbackCopyRows#copyIdsAbout ALL_ROWS NEVER_SERVED a removal finds the copies of the developer's own feedback that it removes; ids only
-FeedbackCopyRows#counts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
-FeedbackCopyRows#existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull ALL_ROWS NEVER_SERVED the posted-copy corrector asks whether the copy it writes is to be deleted; a boolean
-FeedbackCopyRows#feedbackIdsOfCopies ALL_ROWS NEVER_SERVED the preparation of a person's erasure asks whether a copy of this feedback is still being written; ids only
-FeedbackCopyRows#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
-FeedbackCopyRows#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED the conversation claims and the send transaction read the copy they write
-FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc CHECKED_IN_JAVA the copies of pieces that a guarded read chose: the readback of pieces the pipeline holds
-FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdOrderByPositionAsc CHECKED_IN_JAVA the copies of one piece the caller holds: writers and the pipeline, and FeedbackReadService.detail, which reads the piece through the FEEDBACK_READABLE query first
-FeedbackCopyRows#findByWorkspaceIdAndIdIn ALL_ROWS NEVER_SERVED a removal reads the copies that copyIdsAbout found, to lock and change them
-FeedbackCopyRows#hasNewerSummaryReceipt ALL_ROWS NEVER_SERVED repair and the posted-copy corrector ask whether a newer summary was posted; a boolean
-FeedbackCopyRows#hasWriteFence ALL_ROWS NEVER_SERVED the gate, decisions and supersession ask whether a copy is being written; a boolean
-FeedbackCopyRows#incorrectCopyIdsOf CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under BoardFeedbackAudience.feedbackShown, readback the pieces it writes; ids only
-FeedbackCopyRows#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a piece's copies before they change them
-FeedbackCopyRows#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention locks the copies it deletes and finds the feedback whose copy another transaction holds; ids only
-FeedbackCopyRows#otherFeedbackRecords ALL_ROWS NEVER_SERVED the end of a send asks whether a found comment belongs to other feedback on the same work; a boolean
-FeedbackCopyRows#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
-FeedbackCopyRows#removalAskedCopyIds ALL_ROWS NEVER_SERVED the send transaction and the posted-copy corrector find the copies of their piece that the developer asked to remove; ids only
-FeedbackCopyRows#withRemovableCopy CHECKED_IN_JAVA The caller passes the developer’s own feedback; ids of these cards and of their work only
-FeedbackCopyRows#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
-FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded list reads and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
 FeedbackExportRepository#findResponses ALL_ROWS OWN_EXPORT_E2 the person's own export: the account's own responses (decision E2)
-FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
-FeedbackRepository#developerOf ALL_ROWS NEVER_SERVED the send transaction reads the addressee of the piece it delivers; it serves no row
-FeedbackRepository#expiredIds ALL_ROWS NEVER_SERVED retention finds expired pieces to delete; ids only
-FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer or the delivery pipeline reading the piece it writes (claims, preparation, repair, readback, thread steps, own-copy edit)
-FeedbackRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA FeedbackOfChecksAdapter reads the ids that findReadableIds returned under BoardAudience.FEEDBACK_READABLE
-FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
-FeedbackRepository#idsBasedOn CHECKED_IN_JAVA FeedbackOfChecksAdapter passes the ids through findReadableIds, which applies BoardAudience.FEEDBACK_READABLE, before it reads a row; erasure finds the feedback that rests on the checks it erases; ids only
-FeedbackRepository#idsOfWorkspace ALL_ROWS NEVER_SERVED the workspace purge finds every feedback row it deletes; ids only
-FeedbackRepository#lineageIds ALL_ROWS NEVER_SERVED retention and erasure select every version by id
-FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
-FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
-FeedbackRepository#lockIds ALL_ROWS NEVER_SERVED retention and erasure lock the feedback that deletion changes
-FeedbackRepository#namedOrCitingChecks ALL_ROWS NEVER_SERVED erasure selects the pieces that cite erased checks or copied the person
-FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome
-FeedbackRepository#restoreCandidateAccounts ALL_ROWS AGGREGATE_NO_TEXT restore derives copy lanes from account ids only
-FeedbackRepository#stillExpired ALL_ROWS NEVER_SERVED retention selects expired ids under the lock
-FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention finds workspaces with expired pieces; ids only
-FeedbackRepository#writtenByDeleteOf ALL_ROWS NEVER_SERVED retention and erasure select the ids that deletion changes
+FindingWriterRepository#copied ALL_ROWS NEVER_SERVED a comment on the work keeps who wrote the words that it can repeat, so that an erasure finds it; keys only
+FindingWriterRepository#writerAccounts ALL_ROWS NEVER_SERVED as FindingWriterRepository#copied, for the accounts behind the quotes; ids only
+FindingWriterRepository#writerKeys ALL_ROWS NEVER_SERVED as FindingWriterRepository#copied, for the writers of the quotes; keys only
 ItemReviewRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
-PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
-PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
-PracticesPersonDataCatalog$3#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
-PracticesPersonDataCatalog$3#select ALL_ROWS NEVER_SERVED the selection of a check names the account that the check is about, so that an admitted erasure expires the exports of that account; an export leaves out the account of another person (CapturedPersonDataContributor); ids only
+PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
+PracticesPersonDataCatalog$1#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
+PracticesPersonDataCatalog$1#select ALL_ROWS NEVER_SERVED the selection of a check names the account that the check is about, so that an admitted erasure expires the exports of that account; an export leaves out the account of another person (CapturedPersonDataContributor); ids only
 PracticesPrivacyRepository#authoredWords ALL_ROWS NEVER_SERVED ReviewText reads the person's own words to erase copies across audiences
 PracticesPrivacyRepository#checkText ALL_ROWS NEVER_SERVED ReviewText finds checks that quote those words for erasure
 PracticesPrivacyRepository#hasAccountChecks ALL_ROWS NEVER_SERVED account absorption checks that no check still names the absorbed account
@@ -102,7 +53,6 @@ CheckRepository#findIdsOfItems ALL_ROWS NEVER_SERVED erasure finds the checks ab
 CheckRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_V, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 CheckRepository#findMarkedIncorrectIds CHECKED_IN_JAVA ChecksNow asks which checks that its caller already admitted are marked incorrect; ids only
 CheckRepository#findNewestOfItem ALL_ROWS NEVER_SERVED the readiness edge reads which practices of the item have a current check; it serves no row
-CheckRepository#findOfBoardReview ONE_REVIEW the sealed board review's own checks, for the writer of the board's feedback
 CheckRepository#findPeopleOfNotMet ONE_REVIEW the review being closed: its end tells the mentor whose checks were not met; account ids only
 CheckRepository#findReplacedIds ALL_ROWS NEVER_SERVED freshness and the check before a send ask which checks a newer one replaced; ids only
 CheckRepository#findReplacedIdsAt ALL_ROWS NEVER_SERVED a standing at an earlier day asks which checks a newer one had replaced by then; ids only
@@ -123,6 +73,7 @@ CheckRepository#shareInIdOrder ALL_ROWS NEVER_SERVED feedback writers share-lock
 CheckRepository#shareWithProblemsInIdOrder ALL_ROWS NEVER_SERVED the writer of board feedback share-locks the checks that it rests on in id order; ids only
 CheckRepository#sourceCurrentness CHECKED_IN_JAVA the private WHERE builder of list, problems and their counts extends selection, which applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
 CheckRepository#stillExpired ALL_ROWS NEVER_SERVED the retention job asks again, after it locked the checks, which ones it may delete; ids only
+CriterionChecks#expired ALL_ROWS NEVER_SERVED retention selects the items whose reviews can have expired results; ids only
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
@@ -149,7 +100,6 @@ ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find th
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewRepository#readCopies ALL_ROWS NEVER_SERVED the access check asks whether each earlier review stored a check; the answer holds only the ids of copies
-ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewCheckListRepository#problemCounts CHECKED_IN_JAVA ReviewCheckQueryService passes checks it read with CheckQueryFilter.forStaff or that the guard admitted
 ReviewCheckListRepository#problemSummaries CHECKED_IN_JAVA ReviewCheckQueryService passes checks it read with CheckQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewTargetRepository#answered ONE_REVIEW a run reads what the run that it continues said about its own targets; the outcome stays with the run

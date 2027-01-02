@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.dto.PracticeStandingDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -31,8 +30,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeStandingController {
 
     private final PracticeStandingService practiceStandingService;
-    private final CheckReaders readers;
-    private final CurrentDeveloperLookup currentDeveloper;
 
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping
@@ -45,11 +42,6 @@ public class PracticeStandingController {
             description = "Practice standings returned",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = PracticeStandingDTO.class))))
     public ResponseEntity<List<PracticeStandingDTO>> listPracticeStandings(WorkspaceContext workspaceContext) {
-        long workspaceId = workspaceContext.id();
-        return ResponseEntity.ok(currentDeveloper
-                .currentDeveloperId()
-                .map(reader -> readers.withQuotes(
-                        workspaceId, reader, access -> practiceStandingService.getStandings(workspaceId, access)))
-                .orElse(List.of()));
+        return ResponseEntity.ok(practiceStandingService.getStandings(workspaceContext.id()));
     }
 }

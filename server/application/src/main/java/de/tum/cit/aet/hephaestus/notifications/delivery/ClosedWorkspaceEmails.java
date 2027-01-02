@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
@@ -118,12 +118,12 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
                 .findFirst();
         var workspace = memberships.workspace(due.workspaceId());
         if (current.isEmpty() || workspace.isEmpty()) {
-            return Prepared.withhold(Outcome.EXPIRED);
+            return Prepared.withhold(EmailOutcome.EXPIRED);
         }
         var recipient = contacts.activeVerifiedPrimaryEmail(due.accountId());
         if (recipient.isEmpty()
                 || !memberships.ownerAccountIds(due.workspaceId()).contains(due.accountId())) {
-            return Prepared.withhold(Outcome.NO_RECIPIENT);
+            return Prepared.withhold(EmailOutcome.NO_RECIPIENT);
         }
         var closedAt =
                 WHEN.withZone(accounts.timeZone(due.accountId()).orElse(UTC)).format(due.closedAt());

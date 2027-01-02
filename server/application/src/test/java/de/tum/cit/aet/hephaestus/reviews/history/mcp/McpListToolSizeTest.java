@@ -6,17 +6,16 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.mcp.ListCatalogPracticesTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.ListPracticeVersionsTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.McpVersionStatus;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSignals;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewWorkflowState;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.CommentsOffEvidenceDTO;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimeSharesDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewWorkflowDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -43,21 +43,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A full page of each list tool fits the size budget of {@link McpResultSize}, with the largest rows that the
- * workspace can hold: every catalog practice, and every review reviewing all of them.
+ * workspace can hold.
  */
 @Tag("unit")
 class McpListToolSizeTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant AT = Instant.parse("2026-11-30T12:00:00.123456Z");
 
-    /** The curated catalog offers 52 practices, so a workspace that adopts all of them reviews 52 per item. */
-    private static final int PRACTICES = 52;
+    /** More than the release ships, because an organization can add its own. */
+    private static final int WORKFLOWS = 30;
 
     /** GitHub's longest name with owner: an owner of 39 characters and a repository of 100. */
     private static final String LONGEST_REPOSITORY = "o".repeat(39) + "/" + "r".repeat(100);
@@ -65,9 +66,9 @@ class McpListToolSizeTest {
     private static final String SLUG = "a-practice-slug-of-sixty-characters-which-is-long-for-a-slug";
 
     @Test
-    void shouldFitAPageOfReviewsInTheBudgetWhenEachReviewsEveryCatalogPractice() {
+    void shouldFitAPageOfReviewsInTheBudgetWhenEachHasManyWorkflows() {
         var reviews = IntStream.range(0, ListReviewsTool.PAGE_SIZE)
-                .mapToObj(index -> ListReviewsTool.row(JSON, summary(practices(PRACTICES))))
+                .mapToObj(index -> ListReviewsTool.row(JSON, summary(workflows(WORKFLOWS), List.of())))
                 .toList();
 
         assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true, List.of())))
@@ -198,37 +199,27 @@ class McpListToolSizeTest {
     }
 
     @Test
-    void shouldCountTheReviewsPracticesByStatusInsteadOfListingThem() {
+    void shouldCountTheWorkflowsAndPracticesByStateInsteadOfListingThem() {
         var practices = List.of(
                 practice(ReviewPracticeStage.DONE),
                 practice(ReviewPracticeStage.WITHHELD),
                 practice(ReviewPracticeStage.DONE),
                 practice(ReviewPracticeStage.FAILED));
 
-        assertThat(ListReviewsTool.counts(practices))
+        var row = ListReviewsTool.row(JSON, summary(workflows(4), practices));
+        assertThat(row).doesNotContainKeys("workflows", "practices");
+        assertThat(row.get("workflowCounts"))
+                .asInstanceOf(InstanceOfAssertFactories.map(String.class, Integer.class))
+                .containsExactly(Map.entry("OPEN", 2), Map.entry("ANSWERED", 1), Map.entry("WITHHELD", 1));
+        assertThat(row.get("practiceCounts"))
+                .asInstanceOf(InstanceOfAssertFactories.map(String.class, Integer.class))
                 .containsExactly(Map.entry("DONE", 2), Map.entry("WITHHELD", 1), Map.entry("FAILED", 1));
     }
 
     @Test
     void shouldCountNoPracticesForAReviewWithoutThem() {
-        assertThat(ListReviewsTool.counts(List.of())).isEmpty();
-    }
-
-    @Test
-    void shouldFitTheWholeCatalogInTheBudget() {
-        var practices = IntStream.range(0, PRACTICES)
-                .mapToObj(index -> new ListCatalogPracticesTool.Practice(
-                        SLUG,
-                        "A practice name that is as long as the longest catalog name gets",
-                        "ITEM",
-                        "a-group-slug-of-some-length",
-                        "A group name of some length",
-                        "AVAILABLE",
-                        "HEPHAESTUS"))
-                .toList();
-
-        assertThat(McpResultSize.bytes(new ListCatalogPracticesTool.Result(practices)))
-                .isLessThan(McpResultSize.BUDGET_BYTES);
+        var row = ListReviewsTool.row(JSON, summary(List.of(), List.of()));
+        assertThat(row).containsEntry("practiceCounts", Map.of()).containsEntry("workflowCounts", Map.of());
     }
 
     @Test
@@ -329,25 +320,19 @@ class McpListToolSizeTest {
                 .toList();
     }
 
-    private static List<ReviewPracticeDTO> practices(int count) {
-        var statuses = ReviewPracticeStage.values();
+    private static ReviewPracticeDTO practice(ReviewPracticeStage status) {
+        return new ReviewPracticeDTO(SLUG, "A practice", null, null, status, null, null);
+    }
+
+    private static List<ReviewWorkflowDTO> workflows(int count) {
+        var states = ReviewWorkflowState.values();
         return IntStream.range(0, count)
-                .mapToObj(index -> practice(statuses[index % statuses.length]))
+                .mapToObj(index -> new ReviewWorkflowDTO(
+                        SLUG + index, SLUG, states[index % states.length], "A_REASON_CODE_THAT_IS_RATHER_LONG"))
                 .toList();
     }
 
-    private static ReviewPracticeDTO practice(ReviewPracticeStage status) {
-        return new ReviewPracticeDTO(
-                SLUG,
-                SLUG,
-                "1",
-                1,
-                status,
-                status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
-                new ReviewCheckCountsDTO(1, 0, 0, 0));
-    }
-
-    private static ReviewSummaryDTO summary(List<ReviewPracticeDTO> practices) {
+    private static ReviewSummaryDTO summary(List<ReviewWorkflowDTO> workflows, List<ReviewPracticeDTO> practices) {
         return new ReviewSummaryDTO(
                 UUID.randomUUID(),
                 ReviewContentState.SHOWN,
@@ -393,6 +378,7 @@ class McpListToolSizeTest {
                 null,
                 AT,
                 null,
+                workflows,
                 practices,
                 null,
                 ReviewFeedbackCountsDTO.NONE,

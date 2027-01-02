@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ConversationContextLockRepository {
     private final JdbcClient jdbc;
 
-    long lock(long workspaceId) {
+    public long lock(long workspaceId) {
         return jdbc.sql("SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended("
                         + "'conversation-context:' || CAST(:workspaceId AS text), 0))) locked")
                 .param("workspaceId", workspaceId)
@@ -23,7 +23,7 @@ class ConversationContextLockRepository {
                 .single();
     }
 
-    boolean tryLock(long workspaceId) {
+    public boolean tryLock(long workspaceId) {
         return jdbc.sql("SELECT pg_try_advisory_xact_lock(hashtextextended("
                         + "'conversation-context:' || CAST(:workspaceId AS text), 0))")
                 .param("workspaceId", workspaceId)
@@ -31,7 +31,7 @@ class ConversationContextLockRepository {
                 .single();
     }
 
-    boolean tryShare(long workspaceId) {
+    public boolean tryShare(long workspaceId) {
         return jdbc.sql("SELECT pg_try_advisory_xact_lock_shared(hashtextextended("
                         + "'conversation-context:' || CAST(:workspaceId AS text), 0))")
                 .param("workspaceId", workspaceId)
@@ -40,7 +40,7 @@ class ConversationContextLockRepository {
     }
 
     /** PostgreSQL shows a bigint key as its high half in classid and its low half in objid, with objsubid = 1. */
-    boolean holdsLock(long workspaceId) {
+    public boolean holdsLock(long workspaceId) {
         return jdbc.sql("""
             SELECT EXISTS (SELECT 1 FROM pg_locks l
                            WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted

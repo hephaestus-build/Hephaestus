@@ -30,6 +30,7 @@ class ReviewText implements TextErasure.Store {
     private final OwnerScope owners;
     private final ConversationContextLocks context;
     private final PracticesPrivacyRepository rows;
+    private final ReviewNotes responses;
     private final ReviewRepository reviews;
     private final DerivedCheckEraser eraser;
     private final AnswerText answers;
@@ -37,8 +38,7 @@ class ReviewText implements TextErasure.Store {
     @Override
     public Set<String> tables() {
         var tables = new HashSet<>(AnswerText.tables());
-        tables.addAll(
-                Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response", "case_expectation"));
+        tables.addAll(Set.of("review_check", "finding", "evidence", "check_mark", responses.table()));
         return tables;
     }
 
@@ -51,6 +51,17 @@ class ReviewText implements TextErasure.Store {
         if (account == null) return;
         try (var originals = rows.authoredWords(request.workspaceId(), account)) {
             originals.forEach(words);
+        }
+        try (var originals = responses.authoredWords(request.workspaceId(), account)) {
+            originals.forEach(words);
+        }
+    }
+
+    private static List<UUID> matchingNotes(ReviewNotes store, long workspace, UnaryOperator<String> redact) {
+        try (var notes = store.notes(workspace)) {
+            return notes.filter(note -> !note.getWords().equals(redact.apply(note.getWords())))
+                    .map(ReviewNotes.Note::getId)
+                    .toList();
         }
     }
 
@@ -74,27 +85,23 @@ class ReviewText implements TextErasure.Store {
         for (var id : affected) reviews.lockByIdAndWorkspaceId(id, ws);
         long removed = checks.isEmpty() ? 0 : eraser.erase(ws, List.copyOf(checks), CheckErasureCause.WITHDRAWAL);
         // An annotation does not support a Finding. Keep the decision and erase only its text.
-        var expectations = new ArrayList<UUID>();
         var reasons = new ArrayList<UUID>();
         var removals = new ArrayList<UUID>();
-        var responses = new ArrayList<UUID>();
         try (var annotations = rows.annotations(ws)) {
             annotations.forEach(row -> {
                 var words = row.getWords();
                 if (words.equals(redact.apply(words))) return;
                 switch (row.getField()) {
-                    case "expectation" -> expectations.add(row.getId());
                     case "reason" -> reasons.add(row.getId());
                     case "removal" -> removals.add(row.getId());
-                    case "response" -> responses.add(row.getId());
                     default -> throw new IllegalStateException("Unknown annotation");
                 }
             });
         }
-        if (!expectations.isEmpty()) removed += rows.eraseExpectations(ws, expectations);
+        var comments = matchingNotes(responses, ws, redact);
         if (!reasons.isEmpty()) removed += rows.eraseReasons(ws, reasons);
         if (!removals.isEmpty()) removed += rows.eraseRemovalReasons(ws, removals);
-        if (!responses.isEmpty()) removed += rows.eraseComments(ws, responses);
+        if (!comments.isEmpty()) removed += responses.eraseWords(ws, comments);
         return removed + answers.replace(ws, redact);
     }
 }

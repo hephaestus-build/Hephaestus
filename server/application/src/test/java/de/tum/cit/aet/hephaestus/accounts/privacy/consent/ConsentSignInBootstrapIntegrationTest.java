@@ -205,7 +205,7 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
                 WorkspaceTestFixtures.activeWorkspace(
                         "host-" + UUID.randomUUID().toString().substring(0, 8)));
         jdbc.update("UPDATE workspace SET board_reviews_enabled = TRUE WHERE id = ?", course.getId());
-        String workspaceRoute = "/workspaces/" + course.getWorkspaceSlug() + "/host/practices";
+        String workspaceRoute = "/workspaces/" + course.getWorkspaceSlug() + "/host/workflows";
         var pending = hostSession(host, "host-pending", course, false);
         var completed = hostSession(host, "host-completed", course, true);
 

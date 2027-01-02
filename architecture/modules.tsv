@@ -48,12 +48,13 @@ context/integrations/outline	context/integrations	Connect to Outline
 notifications	platform accounts organizations context	Account notices
 notifications/subscriptions	notifications	Which notices a person wants
 notifications/delivery	notifications notifications/subscriptions	Send and retry notices
-notifications/privacy	notifications notifications/subscriptions notifications/delivery	Personal data export and erasure
-learning	platform accounts organizations context	Learning material and competencies
-learning/material	learning	Learning material
-learning/competencies	learning learning/material	What a person can learn
-learning/catalog	learning learning/material learning/competencies	Published material
-learning/privacy	learning learning/material learning/competencies learning/catalog	Personal data export and erasure
+learning	platform accounts organizations context	Learning outcomes, activities and resources
+learning/entry	learning	Entries, their versions and links
+learning/outcomes	learning learning/entry	What a person can learn
+learning/activities	learning learning/entry	What a person can try
+learning/resources	learning learning/entry	What helps a person learn
+learning/catalog	learning learning/entry learning/outcomes learning/activities learning/resources	Published material
+learning/privacy	learning learning/entry learning/outcomes learning/activities learning/resources learning/catalog	Personal data export and erasure
 reviews	platform accounts organizations ai context learning	Review of project work
 reviews/workflows	reviews	Review instructions
 reviews/review	reviews reviews/workflows	Review records
@@ -87,7 +88,6 @@ evaluation/configurations	evaluation evaluation/traces evaluation/cases	Evaluati
 evaluation/runs	evaluation evaluation/traces evaluation/cases evaluation/configurations	Execution and results
 evaluation/judgments	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs	Assessment of results
 evaluation/studies	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs evaluation/judgments	Research studies
-evaluation/privacy	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs evaluation/judgments evaluation/studies	Personal data export and erasure
 operations	platform accounts organizations ai context notifications learning reviews profile plans mentoring evaluation	Installation and maintenance
 operations/installation	operations	Instance setup
 operations/health	operations	Service status
@@ -95,6 +95,17 @@ operations/recovery	operations	Restore access
 operations/contributors	operations	Project contributors
 operations/releases	operations operations/health	Available updates
 operations/privacy	operations operations/installation operations/health operations/recovery operations/contributors operations/releases	Personal data export and erasure
+learning/LearningEntries.java	learning	Learning entry point
+learning/LearningEntryChanged.java	learning	Learning entry point
+learning/LearningEntryLinks.java	learning	Learning entry point
+learning/LearningKind.java	learning	Learning entry point
+learning/LearningLink.java	learning	Learning entry point
+learning/LearningRefDTO.java	learning	Learning entry point
+learning/LearningSource.java	learning	Learning entry point
+learning/LearningState.java	learning	Learning entry point
+learning/LearningType.java	learning	Learning entry point
+learning/PictureRules.java	learning	Learning entry point
+learning/PracticeGuidanceRules.java	learning	Learning entry point
 profile/ProfileChanges.java	profile profile/goals	Profile entry point
 profile/ProfileController.java	profile	Profile entry point
 profile/ProfileDTO.java	profile profile/goals	Profile entry point

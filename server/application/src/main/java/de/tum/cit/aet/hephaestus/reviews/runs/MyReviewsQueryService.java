@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MyReviewsQueryService {
     private final ReviewItemRepository items;
     private final CurrentDeveloperLookup developer;
-    private final ReviewLiveQueryService live;
+    private final OwnerScope owners;
     private final ProductReferenceQuery references;
     private final StandingWorkspaceAccess access;
 
@@ -33,12 +34,10 @@ public class MyReviewsQueryService {
         long account = developer.currentDeveloperIdElseThrow();
         if (!access.isMember(workspaceId, account))
             throw new EntityNotFoundException("Workspace", Long.toString(workspaceId));
-        var enabled = live.enabled(workspaceId, items.practicesNamingPerson(workspaceId, account));
-        if (enabled.isEmpty()) return CursorPageDTO.empty();
+        owners.keepWorkspaceJob(workspaceId);
         var rows = items.ownItems(
                 workspaceId,
                 account,
-                enabled.toArray(Long[]::new),
                 before == null ? Instant.parse("9999-12-31T23:59:59Z") : before.at(),
                 before == null ? new UUID(-1, -1) : before.id(),
                 size + 1);

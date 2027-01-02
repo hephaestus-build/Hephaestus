@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.learning.catalog.BundledStandards;
-import de.tum.cit.aet.hephaestus.learning.catalog.ResearchPracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.spi.WorkspaceReviewDefaultsProvider;
@@ -44,13 +42,7 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         when(versions.definitionOf(explicit.getCurrentVersion())).thenReturn(first);
         when(versions.definitionOf(inherited.getCurrentVersion())).thenReturn(second);
 
-        assertThat(new PracticeReadService(
-                                practices,
-                                mock(PracticeVersionRepository.class),
-                                versions,
-                                defaults,
-                                mock(ResearchPracticeRepository.class),
-                                mock(BundledStandards.class))
+        assertThat(new PracticeReadService(practices, mock(PracticeVersionRepository.class), versions, defaults)
                         .list(7))
                 .containsExactly(
                         new CatalogPractice(

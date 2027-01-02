@@ -46,7 +46,7 @@ public class ProfileController {
     @Operation(
             summary = "Add a learning goal",
             description =
-                    "The same words again add no second active goal. A goal with a competency starts in its workspace.",
+                    "The same words again add no second active goal. A goal with an outcome starts in its workspace.",
             operationId = "addLearningGoal")
     public ProfileDTO addGoal(@Valid @RequestBody AddLearningGoalDTO goal) {
         return profiles.saveNewGoal(null, goal);
@@ -56,6 +56,17 @@ public class ProfileController {
     @Operation(summary = "Save a learning goal", operationId = "saveLearningGoal")
     public ProfileDTO saveGoal(@PathVariable UUID id, @Valid @RequestBody SaveLearningGoalDTO goal) {
         return profiles.saveGoal(null, id, goal);
+    }
+
+    @PostMapping("/goals/{id}/keep-own")
+    @Operation(
+            summary = "Keep a goal of a workspace as your own",
+            description = "From now on every workspace shows the goal to you, and your Mentor reads it there. It works"
+                    + " when the goal names no outcome, also after its workspace was deleted. The same request"
+                    + " again changes nothing.",
+            operationId = "keepLearningGoalAsOwn")
+    public ProfileDTO keepGoalAsOwn(@PathVariable UUID id, @RequestParam long revision) {
+        return profiles.keepGoalAsOwn(id, revision);
     }
 
     @DeleteMapping("/goals/{id}")

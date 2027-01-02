@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;
-import de.tum.cit.aet.hephaestus.learning.catalog.PracticeCatalogInstallationManager;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.BindPracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeGroupRequestDTO;
@@ -40,13 +38,7 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
     PracticeVersionService versions;
 
     @Autowired
-    CatalogService catalog;
-
-    @Autowired
     PracticeGroupService groupService;
-
-    @Autowired
-    PracticeCatalogInstallationManager installer;
 
     @Test
     @WithAdminUser
@@ -218,67 +210,8 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectHeader()
-                .exists("ETag")
                 .expectBody()
                 .jsonPath("$.shownToPeople")
                 .isEqualTo(false);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldResetCatalogGroupMetadataAndPreserveIndependentControls() {
-        var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-group-reset", "Reset", "group-reset-org", AccountType.ORG, owner);
-        installer.install(workspace.getId());
-        var source = catalog.effectiveCatalog().installableGroups().getFirst();
-        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        groupService.updateGroup(
-                ctx, source.slug(), new GroupAttributes("Edited group", "Local description", 7, null, null), false);
-        groupService.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF, null);
-        String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-groups/" + source.slug();
-        String tag = Objects.requireNonNull(client.get()
-                .uri(uri)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .returnResult()
-                .getResponseHeaders()
-                .getETag());
-        client.delete()
-                .uri(uri + "/catalog-customization")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isEqualTo(428)
-                .expectBody(Void.class);
-        client.delete()
-                .uri(uri + "/catalog-customization")
-                .headers(TestAuthUtils.withCurrentUser())
-                .header("If-Match", tag)
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.name")
-                .isEqualTo(source.effective().name())
-                .jsonPath("$.position")
-                .isEqualTo(7)
-                .jsonPath("$.shownToPeople")
-                .isEqualTo(false)
-                .jsonPath("$.feedbackMode.override")
-                .isEqualTo("OFF");
-        var stored = groups.findByWorkspaceIdAndSlug(workspace.getId(), source.slug())
-                .orElseThrow();
-        assertThat(stored.getName()).isEqualTo(source.effective().name());
-        assertThat(stored.getDescription()).isEqualTo(source.effective().description());
-        assertThat(stored.getIcon()).isEqualTo(source.effective().icon());
-        assertThat(stored.getColor()).isEqualTo(source.effective().color());
-        assertThat(stored.getCatalogBase()).isEqualTo(source.effective());
-        assertThat(stored.getPosition()).isEqualTo(7);
-        assertThat(stored.isShownToPeople()).isFalse();
-        assertThat(stored.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
     }
 }

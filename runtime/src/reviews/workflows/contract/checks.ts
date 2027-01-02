@@ -4,6 +4,7 @@ import type {
 	Coverage,
 	Page,
 	Pin,
+	PinnedRead,
 	Quote,
 	Read,
 	Reason,
@@ -11,7 +12,7 @@ import type {
 	Severity,
 	Some,
 } from "./review.ts";
-import type { Byline } from "./work.ts";
+import type { Writer } from "./work.ts";
 
 /** How an answer stands to what the question expects. */
 export type Interpretation = "MET" | "PARTLY_MET" | "NOT_MET";
@@ -81,7 +82,7 @@ export interface WorkflowData {
 		Criterion & {
 			/** At least one, or a `requirement`. */
 			basis?: Some<DeclaredBasis>;
-			/** Practices that help to understand the answer or to do better. The basis itself is not repeated here. */
+			/** Practices and competencies that help to understand the answer or to do better, by their key. The basis itself is not repeated here. */
 			learning?: readonly string[];
 		}
 	>;
@@ -94,11 +95,14 @@ export interface Subject<K extends SubjectType = SubjectType> {
 	partKey?: string;
 	version: string;
 	/** Who made it, and when. Compare people by server, team and subject. */
-	byline?: Byline;
+	writer?: Writer;
 	/** Empty when it is too large to hand over. Open it then. */
 	pages: readonly Page[];
 }
-type Named<C extends Criterion, K extends C["key"]> = Extract<C, { key: K }>;
+/** A method that names no criteria of its own can answer each form. */
+type Named<C extends Criterion, K extends C["key"]> = string extends C["key"]
+	? C
+	: Extract<C, { key: K }>;
 type KindOf<C extends Criterion, K extends C["key"]> =
 	Named<C, K> extends { subject: infer S extends SubjectType } ? S : never;
 type OptionOf<T extends Criterion> = T extends { options: readonly (infer O)[] }
@@ -158,7 +162,7 @@ export interface CheckKit<C extends Criterion = Criterion> extends Omit<
 > {
 	criteria: readonly C[];
 	/** Every source that the Workflow declares, with each page of it and the items behind a relation. */
-	sources: () => Promise<readonly Read[]>;
+	sources: () => Promise<readonly PinnedRead[]>;
 	/** Every part of this type on the item. */
 	subjects: <K extends SubjectType>(type: K) => Promise<readonly Subject<K>[]>;
 	/** What earlier Reviews of this Workflow concluded about the item. */
@@ -199,7 +203,7 @@ export type Conclusion = {
 	explanation?: string;
 	/** The practices by whose right it is said, by their key. */
 	basis?: readonly string[];
-	/** Practices that help to do better, by their key. */
+	/** Practices and competencies that help to do better, by their key. */
 	learning?: readonly string[];
 	/** The part that it is about. Absent: the whole item. */
 	about?: Subject;
@@ -214,7 +218,7 @@ export type Conclusion = {
 } & ({ kind: "POSITIVE" } | { kind: "NEGATIVE"; severity: FindingSeverity });
 export type FindingSeverity = Exclude<Severity, "TRIVIAL">;
 
-export type SubjectRef = Omit<Subject, "pages" | "byline">;
+export type SubjectRef = Omit<Subject, "pages" | "writer">;
 /** What one evaluator returned. The answer of the Check says which one Hephaestus stands behind. */
 export interface EvaluatorOutput {
 	step: string;

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import com.slack.api.model.Reaction;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChann
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -96,6 +98,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -122,6 +125,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private static final String DELETED = SlackTs.ofInstant(NOW.minus(Duration.ofDays(10)));
     private static final String KEPT =
             SlackTs.ofInstant(NOW.minus(Duration.ofDays(10)).plusSeconds(60));
+    private static final String EDITED =
+            SlackTs.ofInstant(NOW.minus(Duration.ofDays(10)).plusSeconds(120));
     private static final String BEYOND_VISIBLE_HISTORY =
             SlackTs.ofInstant(NOW.minus(Duration.ofDays(90).minusHours(1)));
     private static final String WATERMARK = SlackTs.ofInstant(NOW.minus(Duration.ofDays(1)));
@@ -440,6 +445,34 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(stored(workspaceId, KEPT).getText()).isEqualTo("edited during the outage");
         assertThat(stored(workspaceId, DELETED).getDeletedAt()).isNull();
+    }
+
+    /** The details belong to one version of the words, and the time of the edit names that version. */
+    @Test
+    void shouldStoreTheReactionsOfAnEditedMessage() {
+        channel.setConsentAnnouncementId(UUID.randomUUID());
+        channel = channels.saveAndFlush(channel);
+        messages.insertIfAbsent(workspaceId, TEAM, CHANNEL, EDITED, null, "U1", null, "first words");
+        var edit = new Message.Edited();
+        edit.setTs(WATERMARK);
+        var reaction = new Reaction();
+        reaction.setName("eyes");
+        reaction.setCount(3);
+        var edited = new Message();
+        edited.setTs(EDITED);
+        edited.setUser("U1");
+        edited.setText("edited words");
+        edited.setEdited(edit);
+        edited.setReactions(List.of(reaction));
+        when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(edited), null, new SlackMessageDetails.Scopes(true, false)));
+
+        reconcile();
+
+        var stored = stored(workspaceId, EDITED);
+        assertThat(stored.getEditedAt()).isEqualTo(SlackTs.toInstant(WATERMARK));
+        assertThat(Objects.requireNonNull(stored.getCurrentDetails()).reactions())
+                .containsExactly(Map.entry("eyes", 3));
     }
 
     @Autowired

@@ -9,18 +9,6 @@ erDiagram
 
     direction LR
 
-    CatalogEntry {
-        VARCHAR(16) entry_type PK
-        VARCHAR(64) slug PK
-        VARCHAR(64) kind
-        JSONB definition
-        JSONB base
-        INTEGER position
-        TIMESTAMPTZ excluded_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
     Practice {
         BIGINT id PK,FK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -30,8 +18,6 @@ erDiagram
         INTEGER position "NOT NULL"
         BIGINT current_version_id FK "NOT NULL"
         VARCHAR(16) feedback_mode
-        VARCHAR(64) catalog_slug
-        JSONB catalog_base
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(8) state "NOT NULL"
@@ -50,8 +36,6 @@ erDiagram
         INTEGER position "NOT NULL"
         BOOLEAN shown_to_people "NOT NULL"
         VARCHAR(16) feedback_mode
-        VARCHAR(64) catalog_slug
-        JSONB catalog_base
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         BOOLEAN work_copy_enabled "NOT NULL"

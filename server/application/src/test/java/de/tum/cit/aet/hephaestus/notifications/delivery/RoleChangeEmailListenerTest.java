@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Address;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailTestSupport;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -70,7 +70,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         assertThat(sent.message().text())
                 .contains("Ada Lovelace’s role in the workspace “Delivery team” changed from member to owner.")
                 .contains("Grace Hopper made this change on 10 November 2026 at 15:05 CET.")
-                .contains("Review the workspace audit log: " + EmailTestSupport.WEBAPP_URL
+                .contains("Open the workspace change log: " + EmailTestSupport.WEBAPP_URL
                         + "/w/delivery-team/admin/audit");
         assertThat(sent.message().unsubscribeUrl()).isNull();
     }
@@ -149,7 +149,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         assertThat(sent.message().text())
                 .contains("Ada Lovelace became an instance admin.")
                 .contains("The instance’s bootstrap admin setting made this change on")
-                .contains("Review the instance audit log: " + EmailTestSupport.WEBAPP_URL + "/admin/audit");
+                .contains("Open the instance change log: " + EmailTestSupport.WEBAPP_URL + "/admin/audit");
     }
 
     @Test
@@ -174,7 +174,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(
                         workspaceChange(RoleChangedEvent.Role.MEMBER, RoleChangedEvent.Role.ADMIN), OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+                .isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @Test
@@ -193,7 +193,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(
                         RoleChangedEvent.instanceAdmin(AFFECTED, true, false, ACTOR, NOW), OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+                .isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @ParameterizedTest
@@ -230,7 +230,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(
                         workspaceChange(RoleChangedEvent.Role.MEMBER, RoleChangedEvent.Role.ADMIN), OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
     }
 
     @Test
@@ -246,7 +246,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
                 false);
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(change, OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
     }
 
     @Test

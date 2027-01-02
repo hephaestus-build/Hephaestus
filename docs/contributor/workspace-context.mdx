@@ -130,16 +130,6 @@ The function `llm_workspace_budgets` reads the budgets of one workspace or locks
 This lets a call keep its person or team binding. The function refuses a different bound workspace.
 The usage triggers update the totals from the changed calls, also during recovery across workspaces.
 
-For `feedback_copy_location`, each writer and reader crosses the workspace policy through an owner function.
-`keep_feedback_copy_locations` locks the feedback and takes the people from it, never from its caller.
-`person_feedback_copy_locations` compares the bound account and the provider identities of the request.
-The erasure deletes only rows that this function returns.
-For retention, `workspaces_with_expired_copy_locations` returns only the workspace IDs with locations past the cutoff.
-The job deletes expired locations in each workspace separately.
-
-`person_row_sweep` deletes the locations of a purged workspace.
-It also moves the locations of an unclaimed account to the account that claims it.
-
 For `review_feedback`, a record is written in the transaction of the fact that it records.
 That transaction can hold the account binding of a person's request.
 Thus each writer uses the owner function `record_review_feedback`.
@@ -147,7 +137,8 @@ It gets the workspace from its caller, and the foreign key refuses a review of a
 While an account is bound, the function refuses the record of another account.
 
 `person_review_feedback` and `erase_person_review_feedback` compare the bound account.
-Retention uses `workspaces_with_expired_review_feedback` in the same way as for the locations.
+For retention, `workspaces_with_expired_review_feedback` returns only the workspace IDs with records past the cutoff.
+The job deletes the expired records in each workspace separately.
 `person_row_sweep` joins the records of an unclaimed account with those of the account that claims it.
 
 For `mentoring_plan`, `mentoring_plan_version` and `mentoring_plan_person`, each route binds the workspace of its path.

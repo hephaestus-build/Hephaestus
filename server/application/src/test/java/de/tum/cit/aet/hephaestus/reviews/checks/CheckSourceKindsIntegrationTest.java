@@ -76,7 +76,6 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                                         null,
                                         null,
                                         null,
-                                        null,
                                         CapturedTextProbe.NONE,
                                         new PinnedEvidence.Reads(Set.of(), Set.of(new SourceKind("work.part")))),
                                 Instant.now())

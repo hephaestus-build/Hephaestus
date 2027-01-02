@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer.WaitReason;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -44,7 +46,8 @@ class SessionCalls {
     private final TransactionTemplate transactions;
     private final SessionModel models;
     private final TogetherCalls together;
-    private final FeedbackPractices practices;
+    private final LearningEntries learning;
+    private final OwnerScope owners;
     private final Workspaces workspaces;
     private final SessionTurns turns;
     private final WorkTools tools;
@@ -189,8 +192,9 @@ class SessionCalls {
         return held(caller, go -> answer);
     }
 
-    /** The practices that people of the workspace see, whole and in catalog order. */
+    /** The practices in use in the workspace, each with its page. */
     private JsonNode practices(long workspace) {
+        owners.keepWorkspaceJob(workspace);
         var answer = JsonNodeFactory.instance
                 .objectNode()
                 .put(
@@ -200,14 +204,18 @@ class SessionCalls {
                                 .map(WorkspaceFacts::displayName)
                                 .orElseThrow());
         var rows = answer.putArray("practices");
-        for (var practice : practices.list(workspace)) {
+        var inUse = learning.inUse(workspace).stream()
+                .filter(entry -> entry.type() == LearningType.PRACTICE)
+                .toList();
+        var versions = learning.versions(
+                workspace, inUse.stream().map(LearningEntries.Entry::versionId).toList());
+        for (var practice : inUse) {
             var row = rows.addObject()
-                    .put("id", practice.slug())
+                    .put("id", practice.key())
                     .put("title", practice.name())
-                    .put("criteria", practice.criteria());
-            if (practice.whyItMatters() != null) row.put("whyItMatters", practice.whyItMatters());
-            if (practice.whatGoodLooksLike() != null) row.put("whatGoodLooksLike", practice.whatGoodLooksLike());
-            if (practice.guide() != null) row.put("guide", practice.guide());
+                    .put("summary", practice.summary());
+            var version = versions.get(practice.versionId());
+            if (version != null && version.page() != null) row.put("page", version.page());
         }
         return answer;
     }

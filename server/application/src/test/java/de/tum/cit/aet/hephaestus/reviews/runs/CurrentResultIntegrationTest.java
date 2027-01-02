@@ -2,38 +2,25 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.RowSweepAdmission;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.CheckAccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,15 +54,6 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     AccountRepository accounts;
 
     @Autowired
-    ReviewReadinessEdge readiness;
-
-    @Autowired
-    PracticeVersionService versions;
-
-    @Autowired
-    ReviewPracticeQueries practiceQueries;
-
-    @Autowired
     @FixtureSql.Rows
     JdbcClient jdbc;
 
@@ -99,32 +77,6 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var late = admitted(now.minusSeconds(60));
 
         assertThat(replaced(first, newer, late)).containsExactlyInAnyOrder(first.getId(), late.getId());
-    }
-
-    @Test
-    void shouldSkipOnlyThePracticeWhoseReviewDigestAndWorkAreCurrent() {
-        var earlier = data.check(s, CheckOutcome.MET, now.minusSeconds(20));
-        var pinned = ItemFixtures.snapshot(new ItemRef(ws, item(), s.item().getKind(), null), Map.of())
-                .version(new ItemVersion(version(), null))
-                .build();
-        var occasion = Set.of(new ItemEventName("github.pull_request.closed"));
-        var current = Map.of(earlier.getId(), Currentness.CURRENT);
-        var definition = versions.definitionOf(s.practice().getCurrentVersion());
-        versions.append(s.practice(), DefinitionTestFixtures.withCommentAtPlace(definition, false), developer);
-
-        assertThatThrownBy(() -> readiness.pending(pinned, occasion, selected(), current))
-                .isInstanceOfSatisfying(
-                        ReviewRequestRejected.class,
-                        rejection ->
-                                assertThat(rejection.eventReason()).isEqualTo(ReviewRequestReason.ALREADY_CURRENT));
-        assertThat(readiness.pending(pinned, occasion, selected(), Map.of()))
-                .extracting(PracticeFacts::id)
-                .containsExactly(practice());
-        versions.append(
-                s.practice(), DefinitionTestFixtures.withCriteria(definition, "Show the expected check."), developer);
-        assertThat(readiness.pending(pinned, occasion, selected(), current))
-                .extracting(PracticeFacts::id)
-                .containsExactly(practice());
     }
 
     @Test
@@ -157,7 +109,6 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null,
                                 null,
-                                null,
                                 CapturedTextProbe.NONE,
                                 PinnedEvidence.Reads.empty()),
                         Instant.now())
@@ -168,20 +119,6 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     private List<UUID> replaced(ReviewCheck... among) {
         return checks.findReplacedIds(
                 ws, Stream.of(among).map(ReviewCheck::getId).toArray(UUID[]::new));
-    }
-
-    /** The scenario's practice as a review selects it, read again so that it carries the current version. */
-    private List<PracticeFacts> selected() {
-        return List.of(Objects.requireNonNull(
-                practiceQueries.inUseById(ws, Set.of(practice())).get(practice())));
-    }
-
-    private long practice() {
-        return Objects.requireNonNull(s.practice().getId());
-    }
-
-    private long item() {
-        return Objects.requireNonNull(s.item().getId());
     }
 
     private static String version() {

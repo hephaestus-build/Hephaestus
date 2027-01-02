@@ -160,18 +160,20 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
 
     static List<ReviewPart> changeParts() {
         return List.of(
-                new ReviewPart(PullRequestContentSource.CORE, "description", "Pull request details", false),
-                new ReviewPart(PullRequestContentSource.CHECKS, "checks", "CI checks and merge status", true),
-                new ReviewPart(PullRequestContentSource.DIFF, "change", "Code changes", CitationRequirement.REQUIRED),
-                new ReviewPart(PullRequestContentSource.COMMENTS, "discussion", "Inline review comments", true),
+                new ReviewPart(PullRequestContentSource.CORE, "text", "Pull request details", false),
+                new ReviewPart(PullRequestContentSource.CHECKS, "ci_job", "CI checks and merge status", true),
+                new ReviewPart(
+                        PullRequestContentSource.DIFF, "changed_file", "Code changes", CitationRequirement.REQUIRED),
+                new ReviewPart(PullRequestContentSource.COMMENTS, "comment", "Inline review comments", true),
                 RepositoryItemDescriptor.TREE,
-                ReviewPart.relation(LinkedWorkItemContentSource.KIND, "description", "closes", "Linked work items"),
-                new ReviewPart(ReviewThreadContentSource.KIND, "reviews", "Review threads and decisions", true),
-                new ReviewPart(GeneralReviewCommentContentSource.KIND, "discussion", "General review comments", true));
+                // The tool states this relation about the pull request, so a follow starts at the item.
+                ReviewPart.relation(LinkedWorkItemContentSource.KIND, "", "closes", "Linked work items"),
+                new ReviewPart(ReviewThreadContentSource.KIND, "review", "Review threads and decisions", true),
+                new ReviewPart(GeneralReviewCommentContentSource.KIND, "comment", "General review comments", true));
     }
 
     @Override
     public Map<SourceKind, String> rest() {
-        return Map.of(PullRequestContentSource.CORE, "commits", LinkedWorkItemContentSource.KIND, "mentions");
+        return Map.of(PullRequestContentSource.CORE, "commit", LinkedWorkItemContentSource.KIND, "mentions");
     }
 }

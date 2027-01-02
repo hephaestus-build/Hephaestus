@@ -4,48 +4,50 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.LearningAdoptionController;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.LearningAdoptionService;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.CatalogItemDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.LearningReleaseDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.LearningReleaseDecisionDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.OfferedLearningDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.ShownPictureDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.TakeOfferedLearningRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogTagRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogEntryDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogItemDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.SaveLearningCatalogEntryRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.SetCatalogOfferedRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.competencies.dto.UpdateCompetencyLookRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.material.contract.LearningEntries;
-import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
-import de.tum.cit.aet.hephaestus.learning.material.contract.LearningRefDTO;
-import de.tum.cit.aet.hephaestus.learning.material.contract.LearningState;
-import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.CompetencyDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningEntryDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningMaterialDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningPictureDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionTextDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.PublishLearningDraftRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.SaveLearningDraftRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.SetLearningStateRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.material.dto.UseLearningVersionRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.activities.dto.LearningActivityDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.LearningAdoptionController;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.LearningAdoptionService;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.LearningCatalog;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.CatalogContentDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.CatalogItemDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.CatalogTagRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.LearningCatalogEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.LearningCatalogItemDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.LearningReleaseDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.LearningReleaseDecisionDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.OfferedLearningDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.SaveLearningCatalogEntryRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.SetCatalogOfferedRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.ShownPictureDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.TakeOfferedLearningRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.ChangeKeysRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.CreateLearningEntryRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningContentDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningDraftDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningPictureDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningVersionDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningVersionTextDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.LinkedLearningEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.ManagedLearningEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.PublishLearningDraftRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.SaveLearningDraftRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.SetLearningStateRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.UseLearningVersionRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.outcomes.dto.LearningOutcomeDTO;
+import de.tum.cit.aet.hephaestus.learning.outcomes.dto.UpdateCompetencyLookRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.resources.dto.LearningResourceDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -56,11 +58,14 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -100,22 +105,38 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     TransactionOperations transactions;
 
+    @Autowired
+    WorkspacePurgeAdmission admission;
+
+    /** The criteria of the shipped Workflows name practices, so they go before the entries. */
+    @Autowired
+    @Qualifier("practiceWorkspacePurgeContributor")
+    WorkspacePurgeContributor criteriaPurge;
+
+    @Autowired
+    @Qualifier("learningWorkspacePurgeContributor")
+    WorkspacePurgeContributor purge;
+
+    @Autowired
+    @Qualifier("learningText")
+    TextErasure.Store text;
+
     @Test
     @WithAdminUser
     void shouldShowPeopleOnlyPublishedWordsAndKeepEveryVersion() {
         var at = learning("learn-life");
         create(at, competency(TESTING));
-        create(at, material(TESTS, "First words", TESTING));
+        create(at, practice(TESTS, "First words", TESTING));
 
         get(at + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
-        assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class)).isEmpty();
 
         publish(at, TESTING);
         publish(at, TESTS);
         var saved = startDraft(at, TESTS, 1, words("Second words"));
         var read = read(at + "/entries/" + TESTS, LearningEntryDTO.class);
         assertThat(read.name()).isEqualTo("First words");
-        assertThat(read.competencies()).extracting(LearningRefDTO::key).containsExactly(TESTING);
+        assertThat(read.helpsWith()).extracting(LinkedLearningEntryDTO::key).containsExactly(TESTING);
         publish(at, TESTS, saved.revision());
 
         assertThat(read(at + "/entries/" + TESTS, LearningEntryDTO.class).name())
@@ -138,7 +159,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldRefuseToSaveOrPublishADraftThatSomebodyElseChanged() {
         var at = learning("learn-stale");
-        create(at, material(TESTS, "First words"));
+        create(at, practice(TESTS, "First words"));
         int seen = revision(at, TESTS);
         int theirs = saveDraft(at, TESTS, seen, words("Theirs")).revision();
         var draft = at + "/entries/" + TESTS + "/draft";
@@ -167,10 +188,10 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldNotTakeAnOldPageForTheDraftThatReplacedItsOwn() {
         var at = learning("learn-replaced");
         var draft = at + "/entries/" + TESTS + "/draft";
-        create(at, material(TESTS, "First words"));
+        create(at, practice(TESTS, "First words"));
         int deleted = revision(at, TESTS);
-        delete(at, TESTS, null, deleted);
-        create(at, material(TESTS, "Another entry"));
+        delete(at, TESTS, deleted);
+        create(at, practice(TESTS, "Another entry"));
         conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(deleted, null, words("From an old page")));
 
         publish(at, TESTS);
@@ -189,14 +210,13 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldChangeAnEntryOnlyAsTheAdminSawIt() {
         var at = learning("learn-seen");
         var entry = at + "/entries/" + TESTS;
-        create(at, material(TESTS, "First words"));
+        create(at, practice(TESTS, "First words"));
         int draft = revision(at, TESTS);
         publish(at, TESTS);
-        conflict(HttpMethod.DELETE, deletion(at, TESTS, null, draft), null);
+        conflict(HttpMethod.DELETE, deletion(at, TESTS, draft), null);
 
         publish(at, TESTS, startDraft(at, TESTS, 1, words("Theirs")).revision());
         conflict(HttpMethod.PUT, entry + "/draft", new SaveLearningDraftRequestDTO(null, 1, words("From version 1")));
-        conflict(HttpMethod.DELETE, deletion(at, TESTS, 1, null), null);
 
         var use = entry + "/versions/1/use";
         send(HttpMethod.POST, use, new UseLearningVersionRequestDTO(2), HttpStatus.OK);
@@ -205,11 +225,12 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         conflict(HttpMethod.POST, entry + "/versions/2/use", new UseLearningVersionRequestDTO(2000));
 
         int newer = startDraft(at, TESTS, 1, words("Their draft")).revision();
-        conflict(HttpMethod.DELETE, deletion(at, TESTS, 1, null), null);
+        // People read this entry, so it stays. An admin can archive it.
+        conflict(HttpMethod.DELETE, deletion(at, TESTS, newer), null);
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class))
                 .singleElement()
                 .satisfies(shown -> assertThat(shown.currentVersion()).isEqualTo(1));
-        delete(at, TESTS, 1, newer);
+        state(at, TESTS, LearningState.ARCHIVED);
     }
 
     @Test
@@ -219,7 +240,12 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var competency = catalog.offered().values().iterator().next();
         var read = offeredText(at, competency.key());
 
-        changeCatalog(competency.content().material().getFirst(), words("A material that nobody read"));
+        var practice = competency.content().helpedBy().stream()
+                .filter(key ->
+                        Objects.requireNonNull(catalog.offered().get(key)).type() == LearningType.PRACTICE)
+                .findFirst()
+                .orElseThrow();
+        changeCatalog(practice, words("A practice that nobody read"));
 
         conflict(HttpMethod.POST, at + "/catalog/" + competency.key(), read);
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
@@ -229,9 +255,13 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldRefuseToPublishAnUnfinishedPage() {
         var at = learning("learn-rules");
-        create(at, material(TESTS, "Small tests"));
+        create(at, practice(TESTS, "Small tests"));
         int unfinished = saveDraft(
-                        at, TESTS, revision(at, TESTS), new LearningContentDTO("Small tests", "", null, List.of()))
+                        at,
+                        TESTS,
+                        revision(at, TESTS),
+                        new LearningContentDTO(
+                                "Small tests", "", null, List.of(), null, null, LearningSource.PAGE, null, null))
                 .revision();
 
         send(
@@ -245,7 +275,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 at + "/entries/" + TESTS + "/draft?revision=" + unfinished,
                 null,
                 HttpStatus.BAD_REQUEST);
-        delete(at, TESTS, null, unfinished);
+        delete(at, TESTS, unfinished);
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
     }
 
@@ -254,7 +284,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseACharacterThatCannotBeStored() {
         var at = learning("learn-characters");
 
-        send(HttpMethod.POST, at + "/entries", material(TESTS, "Small\u0000tests"), HttpStatus.BAD_REQUEST);
+        send(HttpMethod.POST, at + "/entries", practice(TESTS, "Small\u0000tests"), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -262,25 +292,25 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldHideAnArchivedEntryFromTheListsAndBringItBack() {
         var at = learning("learn-archive");
         create(at, competency(TESTING));
-        create(at, material(TESTS, "Small tests", TESTING));
+        create(at, practice(TESTS, "Small tests", TESTING));
         publish(at, TESTING);
         publish(at, TESTS);
 
         state(at, TESTING, LearningState.ARCHIVED);
-        assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
-        assertThat(list(at + "/material", LearningMaterialDTO[].class))
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class)).isEmpty();
+        assertThat(list(at + "/resources", LearningResourceDTO[].class))
                 .singleElement()
-                .satisfies(material -> assertThat(material.competencies())
-                        .as("people find it under Other")
+                .satisfies(practice -> assertThat(practice.helpsWith())
+                        .as("without an outcome in use")
                         .isEmpty());
         assertThat(read(at + "/entries/" + TESTING, LearningEntryDTO.class).state())
                 .isEqualTo(LearningState.ARCHIVED);
 
         state(at, TESTING, LearningState.ACTIVE);
-        assertThat(list(at + "/competencies", CompetencyDTO[].class))
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class))
                 .singleElement()
-                .satisfies(competency -> assertThat(competency.material())
-                        .extracting(LearningRefDTO::key)
+                .satisfies(competency -> assertThat(competency.helpedBy())
+                        .extracting(LinkedLearningEntryDTO::key)
                         .containsExactly(TESTS));
     }
 
@@ -290,8 +320,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var workspace = workspace("learn-names", persistUser("admin"));
         var at = path(workspace);
         create(at, competency(TESTING));
-        create(at, material(TESTS, "Small tests", TESTING));
-        create(at, material("never-published", "A draft"));
+        create(at, practice(TESTS, "Small tests", TESTING));
+        create(at, practice("never-published", "A draft"));
         publish(at, TESTING);
         publish(at, TESTS);
         state(at, TESTS, LearningState.ARCHIVED);
@@ -302,7 +332,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entries).singleElement().satisfies(entry -> {
             assertThat(entry.name()).isEqualTo("Small tests");
             assertThat(entry.state()).isEqualTo(LearningState.ARCHIVED);
-            assertThat(entry.competencies()).containsExactly(TESTING);
+            assertThat(entry.helpsWith()).containsExactly(TESTING);
         });
         assertThat(bound(
                         id,
@@ -310,7 +340,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(entries);
         assertThat(bound(id, () -> published.inUse(id))).singleElement().satisfies(entry -> {
             assertThat(entry.key()).isEqualTo(TESTING);
-            assertThat(entry.material()).as("without the archived material").isEmpty();
+            assertThat(entry.helpedBy()).as("without the archived practice").isEmpty();
         });
     }
 
@@ -322,8 +352,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var at = path(workspace);
         create(at, competency(TESTING));
         create(at, competency("reviewing"));
-        create(at, material("first", "Zebra", TESTING));
-        create(at, material("second", "Apple", TESTING, "reviewing"));
+        create(at, practice("first", "Zebra", TESTING));
+        create(at, practice("second", "Apple", TESTING, "reviewing"));
         for (var key : List.of(TESTING, "reviewing", "first", "second")) publish(at, key);
         long id = Objects.requireNonNull(workspace.getId());
 
@@ -332,9 +362,9 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(inUse)
                 .extracting(LearningEntries.Entry::key)
                 .containsExactly(TESTING, "reviewing", "second", "first");
-        assertThat(inUse.getFirst().material()).as("in the order of the links").containsExactly("first", "second");
+        assertThat(inUse.getFirst().helpedBy()).as("in the order of the links").containsExactly("first", "second");
         assertThat(inUse.getFirst().icon()).isEqualTo(competency(TESTING).icon());
-        assertThat(inUse.get(2).competencies()).containsExactly(TESTING, "reviewing");
+        assertThat(inUse.get(2).helpsWith()).containsExactly(TESTING, "reviewing");
 
         long zebra = inUse.getLast().versionId();
         publish(at, "first", startDraft(at, "first", 1, words("New words")).revision());
@@ -361,6 +391,216 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(bound(other, () -> published.versions(other, wanted))).isEmpty();
     }
 
+    /**
+     * Evidence counts for what the named entry helps with directly, and for the competencies of a learning outcome. It
+     * never counts for an outcome that only an activity of the named resource helps with.
+     */
+    @Test
+    @WithAdminUser
+    void shouldSayForWhichOutcomesEvidenceCountsAndWhatToOfferBesideIt() {
+        var admin = persistUser("admin");
+        var workspace = workspace("learn-evidence", admin);
+        var at = path(workspace);
+        create(at, competency(TESTING));
+        create(at, competency("reviewing"));
+        create(at, entry(LearningType.LEARNING_OUTCOME, "write-a-test", TESTING));
+        create(at, entry(LearningType.ACTIVITY, "test-one-bug", "write-a-test"));
+        create(at, practice(TESTS, "Small tests", "write-a-test"));
+        create(at, practice("red-first", "Red first", "test-one-bug"));
+        create(at, entry(LearningType.GUIDE, "how-to-test", TESTS));
+        create(at, entry(LearningType.CASE, "a-bug-came-back", TESTING));
+        create(at, entry(LearningType.GUIDE, "never-published", TESTING));
+        for (var key : List.of(
+                TESTING,
+                "reviewing",
+                "write-a-test",
+                "test-one-bug",
+                TESTS,
+                "red-first",
+                "how-to-test",
+                "a-bug-came-back")) publish(at, key);
+        long id = Objects.requireNonNull(workspace.getId());
+
+        assertThat(outcomes(id, TESTS)).containsExactlyInAnyOrder("write-a-test", TESTING);
+        assertThat(outcomes(id, "write-a-test")).containsExactlyInAnyOrder("write-a-test", TESTING);
+        assertThat(outcomes(id, "a-bug-came-back")).containsExactly(TESTING);
+        assertThat(outcomes(id, "red-first")).as("only through an activity").isEmpty();
+        assertThat(outcomes(id, "how-to-test")).as("only through a practice").isEmpty();
+        assertThat(offers(id, TESTS))
+                .as("what helps with the practice, then with its learning outcome, then with its competency")
+                .containsExactly("how-to-test", "test-one-bug", "a-bug-came-back");
+        assertThat(offers(id, "red-first")).containsExactly("test-one-bug");
+
+        state(at, "write-a-test", LearningState.ARCHIVED);
+        assertThat(outcomes(id, TESTS))
+                .as("an archived outcome passes nothing on")
+                .isEmpty();
+        assertThat(offers(id, TESTS)).containsExactly("how-to-test");
+
+        long other =
+                Objects.requireNonNull(workspace("learn-evidence-other", admin).getId());
+        var named = ids(id, TESTS);
+        assertThat(bound(other, () -> published.outcomes(other, named))).isEmpty();
+        assertThat(bound(other, () -> published.offers(other, named))).isEmpty();
+    }
+
+    private List<Long> ids(long workspace, String key) {
+        return bound(
+                workspace,
+                () -> published.withKeys(workspace, List.of(key)).stream()
+                        .map(LearningEntries.Entry::id)
+                        .toList());
+    }
+
+    private List<String> outcomes(long workspace, String named) {
+        var ids = ids(workspace, named);
+        return bound(
+                workspace,
+                () -> published
+                        .withIds(
+                                workspace,
+                                published.outcomes(workspace, ids).values().stream()
+                                        .flatMap(Set::stream)
+                                        .toList())
+                        .stream()
+                        .map(LearningEntries.Entry::key)
+                        .toList());
+    }
+
+    private List<String> offers(long workspace, String named) {
+        var ids = ids(workspace, named);
+        return bound(
+                workspace,
+                () -> published.offers(workspace, ids).stream()
+                        .map(LearningEntries.Entry::key)
+                        .toList());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListEachKindAndRefuseALinkThatGoesUp() {
+        var at = learning("learn-kinds-apart");
+        create(at, competency(TESTING));
+        create(at, entry(LearningType.LEARNING_OUTCOME, "write-a-test", TESTING));
+        create(at, entry(LearningType.ACTIVITY, "test-one-bug", TESTING, "write-a-test"));
+        create(at, entry(LearningType.GUIDE, "how-to-test", "test-one-bug"));
+        create(at, practice(TESTS, "Small tests", "test-one-bug"));
+        for (var key : List.of(TESTING, "write-a-test", "test-one-bug", "how-to-test", TESTS)) publish(at, key);
+
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class))
+                .extracting(LearningOutcomeDTO::key, LearningOutcomeDTO::type)
+                .containsExactly(
+                        tuple(TESTING, LearningType.COMPETENCY), tuple("write-a-test", LearningType.LEARNING_OUTCOME));
+        assertThat(list(at + "/activities", LearningActivityDTO[].class))
+                .singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.doneWhen()).isEqualTo("The test fails without the change.");
+                    assertThat(activity.minutes()).isEqualTo(30);
+                    assertThat(activity.helpsWith())
+                            .extracting(LinkedLearningEntryDTO::key)
+                            .containsExactly(TESTING, "write-a-test");
+                    assertThat(activity.helpedBy())
+                            .extracting(LinkedLearningEntryDTO::key)
+                            .containsExactly("how-to-test", TESTS);
+                });
+        // A link says what a reader needs to choose, so that a page reads no other list for it.
+        assertThat(read(at + "/entries/" + TESTING, LearningEntryDTO.class).helpedBy())
+                .filteredOn(link -> link.key().equals("test-one-bug"))
+                .singleElement()
+                .satisfies(link -> {
+                    assertThat(link.summary())
+                            .isEqualTo(read(at + "/entries/test-one-bug", LearningEntryDTO.class)
+                                    .summary());
+                    assertThat(link.minutes()).isEqualTo(30);
+                    assertThat(link.source()).isNull();
+                });
+        assertThat(list(at + "/resources?type=GUIDE", LearningResourceDTO[].class))
+                .extracting(LearningResourceDTO::key)
+                .containsExactly("how-to-test");
+
+        send(
+                HttpMethod.PUT,
+                at + "/entries/" + TESTS + "/helped-by",
+                new ChangeKeysRequestDTO(List.of(), List.of("test-one-bug")),
+                HttpStatus.BAD_REQUEST);
+        send(
+                HttpMethod.PUT,
+                at + "/entries/" + TESTING + "/helps-with",
+                new ChangeKeysRequestDTO(List.of(), List.of("write-a-test")),
+                HttpStatus.BAD_REQUEST);
+    }
+
+    /** A take brings an activity of a practice also if nobody named the activity. */
+    @Test
+    @WithAdminUser
+    void shouldTakeEverythingThatHelpsStepByStep() {
+        var at = learning("learn-steps");
+        saveInCatalog("how-to-test", LearningType.GUIDE, guide("How to test"));
+        saveInCatalog(TESTS, LearningType.PRACTICE, words("Small tests"), "how-to-test");
+        saveInCatalog(
+                TESTING,
+                LearningType.LEARNING_OUTCOME,
+                new LearningContentDTO("Write a test", "For one bug.", null, List.of(), null, null, null, null, null),
+                TESTS);
+        send(
+                HttpMethod.PUT,
+                catalogPath("how-to-test"),
+                new SaveLearningCatalogEntryRequestDTO(
+                        LearningType.GUIDE,
+                        entry("how-to-test").tag(),
+                        new CatalogContentDTO(guide("How to test"), null, null, List.of(TESTS))),
+                HttpStatus.BAD_REQUEST);
+        var seen = offeredText(at, TESTING);
+        changeCatalog("how-to-test", guide("How to test well"));
+        conflict(HttpMethod.POST, at + "/catalog/" + TESTING, seen);
+
+        take(at, TESTING);
+        AuditedRequestCheck.acceptBulk(LearningAdoptionController.class, "take", 3);
+
+        assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class))
+                .extracting(
+                        ManagedLearningEntryDTO::key,
+                        entry -> entry.helpedBy().stream()
+                                .map(LearningRefDTO::key)
+                                .toList())
+                .containsExactlyInAnyOrder(
+                        tuple(TESTING, List.of(TESTS)),
+                        tuple(TESTS, List.of("how-to-test")),
+                        tuple("how-to-test", List.of()));
+    }
+
+    private void saveInCatalog(String key, LearningType type, LearningContentDTO words, String... helpedBy) {
+        send(
+                HttpMethod.PUT,
+                catalogPath(key),
+                new SaveLearningCatalogEntryRequestDTO(
+                        type, null, new CatalogContentDTO(words, null, null, List.of(helpedBy))),
+                HttpStatus.OK);
+    }
+
+    private static LearningContentDTO guide(String name) {
+        return new LearningContentDTO(
+                name, "How to do it.", null, List.of(), null, null, LearningSource.WEB, "https://example.org/a", null);
+    }
+
+    /** An entry of a type without a page of its own here. */
+    private static CreateLearningEntryRequestDTO entry(LearningType type, String key, String... helpsWith) {
+        boolean activity = type == LearningType.ACTIVITY;
+        var words = type.kind() == LearningKind.RESOURCE
+                ? guide(key)
+                : new LearningContentDTO(
+                        key,
+                        "What it is about.",
+                        null,
+                        List.of(),
+                        activity ? "The test fails without the change." : null,
+                        activity ? 30 : null,
+                        null,
+                        null,
+                        null);
+        return new CreateLearningEntryRequestDTO(key, type, null, null, List.of(helpsWith), words);
+    }
+
     private <T> T bound(long workspace, Supplier<T> read) {
         return Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace);
@@ -374,11 +614,11 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var at = learning("learn-links");
         create(at, competency(TESTING));
         create(at, competency("reviewing"));
-        create(at, material("first", "First", TESTING));
-        create(at, material("second", "Second", TESTING));
+        create(at, practice("first", "First", TESTING));
+        create(at, practice("second", "Second", TESTING));
         for (var key : List.of(TESTING, "reviewing", "first", "second")) publish(at, key);
 
-        var order = at + "/competencies/order";
+        var order = at + "/outcomes/order";
         var turned = new ChangeKeysRequestDTO(List.of(TESTING, "reviewing"), List.of("reviewing", TESTING));
         send(HttpMethod.PUT, order, turned, HttpStatus.NO_CONTENT);
         send(HttpMethod.PUT, order, turned, HttpStatus.NO_CONTENT);
@@ -389,24 +629,24 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         send(
                 HttpMethod.PUT,
-                at + "/entries/" + TESTING + "/material",
+                at + "/entries/" + TESTING + "/helped-by",
                 new ChangeKeysRequestDTO(List.of("first", "second"), List.of("second", "first")),
                 HttpStatus.NO_CONTENT);
         send(
                 HttpMethod.PUT,
-                at + "/entries/first/competencies",
+                at + "/entries/first/helps-with",
                 new ChangeKeysRequestDTO(List.of(TESTING), List.of(TESTING, "reviewing")),
                 HttpStatus.NO_CONTENT);
         conflict(
                 HttpMethod.PUT,
-                at + "/entries/first/competencies",
+                at + "/entries/first/helps-with",
                 new ChangeKeysRequestDTO(List.of(TESTING), List.of()));
 
-        assertThat(list(at + "/competencies", CompetencyDTO[].class))
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class))
                 .extracting(
-                        CompetencyDTO::key,
-                        competency -> competency.material().stream()
-                                .map(LearningRefDTO::key)
+                        LearningOutcomeDTO::key,
+                        competency -> competency.helpedBy().stream()
+                                .map(LinkedLearningEntryDTO::key)
                                 .toList())
                 .containsExactly(tuple("reviewing", List.of("first")), tuple(TESTING, List.of("second", "first")));
     }
@@ -417,15 +657,71 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var admin = persistUser("admin");
         var one = slugPath("learn-one", admin);
         var two = slugPath("learn-two", admin);
-        create(one, material(TESTS, "Of the first"));
+        create(one, practice(TESTS, "Of the first"));
         publish(one, TESTS);
 
         get(two + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
-        create(two, material(TESTS, "Of the second"));
-        delete(two, TESTS, null, revision(two, TESTS));
+        create(two, practice(TESTS, "Of the second"));
+        delete(two, TESTS, revision(two, TESTS));
 
         assertThat(read(one + "/entries/" + TESTS, LearningEntryDTO.class).name())
                 .isEqualTo("Of the first");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTakeTheWordsOfAnErasedPersonOutOfEachTextThatTheWorkspaceWrote() {
+        var quote = "Nobody merges anything on a Friday";
+        var admin = persistUser("admin");
+        var workspace = workspace("learn-quote", admin);
+        var at = path(workspace);
+        var other = slugPath("learn-quote-other", admin);
+        install(workspace);
+        var shipped = read(at + "/entries/" + firstPractice(), LearningEntryDTO.class);
+        for (var place : List.of(at, other)) {
+            create(
+                    place,
+                    new CreateLearningEntryRequestDTO(
+                            TESTS,
+                            LearningType.PRACTICE,
+                            null,
+                            null,
+                            List.of(),
+                            page("First words", quote + ", 100% sure.")));
+            publish(place, TESTS);
+        }
+        var longName = "n".repeat(126) + "@a";
+        var draft = startDraft(at, TESTS, 1, page(longName, "As we say: " + quote + "."));
+
+        UnaryOperator<String> redact = words ->
+                words.replace(quote, "[erased]").replace("@a", "[erased]").replace(shipped.name(), "[erased]");
+        var request = new TextErasure.Request(
+                UUID.randomUUID(),
+                Objects.requireNonNull(workspace.getId()),
+                new PersonScope(null, List.of(), List.of()));
+        assertThat(text.replace(request, redact))
+                .as("the version in use and the draft")
+                .isEqualTo(2);
+        assertThat(text.replace(request, redact)).as("once more").isZero();
+
+        assertThat(read(at + "/entries/" + TESTS, LearningEntryDTO.class).page())
+                .isEqualTo("[erased], 100% sure.");
+        var left = read(at + "/entries/" + TESTS + "/draft", LearningDraftDTO.class);
+        assertThat(left.page()).isEqualTo("As we say: [erased].");
+        assertThat(left.name())
+                .as("the mark does not fit beside the other words")
+                .isEqualTo("[erased]");
+        conflict(
+                HttpMethod.POST,
+                at + "/entries/" + TESTS + "/draft/publish",
+                new PublishLearningDraftRequestDTO(draft.revision()));
+        assertThat(read(at + "/entries/" + shipped.key(), LearningEntryDTO.class)
+                        .name())
+                .as("a text of the instance catalog")
+                .isEqualTo(shipped.name());
+        assertThat(read(other + "/entries/" + TESTS, LearningEntryDTO.class).page())
+                .as("another workspace")
+                .contains(quote);
     }
 
     @Test
@@ -437,27 +733,27 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         var at = path(workspace);
 
-        assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
-        assertThat(list(at + "/material", LearningMaterialDTO[].class)).isEmpty();
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class)).isEmpty();
+        assertThat(list(at + "/resources", LearningResourceDTO[].class)).isEmpty();
         for (var hidden : List.of(
                 "/entries",
                 "/catalog",
-                "/catalog/" + firstMaterial(),
+                "/catalog/" + firstPractice(),
                 "/releases",
                 "/entries/any-entry/draft",
                 "/entries/any-entry/versions")) get(at + hidden, HttpStatus.FORBIDDEN);
         var keys = new ChangeKeysRequestDTO(List.of(), List.of());
-        send(HttpMethod.PUT, at + "/competencies/order", keys, HttpStatus.FORBIDDEN);
-        send(HttpMethod.PUT, at + "/entries/any-entry/material", keys, HttpStatus.FORBIDDEN);
+        send(HttpMethod.PUT, at + "/outcomes/order", keys, HttpStatus.FORBIDDEN);
+        send(HttpMethod.PUT, at + "/entries/any-entry/helped-by", keys, HttpStatus.FORBIDDEN);
         send(
                 HttpMethod.PATCH,
-                at + "/entries/any-entry",
+                at + "/outcomes/any-entry",
                 new UpdateCompetencyLookRequestDTO(null, null),
                 HttpStatus.FORBIDDEN);
-        send(HttpMethod.POST, at + "/entries", material(TESTS, "Mine"), HttpStatus.FORBIDDEN);
+        send(HttpMethod.POST, at + "/entries", practice(TESTS, "Mine"), HttpStatus.FORBIDDEN);
         send(
                 HttpMethod.POST,
-                at + "/catalog/" + firstMaterial(),
+                at + "/catalog/" + firstPractice(),
                 new TakeOfferedLearningRequestDTO("any"),
                 HttpStatus.FORBIDDEN);
         get("/admin/learning-catalog/entries", HttpStatus.FORBIDDEN);
@@ -474,37 +770,69 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class))
                 .extracting(ManagedLearningEntryDTO::key)
                 .containsExactlyInAnyOrderElementsOf(offered.keySet());
-        assertThat(list(at + "/competencies", CompetencyDTO[].class))
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class))
                 .extracting(
-                        CompetencyDTO::key,
-                        competency -> competency.material().stream()
-                                .map(LearningRefDTO::key)
+                        LearningOutcomeDTO::key,
+                        competency -> competency.helpedBy().stream()
+                                .map(LinkedLearningEntryDTO::key)
                                 .toList())
-                .containsExactlyElementsOf(offered.values().stream()
-                        .filter(entry -> entry.kind() == LearningKind.COMPETENCY)
-                        .map(entry -> tuple(entry.key(), entry.content().material()))
+                .containsExactlyInAnyOrderElementsOf(offered.values().stream()
+                        .filter(entry -> entry.type().kind() == LearningKind.OUTCOME)
+                        .map(entry -> tuple(entry.key(), entry.content().helpedBy()))
                         .toList());
 
-        // What an admin deleted does not come back.
-        var gone = firstMaterial();
-        delete(at, gone, 1, null);
+        assertThat(list(at + "/outcomes", LearningOutcomeDTO[].class))
+                .filteredOn(outcome -> outcome.type() == LearningType.COMPETENCY)
+                .extracting(LearningOutcomeDTO::key)
+                .as("the competencies in the order of the catalog")
+                .containsExactlyElementsOf(competencies());
+
+        // What an admin changed after the installation stays.
+        var hidden = firstPractice();
+        state(at, hidden, LearningState.ARCHIVED);
         install(workspace);
-        get(at + "/entries/" + gone, HttpStatus.NOT_FOUND);
+        assertThat(read(at + "/entries/" + hidden, LearningEntryDTO.class).state())
+                .isEqualTo(LearningState.ARCHIVED);
+    }
+
+    @Test
+    void shouldDeleteEveryEntryOfAPurgedWorkspaceAndNoneOfAnother() {
+        var owner = persistUser("learn-purge-owner");
+        var purged = workspace("learn-purged", owner);
+        var kept = workspace("learn-kept", owner);
+        install(purged);
+        install(kept);
+
+        transactions.executeWithoutResult(status -> {
+            long id = Objects.requireNonNull(purged.getId());
+            admission.admitWorkspacePurge(id);
+            criteriaPurge.deleteWorkspaceData(id);
+            purge.deleteWorkspaceData(id);
+        });
+
+        for (var table : List.of("learning_entry", "learning_entry_version", "learning_link", "learning_settings"))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
+                    .as(table)
+                    .containsExactly(kept.getId());
     }
 
     @Test
     @WithAdminUser
-    void shouldTakeACompetencyWithItsMaterialAndLeaveAnOwnEntryAlone() {
+    void shouldTakeACompetencyWithEverythingThatHelpsAndLeaveAnOwnEntryAlone() {
         var at = learning("learn-take");
         var competency = catalog.offered().values().iterator().next();
-        var material = competency.content().material();
-        var own = material.getFirst();
-        create(at, material(own, "Something else"));
+        var helpers = competency.content().helpedBy();
+        var own = helpers.getFirst();
+        create(at, practice(own, "Something else"));
 
         take(at, competency.key());
         take(at, competency.key());
-        // The competency takes the place of the own entry in the count. The second request adds nothing.
-        AuditedRequestCheck.acceptBulk(LearningAdoptionController.class, "take", material.size());
+        // One row for each entry that came, so not for the own one. The second request adds nothing.
+        AuditedRequestCheck.acceptBulk(
+                LearningAdoptionController.class,
+                "take",
+                list(at + "/entries", ManagedLearningEntryDTO[].class).size() - 1);
         AuditedRequestCheck.acceptUnchanged(LearningAdoptionController.class, "take");
         conflict(HttpMethod.POST, at + "/catalog/" + own, offeredText(at, own));
         send(
@@ -514,15 +842,15 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 HttpStatus.NOT_FOUND);
 
         assertThat(read(at + "/entries/" + competency.key(), LearningEntryDTO.class)
-                        .material())
-                .extracting(LearningRefDTO::key)
-                .containsExactlyElementsOf(material.subList(1, material.size()));
+                        .helpedBy())
+                .extracting(LinkedLearningEntryDTO::key)
+                .containsExactlyElementsOf(helpers.subList(1, helpers.size()));
         assertThat(list(at + "/catalog", CatalogItemDTO[].class))
                 .filteredOn(item -> item.key().equals(competency.key()))
                 .singleElement()
                 .satisfies(item -> {
                     assertThat(item.taken()).isTrue();
-                    assertThat(item.material().getFirst().keyInUse()).isTrue();
+                    assertThat(item.helpedBy().getFirst().keyInUse()).isTrue();
                 });
     }
 
@@ -547,6 +875,10 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // A newer text with one other drawing: only the digest of that one is another.
         take(at, entry.key());
+        AuditedRequestCheck.acceptBulk(
+                LearningAdoptionController.class,
+                "take",
+                list(at + "/entries", ManagedLearningEntryDTO[].class).size());
         var other = new LearningPictureDTO("another.svg", SVG);
         changeCatalog(
                 entry.key(),
@@ -555,7 +887,12 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         words.summary(),
                         words.page() + "\n\n![Another](another.svg)",
                         Stream.concat(words.pictures().stream(), Stream.of(other))
-                                .toList()));
+                                .toList(),
+                        null,
+                        null,
+                        LearningSource.PAGE,
+                        null,
+                        null));
         var release = releases(at).getFirst();
         assertThat(release.offered().pictures())
                 .filteredOn(picture -> !release.current().pictures().contains(picture))
@@ -567,7 +904,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldCopyAnEntryOnceWhenTwoAdminsTakeItTogether() {
         var workspace = workspace("learn-race", persistUser("learn-race-owner"));
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var key = firstMaterial();
+        var key = firstPractice();
 
         var met = meetings.meet(
                 Tx.stopping(() -> take(ctx, key), "INSERT INTO public.learning_entry("),
@@ -589,7 +926,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldOfferANewerTextUntilAnAdminTakesOrDeclinesIt() {
         var at = learning("learn-release");
-        var key = firstMaterial();
+        var key = firstPractice();
         take(at, key);
         assertThat(releases(at)).isEmpty();
         startDraft(at, key, 1, words("Our next words"));
@@ -637,15 +974,17 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 });
     }
 
-    /** The catalog gives the key of a deleted practice to a competency. */
+    /** The catalog gives the key of a practice that it dropped to a competency. */
     @Test
     @WithAdminUser
-    void shouldNotTakeTheWordsOfAnEntryOfAnotherKind() {
+    void shouldNotTakeTheWordsOfAnEntryOfAnotherType() {
         var at = learning("learn-kinds");
-        addToCatalog(LearningKind.PRACTICE, words("A practice"));
+        addToCatalog(LearningType.PRACTICE, words("A practice"));
         take(at, TESTS);
         send(HttpMethod.DELETE, catalogPath(TESTS) + "?tag=" + entry(TESTS).tag(), null, HttpStatus.NO_CONTENT);
-        addToCatalog(LearningKind.COMPETENCY, new LearningContentDTO("A competency", "To learn.", null, List.of()));
+        addToCatalog(
+                LearningType.COMPETENCY,
+                new LearningContentDTO("A competency", "To learn.", null, List.of(), null, null, null, null, null));
 
         assertThat(releases(at)).isEmpty();
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class))
@@ -657,24 +996,24 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** An upgrade can drop an entry of the release that an admin had hidden, and its row stays. */
     @Test
     @WithAdminUser
-    void shouldNotGiveANewEntryTheKindAndTheExclusionOfADroppedOne() {
+    void shouldNotGiveANewEntryTheTypeAndTheExclusionOfADroppedOne() {
         persistUser("admin");
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "INSERT INTO learning_catalog_entry(key,kind,position,excluded_at) VALUES (?,'COMPETENCY',3,now())",
+                        "INSERT INTO learning_catalog_entry(key,type,position,excluded_at) VALUES (?,'COMPETENCY',3,now())",
                         TESTS);
 
-        addToCatalog(LearningKind.PRACTICE, words("Small tests"));
+        addToCatalog(LearningType.PRACTICE, words("Small tests"));
 
         assertThat(catalog.offered().get(TESTS))
-                .satisfies(entry -> assertThat(entry.kind()).isEqualTo(LearningKind.PRACTICE));
+                .satisfies(entry -> assertThat(entry.type()).isEqualTo(LearningType.PRACTICE));
     }
 
-    private void addToCatalog(LearningKind kind, LearningContentDTO words) {
+    private void addToCatalog(LearningType type, LearningContentDTO words) {
         send(
                 HttpMethod.PUT,
                 catalogPath(TESTS),
-                new SaveLearningCatalogEntryRequestDTO(kind, null, content(words)),
+                new SaveLearningCatalogEntryRequestDTO(type, null, content(words)),
                 HttpStatus.OK);
     }
 
@@ -682,7 +1021,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldLetAnInstanceAdminChangeTheCatalogAndGoBack() {
         persistUser("admin");
-        var key = firstMaterial();
+        var key = firstPractice();
         var released = entry(key);
         assertThat(released.state()).isEqualTo(LearningCatalog.State.RELEASED);
 
@@ -692,7 +1031,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 HttpMethod.PUT,
                 catalogPath(key),
                 new SaveLearningCatalogEntryRequestDTO(
-                        released.kind(), released.tag(), content(words("From an old page"))));
+                        released.type(), released.tag(), content(words("From an old page"))));
 
         offer(key, false);
         assertThat(catalog.offered()).doesNotContainKey(key);
@@ -711,16 +1050,16 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldAddAndOrderTheEntriesOfAnInstance() {
         persistUser("admin");
-        addToCatalog(LearningKind.PRACTICE, words("Small tests"));
+        addToCatalog(LearningType.PRACTICE, words("Small tests"));
         var competency = new CatalogContentDTO(
-                new LearningContentDTO("Testing", "Show that it works.", null, List.of()),
+                new LearningContentDTO("Testing", "Show that it works.", null, List.of(), null, null, null, null, null),
                 "TestTube",
                 "amber",
                 List.of(TESTS));
         send(
                 HttpMethod.PUT,
                 catalogPath(TESTING),
-                new SaveLearningCatalogEntryRequestDTO(LearningKind.COMPETENCY, null, competency),
+                new SaveLearningCatalogEntryRequestDTO(LearningType.COMPETENCY, null, competency),
                 HttpStatus.OK);
 
         var order = competencies();
@@ -765,22 +1104,32 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 name,
                 "What it is about.",
                 "## Why it helps\n\n![A test](a-test.svg)",
-                List.of(new LearningPictureDTO("a-test.svg", SVG)));
+                List.of(new LearningPictureDTO("a-test.svg", SVG)),
+                null,
+                null,
+                LearningSource.PAGE,
+                null,
+                null);
+    }
+
+    private static LearningContentDTO page(String name, String page) {
+        return new LearningContentDTO(
+                name, "What it is about.", page, List.of(), null, null, LearningSource.PAGE, null, null);
     }
 
     private static CreateLearningEntryRequestDTO competency(String key) {
         return new CreateLearningEntryRequestDTO(
                 key,
-                LearningKind.COMPETENCY,
+                LearningType.COMPETENCY,
                 "TestTube",
                 "amber",
                 List.of(),
-                new LearningContentDTO(key, "What people learn.", null, List.of()));
+                new LearningContentDTO(key, "What people learn.", null, List.of(), null, null, null, null, null));
     }
 
-    private static CreateLearningEntryRequestDTO material(String key, String name, String... competencies) {
+    private static CreateLearningEntryRequestDTO practice(String key, String name, String... competencies) {
         return new CreateLearningEntryRequestDTO(
-                key, LearningKind.PRACTICE, null, null, List.of(competencies), words(name));
+                key, LearningType.PRACTICE, null, null, List.of(competencies), words(name));
     }
 
     private void create(String at, CreateLearningEntryRequestDTO request) {
@@ -820,15 +1169,12 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 HttpStatus.OK);
     }
 
-    private void delete(String at, String key, @Nullable Integer currentVersion, @Nullable Integer draftRevision) {
-        send(HttpMethod.DELETE, deletion(at, key, currentVersion, draftRevision), null, HttpStatus.NO_CONTENT);
+    private void delete(String at, String key, int draftRevision) {
+        send(HttpMethod.DELETE, deletion(at, key, draftRevision), null, HttpStatus.NO_CONTENT);
     }
 
-    private static String deletion(
-            String at, String key, @Nullable Integer currentVersion, @Nullable Integer draftRevision) {
-        return at + "/entries/" + key + "?"
-                + (currentVersion == null ? "" : "currentVersion=" + currentVersion + "&")
-                + (draftRevision == null ? "" : "draftRevision=" + draftRevision);
+    private static String deletion(String at, String key, int draftRevision) {
+        return at + "/entries/" + key + "?draftRevision=" + draftRevision;
     }
 
     private void take(String at, String key) {
@@ -856,8 +1202,14 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return new LearningReleaseDecisionDTO(release.currentVersion(), release.offeredTag());
     }
 
-    private String firstMaterial() {
-        return catalog.offered().values().iterator().next().content().material().getFirst();
+    /** A practice that nothing helps with, so that taking it adds one entry. */
+    private String firstPractice() {
+        return catalog.offered().values().stream()
+                .filter(entry -> entry.type() == LearningType.PRACTICE
+                        && entry.content().helpedBy().isEmpty())
+                .findFirst()
+                .orElseThrow()
+                .key();
     }
 
     private static String catalogPath(String key) {
@@ -870,7 +1222,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private List<String> competencies() {
         return list("/admin/learning-catalog/entries", LearningCatalogItemDTO[].class).stream()
-                .filter(entry -> entry.kind() == LearningKind.COMPETENCY)
+                .filter(entry -> entry.type() == LearningType.COMPETENCY)
                 .map(LearningCatalogItemDTO::key)
                 .toList();
     }
@@ -892,7 +1244,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         send(
                 HttpMethod.PUT,
                 catalogPath(key),
-                new SaveLearningCatalogEntryRequestDTO(now.kind(), now.tag(), content(words)),
+                new SaveLearningCatalogEntryRequestDTO(now.type(), now.tag(), content(words)),
                 HttpStatus.OK);
     }
 

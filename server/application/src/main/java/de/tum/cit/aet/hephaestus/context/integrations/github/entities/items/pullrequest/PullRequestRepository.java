@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pul
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.StoredItem;
@@ -126,19 +127,41 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Nullable StatusCheckRollupContext context) {}
 
     /** One statement reads the commit and its checks, because a sync can replace both between two statements. */
-    @WorkspaceAgnostic("Reads the rows of indexed items; their repositories are authorized before use")
-    @Query("""
+    String CHECKS = """
         SELECT new de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository$StoredCheck(
             p.id, p.rollupSha, p.rollupComplete, p.rollupObservedAt, p.rollupAwaitingApproval, c)
         FROM PullRequest p LEFT JOIN p.rollupContexts c
         WHERE p.id IN :ids AND p.rollupSha IS NOT NULL
-        ORDER BY p.id, INDEX(c)
-        """)
+        """;
+
+    @WorkspaceAgnostic("The provider has already selected the stored pull request for capture")
+    @Query(CHECKS + " ORDER BY p.id, INDEX(c)")
     List<StoredCheck> findStoredChecks(@Param("ids") Collection<Long> ids);
 
+    @Query(CHECKS + """
+        AND p.deletedAt IS NULL AND NOT p.authoredTextErased
+        AND EXISTS (SELECT 1 FROM Item i JOIN ItemConnection copy
+          ON copy.id.workspaceId=i.workspaceId AND copy.id.itemId=i.id
+          JOIN Item root ON root.workspaceId=i.workspaceId AND root.id=copy.parentItemId
+          WHERE i.workspaceId=:workspaceId AND i.sourceTool='GITHUB' AND i.kind=:kind
+            AND i.serverId=p.serverId AND i.nativeNumber=p.nativeId AND i.removedAt IS NULL
+            AND root.kind=:rootKind AND root.serverId=p.serverId
+            AND root.nativeNumber=p.repository.nativeId AND root.removedAt IS NULL)
+        ORDER BY p.id, INDEX(c)
+        """)
+    List<StoredCheck> findWorkspaceChecks(long workspaceId, ItemKind kind, ItemKind rootKind, Collection<Long> ids);
+
     /** The single runs of a commit of each pull request. It can be an earlier commit than the head. */
-    default Map<Long, HeadCheckRuns> findHeadCheckRuns(Collection<Long> ids) {
-        return findStoredChecks(ids).stream()
+    default Map<Long, HeadCheckRuns> findHeadCheckRuns(long workspaceId, Collection<Long> ids) {
+        return runs(findWorkspaceChecks(
+                workspaceId,
+                new ItemKind(ItemKind.GITHUB_PULL_REQUEST),
+                new ItemKind(ItemKind.GITHUB_REPOSITORY),
+                ids));
+    }
+
+    private static Map<Long, HeadCheckRuns> runs(List<StoredCheck> checks) {
+        return checks.stream()
                 .collect(Collectors.groupingBy(
                         StoredCheck::pullRequestId, Collectors.collectingAndThen(Collectors.toList(), rows -> {
                             var of = rows.getFirst();
@@ -155,7 +178,11 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     }
 
     default Optional<HeadCheckRuns> findHeadCheckRuns(long id) {
-        return Optional.ofNullable(findHeadCheckRuns(List.of(id)).get(id));
+        return Optional.ofNullable(runs(findStoredChecks(List.of(id))).get(id));
+    }
+
+    default Optional<HeadCheckRuns> findHeadCheckRuns(long workspaceId, long id) {
+        return Optional.ofNullable(findHeadCheckRuns(workspaceId, List.of(id)).get(id));
     }
 
     /** The pull requests with these numbers that GitHub still has. */

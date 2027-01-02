@@ -26,8 +26,8 @@ class PracticeSchemaDatabaseTest {
                                 database,
                                 "SELECT count(*)::text FROM information_schema.tables WHERE table_schema='public' AND"
                                         + " table_name IN"
-                                        + " ('item','item_event','review','review_practice','review_item','review_check','problem','check_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
-                .containsExactly("18");
+                                        + " ('item','item_event','review','review_practice','review_item','review_check','problem','check_mark','membership','identity','identity_restriction','feedback_response','practice_version','catalog_entry')"))
+                .containsExactly("14");
         assertThat(
                         PracticeDatabase.column(
                                 database,

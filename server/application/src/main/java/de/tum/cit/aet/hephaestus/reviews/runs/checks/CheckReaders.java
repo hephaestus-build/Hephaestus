@@ -15,7 +15,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -88,54 +87,73 @@ public class CheckReaders {
      */
     public <T> T withQuotes(long workspaceId, long reader, Function<QuoteAccess, T> read) {
         // A pass names the items that its answer needs. An answer that needs none asks no tool.
-        var known = new HashSet<Long>();
-        var open = new HashSet<Long>();
-        var openings = new ArrayList<Opening>();
+        var known = new HashSet<Request>();
+        var open = new HashSet<Request>();
+        var openings = new ArrayList<Batch>();
         while (true) {
             var access = new Access(workspaceId, Set.copyOf(open));
             var answer = snapshot.read(() -> read.apply(access));
-            var opening = work.open(
-                    workspaceId,
-                    reader,
-                    access.asked.stream().filter(known::add).toList());
-            if (open.addAll(opening.items())) {
-                openings.add(opening);
-                continue;
+            var needed = access.asked.stream()
+                    .filter(known::add)
+                    .collect(Collectors.groupingBy(
+                            Request::scope, Collectors.mapping(Request::item, Collectors.toList())));
+            int before = open.size();
+            needed.forEach((scope, ids) -> {
+                var opening = scope.quote()
+                        ? work.through(workspaceId, reader, scope.connection(), ids)
+                        : work.open(workspaceId, reader, ids);
+                if (opening.items().isEmpty()) return;
+                openings.add(new Batch(scope, opening));
+                opening.items().forEach(id -> open.add(new Request(scope, id)));
+            });
+            if (open.size() > before) continue;
+            var still = new HashSet<Request>();
+            for (var batch : openings) {
+                for (var id : batch.opening().recheck()) still.add(new Request(batch.scope(), id));
             }
-            var still = openings.stream()
-                    .flatMap(earlier -> earlier.recheck().stream())
-                    .collect(Collectors.toSet());
             return still.containsAll(open) ? answer : snapshot.read(() -> read.apply(new Access(workspaceId, still)));
         }
     }
+
+    private record Scope(boolean quote, @Nullable Long connection) {
+        static final Scope WORK = new Scope(false, null);
+    }
+
+    private record Request(Scope scope, long item) {}
+
+    private record Batch(Scope scope, Opening opening) {}
 
     /** Answers from the items that are open, and keeps each item it was asked about. */
     @RequiredArgsConstructor
     private final class Access implements QuoteAccess {
         private final long workspaceId;
-        private final Set<Long> open;
-        private final Set<Long> asked = new HashSet<>();
-        private final Map<Long, Optional<String>> links = new HashMap<>();
+        private final Set<Request> open;
+        private final Set<Request> asked = new HashSet<>();
 
         @Override
         public boolean mayOpen(@Nullable Long itemId) {
             if (itemId == null) return false;
-            asked.add(itemId);
-            return open.contains(itemId);
+            return asks(new Request(Scope.WORK, itemId));
         }
 
         @Override
-        public @Nullable String link(@Nullable Long itemId) {
-            if (itemId == null) return null;
-            return links.computeIfAbsent(
-                            itemId,
-                            id -> CheckReaders.this
-                                    .items
-                                    .find(workspaceId, id)
-                                    .flatMap(ref -> Optional.ofNullable(labels.labels(workspaceId, List.of(ref))
-                                            .get(id)))
-                                    .flatMap(label -> Optional.ofNullable(label.url())))
-                    .orElse(null);
+        public boolean mayQuote(@Nullable Long itemId, @Nullable Long connectionId) {
+            return itemId != null && asks(new Request(new Scope(true, connectionId), itemId));
+        }
+
+        private boolean asks(Request request) {
+            asked.add(request);
+            return open.contains(request);
+        }
+
+        @Override
+        public Map<Long, String> links(Collection<Long> items) {
+            var found = CheckReaders.this.items.findAll(workspaceId, items);
+            var links = new HashMap<Long, String>();
+            labels.labels(workspaceId, found.values()).forEach((id, label) -> {
+                if (label.url() != null) links.put(id, label.url());
+            });
+            return links;
         }
     }
 }

@@ -7,9 +7,9 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -33,9 +33,9 @@ class ReviewClosureTest {
             mock(ApplicationEventPublisher.class),
             mock(ProductItemQuery.class),
             mock(ReviewFollowUp.class),
-            mock(OffPracticeMilestones.class),
             ended,
-            mock(CheckRepository.class),
+            mock(CriterionChecks.class),
+            mock(ReviewWorkflows.class),
             reads);
 
     @Test

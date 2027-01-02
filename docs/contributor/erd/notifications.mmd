@@ -13,9 +13,9 @@ erDiagram
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"
         BOOLEAN enabled "NOT NULL"
-        TIMESTAMPTZ enabled_since
+        TIMESTAMPTZ decided_at "NOT NULL"
         VARCHAR(32) kind UK "NOT NULL"
-        UUID unsubscribe_token UK "NOT NULL"
+        VARCHAR(64) unsubscribe_token_hash UK "NOT NULL"
         BIGINT version "NOT NULL"
     }
 

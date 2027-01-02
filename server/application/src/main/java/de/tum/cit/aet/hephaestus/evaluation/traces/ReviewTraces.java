@@ -49,7 +49,7 @@ class ReviewTraces {
                         .map(check -> check(check, results.citations().getOrDefault(check.id(), List.of())))
                         .toList(),
                 results.page().getTotalElements());
-        var given = feedback(workspaceId, reviewId, readerAccountId, checks);
+        var given = feedback(workspaceId, reviewId, readerAccountId);
         var detail = records.detail(workspaceId, reviewId, readerAccountId);
         return new ReviewTraceDTO(
                 reviewId,
@@ -106,11 +106,10 @@ class ReviewTraces {
                 .toList();
     }
 
-    private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, long reader, ReviewTraceChecksDTO checks) {
-        var shown = checks.shown().stream().map(ReviewTraceCheckDTO::id).toList();
+    private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, long reader) {
         List<FeedbackOfChecks.Piece> pieces;
         try {
-            pieces = records.feedback(workspaceId, reader, shown);
+            pieces = records.feedback(workspaceId, reader, reviewId);
         } catch (RuntimeException failure) {
             log.atWarn()
                     .addKeyValue("event.name", "work.lookup.failed")

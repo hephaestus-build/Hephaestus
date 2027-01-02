@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceA
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NotReadLine;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +36,7 @@ class TrialReviewsService implements TrialReviews {
     private final StandingWorkspaceAccess admins;
     private final WorkReadAccess access;
     private final DeletedReviewCalls calls;
+    private final ReviewTermination termination;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -40,10 +44,23 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancelSaved(PersonAct act, long workspaceId, UUID trial) {
+        long owner = act.requireSelf();
+        var review = reviews.findByIdAndWorkspaceId(trial, workspaceId)
+                .filter(row -> row.isSavedTrial() && row.getOrigin() == ReviewOrigin.TRIAL)
+                .filter(row ->
+                        Objects.equals(row.getRequestedById(), owner) && admins.mayAdminister(workspaceId, owner))
+                .filter(saved::available)
+                .orElseThrow(() -> new EntityNotFoundException("We could not find this case or comparison."));
+        termination.cancel(workspaceId, review.getId());
+    }
+
+    @Override
     public Optional<Trial> find(long workspaceId, UUID reviewId, long accountId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(row -> !row.isSavedTrial()
-                        || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf()) && saved.available(row)))
+                        || !row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf()))
                 .filter(row -> row.getOrigin() == ReviewOrigin.TRIAL)
                 .filter(row -> Objects.equals(row.getRequestedById(), accountId)
                         && admins.mayAdminister(workspaceId, accountId))
@@ -60,8 +77,15 @@ class TrialReviewsService implements TrialReviews {
                         review.getCreatedAt(),
                         review.getCompletedAt(),
                         review.getReport(),
-                        review.getReport() != null
-                                && (saved.withholdsLiveCopy(review) || !access.permitsTrialQuotes(review, accountId))));
+                        detailWithheldReason(review, accountId)));
+    }
+
+    private @Nullable DetailWithheldReason detailWithheldReason(Review review, long accountId) {
+        if (review.getReport() == null) return null;
+        if (review.isSavedTrial() && review.getSavedCaseId() == null) return DetailWithheldReason.SOURCE_REMOVED;
+        if (!saved.available(review) || !access.permitsTrialQuotes(review, accountId))
+            return DetailWithheldReason.ACCESS_REQUIRED;
+        return null;
     }
 
     @Override

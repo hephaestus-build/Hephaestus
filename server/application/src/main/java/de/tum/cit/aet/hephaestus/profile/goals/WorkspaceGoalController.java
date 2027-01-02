@@ -37,9 +37,7 @@ public class WorkspaceGoalController {
     @Operation(
             operationId = "listWorkspaceGoals",
             summary = "List what you work on in this workspace",
-            description =
-                    "Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays"
-                            + " in its workspace when the competency is deleted.")
+            description = "Your goals that belong to this workspace, and those that are yours everywhere.")
     public List<LearningGoalDTO> goals(WorkspaceContext ctx) {
         return profiles.goalsIn(ctx.id());
     }
@@ -47,8 +45,8 @@ public class WorkspaceGoalController {
     @PostMapping
     @Operation(
             operationId = "addWorkspaceGoal",
-            summary = "Put a competency or a goal in focus",
-            description = "The same goal again adds no second active one. A competency has one active goal.")
+            summary = "Put an outcome or a goal in focus",
+            description = "The same goal again adds no second active one. An outcome has one active goal.")
     public List<LearningGoalDTO> add(WorkspaceContext ctx, @Valid @RequestBody AddLearningGoalDTO goal) {
         profiles.saveNewGoal(ctx.id(), goal);
         return profiles.goalsIn(ctx.id());
@@ -58,7 +56,7 @@ public class WorkspaceGoalController {
     @Operation(
             operationId = "saveWorkspaceGoal",
             summary = "Save what you work on",
-            description = "A change of the state alone keeps the words and the competency.")
+            description = "A change of the state alone keeps the words and the outcome.")
     public List<LearningGoalDTO> save(
             WorkspaceContext ctx, @PathVariable UUID id, @Valid @RequestBody SaveLearningGoalDTO goal) {
         profiles.saveGoal(ctx.id(), id, goal);

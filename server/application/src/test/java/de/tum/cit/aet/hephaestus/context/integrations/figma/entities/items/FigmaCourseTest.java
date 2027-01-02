@@ -15,11 +15,18 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Kind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.About;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Part;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
@@ -41,6 +48,7 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -78,6 +86,11 @@ class FigmaCourseTest implements ListingContract {
     static final String PNG =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     private static final Node FRAME = new Node("abc123", "6:7", "41");
+    private static final ItemParts.Address FILE = ItemParts.Address.item("figma.file", "9");
+    private static final ItemParts.Address COMMENTS = FILE.parts(PartType.COMMENT);
+    private static final ItemParts.Address QUESTION_PART = FILE.part(PartType.COMMENT, "101");
+    private static final ItemParts.Kind KIND = Objects.requireNonNull(
+            new FigmaRead(mock(), mock(), mock(), mock(), mock()).kinds().get(FILE.kind()));
     private final List<ClientRequest> calls = new ArrayList<>();
     private final ArrayDeque<ClientResponse> replies = new ArrayDeque<>();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -138,7 +151,6 @@ class FigmaCourseTest implements ListingContract {
                 .orElseThrow();
         assertThat(link.node()).contains("6:7");
         answer(NODE);
-        answer(NODE);
         answer(IMAGE);
         replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
         answer(IMAGE);
@@ -146,21 +158,25 @@ class FigmaCourseTest implements ListingContract {
                 .body(Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(
                         Base64.getDecoder().decode(PNG))))
                 .build());
-        var opened = FigmaFileContent.frame(
-                client, "9", new Node(link.key(), link.node().orElseThrow(), "41"), false);
-        assertThat(opened.gap()).isEmpty();
-        assertThat(opened.value().parts()).extracting(part -> part.place()).containsExactly("6:7", "6:8", "6:9");
-        assertThat(opened.value().parts().get(2).content()).contains("Button");
-        var picture = FigmaFileContent.frame(client, "9", FRAME, true);
-        assertThat(picture.value().parts()).singleElement().satisfies(part -> {
-            assertThat(part.kind()).isEqualTo(Kind.IMAGE);
-            assertThat(part.place()).isEqualTo("6:7");
-            assertThat(part.content()).isEqualTo("FRAME Pay");
-            assertThat(part.links()).isEmpty();
-        });
+        var opened =
+                FigmaFileContent.inside(client, new Node(link.key(), link.node().orElseThrow(), "41"));
+        var frame = new PartRef(PartType.NODE, "6:7");
+        assertThat(opened)
+                .extracting(Part::ref)
+                .startsWith(frame)
+                .extracting(PartRef::partKey)
+                .containsExactly("6:7", "6:8", "6:9");
+        assertThat(opened).extracting(Part::version).containsOnly("41");
+        assertThat(opened).extracting(Part::content).containsExactly("Pay", "Save card", "Continue");
+        assertThat(opened).extracting(Part::parent).containsExactly(null, frame, frame);
+        assertThat(opened.get(0).fields()).containsExactly(Map.entry("type", "FRAME"));
+        assertThat(opened.get(2).fields())
+                .containsEntry("type", "INSTANCE")
+                .containsEntry("component", "8:1")
+                .containsEntry("componentName", "Button");
         assertThat(client.send(FigmaApi.IMAGE, FRAME))
                 .containsExactly(Base64.getDecoder().decode(PNG));
-        assertThat(calls).hasSize(7);
+        assertThat(calls).hasSize(6);
         for (var call : calls) {
             assertThat(call.method().name()).isEqualTo("GET");
             assertThat(call.headers().containsHeader(HttpHeaders.AUTHORIZATION))
@@ -191,8 +207,7 @@ class FigmaCourseTest implements ListingContract {
                 NODE.replace("6:7", "9:9"),
                 "{\"version\":\"41\",\"nodes\":{\"6:7\":null}}")) {
             answer(response);
-            assertThatThrownBy(() -> FigmaFileContent.frame(client, "9", FRAME, true))
-                    .isInstanceOf(FigmaApi.Failure.class);
+            assertThatThrownBy(() -> FigmaFileContent.inside(client, FRAME)).isInstanceOf(FigmaApi.Failure.class);
         }
         assertThat(calls).hasSize(4);
     }
@@ -226,13 +241,23 @@ class FigmaCourseTest implements ListingContract {
                 "connectorEnd":{"endpointNodeId":"5:6"},"characters":"Then"},
                 {"type":"STICKY","id":"5:6","characters":"Confirm receipt"}]}]}]}}
                 """);
-        var parts = FigmaFileContent.pages("11", file).parts();
-        var content = FigmaFileContent.content("11", file);
-        assertThat(content.parts()).extracting(part -> part.place()).containsExactly("2:3", "3:4", "4:5", "5:6");
-        assertThat(content.parts().getFirst().kind()).isEqualTo(Kind.FRAME);
+        var parts = FigmaFileContent.nodes(file).parts();
+        assertThat(parts).extracting(Part::partKey).containsExactly("1:2", "2:3", "3:4", "4:5", "5:6");
+        assertThat(parts).extracting(Part::version).containsOnly("7");
         assertThat(parts)
-                .extracting(part -> part.content().strip())
-                .containsSubsequence("STICKY Wait for delivery", "CONNECTOR 3:4 → 5:6 Then", "STICKY Confirm receipt");
+                .extracting(Part::parent)
+                .containsExactly(
+                        null,
+                        new PartRef(PartType.NODE, "1:2"),
+                        new PartRef(PartType.NODE, "2:3"),
+                        new PartRef(PartType.NODE, "2:3"),
+                        new PartRef(PartType.NODE, "2:3"));
+        assertThat(parts.get(0).fields()).containsEntry("type", "CANVAS");
+        assertThat(parts).extracting(Part::content).containsSubsequence("Wait for delivery", "Then", "Confirm receipt");
+        assertThat(parts.get(3).fields())
+                .containsEntry("type", "CONNECTOR")
+                .containsEntry("from", "3:4")
+                .containsEntry("to", "5:6");
     }
 
     @Test
@@ -261,22 +286,26 @@ class FigmaCourseTest implements ListingContract {
                 .replace(
                         "\"node_id\":\"6:7\",\"node_offset\":{\"x\":0,\"y\":0}",
                         "\"x\":-5,\"y\":7,\"region_width\":30,\"region_height\":20"));
-        var content = new FigmaFileComments(1, List.of(note)).content("9");
+        var content = ReadingContract.answer(
+                KIND,
+                COMMENTS,
+                new FigmaFileComments(1, List.of(note)).parts(FILE).open(COMMENTS));
         var part = content.value().parts().getFirst();
-        assertThat(part.content())
-                .contains("Canvas at (-5, 7) · 30 × 20 · pin at bottom-right")
-                .doesNotContain("writer", "2026-03-05");
+        assertThat(part.content()).isEqualTo("The button hides the saved card.");
+        assertThat(part.about())
+                .as("a comment on an empty spot of the canvas is about no part")
+                .isNull();
         assertThat(FigmaFileController.FigmaPartDTO.from(part).content())
                 .startsWith("2026-03-05T13:00:00Z")
                 .doesNotContain("writer");
-        assertThat(part.byline())
+        assertThat(part.by())
                 .isNotNull()
                 .satisfies(author -> assertThat(author.name()).isNull());
         assertThat(content.writers()).extracting(writer -> writer.subject()).containsExactly("writer");
     }
 
     @Test
-    void shouldKeepVersionAuthorsInTheBylineAndNeverDisplayTheirId() {
+    void shouldKeepVersionAuthorsOnTheVersionAndNeverDisplayTheirId() {
         var client = connected();
         var file = new FigmaFileRepository.Selected(
                 "9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
@@ -285,16 +314,21 @@ class FigmaCourseTest implements ListingContract {
                 {"id":"41","user":{"id":"writer","handle":"Sam"},"created_at":"2026-03-05T13:00:00Z","label":"Checkout","description":"Saved cards"},
                 {"id":"40","user":{"id":"other"},"created_at":"2026-03-04T13:00:00Z"}]}
                 """);
-        var history = FigmaRead.versions(client, file, Optional.empty());
-        var parts = history.value().parts();
-        assertThat(parts).extracting(part -> part.content()).containsExactly("Checkout Saved cards", "Version 40");
+        var history = FigmaRead.versions(client, file);
+        assertThat(history.gap()).isEmpty();
+        assertThat(history.value().parts()).as("a saved version is no part").isEmpty();
+        assertThat(history.value().versions().orElseThrow())
+                .extracting(
+                        ItemContent.Version::id,
+                        ItemContent.Version::authorName,
+                        ItemContent.Version::name,
+                        ItemContent.Version::time)
+                .containsExactly(
+                        tuple("41", "Sam", "Checkout Saved cards", Instant.parse("2026-03-05T13:00:00Z")),
+                        tuple("40", null, null, Instant.parse("2026-03-04T13:00:00Z")));
         assertThat(history.writers())
                 .extracting(writer -> writer.subject())
                 .containsExactlyInAnyOrder("writer", "other");
-        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getFirst()).content())
-                .isEqualTo("Sam · 2026-03-05T13:00:00Z Checkout Saved cards");
-        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getLast()).content())
-                .isEqualTo("2026-03-04T13:00:00Z Version 40");
     }
 
     private JsonNode body(ClientRequest request) {
@@ -340,17 +374,20 @@ class FigmaCourseTest implements ListingContract {
         String conversation = "{\"comments\":[" + QUESTION + "," + ROOT + "]}";
         answer(conversation);
         var comments = FigmaFileComments.read(client, "abc123");
-        var thread = comments.thread("100").content("9");
-        var objection = comments.discussion("9", "101");
+        var thread = ReadingContract.answer(
+                KIND, COMMENTS, comments.thread("100").parts(FILE).open(COMMENTS));
+        var objection =
+                ReadingContract.answer(KIND, QUESTION_PART, comments.parts(FILE).open(QUESTION_PART));
         var unrelated = new FigmaFileComments(
-                1,
+                comments.server(),
                 List.of(
                         comments.get("100").orElseThrow(),
                         comments.get("101").orElseThrow(),
                         json.readTree(ROOT.replace("100", "200"))));
-        assertThat(unrelated.discussion("9", "101").value().version())
-                .isEqualTo(objection.value().version());
-        assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
+        assertThat(unrelated.parts(FILE).open(QUESTION_PART))
+                .as("another thread does not change the version of this comment")
+                .isEqualTo(objection);
+        assertThat(objection.value().parts()).extracting(Part::partKey).containsExactly("101");
         assertThat(comments.messages("9").messages())
                 .extracting(ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::text)
                 .containsExactlyInAnyOrder(
@@ -362,23 +399,30 @@ class FigmaCourseTest implements ListingContract {
                         .messages())
                 .hasSize(2)
                 .allMatch(ItemParts.Posted::resolved);
-        assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
+        assertThat(objection.value().parts().getFirst().about())
+                .as("a reply is about the node and the point of its thread")
+                .isEqualTo(new About(
+                        new PartRef(PartType.NODE, "6:7"), Optional.of(Location.point(0, 0)), Optional.empty()));
+        assertThat(objection.value().parts().getFirst().parent()).isEqualTo(new PartRef(PartType.COMMENT, "100"));
         assertThat(objection.writers()).hasSize(1);
         assertThat(thread.writers()).hasSize(2);
-        assertThat(thread.value().parts()).extracting(part -> part.place()).containsExactly("100", "101");
+        assertThat(thread.value().parts()).extracting(Part::partKey).containsExactly("100", "101");
         var question = thread.value().parts().getLast();
-        assertThat(question.content())
-                .contains("Frame 6:7 at (0, 0)", "Which button?")
-                .doesNotContain("node_offset", "Sam", "author", "2026-03-05");
+        assertThat(question.content()).as("only the words of the comment").isEqualTo("Which button?");
+        assertThat(question.about())
+                .as("the list names the same place as the single comment")
+                .isEqualTo(objection.value().parts().getFirst().about());
         assertThat(FigmaFileController.FigmaPartDTO.from(question).content())
                 .startsWith("Sam · 2026-03-05T13:02:00Z ")
                 .containsOnlyOnce("Sam");
-        assertThat(question.byline()).isNotNull().satisfies(author -> {
+        assertThat(FigmaFileController.FigmaPartDTO.from(question).parent()).isEqualTo("100");
+        assertThat(FigmaFileController.FigmaPartDTO.from(question).fields()).containsEntry(PartList.THREAD, "100");
+        assertThat(question.by()).isNotNull().satisfies(author -> {
             assertThat(author.writer().subject()).isEqualTo("author");
             assertThat(author.name()).isEqualTo("Sam");
             assertThat(author.time()).isEqualTo(Instant.parse("2026-03-05T13:02:00Z"));
-            assertThat(author.version()).isNotBlank();
         });
+        assertThat(question.version()).isNotBlank();
         var reply = action(
                 dispatcher,
                 client,
@@ -449,15 +493,18 @@ class FigmaCourseTest implements ListingContract {
                 [{"user":{"id":"writer"},"emoji":":eyes:"}]
                 """;
         answer(conversation);
-        var original = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        var original = FigmaFileComments.read(client, "abc123").parts(FILE).open(QUESTION_PART);
         answer(conversation.replace("[]", reaction));
-        var acknowledged = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        var acknowledged = FigmaFileComments.read(client, "abc123").parts(FILE).open(QUESTION_PART);
         assertThat(acknowledged).isEqualTo(original);
         answer(conversation.replace("[]", reaction.replace("writer", "other")));
-        var other = FigmaFileComments.read(client, "abc123").discussion("9", "101");
-        assertThat(other.value().version()).isNotEqualTo(original.value().version());
-        assertThat(other.value().parts().getFirst().content()).contains(":eyes:");
-        assertThat(other.writers()).extracting(writer -> writer.subject()).contains("other");
+        var other = FigmaFileComments.read(client, "abc123").parts(FILE).open(QUESTION_PART);
+        assertThat(other).isInstanceOfSatisfying(ItemParts.Content.class, changed -> {
+            assertThat(changed.value().version())
+                    .isNotEqualTo(((ItemParts.Content) original).value().version());
+            assertThat(changed.value().parts().getFirst().fields()).containsEntry("reactions", ":eyes:");
+            assertThat(changed.writers()).extracting(writer -> writer.subject()).contains("other");
+        });
 
         var dispatcher = new ActionDispatcher(
                 FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());

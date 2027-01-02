@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
@@ -41,7 +38,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -121,8 +117,7 @@ class UsageDataCatalogDatabaseTest {
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
 
-        var lateFeedback = mock(FeedbackCheckErasure.class);
-        var products = products(jdbc, mapper, lateFeedback);
+        var products = products(jdbc, mapper);
         var runtime = new UsageDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
@@ -142,12 +137,6 @@ class UsageDataCatalogDatabaseTest {
                         UUID.class,
                         UUID.fromString("00000000-0000-0000-0000-000000992141")))
                 .isEmpty();
-        // The feedback store hands the person's feedback to the lineage erasure, which its own tests cover.
-        verify(lateFeedback)
-                .delete(
-                        eq(992101L),
-                        eq(Set.of()),
-                        argThat(ids -> ids.contains(UUID.fromString("00000000-0000-0000-0000-000000992161"))));
     }
 
     /**
@@ -288,22 +277,19 @@ class UsageDataCatalogDatabaseTest {
                 .toList();
     }
 
-    private static PracticesPersonDataCatalog products(
-            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, FeedbackCheckErasure lateFeedback) {
+    private static PracticesPersonDataCatalog products(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) {
         var deliveries = mock(SlackDeliveries.class);
         when(deliveries.forAccount(992106L)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         return new PracticesPersonDataCatalog(
                 jdbc,
                 mapper,
-                mock(FeedbackCopyCleanupCustody.class),
-                mock(FeedbackCopyLocations.class),
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
                         sources(jdbc),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
-                lateFeedback,
+                mock(ErasedCheckLocks.class),
                 deliveries,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),

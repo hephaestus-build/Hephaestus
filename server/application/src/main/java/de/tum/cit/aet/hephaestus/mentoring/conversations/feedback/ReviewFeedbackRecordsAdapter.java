@@ -73,7 +73,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                     : null;
             if (board != null) {
                 write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-                plans.reviewCompleted(workspace, board.item().itemId(), "board:" + review, "", List.of());
+                plans.reviewCompleted(workspace, board.item().itemId(), review, "board:" + review, "", List.of());
             } else
                 write(
                         workspace,
@@ -106,18 +106,23 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                     end.notMet().contains(person) ? unwritten(end) : silence(end),
                     open.contains(People.person(person)));
         }
-        // Every review of such work waits for its session, also when every practice was met. So a reader of the work
-        // does not learn from an open record that one was not.
+        // Every review of such work with results waits for its session, also when every practice was met. So a reader
+        // of
+        // the work does not learn from an open record that one was not. A cancelled review leaves nothing to decide.
         ended(
                 workspace,
                 review,
                 ReviewFeedbackAudience.WORK,
                 null,
                 silence(end).onWork(),
-                item != null && comments.handles(workspace, item));
+                item != null && hasResults(end) && comments.handles(workspace, item));
         if (item == null) return;
         plans.reviewEnded(workspace, item, FeedbackDecisions.ended(review));
         events.publishEvent(new CommentRequest.Ended(workspace, review));
+    }
+
+    private static boolean hasResults(End end) {
+        return end.completedAndSealed() || end.status() == ReviewStatus.COMPLETE;
     }
 
     /** @param waits whether a session still decides what this audience is told */

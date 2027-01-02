@@ -28,7 +28,7 @@ async function verifyResults() {
 	}
 	for (const name of [
 		"shouldRefuseACallbackWhenTheWorkerCredentialIsMissing",
-		"shouldAcceptTheCitedResultWhenTheOtherPracticeFails",
+		"shouldStoreTheAnswerWithItsQuotesWhenTheOtherWorkflowStops",
 	]) {
 		assert.ok(xml.includes(`<testcase name="${name}(`), `Missing JUnit result for ${name}`);
 	}

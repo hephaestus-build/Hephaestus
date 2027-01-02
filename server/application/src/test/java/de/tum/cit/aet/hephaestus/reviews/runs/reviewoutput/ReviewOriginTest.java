@@ -33,6 +33,7 @@ class ReviewOriginTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 null,
                 List.of(),
+                List.of(),
                 Set.of(),
                 Set.of(),
                 null,

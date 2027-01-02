@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
+import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,8 @@ class RunAuthority {
     private final ReviewRunRepository runs;
     private final ReviewTargetRepository targets;
     private final ReviewAssignmentQuery assignments;
+    private final ReviewWorkflows workflows;
+    private final ProductItemQuery items;
     private final ReviewMemberAiPolicy policy;
     private final Members members;
     private final PracticeReviewCoverageService coverage;
@@ -46,10 +51,17 @@ class RunAuthority {
     private final StandingWorkspaceAccess admins;
     private final ReviewWriteGuard guard;
 
-    /** @param withheld whether no result may be stored about this person now */
+    /**
+     * @param people whose work the questions are about; empty when they are about nobody in particular
+     * @param targets what a trial checks; a Review of work has none
+     * @param withheld whether no result may be stored about this person now
+     */
     record Locked(
             Review review,
             ReviewRun run,
+            ItemRef item,
+            Set<Long> people,
+            List<ReviewMethod> methods,
             List<ReviewTarget> targets,
             Map<Long, ReviewAssignmentSnapshot> assignments,
             Set<DataHandlingTier> models,
@@ -64,7 +76,7 @@ class RunAuthority {
 
         /** Whether the run could store no result about anybody. Such a run does not start. */
         boolean withheldWhole() {
-            return !targets.isEmpty() && targets.stream().allMatch(this::withholds);
+            return !people.isEmpty() && people.stream().allMatch(withheld);
         }
 
         boolean withholds(ReviewTarget target) {
@@ -138,14 +150,50 @@ class RunAuthority {
                 require(review.getSavedCaseId() != null && review.getRuntimePin() != null, "gone");
         }
         var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
-        var selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
-                .filter(t -> t.getRunId().equals(runId))
-                .toList();
+        var item = items.require(workspace, review.getItemId());
+        List<ReviewTarget> selected = List.of();
+        Map<Long, ReviewAssignmentSnapshot> pinned = Map.of();
+        List<ReviewMethod> methods;
+        if (review.getKind() == ReviewKind.TRIAL) {
+            selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
+                    .filter(target -> target.getRunId().equals(runId))
+                    .toList();
+            pinned = tried(review, selected);
+            methods = pinned.values().stream()
+                    .map(assignment -> assignment.practice().method())
+                    .toList();
+        } else {
+            var method = workflows.method(workspace, reviewId, text(run.getVersion(), "workflow"));
+            require(method != null, "gone");
+            methods = List.of(Objects.requireNonNull(method));
+        }
+        require(
+                policy.suppressed(workspace, reviewId, recipients, item) == null
+                        && !policy.requesterLeft(workspace, reviewId)
+                        && policy.permitsSharedWork(workspace, reviewId)
+                        && policy.permitsAi(workspace, reviewId, recipients),
+                "denied");
+        var workspaceFacts = workspaces.findById(workspace).orElseThrow();
+        var admission = coverage.admission(workspaceFacts);
+        require(
+                workspaceFacts.active() && coverage.admitsWork(workspace, admission.scope(), review.getItemId()),
+                "denied");
+        Predicate<Long> withheld = person ->
+                !admission.eligible().contains(person) || !admission.scope().admitsPerson(person);
+        var models = new HashSet<>(go.models());
+        models.retainAll(policy.modelsOfRequester(workspace, reviewId));
+        var locked = new Locked(review, run, item, recipients, methods, selected, pinned, models, withheld);
+        // A started review goes on, and stores nothing about the withheld people.
+        require(review.firstStartedAt() != null || !locked.withheldWhole(), "denied");
+        return action.apply(locked);
+    }
+
+    private Map<Long, ReviewAssignmentSnapshot> tried(Review review, List<ReviewTarget> selected) {
         require(!selected.isEmpty(), "gone");
         require(selected.stream().allMatch(target -> target.getItemId() == review.getItemId()), "stale");
         var pinned = assignments.findForItem(
-                workspace,
-                reviewId,
+                review.getWorkspaceId(),
+                review.getId(),
                 review.getItemId(),
                 selected.stream().map(ReviewTarget::getPracticeId).distinct().toList());
         for (var target : selected) {
@@ -165,25 +213,6 @@ class RunAuthority {
                         "denied");
             } else require(a.practice().about() == null, "denied");
         }
-        var all = List.copyOf(pinned.values());
-        require(
-                policy.suppressedAssignment(workspace, reviewId, all) == null
-                        && !policy.requesterLeft(workspace, reviewId)
-                        && policy.permitsSharedWork(workspace, reviewId)
-                        && policy.permitsAi(workspace, reviewId, all),
-                "denied");
-        var workspaceFacts = workspaces.findById(workspace).orElseThrow();
-        var admission = coverage.admission(workspaceFacts);
-        require(
-                workspaceFacts.active() && coverage.admitsWork(workspace, admission.scope(), review.getItemId()),
-                "denied");
-        Predicate<Long> withheld = person ->
-                !admission.eligible().contains(person) || !admission.scope().admitsPerson(person);
-        var models = new HashSet<>(go.models());
-        models.retainAll(policy.modelsOfRequester(workspace, reviewId));
-        var locked = new Locked(review, run, selected, pinned, models, withheld);
-        // A started review goes on, and stores nothing about the withheld people.
-        require(review.firstStartedAt() != null || !locked.withheldWhole(), "denied");
-        return action.apply(locked);
+        return pinned;
     }
 }

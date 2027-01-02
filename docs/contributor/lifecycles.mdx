@@ -227,7 +227,7 @@ A repeated request is never refused for that reason, because the job goes on.
 
 `Workspace.create` is the one way to build a workspace.
 `WorkspaceCreationArchTest` refuses a call of the constructor outside `Workspace`.
-The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the catalog. The switches of Mentoring have no row until an admin changes one.
+The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the shipped practices. The switches of Mentoring have no row until an admin changes one.
 `NewWorkspaceReviewSettings` adds its row in `review_settings` in the same transaction.
 
 The database trigger `guard_workspace` also refuses a change of a purged workspace's status.

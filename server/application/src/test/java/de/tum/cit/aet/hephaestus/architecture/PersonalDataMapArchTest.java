@@ -167,13 +167,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_practice",
             // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
             "review_assignment",
-            "catalog_entry",
             "learning_catalog_entry",
             "practice_group",
-            // What a competency or a practice is, its drawings and its links. Who wrote a text is in its version.
+            // What an outcome, an activity or a resource is, its drawings and its links. Who wrote a text is in its
+            // version.
             "learning_entry",
             "learning_entry_picture",
-            "competency_material",
+            "learning_link",
             // When the workspace got its copy of the catalog, with no person.
             "learning_settings",
             // When the workspace got its copy of the catalog, with no person.
@@ -241,6 +241,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "reviews.workflow_version_criterion",
             "reviews.review_coverage",
             "reviews.review_not_checked",
+            // How each Workflow of a Review ended, with its reason and the models. Who asked stands on the Review.
+            "reviews.review_workflow",
+            "reviews.workflow_event_off",
             "reviews.finding",
             "reviews.finding_learning",
             "reviews.check_finding",
@@ -249,6 +252,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "reviews.finding_version",
             // Admission and publication refuse a passage of a document, so both hold only the version of a practice.
             "reviews.criterion_basis",
+            // Which answers the feedback on a practice page rests on. It goes with its feedback, which names the
+            // person.
+            "recurring_feedback_basis",
             "reviews.finding_basis");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
@@ -389,14 +395,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.removeAll(Set.of("learning_goal", "feedback_preference", "own_note"));
         // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
         required.remove("session");
-        // The copy store exports and deletes both rows together. A second store would freeze a second selection.
-        assertThat(required).contains("comment_placement", "feedback_copy");
-        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
-            assertThat(store.store()).isEqualTo("feedback_copy");
-            assertThat(jdbcStore(store, 3).map(jdbc -> jdbc.getClass().getSimpleName()))
-                    .contains("ExternalFeedbackPersonDataStore");
-        });
-        required.remove("comment_placement");
         assertThat(declared).doesNotContain("learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
@@ -407,9 +405,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                         "session.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
-                        "connection_audit.detail",
-                        "research_disclosure_subject.account_id",
-                        "research_disclosure.created_by_account_id");
+                        "connection_audit.detail");
         assertThat(declared)
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);

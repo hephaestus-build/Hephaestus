@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
@@ -18,8 +19,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.FeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
+import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalOutcomeDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.OwnNoteDTO;
 import de.tum.cit.aet.hephaestus.profile.Profiles;
+import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
 import java.time.Clock;
 import java.util.Arrays;
@@ -27,7 +31,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -53,18 +56,15 @@ class SessionProfileTest {
                 .thenReturn(Optional.of(new WorkspaceFacts(11, "acme", "Acme", false, WorkspaceFacts.State.ACTIVE)));
     }
 
-    private record Preference(long getAccountId, @Nullable String getPractice, String getWords)
-            implements FeedbackPreferenceOnItem {}
-
     /** A person who chose no AI, or only models that run in house, chose it for what they wrote in private too. */
     @Test
     void shouldGiveAPreferenceOnlyToAModelThatServesItsPerson() {
         when(profiles.feedbackPreferencesOn(11, 5))
                 .thenReturn(List.of(
-                        new Preference(7, null, "Short"),
-                        new Preference(7, "Errors", "With an example"),
-                        new Preference(8, null, "Only in house"),
-                        new Preference(9, null, "No AI")));
+                        new FeedbackPreferenceOnItem(7, null, "Short"),
+                        new FeedbackPreferenceOnItem(7, "Errors", "With an example"),
+                        new FeedbackPreferenceOnItem(8, null, "Only in house"),
+                        new FeedbackPreferenceOnItem(9, null, "No AI")));
         when(members.mayServe(any())).thenAnswer(call -> {
             Members.Work work = call.getArgument(0);
             assertThat(work.workspaceId()).isEqualTo(11);
@@ -95,7 +95,7 @@ class SessionProfileTest {
                 .extracting(one -> one.path("person").asString())
                 .containsExactly("7", "7", "8");
 
-        when(profiles.feedbackPreferencesOn(11, 5)).thenReturn(List.of(new Preference(9, null, "No AI")));
+        when(profiles.feedbackPreferencesOn(11, 5)).thenReturn(List.of(new FeedbackPreferenceOnItem(9, null, "No AI")));
         var none = json.createObjectNode();
         profile.addPreferences(11, 5, DataHandlingTier.IN_HOUSE, none);
         assertThat(none.isEmpty()).isTrue();
@@ -103,20 +103,42 @@ class SessionProfileTest {
 
     @Test
     void shouldGiveTheProfileInTheShapeOfTheSessionContract() {
+        var words = UUID.randomUUID();
+        var competency = UUID.randomUUID();
         when(profiles.forSession(11, 7))
                 .thenReturn(new ProfileDTO(
-                        List.of(),
+                        List.of(
+                                new LearningGoalDTO(
+                                        words,
+                                        1,
+                                        LearningGoal.StartedBy.HEPHAESTUS,
+                                        LearningGoal.State.REACHED,
+                                        "Write smaller tests",
+                                        null,
+                                        null,
+                                        null),
+                                new LearningGoalDTO(
+                                        competency,
+                                        1,
+                                        LearningGoal.StartedBy.PERSON,
+                                        LearningGoal.State.ACTIVE,
+                                        null,
+                                        "Testing",
+                                        new LearningGoalOutcomeDTO("testing", LearningType.COMPETENCY, "Testing"),
+                                        null)),
                         List.of(
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), null, null, "Short replies"),
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), "practice", "3", "With an example")),
                         new OwnNoteDTO(UUID.randomUUID(), 2, "I am new to Java")));
-        assertThat(json.readTree(profile.read(11, 7).toString())).isEqualTo(json.readTree("""
-                {"goals":[],
+        assertThat(json.readTree(profile.read(11, 7).toString()))
+                .isEqualTo(json.readTree("""
+                {"goals":[{"id":"%s","words":"Write smaller tests","startedBy":"hephaestus","state":"reached"},
+                          {"id":"%s","competency":"Testing","startedBy":"person","state":"active"}],
                  "preferences":[{"words":"Short replies","on":"always"},
                                 {"words":"With an example","on":{"kind":"practice","id":"3"}}],
                  "note":{"text":"I am new to Java","revision":2},
                  "app":"https://heph.example/w/acme/conversation"}
-                """));
+                """.formatted(words, competency)));
     }
 
     @Test
@@ -131,6 +153,10 @@ class SessionProfileTest {
                 {"op":"goal","goal":{"id":"%s","words":"Write smaller tests","state":"reached"}}
                 """.formatted(goal)));
         verify(profiles).saveGoalFromSession(11, 7, goal, "key", "Write smaller tests", "reached");
+        profile.change(11, 7, "key", json.readTree("""
+                {"op":"goal","goal":{"id":"%s","state":"ended"}}
+                """.formatted(goal)));
+        verify(profiles).saveGoalFromSession(11, 7, goal, "key", null, "ended");
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"Short","on":"always"}}
                 """));
@@ -147,6 +173,7 @@ class SessionProfileTest {
                 "{}",
                 "{\"op\":\"note\",\"note\":{\"text\":\"Not Hephaestus's to write\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"id\":\"tests\",\"words\":\"No ID\",\"state\":\"active\"}}",
+                "{\"op\":\"goal\",\"goal\":{\"state\":\"active\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"words\":\" \",\"state\":\"active\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"words\":\"\\u0000\",\"state\":\"active\"}}",
                 "{\"op\":\"preference\",\"preference\":{\"words\":\"Short\"}}",

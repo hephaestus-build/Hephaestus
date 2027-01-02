@@ -7,11 +7,12 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.SettleFeed
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlanUpdates;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
@@ -70,10 +71,10 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(
-                        entry.problem(), List.of(author), true, false, false, null, List.of("nightly"))));
+                List.of(PlanUpdates.said(entry.problem(), List.of("nightly"), Told.onWork(author))));
         sends.send(
                 ws,
                 item,

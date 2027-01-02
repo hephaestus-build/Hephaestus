@@ -26,6 +26,7 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
                 .resideInAnyPackage(
                         BASE_PACKAGE + ".context.commands..",
                         BASE_PACKAGE + ".notifications..",
+                        BASE_PACKAGE + ".platform.jobs..",
                         BASE_PACKAGE + ".operations..",
                         BASE_PACKAGE + ".organizations..")
                 .should()

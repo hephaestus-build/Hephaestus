@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  * The writes that the migrated schema refuses, whatever code sends them. {@link StoredTransitionQualificationTest} is
  * the other direction: the writes that it must accept.
  *
- * <p>Each write starts from the rows of {@link NativePracticeFixture#feedbackParent}, in a transaction of its own
+ * <p>Each write starts from the rows of {@link NativePracticeFixture#recordedCheck}, in a transaction of its own
  * that rolls back. It names the check, key, message or SQLSTATE that refuses it, so a write that fails for another
  * reason fails the test.
  */
@@ -255,7 +255,7 @@ class StoredRefusalDatabaseTest {
                         "ck_llm_usage_event_call_failure"));
 
         assertThat(accepted(
-                        NativePracticeFixture.feedbackParent("dev"),
+                        NativePracticeFixture.recordedCheck("dev"),
                         Stream.concat(REFUSALS.stream(), failures).toList()))
                 .isEmpty();
     }
@@ -277,7 +277,7 @@ class StoredRefusalDatabaseTest {
                 }
             }
         }
-        var database = NativePracticeFixture.feedbackParent("dev");
+        var database = NativePracticeFixture.recordedCheck("dev");
 
         assertThat(accepted(database, refused)).isEmpty();
         assertThat(accepted(database, allowed)).hasSameSizeAs(allowed).allMatch(line -> line.endsWith(": accepted"));

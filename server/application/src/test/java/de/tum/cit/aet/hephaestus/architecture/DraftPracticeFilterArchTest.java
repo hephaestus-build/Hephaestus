@@ -62,14 +62,11 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
     private static final Pattern COMMENT_LINE = Pattern.compile("(?m)^\\s*(?:/?\\*|//).*$");
 
     private static final Pattern CONCATENATION = Pattern.compile("\"\\s*\\+\\s*\"");
-    private static final String THROUGH_RESULTS =
-            "reads practices through results, and a draft has none: a trial records no result";
 
     private static final Map<String, String> EXEMPT = Map.ofEntries(
             Map.entry(
                     "CriterionRepository.java",
                     "publishes the questions of a workflow, and a trial of a draft practice needs its workflow"),
-            Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
             Map.entry(
                     "ReviewPracticeFilterRepository.java",
                     "resolves filters for recorded assignments, including trials whose requester Reviews checks"),

@@ -95,7 +95,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_run_age_seconds` | Gauge | None | Maximum age of an active run since its last progress or scheduled wake, whichever is later. Zero if no run is overdue. |
 | `practice_review_ended_total` | Counter | `status`, `reason` | Reviews that ended |
-| `practice_review_items_ended_total` | Counter | `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_review_workflows_ended_total` | Counter | `state`, `reason` | The Workflows of the reviews that ended, by their last state |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
@@ -127,78 +127,19 @@ The server registers each status and stop reason of `practice_review_ended_total
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
 
-## Feedback readback metric
-
-When a write of feedback on the work was in doubt, the server reads the work again before it does anything else.
-This is readback.
-A write that the provider confirmed is not read back.
-
-| Prometheus name | Type | Labels | Meaning |
-| --- | --- | --- | --- |
-| `practice_feedback_readback_total` | Counter | `provider`, `outcome` | Copies of feedback that readback looked for |
-
-`provider` is `github` or `gitlab`.
-`outcome` is `found`, `absent` or `unknown`.
-
-`found` records the copy as delivered.
-`absent` records that a complete read did not find the copy on the work. Hephaestus does not post it again.
-The copy can have been there before a person removed it, so new feedback then stays Unconfirmed.
-
-`unknown` keeps the feedback Unconfirmed. A later attempt reads back again, up to eight attempts.
-The `comment_placement.readback` column records `absent`, `unknown` and `transient`.
-A correction can record `transient` while it waits for confirmation.
-A copy that readback found looks the same as a copy that its write confirmed.
-
-The server registers each provider and outcome at zero when it starts.
-
 ## Feedback delivery metrics
 
-Each feedback row is one destination of one review: the work, the practice page or a conversation.
-The servers count each change into a settled state, when the change commits.
-
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
-| `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time a stored piece of feedback reaches a settled state. A developer's answer can count as `not_sent_again` with `nothing_new` or `repeats_delivered_note`. The `feedback.copy.settled` log line uses the same reason. |
-| `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
-| `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Feedback that Hephaestus could not write for a destination |
 
 `destination` is `on_work`, `practice_page` or `conversation`.
-`state` is `delivered`, `withheld`, `failed` or `rejected`.
-Unconfirmed feedback is not settled, so this counter does not count it.
-The `reason` of withheld feedback is its stop reason in lowercase, as staff read it, for example `not_sent_again` or `item_not_visible`. Other states have `none`.
-Feedback that fails and then delivers after a retry counts once as `failed` and once as `delivered`.
+`state` is `withheld` and `reason` is `not_written`.
+The server counts a failure once, when the transaction that records it commits.
+It registers each destination at zero when it starts. Thus, `increase()` also counts the first failure after a start.
 
-A copy is posted on the work or in a conversation. Feedback on the practice page has no copy, so it starts no first delivery.
-
-For a review of a provider event, the occasion is the time that the provider gives the event.
-For other reviews, it is the time of the request or the schedule.
-`trigger` is `event`, `request`, `schedule` or `backfill`.
-The buckets end at 1, 2, 5, 10, 15, 20, 30 and 45 minutes, and at 1, 2, 4 and 8 hours.
-Two feedback of one review that post at the same moment, in separate transactions, can each count as first.
-
-The server role reads the oldest waiting feedback every 30 seconds.
-Feedback that waits for the developer to open a conversation does not count.
-The gauge is `0` when no feedback waits, and `NaN` before the first read and after a read that failed.
-Take the maximum over the servers.
-
-The roles register every settled state and every first delivery at zero when they start.
-Thus, `increase()` also counts the first change after a start.
-
-The server samples send attempts every 30 seconds. If every send has ended, the gauge gives `0`.
-Before the first sample or after a read failure, the attempts gauge gives `NaN`.
-
-The readback threshold comes from the same constant that delivery uses.
-Each send is one action in the outbox, and the threshold is its maximum number of attempts.
-A crash before settlement leaves the send to the outbox, which takes it again when its lease ends. Each reclaim increases its attempts.
-**Check delivery** and **Retry removal** start a new send at zero attempts.
-
-`HephaestusFeedbackSendRetrying` fires at half the threshold for one minute.
-`HephaestusFeedbackSendMetricsUnavailable` reports a missing gauge or a failed read.
-Exhaustion ends automatic readback and moves the send to `UNCERTAIN`, so it no longer contributes to the attempts gauge.
-
-These gauges read all workspaces without a workspace label. Take the maximum over servers.
+A session sends each comment on the work and each answer to a person through the outbox.
+The [outbox metrics](#outbox-metrics) count these sends with the `kind` label `INTEGRATION`.
 
 ## Release metric
 
@@ -281,15 +222,11 @@ It deletes the Slack replies of Hephaestus that it lists, through the outbox, an
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
 | `person_data_copy_fence_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest request for the person data copy fence started to wait. 0 when no request waits |
-| `hephaestus_privacy_recovery_releases_without_disclosure_total` | Counter | none | Research releases that an erasure recovery replayed with no disclosure in the restored database. Only the `erasure-recovery` profile counts them |
 
 `outcome` is `deleted`, `already_gone`, `not_confirmed_gone`, `not_deletable`, `transient`, or `not_configured`.
 `code` is a Slack error code from a fixed list, `none`, or `other`.
 `code` on the blocked gauge is `credential_key_missing`, `credential_unreadable`, `no_active_slack_connection`, or `silent_mode_engaged`.
 No metric has a person, request, workspace or message label.
-
-A count above 0 after a recovery means that the research steward still owes removals.
-The runbook is [The recovery completes with unknown releases](./erasure-recovery#the-recovery-completes-with-unknown-releases).
 
 `HephaestusPersonErasureStuck` reports a wait longer than its limit allows.
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
@@ -797,7 +734,7 @@ The operations of one `bucket` share its limit.
 Three of them can meet normal use of a large instance:
 
 - `open-request` counts requests that need no sign-in. A sign-in in the web app spends four of them. Before the sign-in, everyone behind one address shares the limit, such as a lecture hall. The limit is 1200 requests a minute, enough for 300 sign-ins from one address.
-- `work-read` counts the requests of one account for its pages of work, reviews and feedback. A page of a running review asks again every 3 seconds. The limit is 600 requests a minute.
+- `work-read` counts the requests of one account for its pages of work, reviews, feedback and learning. A page of a running review asks again every 3 seconds. The limit is 600 requests a minute.
 - `provider-call` counts the requests of one account that ask GitHub, GitLab, Slack, Outline, an identity provider or the mail server. The limit is 300 in 10 minutes. Checks of a GitLab token and starts of a sync have buckets of their own, `gitlab-token-validation` and `sync-trigger`.
 
 These limits are fixed, and the chart has no value that changes them.

@@ -195,7 +195,7 @@ DECLARE
     allowed CONSTANT jsonb := $allowed$ {
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",
-            "status", "stop_reason", "cancel_requested", "feedback_approved", "rollout_revision",
+            "status", "stop_reason", "cancel_requested", "rollout_revision",
             "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at"],
         "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
             "sealed_feedback_mode"],
@@ -207,7 +207,7 @@ DECLARE
         "review_schedule": ["id", "workspace_id", "kind", "cadence", "lookback_days", "enabled",
             "last_run_at"],
         "practice": ["id", "workspace_id", "slug", "kind", "group_id", "state", "current_version_id", "feedback_mode",
-            "catalog_slug", "created_at", "updated_at"],
+            "created_at", "updated_at"],
         "review_check": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
             "workflow_version_id", "workflow_practice_key",

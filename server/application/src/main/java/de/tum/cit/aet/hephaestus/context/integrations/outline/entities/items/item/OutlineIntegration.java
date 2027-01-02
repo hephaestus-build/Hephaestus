@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
@@ -161,32 +161,21 @@ class OutlineIntegration implements Integration.Connect, WorkRead<Document, List
 
     @Override
     public Optional<ItemContent.Destination> destination(URI origin, URI link) {
-        return OutlineLinks.parse(link)
-                .map(doc -> new ItemContent.Destination(
-                        doc.slug(), doc.part(), doc.member(), Optional.empty(), Optional.empty()));
+        return OutlineLinks.parse(link).map(doc -> new ItemContent.Destination(doc.slug(), doc.part(), doc.version()));
     }
 
     @Override
     public List<URI> references(URI origin, URI source, String text) {
-        return OutlineLinks.references(origin, text).links();
+        return OutlineLinks.links(origin, text);
     }
 
     @Override
-    public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
+    public Optional<Address> parse(ItemAccess<Scope> access, URI origin, URI link) {
         return OutlineLinks.parse(link).flatMap(destination -> documents.parse(access, destination));
     }
 
     @Override
-    public URI link(ItemAccess<Scope> access, URI origin, Target target) {
-        return OutlineLinks.link(
-                origin, documents.slug(access, target.address()).orElseThrow(SecurityException::new), target.address());
-    }
-
-    @Override
-    public Optional<String> locate(String place, ItemContent current) {
-        return current.parts().stream()
-                .map(ItemContent.Part::place)
-                .filter(place::equals)
-                .findFirst();
+    public URI link(ItemAccess<Scope> access, URI origin, Address target) {
+        return OutlineLinks.link(origin, documents.slug(access, target).orElseThrow(SecurityException::new), target);
     }
 }

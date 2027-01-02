@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileDescriptor;
-import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeItemTypeOptionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -44,40 +43,16 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         assertThat(submitted.feedbackOnWork()).isFalse();
         var file = mock(WorkDeclarations.Declaration.class);
         when(file.kind()).thenReturn(FigmaFileDescriptor.FILE);
-        when(file.sources()).thenReturn(Set.of(new SourceKind("design.content"), new SourceKind("design.file.pages")));
+        when(file.sources()).thenReturn(Set.of(new SourceKind("design.content"), new SourceKind("design.file.node")));
         when(work.connected(10L)).thenReturn(List.of(file));
         when(work.commentsOn(FigmaFileDescriptor.FILE)).thenReturn(true);
         var connected = options.options(10L).itemTypes().getFirst();
         assertThat(connected.readSources())
                 .extracting(source -> source.source())
-                .containsExactlyInAnyOrder("design.content", "design.file.pages", "design.work.elements");
+                .containsExactlyInAnyOrder("design.content", "design.file.node", "design.work.elements");
         assertThat(connected.events()).extracting(event -> event.name()).containsExactly("new_version");
         assertThat(connected.aboutRoles()).containsExactly(AboutRole.AUTHOR);
         assertThat(connected.feedbackOnWork()).isTrue();
-    }
-
-    @Test
-    void frameAndImageReadsAreOptionalWithOrWithoutAWorkspace() {
-        var items = new ItemDescriptorRegistry(List.of(new FigmaFileDescriptor()));
-        var work = mock(WorkDeclarations.class);
-        var options = new PracticeDefinitionOptionsService(items, work, mock(ItemEventCoverage.class));
-        var file = mock(WorkDeclarations.Declaration.class);
-        when(file.kind()).thenReturn(FigmaFileDescriptor.FILE);
-        when(file.sources()).thenReturn(items.sourcesFor("figma.file"));
-        when(file.complete()).thenReturn(Set.of(new SourceKind("design.file.pages")));
-        when(work.connected(10L)).thenReturn(List.of(file));
-        for (var choices : List.of(options.options(null), options.options(10L))) {
-            var reads = choices.itemTypes().getFirst().readSources();
-            assertThat(reads)
-                    .filteredOn(source -> source.source().equals("design.file.frame")
-                            || source.source().equals("design.file.image"))
-                    .hasSize(2)
-                    .allSatisfy(source -> assertThat(source.needs()).containsExactly(ReadNeed.OPTIONAL));
-            assertThat(reads)
-                    .filteredOn(source -> source.source().equals("design.file.pages"))
-                    .singleElement()
-                    .satisfies(source -> assertThat(source.needs()).contains(ReadNeed.REQUIRED, ReadNeed.COMPLETE));
-        }
     }
 
     @Test
@@ -129,18 +104,20 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
 
     @Test
     void offersCommentsAboutTheAuthorWhenTheIntegrationDeclaresThem() {
+        List<ItemDescriptor> types = List.of(
+                new PullRequestItemDescriptor(),
+                new PullRequestReviewItemDescriptor(),
+                new ThreadItemDescriptor(),
+                new DocumentItemDescriptor());
         var items = mock(ItemDescriptorRegistry.class);
-        when(items.all())
-                .thenReturn(List.of(
-                        new PullRequestItemDescriptor(),
-                        new PullRequestReviewItemDescriptor(),
-                        new ThreadItemDescriptor(),
-                        new DocumentItemDescriptor()));
+        when(items.all()).thenReturn(types);
         var registry = mock(WorkDeclarations.class);
         when(registry.commentsOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST))).thenReturn(true);
         when(registry.commentsOn(new ItemKind(ItemKind.DOCUMENT))).thenReturn(true);
         when(registry.commentsOn(new ThreadItemDescriptor().kind())).thenReturn(false);
-        var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
+        var connected = types.stream().map(item -> declaration(item.kind())).toList();
+        when(registry.connected(10L)).thenReturn(connected);
+        var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(10L);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)
                 .containsExactlyInAnyOrder(
@@ -149,5 +126,11 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                         tuple("review", false),
                         tuple("conversation", false),
                         tuple("document", true));
+    }
+
+    private static WorkDeclarations.Declaration declaration(ItemKind kind) {
+        var declaration = mock(WorkDeclarations.Declaration.class);
+        when(declaration.kind()).thenReturn(kind);
+        return declaration;
     }
 }

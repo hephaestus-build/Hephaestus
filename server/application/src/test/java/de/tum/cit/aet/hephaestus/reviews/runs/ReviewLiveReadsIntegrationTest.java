@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,13 +37,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** A page reads a running review again and again. Each read shows each reader only their own part. */
+/** A page reads a running review again and again. A person of the review reads all of its Workflows. */
 class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
-    @Autowired
-    private ReviewIntegrationData data;
+    private static final String OTHER = "other-work";
 
     @Autowired
-    private ReviewItemRepository reviewItems;
+    private ReviewIntegrationData data;
 
     @Autowired
     private WebTestClient http;
@@ -77,10 +75,8 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     private long first;
     private long second;
     private Review review;
-    private long practiceOfFirst;
-    private long practiceOfSecond;
 
-    /** A running review of one item with two practices: one reviews the first person's part, one the second's. */
+    /** A running review of one item with two Workflows. The first person wrote the work, the second is assigned. */
     @BeforeEach
     void setUp() {
         scenario = data.scenario();
@@ -88,18 +84,13 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         admin = Objects.requireNonNull(scenario.account().getId());
         first = Objects.requireNonNull(data.member(ws).getId());
         second = Objects.requireNonNull(data.member(ws).getId());
-        review = data.continuingReview(scenario, first, 0, 2, AboutRole.ASSIGNEE);
-        practiceOfFirst = scenario.practice().getId();
-        practiceOfSecond = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT practice_id FROM review_practice WHERE review_id=? AND practice_id<>?",
-                Long.class,
-                review.getId(),
-                practiceOfFirst));
+        review = data.activeReview(scenario, first, ReviewStatus.RUNNING, Instant.now(), null);
+        data.ask(review, OTHER);
         data.freeze(ws, review.getId(), second, AboutRole.ASSIGNEE);
     }
 
     @Test
-    void shouldShowAPersonOnlyThePracticesOfTheirOwnWorkBeforeAnyResult() {
+    void shouldShowTheWorkflowsOfARunningReviewToItsPeopleAndToNoOtherMember() {
         var list = root() + "/my-reviews";
         refused(list + "?size=101", first, HttpStatus.BAD_REQUEST);
         refused(list + "?cursor=bad", first, HttpStatus.BAD_REQUEST);
@@ -114,77 +105,40 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(review.getId().toString());
         assertThat(read(list, admin).path("content")).isEmpty();
         refused(ownPath(), admin, HttpStatus.NOT_FOUND);
-        var own = readLive(ownPath(), first);
 
-        assertThat(slugs(own)).containsExactly(scenario.practice().getSlug());
-        assertThat(own.path("status").asString()).isEqualTo("QUEUED");
-        assertThat(own.path("practices").get(0).has("listed")).isFalse();
-        assertThat(slugs(readLive(ownPath(), second))).hasSize(1).doesNotContainAnyElementsOf(slugs(own));
+        for (long person : List.of(first, second)) {
+            var own = readLive(ownPath(), person);
+            assertThat(own.path("status").asString()).isEqualTo("RUNNING");
+            assertThat(states(own)).containsExactly(OTHER + " OPEN", ReviewIntegrationData.WORKFLOW + " OPEN");
+        }
         var staff = readLive(staffPath(), admin);
-        assertThat(slugs(staff)).hasSize(2);
-        assertThat(staff.propertyNames()).containsExactlyInAnyOrder("status", "stopping", "practices");
-        assertThat(staff.path("practices"))
-                .as("no count and no person of a personal review")
-                .allSatisfy(practice ->
-                        assertThat(practice.propertyNames()).containsExactlyInAnyOrder("slug", "name", "status"));
-
-        // Feedback mode Off gives the person nothing, so also no sign of a review that has no other practice for them.
-        jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfFirst);
-        assertThat(read(list, first).path("content")).isEmpty();
-        assertThat(read(list, second).path("content")).hasSize(1);
-        refused(ownPath(), first, HttpStatus.NOT_FOUND);
+        assertThat(states(staff)).hasSize(2);
+        assertThat(staff.propertyNames()).containsExactlyInAnyOrder("status", "stopping", "workflows", "practices");
+        assertThat(staff.path("practices")).as("only a test has practices").isEmpty();
+        assertThat(staff.path("workflows"))
+                .as("no person")
+                .allSatisfy(workflow ->
+                        assertThat(workflow.propertyNames()).containsExactlyInAnyOrder("key", "name", "state"));
     }
 
     @Test
-    void shouldRemoveOnlyThePracticeThatWasTurnedOffAndTheReviewAfterTheLastOne() {
-        data.freeze(ws, review.getId(), first, AboutRole.ASSIGNEE);
-        jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfSecond);
-        assertThat(slugs(readLive(ownPath(), first)))
-                .containsExactly(scenario.practice().getSlug());
-        jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfFirst);
-        refused(ownPath(), first, HttpStatus.NOT_FOUND);
-    }
-
-    @Test
-    void shouldGiveNoSignOfAnotherPersonsAiChoice() {
+    void shouldGiveOnlyAnAdminTheMissingConsentOfAContributor() {
         var list = root() + "/my-reviews";
         var before = read(list, second);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", first);
-        jdbc.update(
-                "UPDATE review_practice SET status='WITHHELD', reason='CONSENT_WITHHELD'"
-                        + " WHERE review_id=? AND practice_id=?",
-                review.getId(),
-                practiceOfFirst);
+        end(OTHER, "WITHHELD", "CONSENT_WITHHELD");
+        end(ReviewIntegrationData.WORKFLOW, "WITHHELD", "WITHHELD");
 
         assertThat(read(list, second)).isEqualTo(before);
         assertThat(read(ownPath(), second).toString()).doesNotContain("CONSENT_WITHHELD", "NO_AI");
-        var own = read(ownPath(), first);
-        assertThat(own.path("live").path("practices").get(0).path("status").asString())
-                .isEqualTo("WITHHELD");
-        assertThat(own.path("checks")).isEmpty();
-    }
-
-    /** One missing consent withholds every open practice of the review, also those about the other contributors. */
-    @Test
-    void shouldGiveOnlyAnAdminTheMissingConsentThatAnotherContributorCaused() {
-        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", first);
-        withholdAll("CONSENT_WITHHELD");
-
-        assertThat(reasons(readLive(ownPath(), second))).containsExactly("ROLE_UNAVAILABLE");
-        assertThat(reasons(readLive(staffPath(), admin))).containsExactly("CONSENT_WITHHELD", "CONSENT_WITHHELD");
-
-        withholdAll("met_on_incomplete_capture");
-        assertThat(reasons(readLive(ownPath(), second))).containsExactly("CHECK_WITHHELD");
-    }
-
-    private void withholdAll(String reason) {
-        jdbc.update("UPDATE review_practice SET status='WITHHELD', reason=? WHERE review_id=?", reason, review.getId());
+        assertThat(reasons(readLive(ownPath(), second))).containsExactly("ROLE_UNAVAILABLE", "ROLE_UNAVAILABLE");
+        assertThat(reasons(readLive(staffPath(), admin))).containsExactly("CONSENT_WITHHELD", "WITHHELD");
     }
 
     private static List<String> reasons(JsonNode live) {
-        return live.path("practices")
+        return live.path("workflows")
                 .valueStream()
-                .map(practice -> practice.path("reason").asString())
+                .map(workflow -> workflow.path("reason").asString())
                 .toList();
     }
 
@@ -205,29 +159,29 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requester.path("status").asString()).isEqualTo("CANCELLED");
         assertThat(requester.has("stopReason")).isFalse();
-        assertThat(requester.path("practices")).isEmpty();
+        assertThat(requester.path("workflows")).isEmpty();
         var person = readLive(path, first);
-        assertThat(person.path("practices")).hasSize(1);
+        assertThat(person.path("workflows")).hasSize(1);
         refused(path, Objects.requireNonNull(data.member(ws).getId()), HttpStatus.NOT_FOUND);
     }
 
-    /** The head of a review, its practices, its live state and the MCP tools follow one rule. */
-    @ParameterizedTest(name = "items of an earlier release: {0}")
-    @ValueSource(booleans = {true, false})
-    void shouldShowAPracticeAsEndedWhileTheReviewStillRuns(boolean earlierRelease) {
-        if (!earlierRelease) withoutJob();
-        change(practiceOfFirst, "RUNNING");
-        change(practiceOfSecond, "RUNNING");
-        end(practiceOfFirst, "JUDGED", null);
+    /** The head of a review, its live state and the MCP tools follow one rule. */
+    @Test
+    void shouldShowAWorkflowAsEndedWhileTheReviewStillRuns() {
+        end(OTHER, "ANSWERED", null);
 
-        var personal = read(staffPath(), admin);
-        assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("DONE", "RUNNING");
-        assertThat(statuses(personal.path("live").path("practices"))).containsExactlyInAnyOrder("DONE", "RUNNING");
-        assertThat(personal.path("progress").path("practicesEnded").asInt()).isOne();
-        assertThat(personal.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
+        var detail = read(staffPath(), admin);
+        assertThat(states(detail.path("live")))
+                .containsExactly(OTHER + " ANSWERED", ReviewIntegrationData.WORKFLOW + " OPEN");
+        assertThat(detail.path("progress").path("practicesEnded").asInt()).isOne();
+        assertThat(detail.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
 
-        end(practiceOfSecond, "WITHHELD", "SOURCES_MOVED");
-        saysBothEnded(read(staffPath(), admin));
+        end(ReviewIntegrationData.WORKFLOW, "WITHHELD", "SOURCES_MOVED");
+        assertThat(read(staffPath(), admin)
+                        .path("progress")
+                        .path("practicesEnded")
+                        .asInt())
+                .isEqualTo(2);
 
         WorkspaceContextHolder.setContext(
                 WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(Membership.WorkspaceRole.ADMIN), null));
@@ -238,9 +192,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                         .build()));
         try {
             var got = call("get_review", Map.of("reviewId", review.getId().toString()));
-            assertThat(statuses(got.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
-            var counts = call("list_reviews", Map.of()).path("reviews").get(0).path("practiceCounts");
-            assertThat(counts.path("DONE").asInt()).isOne();
+            assertThat(states(got.path("live")))
+                    .containsExactly(OTHER + " ANSWERED", ReviewIntegrationData.WORKFLOW + " WITHHELD");
+            var counts = call("list_reviews", Map.of()).path("reviews").get(0).path("workflowCounts");
+            assertThat(counts.path("ANSWERED").asInt()).isOne();
             assertThat(counts.path("WITHHELD").asInt()).isOne();
         } finally {
             WorkspaceContextHolder.clearContext();
@@ -248,71 +203,15 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** One item stands for each person of a practice, and a run dates it when it closed the last one. */
-    @Test
-    void shouldEndAPracticeWithItsLastPersonAlsoWithoutAResult() {
-        withoutJob();
-        jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", review.getId());
-        change(practiceOfFirst, "RUNNING");
-        change(practiceOfSecond, "RUNNING");
-        jdbc.update(
-                "UPDATE review_item SET state='JUDGED' WHERE review_id=? AND practice_id=?",
-                review.getId(),
-                practiceOfFirst);
-        jdbc.update(
-                "UPDATE review_item SET attempted_at=now() WHERE review_id=? AND practice_id=?",
-                review.getId(),
-                practiceOfSecond);
-
-        var detail = read(staffPath(), admin);
-        assertThat(detail.path("progress").path("practicesEnded").asInt()).isOne();
-        assertThat(detail.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
-        assertThat(detail.path("progress").path("stage").asString()).isEqualTo("CHECKING");
-        assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("RUNNING", "WITHHELD");
-    }
-
-    /** The end of a review dates its open items, also when no run took them up. */
-    @Test
-    void shouldCountNoPracticeOfAReviewThatEndedBeforeItsStart() {
-        withoutJob();
-        end(practiceOfFirst, "WITHHELD", "CANCELLED");
-        end(practiceOfSecond, "WITHHELD", "CANCELLED");
-        jdbc.update(
-                "UPDATE review SET checks=checks-'startedAt', cancel_requested=true, status='CANCELLED',"
-                        + " stop_reason='CANCELLED', completed_at=now() WHERE id=?",
-                review.getId());
-
-        var progress = read(staffPath(), admin).path("progress");
-        assertThat(progress.path("practicesEnded").asInt(-1)).isZero();
-        assertThat(progress.path("practicesTotal").asInt(-1)).isZero();
-        assertThat(progress.path("stage").asString()).isEqualTo("STOPPED");
-    }
-
-    private void withoutJob() {
-        jdbc.update("UPDATE review_item SET job_id=NULL WHERE review_id=?", review.getId());
-    }
-
-    private void saysBothEnded(JsonNode detail) {
-        assertThat(detail.path("progress").path("practicesEnded").asInt()).isEqualTo(2);
-        assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
-        assertThat(statuses(detail.path("live").path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
-    }
-
-    private static List<String> statuses(JsonNode practices) {
-        return StreamSupport.stream(practices.spliterator(), false)
-                .map(practice -> practice.path("status").asString())
-                .toList();
-    }
-
-    /** What an attempt stores when it ends a practice, before the review ends. An item without a job gets its time. */
-    private void end(long practice, String state, @Nullable String reason) {
-        jdbc.update(
-                "UPDATE review_item SET state=?, reason=?, attempted_at=CASE WHEN job_id IS NULL THEN now() END"
-                        + " WHERE review_id=? AND practice_id=?",
-                state,
-                reason,
-                review.getId(),
-                practice);
+    /** What a run stores when it ends a Workflow, before the review ends. */
+    private void end(String workflow, String state, @Nullable String reason) {
+        assertThat(jdbc.update(
+                        "UPDATE reviews.review_workflow SET state=?, reason=? WHERE review_id=? AND workflow_key=?",
+                        state,
+                        reason,
+                        review.getId(),
+                        workflow))
+                .isOne();
     }
 
     /** The structured result of an MCP tool, called as the MCP endpoint calls it. */
@@ -326,27 +225,21 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         return json.valueToTree(result.structuredContent());
     }
 
-    /** The review can stop for a reason that comes from another person's practice. */
+    /** The review can stop for a reason that is about somebody else. */
     @Test
-    void shouldTellAPersonTheReasonOfTheirOwnPracticeAndNeverWhyTheReviewStopped() {
-        change(practiceOfFirst, "DONE");
+    void shouldTellAPersonHowEachWorkflowEndedAndNeverWhyTheReviewStopped() {
+        end(OTHER, "ANSWERED", null);
+        end(ReviewIntegrationData.WORKFLOW, "WITHHELD", "SOURCES_MOVED");
         jdbc.update(
-                "UPDATE review_practice SET status='WITHHELD', reason='SOURCES_MOVED'"
-                        + " WHERE review_id=? AND practice_id=?",
-                review.getId(),
-                practiceOfSecond);
-        jdbc.update(
-                "UPDATE review SET status='PARTIAL', stop_reason='SOURCES_MOVED', completed_at=now() WHERE id=?",
+                "UPDATE review SET status='PARTIAL', stop_reason='AUTHORITY_CHANGED', completed_at=now() WHERE id=?",
                 review.getId());
 
-        var read = readLive(ownPath(), first);
-        assertThat(read.path("status").asString()).isEqualTo("PARTIAL");
-        assertThat(read.path("practices").get(0).path("status").asString()).isEqualTo("DONE");
-        assertThat(read.toString()).doesNotContain("SOURCES_MOVED", "stopReason");
-        var affected = readLive(ownPath(), second);
-        assertThat(affected.has("stopReason")).isFalse();
-        assertThat(affected.path("practices").get(0).path("reason").asString()).isEqualTo("SOURCES_MOVED");
-        assertThat(readLive(staffPath(), admin).path("stopReason").asString()).isEqualTo("SOURCES_MOVED");
+        var own = readLive(ownPath(), first);
+        assertThat(own.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(states(own)).containsExactly(OTHER + " ANSWERED", ReviewIntegrationData.WORKFLOW + " WITHHELD");
+        assertThat(own.path("workflows").get(1).path("reason").asString()).isEqualTo("SOURCES_MOVED");
+        assertThat(own.has("stopReason")).isFalse();
+        assertThat(readLive(staffPath(), admin).path("stopReason").asString()).isEqualTo("AUTHORITY_CHANGED");
     }
 
     @ParameterizedTest
@@ -366,7 +259,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         readLive(ownPath(), first);
         jdbc.update("UPDATE membership SET left_at=now() WHERE account_id=?", first);
         assertThat(get(ownPath(), first)).isIn(HttpStatus.FORBIDDEN, HttpStatus.NOT_FOUND);
-        assertThat(slugs(readLive(staffPath(), admin))).hasSize(2);
+        assertThat(states(readLive(staffPath(), admin))).hasSize(2);
     }
 
     @Test
@@ -383,12 +276,13 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
             admission.admitAccountAbsorption(verifiedClaim(first, second, new PersonIdentity(1, "second", null)));
             absorption.absorb(first, second);
         });
-        assertThat(slugs(readLive(ownPath(), first))).hasSize(2);
+        assertThat(states(readLive(ownPath(), first))).hasSize(2);
         refused(ownPath(), second, HttpStatus.NOT_FOUND);
     }
 
     @Test
     void shouldNameTheCopiesOfEachReviewOfTheItemThatBeganBeforeTheReviewEnded() {
+        end(OTHER, "ANSWERED", null);
         var idle = data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
         var ended =
                 data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
@@ -414,12 +308,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheReviewsOfTwoWorkspacesApart() {
         var other = data.inAnotherWorkspace(scenario);
         long theirAdmin = Objects.requireNonNull(other.account().getId());
-        var theirs = data.continuingReview(other, first, 0, 1);
-        jdbc.update(
-                "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE id=?",
-                other.practice().getId());
-        // Check the query before the workspace's feedback modes can filter out a foreign practice.
-        assertThat(reviewItems.practicesNamingPerson(ws, first)).containsExactly(practiceOfFirst);
+        var theirs = data.activeReview(other, first, ReviewStatus.RUNNING, Instant.now(), null);
         assertThat(read(root() + "/my-reviews", first).toString())
                 .contains(review.getId().toString())
                 .doesNotContain(theirs.getId().toString());
@@ -429,15 +318,6 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(get("/workspaces/" + slug + "/practices/reviews/" + theirs.getId(), admin))
                 .isIn(HttpStatus.NOT_FOUND, HttpStatus.FORBIDDEN);
-    }
-
-    private void change(long practice, String status) {
-        transactions.executeWithoutResult(tx -> assertThat(jdbc.update(
-                        "UPDATE review_practice SET status=? WHERE review_id=? AND practice_id=?",
-                        status,
-                        review.getId(),
-                        practice))
-                .isOne());
     }
 
     private String root() {
@@ -473,9 +353,12 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         return json.readTree(body);
     }
 
-    private static List<String> slugs(JsonNode live) {
-        return StreamSupport.stream(live.path("practices").spliterator(), false)
-                .map(practice -> practice.path("slug").asString())
+    /** The key and the state of each Workflow. */
+    private static List<String> states(JsonNode live) {
+        return live.path("workflows")
+                .valueStream()
+                .map(workflow -> workflow.path("key").asString() + " "
+                        + workflow.path("state").asString())
                 .toList();
     }
 

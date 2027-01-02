@@ -7,16 +7,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ResearchRecoverySubjects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -54,7 +50,6 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonIdentityResolver identities;
-    private final Optional<ResearchRecoverySubjects> researchSubjects;
 
     private List<PersonDataRecovery.NativeIdentity> nativeTargets(PersonScope scope) {
         if (scope.identities().isEmpty()) return List.of();
@@ -112,7 +107,6 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
                         PRIVACY_JOURNAL,
                         """
                         t.refs->>'accountId' = CAST(:account AS text)
-                        OR (t.kind = 'RESEARCH_DATASET_RELEASED' AND t.entry_id = ANY(:researchReleases))
                         OR EXISTS (
                             SELECT 1 FROM jsonb_to_recordset(CAST(:nativeTargets AS jsonb))
                                 AS p("providerType" text, "serverId" bigint, subject text, "teamId" text)
@@ -143,13 +137,6 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
                     private Map<String, Object> journalBindings(PersonScope scope) {
                         var bindings = new HashMap<>(JdbcPersonDataStore.parameters(scope, mapper));
                         bindings.put("nativeTargets", mapper.writeValueAsString(nativeTargets(scope)));
-                        var accountId = scope.accountId();
-                        var releases = accountId == null
-                                ? List.<UUID>of()
-                                : researchSubjects
-                                        .map(subjects -> subjects.releasesFor(accountId))
-                                        .orElseGet(List::of);
-                        bindings.put("researchReleases", new SqlArrayValue("uuid", releases.toArray()));
                         return bindings;
                     }
 

@@ -13,12 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -108,22 +106,6 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
             move.get(30, TimeUnit.SECONDS);
         }
         assertThat(owner(link)).isEqualTo(link.target());
-    }
-
-    /** The database lets a citation name only the person of its check, so the three rows move in one transaction. */
-    @Test
-    void shouldMoveACheckWithTheFeedbackThatCitesIt() {
-        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
-
-        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
-
-        assertThat(owner(link)).isEqualTo(link.target());
-        assertThat(jdbc.queryForList("""
-                SELECT ARRAY[s.person_account_id, f.person_account_id]::text
-                FROM text_source s JOIN feedback f ON f.id=s.feedback_id AND f.workspace_id=s.workspace_id
-                WHERE s.workspace_id=? AND s.check_id=?
-                """, String.class, link.workspace(), link.check()))
-                .containsExactly("{" + link.target() + "," + link.target() + "}");
     }
 
     @ParameterizedTest
@@ -236,8 +218,6 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("link-" + UUID.randomUUID()));
         var work = fixtures.work(workspace, "check-links", "slack.thread", 1L);
         var check = fixtures.check(work, source, "Before the accounts were joined");
-        fixtures.feedback(
-                check, FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, "Before the accounts were joined");
         var roster = accounts.findById(source).orElseThrow();
         AccountFixtures.moveTo(roster, sourceStatus);
         accounts.saveAndFlush(roster);

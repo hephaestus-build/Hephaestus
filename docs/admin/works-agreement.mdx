@@ -24,14 +24,13 @@ An agreement can forbid it.
 No admin screen shows a person's conversation, and a person cannot share it with an admin in Hephaestus.
 No admin screen shows a person's Practice profile.
 No filter selects Checks by person, and no setting changes this.
-A research dataset holds answers to feedback only for people who allowed research use, and never a **Disagree**.
 
 Some information about a person stays visible to admins. Include it in the agreement:
 
 | What | Who sees it | Limit |
 | --- | --- | --- |
-| Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The next row covers the feedback written from them. The provider shows who wrote the work. |
-| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Names the developer and shows the text, also when Hephaestus did not post it. This includes feedback on a practice page and feedback from personal reviews, but not the Checks behind it. |
+| Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The provider shows who wrote the work. |
+| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Covers the comments that operational reviews wrote on the work. Names the developer and shows the text. Feedback from personal reviews and feedback that Hephaestus gives in private stay with the developer. |
 | Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows. |
 | A request for a review, including a board review | Workspace admins and owners | The review details name the requester. |
 | A trial of a practice | Workspace admins and owners | For live trials, the review list shows the work and status. Trials on saved cases stay out of the list. The admin who started the trial can see the findings and cited lines. For a live trial on work in a repository, other admins can see them if they have read access to it. For Slack threads, documents and saved cases, only the admin who started the trial can see them. Every reader must be able to open the work at that time. Without this access, the admin who started the trial sees only the outcome. |
@@ -39,7 +38,6 @@ Some information about a person stays visible to admins. Include it in the agree
 | Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. |
 | Counts of people | Members and admins | Real counts, also of one person. [Counts of people](./intended-purpose#counts-of-people) says where a floor applies. |
 | Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
-| A research dataset: Checks, answers to feedback except a **Disagree**, and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
 | [Erasure progress](./person-data-requests) and how many records a person has in each store | The instance admin who prepares an erasure | Counts, also zero, and no content |
 
 A person who operates the server can reach the database, the logs and the backups.
@@ -92,7 +90,7 @@ A staff representation can check each point without access to a person's content
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
 | Who runs the server? | **Privacy → This server** in the settings of each signed-in person |
 | Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
-| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. They do not look inside the research dataset file ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
+| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
 
 The audit names the admins who acted.
 An instance admin opens it, so agree on who shows it to the staff representation and how often.

@@ -124,7 +124,10 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAnyPackage("..scm..", "..context.integrations.gitlab.entities.items.monitoring..")
+                    .resideInAnyPackage(
+                            "..scm..",
+                            "..context.integrations.git..",
+                            "..context.integrations.gitlab.entities.items.monitoring..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -133,6 +136,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..mentoring.conversations..",
                             "..mentoring.sessions.web..",
                             "..notifications..",
+                            "..platform.jobs..",
                             "de.tum.cit.aet.hephaestus.accounts",
                             "..profile..",
                             "..operations.contributors..",

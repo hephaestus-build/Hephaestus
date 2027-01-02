@@ -21,6 +21,11 @@ import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -33,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
@@ -71,6 +77,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -396,8 +403,16 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     private static void assertOnlyTheOutcome(TrialDTO trial) {
         assertThat(trial.outcomeRemoved()).isFalse();
+        assertThat(trial.itemVersion()).isNull();
         assertThat(trial.outcome())
-                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET,
+                        "",
+                        "",
+                        List.of(),
+                        List.of(),
+                        null,
+                        DetailWithheldReason.ACCESS_REQUIRED));
     }
 
     @ParameterizedTest
@@ -414,7 +429,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long workspace = scenario.workspace().getId();
         long item = scenario.item().getId();
         // Keep the source and quote permissions fixed while the reader loses access to the work.
-        doReturn(false).when(inputs).withholdsLiveCopy(any());
+        doReturn(true).when(inputs).available(any());
         doReturn(true).when(access).permitsTrialQuotes(any(), eq(requester()));
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
         var trial = trialWithAnAnswer();
@@ -470,6 +485,87 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+
+        assertClientOutcome(trial, DetailWithheldReason.ACCESS_REQUIRED);
+        TrialToolCalls.clear();
+        removeTestedItem();
+        assertThat(getTrial(trial).outcome())
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null, DetailWithheldReason.SOURCE_REMOVED));
+        assertClientOutcome(trial, DetailWithheldReason.SOURCE_REMOVED);
+        assertThat(reportCleared(trial)).isFalse();
+    }
+
+    @Test
+    void shouldExportTheRequestersQuestionAndOutcomeWithoutWordsFromTheRemovedWork(
+            @Autowired List<PersonDataCatalog> catalogs,
+            @Autowired TransactionTemplate transactions,
+            @Autowired OwnerScope owners) {
+        var trial = trialWithAnAnswer();
+        fixtureRows.update(
+                "UPDATE review SET question=? WHERE workspace_id=? AND id=?",
+                "Did I explain the change?",
+                scenario.workspace().getId(),
+                trial);
+        removeTestedItem();
+        var store = catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(contributor -> contributor.store().equals("review"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        var person = new PersonScope(requester(), List.of(), List.of());
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> transactions.executeWithoutResult(tx -> {
+                    owners.fromPrincipal(PersonActFixture.self(requester()));
+                    assertThat(store.export(store.select(person), person))
+                            .filteredOn(row -> row.path("id").asString().equals(trial.toString()))
+                            .singleElement()
+                            .satisfies(row -> {
+                                assertThat(row.path("question").asString()).isEqualTo("Did I explain the change?");
+                                assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
+                                assertThat(row.propertyNames())
+                                        .containsExactlyInAnyOrder(
+                                                "id",
+                                                "workspace_id",
+                                                "kind",
+                                                "origin",
+                                                "requested_by_id",
+                                                "question",
+                                                "created_at",
+                                                "ordered_at",
+                                                "completed_at",
+                                                "outcome");
+                            });
+                }));
+    }
+
+    @Test
+    void shouldKeepOnlyTheOutcomeWhenTheSavedCaseIsGone(@Autowired MonitoredPullRequestData monitored) {
+        scenario = monitored.of(scenario);
+        var trial = trialWithAnAnswer();
+        fixtureRows.update(
+                "UPDATE review SET checks=checks || jsonb_build_object('savedTrial',true) WHERE workspace_id=? AND id=?",
+                scenario.workspace().getId(),
+                trial);
+        assertThat(getTrial(trial).outcome())
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null, DetailWithheldReason.SOURCE_REMOVED));
+        assertClientOutcome(trial, DetailWithheldReason.SOURCE_REMOVED);
+    }
+
+    private void assertClientOutcome(UUID trial, DetailWithheldReason reason) {
+        asTheToolsCaller(requester());
+        var result = OrganizationJobs.workspace(scenario.workspace().getId())
+                .call(() -> call("get_practice_trial", Map.of("trialId", trial.toString())));
+        assertThat(result.get("outcome").asString()).isEqualTo("NOT_MET");
+        assertThat(result.get("detailWithheld").asBoolean()).isTrue();
+        assertThat(result.get("detailWithheldReason").asString()).isEqualTo(reason.name());
+        for (String field : List.of("summary", "explanation", "notRead", "problems", "citations")) {
+            assertThat(result.path(field).isNull()).as(field).isTrue();
+        }
     }
 
     private TrialDTO getTrial(UUID id) {
@@ -579,12 +675,19 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var request = admissions.pending(scenario, Instant.now(), admin);
         assertThat(catchThrowable(() -> trials.get(workspaceId, request.review().getId(), admin)))
                 .isInstanceOf(EntityNotFoundException.class);
-        // The report stays after its source no longer shows the work.
-        fixtureRows.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
         var loaded = trials.get(workspaceId, ofAnother, admin);
-        assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isTrue();
+        removeTestedItem();
+        assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isFalse();
         assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    private void removeTestedItem() {
+        assertThat(fixtureRows.update(
+                        "UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                        scenario.workspace().getId(),
+                        scenario.item().getId()))
+                .isOne();
     }
 
     private UUID pendingTrial(@Nullable Long developer) {

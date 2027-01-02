@@ -55,14 +55,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public long countActiveTeamWorkspaces(List<Long> workspaceIds) {
-        return workspaceIds.isEmpty()
-                ? 0
-                : workspaces.countByIdInAndStatusAndKind(
-                        workspaceIds, Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
-    }
-
-    @Override
     public @Nullable IdentityProviderType scmProviderType(long workspaceId) {
         return workspaces.findById(workspaceId).map(metadata::scmProviderType).orElse(null);
     }

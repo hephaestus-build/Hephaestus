@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeReviewDigests;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +23,6 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     PracticeVersionService versions;
-
-    @Autowired
-    PracticeReviewDigest digest;
 
     @Autowired
     JsonMapper mapper;
@@ -118,12 +116,12 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldChangeTheDigestWhenOnlyTheReasonGivenToTheReviewerChanges() {
         var definition = (ObjectNode) mapper.valueToTree(DefinitionTestFixtures.definition());
-        var original = digest.of(definition);
+        var original = PracticeReviewDigests.of(definition);
         var guidance = (ObjectNode) definition.get("guidance");
         guidance.put("whyItMatters", "It helps the next reader.");
-        assertThat(digest.of(definition)).isNotEqualTo(original);
+        assertThat(PracticeReviewDigests.of(definition)).isNotEqualTo(original);
         guidance.putNull("whyItMatters");
-        assertThat(digest.of(definition)).isNotEqualTo(original);
+        assertThat(PracticeReviewDigests.of(definition)).isNotEqualTo(original);
     }
 
     @Test
@@ -132,7 +130,7 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         historical.remove("about");
         var nobody = historical.deepCopy();
         nobody.putNull("about");
-        assertThat(digest.of(historical)).isNotEqualTo(digest.of(nobody));
+        assertThat(PracticeReviewDigests.of(historical)).isNotEqualTo(PracticeReviewDigests.of(nobody));
         assertThat(historical.has("about")).isFalse();
     }
 }

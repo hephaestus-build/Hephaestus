@@ -10,13 +10,11 @@ import java.lang.reflect.Parameter;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -73,37 +71,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .toList();
         assertThat(callers)
                 .containsExactlyInAnyOrder(
-                        "PracticePageFeedbackService",
-                        "ProfileFeedbackQuery",
-                        "FeedbackResponseService",
-                        "CheckFeedbackQuery",
-                        "FeedbackCardController");
-    }
-
-    @Test
-    void developerPageAndProfileReadersCannotReadRawCardBasis() {
-        var developers = classes.stream()
-                .filter(type -> type.getPackageName().contains(".reviews.checks.history")
-                        || type.getPackageName().contains(".reviews.checks.acrossworkspace")
-                        || (type.getPackageName().contains(".mentoring.conversations.feedback.page")
-                                && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
-                .toList();
-        var rawBasis = developers.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackBasisRepository")
-                        || (call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
-                                && Set.of("visibleEvidence", "visiblePracticeIds", "resolvedByWorkAt")
-                                        .contains(call.getTarget().getName())))
-                .map(JavaMethodCall::getDescription)
-                .toList();
-        assertThat(rawBasis).isEmpty();
-        var nativeBasis = developers.stream()
-                .flatMap(type -> type.getMethods().stream())
-                .filter(method -> method.isAnnotatedWith(Query.class)
-                        && method.getAnnotationOfType(Query.class).value().contains("text_source"))
-                .map(method -> method.getFullName())
-                .toList();
-        assertThat(nativeBasis).isEmpty();
+                        "RecurringCards", "FeedbackResponseService", "CheckFeedbackQuery", "FeedbackCardController");
     }
 
     private static Stream<JavaClass> profileControllers() {

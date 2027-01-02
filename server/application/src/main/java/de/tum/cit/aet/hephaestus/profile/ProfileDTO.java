@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.profile;
 
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -23,23 +24,37 @@ public record ProfileDTO(
             LearningGoal.@NonNull StartedBy startedBy,
             LearningGoal.@NonNull State state,
 
-            @Schema(description = "Absent when the goal only names a competency") @Nullable
+            @Schema(description = "Absent when the goal only names an outcome") @Nullable
             String words,
 
             @Schema(
-                    description = "The name that the competency had when you chose it. If the competency is deleted,"
+                    description = "The name that the outcome had when you chose it. If its workspace is deleted,"
                             + " a goal without words keeps this name as its words")
             @Nullable
-            String competencyChosenAs,
+            String outcomeChosenAs,
 
-            @Nullable LearningGoalCompetencyDTO competency) {}
+            @Nullable LearningGoalOutcomeDTO outcome,
 
-    @Schema(description = "The competency that a goal is about")
-    public record LearningGoalCompetencyDTO(
-            @Schema(description = "The workspace of the competency") @NonNull
-            String workspaceSlug,
+            @Schema(description = "The only workspace that shows this goal. Absent when the goal is yours everywhere")
+            @Nullable
+            LearningGoalWorkspaceDTO workspace) {}
 
+    @Schema(
+            description = "The workspace that a goal belongs to. Your goal stays there without its outcome, also when"
+                    + " the workspace is deleted, until you keep it as your own")
+    public record LearningGoalWorkspaceDTO(
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "The workspace no longer exists. Then it has no slug and no name here")
+            boolean deleted,
+
+            @Nullable String slug,
+            @Nullable String name) {}
+
+    @Schema(description = "The competency or learning outcome that a goal is about")
+    public record LearningGoalOutcomeDTO(
             @NonNull String key,
+            @NonNull LearningType type,
             @NonNull String name) {}
 
     public record FeedbackPreferenceDTO(

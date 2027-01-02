@@ -34,6 +34,7 @@
             "context::registry",
             "context::spi",
             "learning::contract",
+            "learning::entries",
             "learning::group-ref",
             "learning::practice",
             "learning::spi",

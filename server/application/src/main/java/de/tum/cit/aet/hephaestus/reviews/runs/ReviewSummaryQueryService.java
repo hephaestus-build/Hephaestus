@@ -17,12 +17,14 @@ import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewWorkflowDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -34,6 +36,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -58,6 +61,8 @@ public class ReviewSummaryQueryService {
     private final SavedTrialInputs saved;
     private final WorkReadAccess access;
     private final ReviewPracticeSummaries practiceSummaries;
+    private final ReviewWorkflowNames workflowNames;
+    private final ReviewWorkflows reviewWorkflows;
     private final ReviewRuntimeQuery runtime;
     private final JsonMapper json;
     private final ReviewProgressService progressService;
@@ -196,8 +201,8 @@ public class ReviewSummaryQueryService {
         Map<FrozenModel, String> recordedNames = new HashMap<>();
         for (var review : page) {
             var rows = reads.practices.assigned(review);
-            var model = rows.stream()
-                    .map(ReviewPractice::getMethod)
+            var model = Stream.concat(
+                            rows.stream().map(ReviewPractice::getMethod), Stream.of(reads.methods.get(review.getId())))
                     .filter(Objects::nonNull)
                     .flatMap(m -> m.models().stream())
                     .filter(m -> m.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()) && m.model() != null)
@@ -238,6 +243,7 @@ public class ReviewSummaryQueryService {
                             hidden ? null : review.getBatchId(),
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
+                            shown ? reads.workflows.getOrDefault(review.getId(), List.of()) : List.of(),
                             shown ? practices : List.of(),
                             checks,
                             feedback,
@@ -263,6 +269,8 @@ public class ReviewSummaryQueryService {
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
         final Map<UUID, ReviewProgressDTO> progress;
+        final Map<UUID, List<ReviewWorkflowDTO>> workflows;
+        final Map<UUID, ReviewMethod> methods;
 
         SummaryReads(long ws, List<Review> page) {
             var ids = page.stream().map(Review::getId).toList();
@@ -273,6 +281,8 @@ public class ReviewSummaryQueryService {
             feedback = feedbackCounts.byReview(ws, ids);
             refs = pageReferences.read(ws, page);
             practices = practiceSummaries.read(ws, ids);
+            workflows = workflowNames.of(ws, ids, false);
+            methods = reviewWorkflows.methodsWithModel(ws, ids);
         }
 
         private void addChecks(ReviewRepository.PracticeCheckCounts row) {

@@ -7,6 +7,8 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -61,6 +63,10 @@ class ReviewRun {
 
     @Column(length = 64)
     private @Nullable String startDigest;
+
+    /** The corrections of people that the start handed over. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    private UUID @Nullable [] toldCorrectionIds;
 
     /** The digest of the answers that were stored, so that a repeated call changes nothing. */
     @Column(length = 64)
@@ -127,8 +133,17 @@ class ReviewRun {
     void prepare(JsonNode start) {
         RuntimeProtocol.require(endedAt == null, "stale");
         var digest = RuntimeProtocol.digest(start);
-        if (startDigest == null) startDigest = digest;
-        else RuntimeProtocol.require(startDigest.equals(digest), "conflict");
+        if (startDigest == null) {
+            startDigest = digest;
+            toldCorrectionIds = start.at("/questions/corrections")
+                    .valueStream()
+                    .map(one -> UUID.fromString(RuntimeProtocol.text(one, "id")))
+                    .toArray(UUID[]::new);
+        } else RuntimeProtocol.require(startDigest.equals(digest), "conflict");
+    }
+
+    Set<UUID> toldCorrections() {
+        return toldCorrectionIds == null ? Set.of() : Set.copyOf(List.of(toldCorrectionIds));
     }
 
     JsonNode admit(String digest, boolean stopped) {

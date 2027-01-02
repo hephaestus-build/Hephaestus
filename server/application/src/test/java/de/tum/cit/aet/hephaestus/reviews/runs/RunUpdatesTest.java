@@ -33,8 +33,9 @@ class RunUpdatesTest {
     private final RunReaders readers = mock(RunReaders.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
+    private final ReviewWorkflows workflows = mock(ReviewWorkflows.class);
     private final Review review = mock(Review.class);
-    private final RunUpdates updates = new RunUpdates(transactions, readers, runs, targets);
+    private final RunUpdates updates = new RunUpdates(transactions, readers, runs, targets, workflows);
 
     @BeforeEach
     void prepare() {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -64,18 +65,19 @@ public class FeedbackReviewController {
         return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
     }
 
-    @GetMapping("/feedback/locations")
-    @Operation(operationId = "countReviewFeedbackByLocation")
-    public List<ReasonCountDTO> locations(
+    @GetMapping("/feedback/destinations")
+    @Operation(operationId = "countReviewFeedbackByDestination")
+    public List<FeedbackDestinationCountDTO> destinations(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.locations(workspace.id(), filter);
+        return reader.destinations(workspace.id(), filter);
     }
 
     @GetMapping("/feedback/reasons")
     @Operation(operationId = "countReviewFeedbackByReason")
     public List<ReasonCountDTO> reasons(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.reasons(workspace.id(), filter);
+        // The list holds only delivered feedback, and delivered feedback has no reason.
+        return List.of();
     }
 
     @RateLimited(RateLimit.WORK_READ)

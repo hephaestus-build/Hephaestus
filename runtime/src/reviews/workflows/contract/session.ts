@@ -149,8 +149,8 @@ export type Input =
 			effect: "NOTE" | "TURN" | "REVIEW" | "RECHECK" | "CLARIFY" | "WAKE";
 			version?: Id;
 			message?: Id;
-			messagePart?: Id;
-			messageMember?: Id;
+			messagePartType?: Id;
+			messagePartKey?: Id;
 			messageVersion?: Id;
 			thread?: Id;
 			// `message` was deleted. A session that was told it drops its copy at once. A `NOTE` does only that.
@@ -158,7 +158,7 @@ export type Input =
 			// The thread is a comment on the item itself. All of these are one conversation.
 			onItem?: true;
 			parent?: Id;
-			findings?: readonly { check: Id; finding: Id; version: Id }[];
+			findings?: readonly { finding: Id; version: Id }[];
 	  }
 	// The end of a call that this session made, found by the key that the session wrote before it.
 	| { kind: "receipt"; key: string; state: Delivery["state"] }
@@ -224,15 +224,36 @@ export type SessionPage = Detail<
 // The profile: a person's own rows in PostgreSQL. They go with the person to every workspace.
 export interface LearningGoal {
 	id: Id;
-	words: string;
+	// A goal has words, the name of a competency of the session's workspace, or both.
+	words?: string;
+	competency?: string;
 	startedBy: "person" | "hephaestus";
-	practices?: readonly Id[];
 	state: "active" | "reached" | "ended";
 }
 export interface FeedbackPreference {
 	// A practice or a place, or always.
 	on: "always" | Ref;
 	words: string;
+}
+// What a personal session writes for the person's own page about one question.
+export interface RecurringFeedback {
+	id: Id;
+	headline: string;
+	text: string;
+	nextStep: string;
+}
+export interface DueFeedback {
+	id: Id;
+	name: string;
+	question: string;
+	// Newest first. Work without a name has none that a model may read.
+	work: readonly {
+		item: Id;
+		name?: string;
+		at: string;
+		answer: string;
+		statements: readonly string[];
+	}[];
 }
 export interface OwnNote {
 	text: string;
@@ -245,6 +266,6 @@ export interface Profile {
 	note?: OwnNote;
 }
 export type ProfileChange =
-	// Without an id it starts a new goal. A goal that the person removed stays removed.
-	| { op: "goal"; goal: { id?: Id; words: string; state: LearningGoal["state"] } }
+	// Without an id it starts a new goal, which needs words. A goal that the person removed stays removed.
+	| { op: "goal"; goal: { id?: Id; words?: string; state: LearningGoal["state"] } }
 	| { op: "preference"; preference: FeedbackPreference; remove?: true };

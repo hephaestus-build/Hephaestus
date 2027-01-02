@@ -30,12 +30,12 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork.Asked;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork.Request;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Picture;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Problem;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Quote;
-import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Duration;
@@ -100,14 +100,8 @@ class WorkDoorTest extends BaseUnitTest {
     void shouldGiveNoWordsForAFindingThatSilentModeHeldBack() {
         var old = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         var before = REVIEWED.minusSeconds(60);
-        when(points.read(eq(WS), any()))
-                .thenReturn(new Points(
-                        Map.of(
-                                entry,
-                                new Point(said(review, REVIEWED), "Handles errors", true),
-                                old,
-                                new Point(said(UUID.randomUUID(), before), "Handles errors", true)),
-                        Map.of()));
+        when(points.read(eq(WS), eq(ITEM), any()))
+                .thenReturn(new Points(Map.of(entry, point(REVIEWED), old, point(before)), Map.of()));
         when(silentMode.allowsSendFor(before)).thenReturn(false);
 
         var view = door.view(WS, ITEM, picture());
@@ -335,21 +329,10 @@ class WorkDoorTest extends BaseUnitTest {
         verify(sends, never()).send(anyLong(), anyLong(), any());
     }
 
-    private static Said said(UUID review, Instant at) {
-        return new Said(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                review,
-                at,
-                1,
-                33L,
-                "AUTHOR",
-                true,
-                "MAJOR",
-                "The upload has no error path.",
-                null,
-                null,
-                List.of(new Quote("src/a.ts", 3, "quoted line")));
+    private static Point point(Instant at) {
+        return new Point(
+                new ItemPlans.Newest(UUID.randomUUID(), UUID.randomUUID(), at, "r1", "MAJOR", Problem.State.OPEN),
+                new FindingWords.Words(UUID.randomUUID(), "The upload has no error path.", null, List.of()));
     }
 
     private static Send send(Intent.Kind kind, List<EntryKey> covers, List<String> grounds) {

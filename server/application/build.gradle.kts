@@ -176,6 +176,9 @@ val compileShippedWorkflows by
                     "src/reviews/workflows/catalog/release.ts",
                     "src/reviews/workflows/catalog/packages.ts",
                     "src/reviews/workflows/catalog/workflows/*.ts",
+                    "src/reviews/workflows/catalog/criteria/*.ts",
+                    "src/reviews/workflows/catalog/methods/*.ts",
+                    "src/reviews/workflows/standard.ts",
                     "src/reviews/workflows/graph/**/*.ts",
                     "src/reviews/workflows/contract/**/*.ts",
                 )

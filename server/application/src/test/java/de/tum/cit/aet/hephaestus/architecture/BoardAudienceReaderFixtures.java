@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -43,24 +41,6 @@ final class BoardAudienceReaderFixtures {
         List<ReviewCheck> guarded();
     }
 
-    @NoRepositoryBean
-    interface Pieces extends CrudRepository<Feedback, UUID> {
-        /** {@link FeedbackAudience#SHOWN} with another audience: the two differ only in the literal. */
-        @Query(value = "SELECT f.* FROM feedback f WHERE (f.audience = 'BOARD')", nativeQuery = true)
-        List<Feedback> ofABoard();
-
-        @Query(value = "SELECT f.* FROM feedback f WHERE " + FeedbackAudience.SHOWN, nativeQuery = true)
-        List<Feedback> guarded();
-
-        @Query(value = "SELECT f.* FROM feedback f WHERE " + BoardAudience.FEEDBACK_READABLE, nativeQuery = true)
-        List<Feedback> publicDestinations();
-
-        @Query(
-                value = "SELECT f.* FROM feedback f WHERE f.destination IN ('ON_WORK','CONVERSATION')",
-                nativeQuery = true)
-        List<Feedback> withConversation();
-    }
-
     /** A repository that a caller holds through an interface of its own. */
     @NoRepositoryBean
     interface Lookup extends Checks {}
@@ -94,7 +74,7 @@ final class BoardAudienceReaderFixtures {
         }
 
         long count() {
-            return jdbc.sql("SELECT count(*) FROM feedback").query(Long.class).single();
+            return jdbc.sql("SELECT count(*) FROM evidence").query(Long.class).single();
         }
 
         static void criteria(CriteriaQuery<ReviewCheck> query) {

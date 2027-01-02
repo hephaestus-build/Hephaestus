@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * What stops the reviews of the practices that Hephaestus reviews, by the rules that stop them: {@link ReviewGate}'s
- * for the workspace and for a practice's definition, and the review model that {@link ReviewPlanner} asks for. A
+ * for the workspace and for a practice's definition, and the review model that {@link TrialPlanner} asks for. A
  * practice that people or nobody review is not stopped: an admin chose that.
  */
 @Component
@@ -33,6 +33,7 @@ class StoppedPractices {
 
     private final WorkspaceQueries workspaces;
     private final ReviewGate gate;
+    private final TrialGate practices;
     private final ItemDescriptorRegistry items;
     private final ReviewModelBindings models;
     private final PracticeWorkflows workflows;
@@ -47,7 +48,7 @@ class StoppedPractices {
             var refusal = refusal(practice).orElse(null);
             if (refusal == TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS) continue;
             reviewed.add(practice.slug());
-            (gate.startsFromActivity(practice) ? fromActivity : onlyOnRequest).add(practice.slug());
+            (practices.startsFromActivity(practice) ? fromActivity : onlyOnRequest).add(practice.slug());
             if (refusal == TrialRefusal.UNOFFERED_CAPABILITIES) unoffered.add(practice.slug());
             if (refusal == TrialRefusal.UNCAPTURABLE_READS) uncapturable.add(practice.slug());
         }
@@ -71,7 +72,7 @@ class StoppedPractices {
             var blocked = inUse.stream()
                     .filter(p -> reviewed.contains(p.slug()))
                     .filter(p ->
-                            ReviewPlanner.needsModel(packages.get(p.current().id())))
+                            TrialPlanner.needsModel(packages.get(p.current().id())))
                     .map(PracticeFacts::slug)
                     .toList();
             if (!blocked.isEmpty()) problems.add(problem(Code.NO_MODEL, Severity.CRITICAL, blocked));
@@ -83,7 +84,7 @@ class StoppedPractices {
 
     private Optional<TrialRefusal> refusal(PracticeFacts practice) {
         var descriptors = practice.kind().descriptors(items.all());
-        if (descriptors.isEmpty()) return gate.refusal(practice, null);
+        if (descriptors.isEmpty()) return practices.refusal(practice, null);
         // A submission is an independent way to request a review. Connected providers share the event rules.
         var connected = descriptors.stream()
                 .filter(item -> !item.kind().isCapturedWork())
@@ -91,10 +92,10 @@ class StoppedPractices {
         if (!connected.isEmpty()
                 && descriptors.stream()
                         .filter(item -> item.kind().isCapturedWork())
-                        .anyMatch(item -> gate.refusal(practice, item).isEmpty())) return Optional.empty();
+                        .anyMatch(item -> practices.refusal(practice, item).isEmpty())) return Optional.empty();
         return (connected.isEmpty() ? descriptors : connected)
                 .stream()
-                        .map(item -> gate.refusal(practice, item))
+                        .map(item -> practices.refusal(practice, item))
                         .flatMap(Optional::stream)
                         .findFirst();
     }

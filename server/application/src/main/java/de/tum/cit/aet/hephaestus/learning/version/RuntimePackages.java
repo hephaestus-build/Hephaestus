@@ -95,6 +95,11 @@ public class RuntimePackages {
         return references.isEmpty();
     }
 
+    /** The package of a version that can run now, with each version that it calls. */
+    public Optional<Published> runnable(long workspaceId, long id) {
+        return published(workspaceId, id).filter(one -> dependenciesMatch(workspaceId, one));
+    }
+
     public Optional<Published> published(long workspaceId, long id) {
         return versions.published(workspaceId, id);
     }

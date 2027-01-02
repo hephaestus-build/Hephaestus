@@ -30,13 +30,13 @@ final class ErasureOrder {
      * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
      */
     static final List<Owner> REFERENCES =
-            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.EVALUATION, WORKSPACES);
+            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, Owner.NOTIFICATIONS, MENTORING, WORKSPACES);
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
-            new Step(REVIEWS, "workflow_conversation"),
+            new Step(Owner.EVALUATION, "workflow_conversation"),
             // Remove captures while the reviews still identify the copies of the person.
-            new Step(REVIEWS, "evaluation_case"),
+            new Step(Owner.EVALUATION, "evaluation_case"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
             new Step(WORK, "artifact"),
@@ -44,16 +44,10 @@ final class ErasureOrder {
             // Before the reviews and the results: a review that still runs finds its version gone and writes no result.
             new Step(WORK, "captured_version"),
             new Step(MENTORING, "feedback_response"),
+            new Step(MENTORING, "recurring_feedback"),
             // Clear the actor before the thread messages that name the actor are removed.
-            // Before feedback_copy, whose rows name the replies.
             new Step(MENTORING, "slack_reply_deletion"),
-            new Step(MENTORING, "work_copy_generation"),
-            new Step(MENTORING, "feedback_copy"),
-            new Step(MENTORING, "feedback_basis"),
             new Step(MENTORING, "trial"),
-            // After feedback_copy: the step then finds the writes that still hold a lane by the feedback itself.
-            new Step(MENTORING, "feedback"),
-            new Step(MENTORING, "feedback_decision_actor"),
             new Step(MENTORING, "check_mark_created_actor"),
             new Step(MENTORING, "check_mark_removed_actor"),
             new Step(REVIEWS, "evidence_author"),
@@ -63,12 +57,11 @@ final class ErasureOrder {
             new Step(REVIEWS, "dispute_created_actor"),
             new Step(REVIEWS, "dispute_decided_actor"),
             new Step(REVIEWS, "evaluator_output_actor"),
+            // Before the step that clears who asked for a review.
+            new Step(REVIEWS, "board_answer"),
             new Step(MENTORING, "review"),
             new Step(MENTORING, "review_batch"),
             new Step(MENTORING, "review_schedule"),
-            // After feedback: a withdrawal hides the text of its feedback until that is gone.
-            new Step(MENTORING, "feedback_decision"),
-            // After feedback, whose writers lock it before this record.
             new Step(MENTORING, "review_feedback"),
             new Step(MENTORING, "review_item"),
             // Keep the people of a review until the trial report and review items that identify them are erased.
@@ -79,11 +72,7 @@ final class ErasureOrder {
             new Step(MENTORING, "problem"),
             // After result: a result must not stand without its mark.
             new Step(MENTORING, "check_mark"),
-            // After every step that deletes the person's feedback.
-            new Step(MENTORING, "feedback_copy_location"),
             new Step(WORKSPACES, "host_pairing"),
-            new Step(Owner.EVALUATION, "research_disclosure"),
-            new Step(Owner.EVALUATION, "research_disclosure_subject"),
             new Step(AI, "llm_usage_event"),
             new Step(WORK, "activity_automation"),
             new Step(MENTORING, "slack_message"),
@@ -179,7 +168,7 @@ final class ErasureOrder {
             new Step(WORK, "item_event_change"),
             new Step(WORK, "item_event_evidence"),
             new Step(WORK, "item_event_requester"),
-            new Step(DELIVERY, "notification_subscription"),
+            new Step(Owner.NOTIFICATIONS, "notification_subscription"),
             new Step(PRACTICES, "practice_version"),
             new Step(WORK, "sync_job"),
             // A publication changes its version before it writes its own row. Keep that lock order.

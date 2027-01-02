@@ -4,6 +4,7 @@ import type { CourseQuestion } from "../../runtime/test/course-model.ts";
 import { type Person, eventually } from "../promises/server.ts";
 import { provisionLlmModel } from "./e2e-llm.ts";
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
+import { reviewOnlyAgainst } from "./own-practice.ts";
 
 export async function askCourseQuestion(owner: Person, place: string, question: CourseQuestion) {
 	const submission = asRecord(
@@ -108,61 +109,28 @@ export async function configureCourseModel(
 	}
 	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 }
+/** Only the recorded practice has a model answer, so every workflow that the workspace came with is off. */
 export async function configureCourse(
 	owner: Person,
 	place: string,
 	port: number,
-	example: {
-		kind: "document" | "change" | "design";
-		event: string;
-		sources: string[];
-		criteria: string;
-	},
+	example: { itemKind: "pull_request" | "document" | "design"; event: string; page: string },
 ) {
 	await configureCourseModel(owner, place, port, ["CONVERSATION", "PRACTICE_REVIEW"]);
-	// An active practice still runs with feedback off. Only the recorded practice has a model answer.
-	for (const row of asArray(await owner.json("GET", `${place}/practices`), "practices")) {
-		const current = asRecord(row, "practice");
-		if (current.kind !== example.kind || current.state !== "ACTIVE") {
-			continue;
-		}
-		const slug = asString(current.slug, "practice slug");
-		await owner.json("PATCH", `${place}/practices/${slug}/state`, { state: "STOPPED" });
-	}
-	await owner.json("POST", `${place}/practices`, {
-		slug: practice,
-		kind: example.kind,
-		groupSlug: null,
-		position: null,
-		definition: {
-			name: "Explain the fallback",
-			reviewOn: { events: [example.event], state: {} },
-			appliesWhen: null,
-			about: "AUTHOR",
-			reads: {
-				sources: example.sources.map((source) => ({
-					source,
-					need: "REQUIRED",
-				})),
+	await reviewOnlyAgainst(async (method, path, body) => owner.json(method, path, body), place, [
+		{
+			practice: {
+				key: practice,
+				name: "Explain the fallback",
+				summary: "The work says why it uses a fallback value.",
+				page: example.page,
 			},
-			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-			criteria: example.criteria,
-			script: null,
-			commentAtPlace: true,
-			guidance: {
-				whyItMatters: null,
-				whatGoodLooksLike: null,
-				goingWell: null,
-				visual: null,
-				guide: null,
-			},
+			itemKind: example.itemKind,
+			events: [example.event],
 		},
-	});
+	]);
 	await owner.change(`${place}/practice-settings`, {
 		workCopyEnabled: true,
-	});
-	await owner.json("PATCH", `${place}/practices/${practice}/feedback-mode`, {
-		feedbackMode: "AUTOMATIC",
 	});
 }
 
@@ -214,21 +182,62 @@ export async function firstReview(
 	}
 }
 
+async function myReviews(owner: Person, place: string) {
+	const list = asRecord(await owner.json("GET", `${place}/my-reviews`), "private Reviews");
+	return asArray(list.content, "Reviews").map((value) =>
+		asString(asRecord(value, "Review").reviewId, "Review ID"),
+	);
+}
+
 export async function checkPrivateReviews(owner: Person, place: string, reviewId: string) {
-	const page = `${place}/practice-profile/reviews`;
-	const list = asRecord(await owner.json("GET", page), "private Reviews");
-	const own = asArray(list.content, "Reviews").map((value) => asRecord(value, "Review"));
-	const ids = own.map((item) => asString(asRecord(item.review, "review").id, "Review ID"));
+	await checkCorrection(owner, place, reviewId, await myReviews(owner, place));
+}
+
+export async function checkDesignReviews(
+	owner: Person,
+	place: string,
+	reviewId: string,
+	itemId: string,
+) {
+	const list = asRecord(
+		await owner.json("GET", `${place}/practices/reviews?itemId=${encodeURIComponent(itemId)}`),
+		"design Reviews",
+	);
+	const ids = asArray(list.content, "Reviews").map((value) =>
+		asString(asRecord(value, "Review").id, "Review ID"),
+	);
+	const own = await myReviews(owner, place);
+	for (const id of ids) {
+		assert.ok(!own.includes(id), "The question asks about the design and names no author");
+	}
+	await checkCorrection(owner, place, reviewId, ids);
+}
+
+async function checkCorrection(owner: Person, place: string, reviewId: string, ids: string[]) {
 	assert.ok(ids.includes(reviewId));
+	assert.equal(ids.length, 2);
 	assert.equal(new Set(ids).size, 2, "One original Review and one recheck");
 	for (const id of ids) {
-		const detail = asRecord(await owner.json("GET", `${page}/${id}`), "private Review");
-		const check = asRecord(
-			asArray(detail.checks, "checks").find(
-				(value) => asRecord(value, "check").practiceSlug === practice,
-			),
-			"fallback check",
+		const detail = asRecord(
+			await owner.json("GET", `${place}/practices/reviews/${id}/answers`),
+			"review answers",
 		);
-		assert.equal(check.outcome, id === reviewId ? "NOT_MET" : "MET");
+		const criterion = asRecord(
+			asArray(detail.criteria, "criteria").find(
+				(value) => asRecord(value, "question").key === "follows-the-practice",
+			),
+			"fallback question",
+		);
+		const checks = asArray(criterion.checks, "answers");
+		assert.equal(checks.length, 1);
+		const check = asRecord(checks[0], "fallback answer");
+		assert.equal(check.status, "ANSWERED");
+		const option = asRecord(
+			asArray(criterion.options, "options").find(
+				(value) => asRecord(value, "option").key === check.optionKey,
+			),
+			"chosen option",
+		);
+		assert.equal(option.interpretation, id === reviewId ? "NOT_MET" : "MET");
 	}
 }

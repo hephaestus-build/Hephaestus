@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ResearchSubjectReference;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -283,9 +282,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldExportOnlyTheAccountsRecoveryFactsAndKeepThemOnErasure() {
         var entryId = UUID.randomUUID();
-        var releaseId = UUID.randomUUID();
         var someoneElse = UUID.randomUUID();
-        var now = Instant.now();
         long account = Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO account(display_name) VALUES ('Member') RETURNING id", Long.class));
         transactions.executeWithoutResult(status -> {
@@ -297,22 +294,6 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                     someoneElse,
                     PrivacyJournalKind.MEMBERSHIP_ENDED,
                     Map.of("workspaceId", 357L, "accountId", account + 1, "endedBy", "ADMIN"));
-            journal.record(
-                    releaseId,
-                    PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
-                    Map.of(
-                            "datasetId",
-                            releaseId,
-                            "workspaceId",
-                            357L,
-                            "receiptDigest",
-                            "a".repeat(64),
-                            "releasedAt",
-                            now,
-                            "useUntil",
-                            now.plusSeconds(3600),
-                            "subjectLinks",
-                            List.of(new ResearchSubjectReference(account, "released-row", 17L))));
         });
         var store = TestDataOwner.contributors(personDataCatalogs).stream()
                 .map(personDataSteps::of)
@@ -322,7 +303,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(account, List.of(), List.of());
         var selected = store.select(scope);
 
-        var fixtureIds = List.of(entryId.toString(), releaseId.toString(), someoneElse.toString());
+        var fixtureIds = List.of(entryId.toString(), someoneElse.toString());
         assertThat(PersonDataBundles.records(store, selected, scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
@@ -472,11 +453,9 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLogInternalRecoveryTargetsWithoutIdentityFieldsOrSubjectLinks() {
+    void shouldLogInternalRecoveryTargetsWithoutIdentityFields() {
         var membership = UUID.randomUUID();
-        var release = UUID.randomUUID();
         var erasure = UUID.randomUUID();
-        var now = Instant.now();
         var appender = new ListAppender<ILoggingEvent>();
         var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
         appender.start();
@@ -487,22 +466,6 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                         membership,
                         PrivacyJournalKind.MEMBERSHIP_ENDED,
                         Map.of("accountId", 418L, "workspaceId", 357L, "endedBy", "ADMIN"));
-                journal.record(
-                        release,
-                        PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
-                        Map.of(
-                                "datasetId",
-                                release,
-                                "workspaceId",
-                                357L,
-                                "receiptDigest",
-                                "a".repeat(64),
-                                "releasedAt",
-                                now,
-                                "useUntil",
-                                now.plusSeconds(3600),
-                                "subjectLinks",
-                                List.of(new ResearchSubjectReference(418L, "released-row", 17L))));
                 journal.record(
                         erasure,
                         PrivacyJournalKind.PERSON_ERASED,
@@ -521,11 +484,6 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 membership,
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
                 Map.of("accountId", 418L, "workspaceId", 357L, "endedBy", "ADMIN"));
-        assertLoggedIds(
-                appender.list,
-                release,
-                PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
-                Map.of("datasetId", release, "workspaceId", 357L));
         assertLoggedIds(appender.list, erasure, PrivacyJournalKind.PERSON_ERASED, Map.of());
     }
 

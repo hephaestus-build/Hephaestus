@@ -14,30 +14,23 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckMarkService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -59,10 +52,6 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewFeedbackCounts feedbackCounts;
-
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcClient jdbc;
 
     @Autowired
     private WebTestClient http;
@@ -94,19 +83,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
         var retired = data.mark(visible, CheckMarkKind.INCORRECT, account);
         marks.remove(ws, visible.getId(), retired.getId(), account, "Corrected the review decision");
         data.mark(visible, CheckMarkKind.ACCEPTED, account);
-        var feedbackId = feedback(visible, true);
-        feedback(hidden, false);
-        feedback(foreign, false);
-        jdbc.sql("""
-            INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)
-            VALUES(:id,:ws,:feedback,'WITHDRAW',:actor,'Withdraw this note.',:at)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedbackId)
-                .param("actor", account)
-                .param("at", Timestamp.from(at.plusSeconds(2)))
-                .update();
+        for (var commented : List.of(visible, hidden, foreign)) comment(commented);
         when(evidenceAuthorization.permitsAll(eq(ws), anyCollection(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)))
                 .thenReturn(Set.of(visible.getId(), foreign.getId()));
 
@@ -150,9 +127,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         var at = Instant.parse("2026-01-01T00:00:00Z");
         for (int index = 0; index < 2; index++) {
-            feedback(
-                    data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at.plusSeconds(index)),
-                    false);
+            comment(data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at.plusSeconds(index)));
         }
         when(evidenceAuthorization.permitsAll(eq(ws), anyCollection(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)))
                 .thenAnswer(invocation -> {
@@ -167,7 +142,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
                     new ReviewIntegrationData.Scenario(work.workspace(), developer, work.practice(), work.item()),
                     CheckOutcome.NOT_MET,
                     at.plusSeconds(index));
-            feedback(check, false);
+            comment(check);
         }
 
         var larger =
@@ -190,32 +165,13 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReturnEachFeedbackStateCountInItsWireField() {
+    void shouldReturnTheCountOfCommentsInItsWireField() {
         var scenario = data.scenario();
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.parse("2026-01-01T00:00:00Z"));
         long ws = scenario.workspace().getId();
         when(evidenceAuthorization.permitsAll(eq(ws), anyCollection(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)))
                 .thenReturn(Set.of());
-        Map.of(
-                        FeedbackState.AWAITING_APPROVAL,
-                        1,
-                        FeedbackState.READY,
-                        2,
-                        FeedbackState.DELIVERED,
-                        3,
-                        FeedbackState.UNCONFIRMED,
-                        4,
-                        FeedbackState.WITHHELD,
-                        5,
-                        FeedbackState.REJECTED,
-                        6,
-                        FeedbackState.REPLACED,
-                        7,
-                        FeedbackState.FAILED,
-                        8)
-                .forEach((state, count) -> {
-                    for (int index = 0; index < count; index++) feedback(check, state, false);
-                });
+        comment(check);
 
         http.get()
                 .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/checks")
@@ -224,63 +180,12 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[0].feedback.ready")
-                .isEqualTo(2)
                 .jsonPath("$.content[0].feedback.delivered")
-                .isEqualTo(3)
-                .jsonPath("$.content[0].feedback.unconfirmed")
-                .isEqualTo(4)
-                .jsonPath("$.content[0].feedback.withheld")
-                .isEqualTo(5)
-                .jsonPath("$.content[0].feedback.rejected")
-                .isEqualTo(6)
-                .jsonPath("$.content[0].feedback.replaced")
-                .isEqualTo(7)
-                .jsonPath("$.content[0].feedback.failed")
-                .isEqualTo(8);
+                .isEqualTo(1);
     }
 
-    private UUID feedback(ReviewCheck check, boolean duplicateBasis) {
-        return feedback(check, FeedbackState.DELIVERED, duplicateBasis);
-    }
-
-    private UUID feedback(ReviewCheck check, FeedbackState state, boolean duplicateBasis) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,stop_reason)
-            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,'Review this change.',:at,:delivered,:stop)
-            """)
-                .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", check.getAboutAccountId())
-                .param("at", Timestamp.from(check.getRecordedAt()))
-                .param("state", state.name())
-                .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(check.getRecordedAt()) : null)
-                .param("stop", state == FeedbackState.WITHHELD ? "COMPOSER_WITHHELD" : null)
-                .update();
-        basis(check, id, null, 0);
-        if (duplicateBasis) {
-            var problem = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
-                    .getFirst();
-            basis(check, id, problem.getProblemId(), 1);
-        }
-        return id;
-    }
-
-    private void basis(ReviewCheck check, UUID feedbackId, @Nullable UUID problemId, int ordinal) {
-        jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,problem_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:check,:problem,:developer,:ordinal)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", feedbackId)
-                .param("check", check.getId())
-                .param("problem", problemId)
-                .param("developer", check.getAboutAccountId())
-                .param("ordinal", ordinal)
-                .update();
+    /** A comment on the work about the problem of the check. */
+    private void comment(ReviewCheck check) {
+        data.commentAt(check, check.getRecordedAt());
     }
 }

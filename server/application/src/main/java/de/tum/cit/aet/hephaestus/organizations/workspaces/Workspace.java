@@ -64,21 +64,6 @@ public class Workspace extends OrganizationOwned {
     @ColumnDefault("false")
     private boolean adminPasskeyRequired;
 
-    /**
-     * Recovery keeps days reserved after the journal is pruned. Only the database states the default of this column:
-     * liquibase-hibernate fails on a default of a type that it does not know.
-     */
-    @Column(
-            name = "recovered_research_periods",
-            columnDefinition = "datemultirange",
-            nullable = false,
-            insertable = false,
-            updatable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    private @Nullable String recoveredResearchPeriods;
-
     /** This workspace's own support resources. Null: the instance's apply. */
     @Column(name = "support_resources", length = 4000)
     @ToString.Exclude

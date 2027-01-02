@@ -311,10 +311,8 @@ const catalog = z.strictObject({
 		z.strictObject({
 			id,
 			title: z.string(),
-			criteria: z.string(),
-			whyItMatters: z.string().optional(),
-			whatGoodLooksLike: z.string().optional(),
-			guide: z.string().optional(),
+			summary: z.string(),
+			page: z.string().optional(),
 		}),
 	),
 });

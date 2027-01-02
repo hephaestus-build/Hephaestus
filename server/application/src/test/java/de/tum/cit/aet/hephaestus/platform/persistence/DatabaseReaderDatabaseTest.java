@@ -339,7 +339,6 @@ class DatabaseReaderDatabaseTest {
                 "SELECT about_account_id FROM public.review_check",
                 "SELECT count(*) FROM public.finding",
                 "SELECT count(*) FROM public.evidence",
-                "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.learning_goal",
                 "SELECT count(*) FROM public.account_export",
                 "SELECT count(*) FROM public.account",
