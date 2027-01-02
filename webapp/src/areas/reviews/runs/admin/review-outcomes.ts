@@ -1,3 +1,5 @@
+import type { RegisteredRouter, RouteById } from "@tanstack/react-router";
+
 import type { ReviewOverviewCheckCounts, ReviewStatusCounts } from "@/api/types.gen";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
@@ -6,14 +8,20 @@ import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-s
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
-import type { FeedbackSearch, ProblemsSearch, ChecksSearch, ReviewsSearch } from "./review-search";
+import type { ChecksSearch, ProblemsSearch, ReviewsSearch } from "./review-search";
+
+/** The filters that the address of the feedback list takes. */
+type FeedbackListSearch = RouteById<
+	RegisteredRouter["routeTree"],
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback"
+>["types"]["searchSchema"];
 
 /** A list tab, filtered: where a count opens. */
 export type ReviewListTarget =
 	| { list: "reviews"; search: Partial<ReviewsSearch> }
 	| { list: "checks"; search: Partial<ChecksSearch> }
 	| { list: "problems"; search: Partial<ProblemsSearch> }
-	| { list: "feedback"; search: Partial<FeedbackSearch> };
+	| { list: "feedback"; search: Partial<FeedbackListSearch> };
 
 /**
  * One count, in the words, icon and colour of the registry that owns its value, and the list
@@ -155,7 +163,7 @@ export function rangeScope(from: Date, nowMs: number): OutcomeScope {
 
 export function scopeSearch(
 	scope: OutcomeScope,
-): Pick<FeedbackSearch, "from" | "to" | "practiceSlug"> {
+): Pick<ReviewsSearch, "from" | "to" | "practiceSlug"> {
 	return {
 		from: scope.from,
 		to: scope.to,
