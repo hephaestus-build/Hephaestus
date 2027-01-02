@@ -1729,8 +1729,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var shared = commit(fixture, "a", author, committer);
         contributors.upsertContributor(shared.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 1);
         contributors.upsertContributor(shared.getId(), committer.getId(), "COMMITTER", "D", "d@example.com", 0);
-        contributors.upsertContributor(
-                shared.getId(), secondCoAuthor.getId(), "CO_AUTHOR", "E", "e@example.com", 2);
+        contributors.upsertContributor(shared.getId(), secondCoAuthor.getId(), "CO_AUTHOR", "E", "e@example.com", 2);
         contains(pullRef, shared.getId());
         var earlier = checkOn(fixture, pullRef, fixture.author());
         retainCustody(earlier, copy(fixture, fixture.author()));

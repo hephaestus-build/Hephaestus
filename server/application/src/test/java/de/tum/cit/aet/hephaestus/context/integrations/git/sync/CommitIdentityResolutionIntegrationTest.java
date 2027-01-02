@@ -1397,9 +1397,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(states()).containsOnly("UNANSWERED");
         assertThat(authorOf(commit)).isEqualTo(wrong.getId());
-        assertThat(accountLinks())
-                .as("only the original account link remains")
-                .isEqualTo(1);
+        assertThat(accountLinks()).as("only the original account link remains").isEqualTo(1);
     }
 
     @UnboundEntryPoint
@@ -1624,8 +1622,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                       FROM ended e LEFT JOIN git.actor_account p
                         ON p.id = ? AND p.actor_id = e.actor_id AND p.until = e.since
                      WHERE CAST(? AS bigint) IS NULL OR p.id IS NOT NULL
-                    """, currentId, previousId, previousId))
-                    .isOne();
+                    """, currentId, previousId, previousId)).isOne();
         });
         long later = commit(repository, null, null, EMAIL);
         run(50);
@@ -2203,7 +2200,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private long accountLinks() {
-        return fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject("SELECT count(*) FROM git.actor_account", Long.class)));
+        return fixtureSql.read(rows ->
+                Objects.requireNonNull(rows.queryForObject("SELECT count(*) FROM git.actor_account", Long.class)));
     }
 
     private long contributor(long commit, @Nullable ProviderUser user, String email) {
