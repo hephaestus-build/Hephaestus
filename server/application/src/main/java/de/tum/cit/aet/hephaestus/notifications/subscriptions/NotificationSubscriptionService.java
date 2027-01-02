@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import java.util.function.UnaryOperator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("Subscriptions belong to native accounts, not workspaces")
 @Transactional(readOnly = true)
@@ -37,7 +36,27 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
     private final AccountContactQuery contacts;
     private final EmailAvailability emailAvailability;
     private final Clock clock;
-    private final StoredSystemSecrets secrets;
+    private final UnaryOperator<String> sign;
+
+    NotificationSubscriptionService(
+            PrivacyJournal journal,
+            NotificationSubscriptionRepository subscriptions,
+            OwnerScope owners,
+            AccountContactQuery contacts,
+            EmailAvailability emailAvailability,
+            Clock clock,
+            StoredSystemSecrets secrets) {
+        this.journal = journal;
+        this.subscriptions = subscriptions;
+        this.owners = owners;
+        this.contacts = contacts;
+        this.emailAvailability = emailAvailability;
+        this.clock = clock;
+        // A server that cannot open the key must fail at startup, before it accepts a notice for delivery.
+        String key = "notification-unsubscribe";
+        secrets.ensure(key, 32);
+        sign = KeyedHash.function(secrets, key).orElseThrow();
+    }
 
     /**
      * Stores the default of an account that made no choice, because the unsubscribe link needs a row. A stored choice
@@ -110,7 +129,7 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
     }
 
     private String token(UUID id, Instant since) {
-        return KeyedHash.of(secrets, "notification-unsubscribe", id + "/" + since);
+        return sign.apply(id + "/" + since);
     }
 
     public NotificationPreferencesDTO get(long accountId) {

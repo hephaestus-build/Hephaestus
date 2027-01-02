@@ -71,6 +71,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "learning_goal",
                         "feedback_preference",
                         "own_note",
+                        "notification_subscription",
                         "evaluation_case",
                         "workflow_conversation",
                         "captured_version",
@@ -79,7 +80,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
                         .flatMap(type -> Arrays.stream(
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
-                .contains(EXPORT_TABLE)
+                .contains(EXPORT_TABLE, "notification_subscription")
                 .doesNotContain("learning_goal", "feedback_preference", "own_note");
     }
 

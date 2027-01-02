@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailUnsubscribeLinks;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.event.EventListener;
@@ -25,9 +28,9 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldKeepSubscriptionsIndependentOfDeliveryAndOfTheModuleThatRequestsMail() throws IOException {
         var parts = ServerParts.read();
-        var subscriptions = BASE_PACKAGE + ".notifications.subscriptions.NotificationSubscriptionService";
-        var transport = BASE_PACKAGE + ".notifications.delivery.email.Emails";
-        var caller = BASE_PACKAGE + ".context.commands.adapter.DeliveryDataOwner";
+        var subscriptions = NotificationSubscriptionService.class.getName();
+        var transport = Emails.class.getName();
+        var caller = ActionRequest.class.getName();
         assertThat(parts.refuses(new Use(subscriptions, transport))).isTrue();
         assertThat(parts.refuses(new Use(caller, subscriptions))).isTrue();
         assertThat(parts.refuses(new Use(transport, subscriptions))).isFalse();
@@ -83,7 +86,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAPackage("..notifications.delivery.email..")
                 .or()
-                .haveFullyQualifiedName(BASE_PACKAGE + ".notifications.subscriptions.EmailUnsubscribeLinks")
+                .haveFullyQualifiedName(EmailUnsubscribeLinks.class.getName())
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("..domain..", "jakarta.persistence..", "org.springframework.data..")
