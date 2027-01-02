@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
@@ -86,15 +87,20 @@ public class ItemDescriptorRegistry {
         return requireSource(source).uses().contains(purpose);
     }
 
-    /** A discussion can include more than one source. Check the policy for each of them. */
+    /**
+     * A discussion can include more than one source. Check the policy for each of them. An open without a part shows the
+     * fields of the item, which its record holds.
+     */
     public List<SourceKind> openedSources(String nativeKind, String part) {
         return all().stream()
                 .filter(item -> item.kind().value().equals(nativeKind) && item.reviewable())
-                .flatMap(item -> item.reviewParts().stream()
-                        .filter(source -> source.followFrom().isEmpty())
-                        .filter(source -> source.part().equals(part)
-                                || part.equals(item.rest().get(source.kind()))))
-                .map(ReviewPart::kind)
+                .flatMap(item -> part.isEmpty()
+                        ? Stream.of(item.evidence().recordSource())
+                        : item.reviewParts().stream()
+                                .filter(source -> source.followFrom().isEmpty())
+                                .filter(source -> source.part().equals(part)
+                                        || part.equals(item.rest().get(source.kind())))
+                                .map(ReviewPart::kind))
                 .distinct()
                 .sorted()
                 .toList();

@@ -56,6 +56,22 @@ class ReviewPartTest {
     }
 
     @Test
+    void anOpenOfTheItemCountsForTheSourceOfItsFields() {
+        var descriptors = ReviewDescriptors.all();
+        assertThat(descriptors.openedSources("github.pull_request", ""))
+                .containsExactly(new SourceKind("scm.pull-request.core"));
+        assertThat(descriptors.all())
+                .filteredOn(ItemDescriptor::reviewable)
+                .isNotEmpty()
+                .allSatisfy(
+                        item -> assertThat(descriptors.openedSources(item.kind().value(), ""))
+                                .isNotEmpty()
+                                .allMatch(source -> descriptors.isSourceUsePermitted(
+                                        source, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)));
+        assertThat(descriptors.openedSources("github.nothing", "")).isEmpty();
+    }
+
+    @Test
     void boardContentsStayOutOfConversationAndOperatorViews() {
         assertThat(ReviewDescriptors.all()
                         .requireSource(new SourceKind("design.work.elements"))
