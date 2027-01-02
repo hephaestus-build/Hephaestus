@@ -53,8 +53,8 @@ import {
 } from "@/domain/feedback/delivery-state-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
-import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import type { FeedbackMode } from "@/domain/learning/practice-feedback-mode";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import type { KnownReviewStatus } from "@/domain/reviews/review-status-defs";
 import { hasText } from "@/lib/text";
 import { exampleReference } from "@/stories/integrations/test-data";
