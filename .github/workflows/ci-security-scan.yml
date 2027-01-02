@@ -148,7 +148,7 @@ jobs:
         with:
           # The action pins the wrapper, not its scanner: the version input otherwise uses latest.
           image: ghcr.io/trufflesecurity/trufflehog
-          version: 3.99.7@sha256:0d003fc3abc4e1565eca8462b992001314de51451e96e3c44de80d116794d5d1
+          version: 3.101.0@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf
           path: ./
           base: ${{ steps.event.outputs.base }}
           head: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}

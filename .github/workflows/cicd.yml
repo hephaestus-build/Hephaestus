@@ -1442,7 +1442,7 @@ jobs:
           advanced-security: ${{ github.event_name != 'merge_group' }}
           min-confidence: medium
           # renovate: datasource=github-releases depName=zizmorcore/zizmor
-          version: 1.33.1
+          version: 1.29.0
 
       # SARIF mode keeps Zizmor's exit code 0 on a finding, so this step is the gate there.
       - name: Enforce Zizmor findings
