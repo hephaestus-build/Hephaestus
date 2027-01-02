@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -95,6 +98,33 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     private long stored() {
         return Objects.requireNonNull(owner.queryForObject(
                 "SELECT count(*) FROM case_expectation WHERE case_id=?", Long.class, work.caseId()));
+    }
+
+    @Test
+    void erasureKeepsTheDecisionAndInvalidatesTheOldRevision(@Autowired ExpectationText text) {
+        var original = expectations.write(
+                workspace,
+                first,
+                work,
+                new Expectations.Answer(version, CheckOutcome.MET, "A private explanation.", 0));
+        long revision = Objects.requireNonNull(original.current()).revision();
+        var request = new TextErasure.Request(
+                UUID.randomUUID(), workspace, new PersonScope(first, List.of(), List.of()));
+        var words = new ArrayList<String>();
+        text.collect(request, words::add);
+        assertThat(words).containsExactly("A private explanation.");
+        assertThat(text.replace(request, word -> words.contains(word) ? "[erased]" : word))
+                .isOne();
+        assertThat(text.replace(request, word -> words.contains(word) ? "[erased]" : word))
+                .isZero();
+
+        var stale = expectations.write(
+                workspace, second, work, new Expectations.Answer(version, CheckOutcome.NOT_MET, "Old edit.", revision));
+        assertThat(stale.saved()).isFalse();
+        var kept = Objects.requireNonNull(stale.current());
+        assertThat(kept.expected()).isEqualTo(CheckOutcome.MET);
+        assertThat(kept.why()).isEqualTo("[erased]");
+        assertThat(kept.revision()).isEqualTo(revision + 1);
     }
 
     @Test

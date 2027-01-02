@@ -21,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     /** Each text has one known writer. The account a Check is about did not write the Check. */
     @Query(value = """
-        SELECT why FROM case_expectation WHERE workspace_id=:ws AND changed_by=:account
-        UNION ALL
         SELECT reason FROM check_mark WHERE workspace_id=:ws AND created_by_id=:account AND reason IS NOT NULL
         UNION ALL
         SELECT removal_reason FROM check_mark WHERE workspace_id=:ws AND removed_by_id=:account AND removal_reason IS NOT NULL
@@ -74,9 +72,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     }
 
     @Query(value = """
-        SELECT id, 'expectation' AS field, why AS words FROM case_expectation WHERE workspace_id=:ws
-        UNION ALL
-        SELECT id, 'reason', reason FROM check_mark WHERE workspace_id=:ws
+        SELECT id, 'reason' AS field, reason AS words FROM check_mark WHERE workspace_id=:ws AND reason IS NOT NULL
         UNION ALL
         SELECT id, 'removal', removal_reason FROM check_mark WHERE workspace_id=:ws AND removal_reason IS NOT NULL
         UNION ALL
@@ -105,13 +101,6 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
         """, nativeQuery = true)
     int eraseComments(long ws, List<UUID> ids);
-
-    @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = """
-        UPDATE case_expectation SET why='[erased]', revision=revision+1 WHERE workspace_id=:ws AND id IN (:ids)
-        """, nativeQuery = true)
-    int eraseExpectations(long ws, List<UUID> ids);
 
     /** The function deletes only the cases of this workspace. */
     @Query(
