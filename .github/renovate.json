@@ -115,6 +115,11 @@
 			"allowedVersions": "<19.3"
 		},
 		{
+			"description": "Held for the webapp's type check: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["@tanstack/react-query", "@tanstack/react-query-devtools"],
+			"allowedVersions": "<=5.108.8"
+		},
+		{
 			"description": "The Pi image compiles with the catalog's TypeScript, and gate:toolchain requires the two to match",
 			"matchPackageNames": ["typescript"],
 			"matchFileNames": ["pnpm-workspace.yaml", "docker/agents/pi/package.json"],
