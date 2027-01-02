@@ -7,8 +7,8 @@ import java.math.BigDecimal;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/** One workspace's row inside {@link AdminLlmUsageReportDTO}. */
-@Schema(description = "One workspace's month of spend, as an instance admin sees it")
+/** One workspace's row inside {@link OrganizationLlmUsageReportDTO}. */
+@Schema(description = "One workspace's month of spend, as an organization admin sees it")
 public record AdminWorkspaceLlmUsageDTO(
         @NonNull @Schema(description = "Addresses the workspace everywhere else in the API, including its cap")
         String workspaceSlug,

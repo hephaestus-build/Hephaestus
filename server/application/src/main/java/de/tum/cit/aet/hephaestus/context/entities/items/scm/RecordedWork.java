@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommitRecords;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Role;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 class RecordedWork implements RecordedScmWork {
     private final WorkPeople work;
     private final RecordedWorkRepository records;
+    private final CommitRecords git;
 
     @Override
     public Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds) {
@@ -42,8 +44,8 @@ class RecordedWork implements RecordedScmWork {
         if (repositoryIds.isEmpty()) return Set.of();
         var ids = repositoryIds.toArray(Long[]::new);
         var unlinked = new HashSet<>(repositoryIds);
-        unlinked.removeAll(records.findStoredRepositories(ids));
-        unlinked.addAll(records.findUnlinkedRepositories(ids));
+        unlinked.removeAll(git.findStoredRepositories(ids));
+        unlinked.addAll(git.findUnlinkedRepositories(ids));
         return unlinked;
     }
 
@@ -56,7 +58,7 @@ class RecordedWork implements RecordedScmWork {
                 .findShowing(
                         workspaceId,
                         changes.toArray(Long[]::new),
-                        person.userIds().toArray(Long[]::new))
+                        commitRepositoriesOf(person).toArray(Long[]::new))
                 .stream()
                 .map(row -> new Stored(row.getItemId(), row.getCode(), row.getSince()))
                 .toList();
@@ -71,7 +73,7 @@ class RecordedWork implements RecordedScmWork {
     public Set<Long> commitRepositoriesOf(PersonScope person) {
         return person.userIds().isEmpty()
                 ? Set.of()
-                : records.findCommitRepositories(person.userIds().toArray(Long[]::new));
+                : git.findCommitRepositories(person.userIds().toArray(Long[]::new));
     }
 
     @Override

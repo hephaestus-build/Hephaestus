@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
-import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.StorableText;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO;
 import de.tum.cit.aet.hephaestus.profile.Profiles;
 import java.time.Clock;
@@ -33,7 +33,7 @@ class SessionProfile {
     private final ConversationAddress conversation;
 
     JsonNode read(long workspace, long account) {
-        return shape(profiles.forSession(account)).put("app", conversation.of(workspace));
+        return shape(profiles.forSession(workspace, account)).put("app", conversation.of(workspace));
     }
 
     JsonNode change(long workspace, long account, String key, JsonNode change) {
@@ -41,7 +41,7 @@ class SessionProfile {
             case "goal" -> {
                 var goal = change.path("goal");
                 var id = goal.has("id") ? UUID.fromString(text(goal, "id")) : null;
-                profiles.saveGoalFromSession(account, id, key, text(goal, "words"), text(goal, "state"));
+                profiles.saveGoalFromSession(workspace, account, id, key, text(goal, "words"), text(goal, "state"));
             }
             case "preference" -> {
                 var preference = change.path("preference");

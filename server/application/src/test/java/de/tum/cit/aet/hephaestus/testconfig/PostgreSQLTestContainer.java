@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import com.github.dockerjava.api.exception.NotFoundException;
+import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -211,7 +212,7 @@ public final class PostgreSQLTestContainer {
 
     /** Runs the migration of the release, which also installs the sweep key that a server waits for. */
     public static void runDatabaseMigration(TestDatabase database, String contexts) {
-        int status = DatabaseMigration.run(new String[] {
+        int status = Application.migrate(new String[] {
             "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
             "--spring.liquibase.contexts=" + contexts,
             "--spring.datasource.url=" + database.jdbcUrl(),

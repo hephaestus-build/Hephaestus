@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -62,6 +63,9 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var foreign = ensureMembership(other, elsewhere, Membership.WorkspaceRole.MEMBER);
         foreign.setHidden(true);
         workspaceMembershipRepository.saveAllAndFlush(List.of(concealed, left, foreign));
+        var sameKeyInATeam = TestUserFactory.createUser(hidden.getNativeId(), "team-hidden", ensureGitHubProvider());
+        sameKeyInATeam.setProviderTeamId("team");
+        userRepository.saveAndFlush(sameKeyInATeam);
 
         assertThat(members.findHiddenUserIdsByWorkspaceId(Objects.requireNonNull(workspace.getId())))
                 .containsExactlyInAnyOrder(hidden.getId(), former.getId());

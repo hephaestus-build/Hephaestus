@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressRepository.ProviderChanges;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -62,6 +62,7 @@ class ProviderChangesAdapter implements InstanceWebhooks {
     @Transactional
     public void decideBy(@Nullable String url) {
         ScmOrigin.of(url)
+                .map(address -> urls.hasOwnOrigin(address) ? urls.installationOrigin() : address)
                 .filter(address -> settings.storePublicAddressIfMissing(address) == 1)
                 .ifPresent(address -> log.atInfo()
                         .addKeyValue("event.name", "instance.public_address.stored")

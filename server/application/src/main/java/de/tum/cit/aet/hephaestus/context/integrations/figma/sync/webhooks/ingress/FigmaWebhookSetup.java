@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaSco
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;

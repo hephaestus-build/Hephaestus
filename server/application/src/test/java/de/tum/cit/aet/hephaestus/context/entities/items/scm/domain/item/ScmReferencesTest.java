@@ -207,8 +207,8 @@ class ScmReferencesTest extends BaseUnitTest {
                         null,
                         "a".repeat(40)));
         when(queries.find(4L, List.of(41L))).thenReturn(List.of(row));
-        when(queries.readers(4L, List.of(row))).thenReturn(Map.of(40L, List.of(8L, 9L)));
-        var item = new ItemRef(4L, 41L, change, 9L);
+        when(queries.readers(4L, List.of(row))).thenReturn(Map.of(41L, List.of(8L, 9L)));
+        var item = new ItemRef(4L, 41L, change, null);
         for (var refused : List.of(
                 Map.<RepositoryReadAccess.Source, Set<Feature>>of(),
                 Map.of(new RepositoryReadAccess.Source(9, 52), Feature.ALL),

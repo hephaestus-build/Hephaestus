@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
-import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import jakarta.persistence.Entity;
 import java.io.IOException;
@@ -73,7 +72,7 @@ final class TableUses {
             "connection_audit",
             "event_publication",
             "first_admin",
-            "git_repository",
+            "git.repository",
             "github.connected_repository",
             "github.organization",
             "github.repository",
@@ -130,6 +129,7 @@ final class TableUses {
             "mentoring_plan",
             "mentoring_plan_person",
             "own_note",
+            "personal_message_place",
             "review_feedback");
 
     /**
@@ -140,20 +140,18 @@ final class TableUses {
     static final Map<String, String> CONTRACTS = Map.of(
             "scm_credential_is_active", "Connections",
             "release_artifacts", "Work",
-            "audit_silent_stop", "Accounts",
-            "audit_restore_stop", "Accounts",
+            "audit_silent_stop", "platform",
+            "audit_restore_stop", "platform",
             "withdraw_item_actions", "Actions",
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
             "delete_owned_moment", "Reviews");
 
     /**
-     * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and
-     * only it writes its own tables. The two uses wait for a contract of the owner. A module can read a table of the
-     * platform.
+     * Each class that uses a table across the border of the platform, and the table, by kind. Modules can read the tables of
+     * Platform. Only Platform can write them.
      */
-    static final Map<String, Set<Use>> PLATFORM_USES = Map.of(
-            READS, Set.of(new Use(RowSweepAdmissionKey.class.getName(), "jwt_signing_key")),
-            WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
+    static final Map<String, Set<Use>> PLATFORM_USES =
+            Map.of(WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
@@ -170,6 +168,8 @@ final class TableUses {
      * both have the name of a table.
      */
     private static final Set<String> SCHEMAS = Set.of("public", "lifecycle_private");
+    /** The schemas of a module. Each other schema with a name belongs to a tool. {@link TableOwners} names their owners. */
+    private static final Set<String> MODULE_SCHEMAS = Set.of("reviews");
     /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
     private static final Pattern NO_UPDATE =
             Pattern.compile("\\b(?:for|no key|do|before|after|or|on) $", Pattern.CASE_INSENSITIVE);
@@ -396,7 +396,7 @@ final class TableUses {
             called.remove(function);
             var tables = tables(body, schema.tables().keySet());
             boolean own = tables.stream()
-                    .allMatch(table -> modules.moduleOf(schema.tables().getOrDefault(table.table(), ""))
+                    .allMatch(table -> modules.ownerOf(schema.tables().getOrDefault(table.table(), ""))
                             .filter(owner::equals)
                             .isPresent());
             if (tables.isEmpty() || !own || !called.isEmpty()) wrong.add(function);
@@ -472,16 +472,37 @@ final class TableUses {
      * The uses of a tool's table, as {@code gitlab.issue}, outside that tool: by a class outside its {@code integrations}
      * folder, or by a key of a table in another schema. The tables that every tool shares are in {@code public}.
      */
-    static Set<Use> outsideItsTool(Collection<Use> uses) {
+    static Set<Use> outsideItsTool(String kind, Collection<Use> uses) {
         var outside = new TreeSet<Use>();
         for (Use use : uses) {
             int point = use.used().indexOf('.');
             if (point < 0) continue;
             String tool = use.used().substring(0, point);
+            if (MODULE_SCHEMAS.contains(tool)) continue;
+            if (tool.equals("git") && connectsToGit(kind, use)) continue;
             if (!use.user().startsWith(tool + ".") && !use.user().contains(".integrations." + tool + "."))
                 outside.add(use);
         }
         return outside;
+    }
+
+    /** A host joins its work to Git. Only Git writes its tables. No hosting key can point at a person. */
+    private static boolean connectsToGit(String kind, Use use) {
+        if (kind.equals(KEY)) {
+            return switch (use.used()) {
+                case "git.repository" ->
+                    Set.of("github.repository", "gitlab.project").contains(use.user());
+                case "git.commit" ->
+                    Set.of("github.commit", "github.pull_request_commit", "gitlab.merge_request_commit")
+                            .contains(use.user());
+                default -> false;
+            };
+        }
+        return kind.equals(READS)
+                && (use.user().contains(".context.integrations.github.")
+                        || use.user().contains(".context.integrations.gitlab."))
+                && Set.of("git.repository", "git.commit", "git.actor", "git.commit_actor", "git.actor_account")
+                        .contains(use.used());
     }
 
     private static boolean writes(String kind) {

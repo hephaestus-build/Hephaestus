@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConne
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;

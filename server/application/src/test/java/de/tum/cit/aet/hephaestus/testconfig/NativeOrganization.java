@@ -49,8 +49,8 @@ public final class NativeOrganization {
                 INSERT INTO connection(id,workspace_id,kind,server_id,credentials_associated_data,state,config,server_url,origin)
                 VALUES (978008,978001,'GITHUB',978007,'native-results','ACTIVE','{"mode":"GITHUB_PAT"}',
                         'https://github.com','https://github.com');
-                INSERT INTO item(id,workspace_id,kind,server_id,source_tool,native_id,acting_connection_id)
-                VALUES (978006,978001,'github.pull_request',978007,'GITHUB','42',978008);
+                INSERT INTO item(id,workspace_id,kind,server_id,source_tool,native_id)
+                VALUES (978006,978001,'github.pull_request',978007,'GITHUB','42');
                 INSERT INTO item_connection(workspace_id,connection_id,item_id,source_tool,server_id)
                 VALUES (978001,978008,978006,'GITHUB',978007)
                 """);

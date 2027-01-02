@@ -12,7 +12,7 @@ import type {
 /**
  * Clear the shared-model budget that a new workspace starts with
  *
- * A workspace created afterwards has no choice for that budget until an instance admin makes one. Existing workspaces keep their own budget.
+ * A workspace created afterwards has no choice for that budget until an organization admin makes one. Existing workspaces keep their own budget.
  */
 export const adminClearNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminClearNewWorkspaceLlmBudgetData, ThrowOnError>,

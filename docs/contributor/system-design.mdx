@@ -9,7 +9,7 @@ PostgreSQL holds the work, the reviews, the results and the feedback.
 
 The server receives provider events, syncs the work and decides what a review covers. The runtime runs the workflows and calls the models.
 The runtime has no credential for a provider or for PostgreSQL. It reaches the data of a workspace only through the server.
-The server delivers feedback, Hephaestus's Slack answers, email, and product feedback issues through one outbox.
+The server delivers feedback, Hephaestus's Slack answers and email through one outbox.
 
 [Runtime roles](/admin/runtime-roles) describes the roles of the server.
 
@@ -83,16 +83,16 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `context.entities.items.spi` and `context.commands.spi`, in `context.connections.integrations`, and in the types of Connections with the mark `spi`. The interfaces of `context.connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `context.entities.items.spi` and `context.commands.spi`, in `context.connections.integrations`, and in the types of `context.connections` with the mark `spi`. The interfaces of `context.connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: seven parts wired by their interfaces, with the ports /api, /webhooks and /internal/runtime.">
 
 | Part | Requires | From |
 | --- | --- | --- |
-| Web API, through the port `/api` | `ConversationService`, `ReviewService` | Conversation, review pipeline |
+| Web API, through the port `/api` | `ConversationAdmission`, `ReviewService` | Conversation, review pipeline |
 | Provider events, through the port `/webhooks` | `EventHandler` | Integration adapters |
-| Integration adapters | `ConversationService`, `ItemEventRecorded` (an event that sync publishes). Provider APIs, through a port. | Conversation, review pipeline |
-| Review pipeline | The provider SPI (`ItemSource`, `SummaryCommentWriter`, `InlineCommentWriter`), `AgentActions`, `RuntimeClient` | Integration adapters, action outbox, runtime connection |
+| Integration adapters | `ConversationAdmission`, `ItemEventRecorded` (an event that sync publishes). Provider APIs, through a port. | Conversation, review pipeline |
+| Review pipeline | The provider SPI (`ItemDescriptor`, `SummaryCommentWriter`, `InlineCommentWriter`), `AgentActions`, `RuntimeClient` | Integration adapters, action outbox, runtime connection |
 | Conversation | `AgentActions`, `RuntimeClient` | Action outbox, runtime connection |
 | Action outbox | `ActionAdapter` | Review pipeline (feedback copies), integration adapters (Slack posts) |
 | Runtime connection, through the port `/internal/runtime` | `SessionCallbacks`. The runtime API, through a port. | Conversation |
@@ -101,13 +101,13 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentoring.conversations.web` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.signin`, `mentoring.conversations.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `context.sync.webhook`, `context.sync.inbox` |
-| Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `actions`, `mentoring`, `reviews` and `workspaces` |
-| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `learning`, `reviews`, `mentoring.conversations.feedback` |
+| Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemDescriptor`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | `context.integrations`, `mentoring.integrations.slack` |
+| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemDescriptor`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `learning`, `reviews`, `mentoring.conversations.feedback` |
 | Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.sessions`, `mentoring.conversations.web`, `profile` |
-| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `ai.runtime`, `reviews.runs` |
-| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `context.commands.action`, `notifications.delivery.email` |
+| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `platform.runtime`, `ai.providers.runtime`, `reviews.runs` |
+| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`). | `context.commands.action`, `notifications.delivery.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
 
@@ -167,23 +167,27 @@ Additional login providers do not create additional GitLab sync instances.
 [Provider resource cleanup](./provider-resource-cleanup.mdx) owns removal dispatch and adoption fencing across these adapters.
 
 AI owns the connection to the runtime, the model catalog and the usage.
-Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.
+Learning owns the definitions. Reviews owns durable reviews, assignments, Checks and problems. Mentoring owns the feedback.
 
 Each module owns the provider adapters that implement its contracts.
 The adapters handle provider APIs, roster sync, capture and external writes.
 The platform supplies shared mechanisms and has no dependency on a product module.
 
-All ten modules are closed. The architecture tests check their declared dependencies and record each remaining use of a private type.
+All modules are closed. The architecture tests check their declared dependencies and record each remaining use of a private type.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) describes the original checks.
 [Workspace context](./workspace-context) owns tenant enforcement.
 
 ### Module borders
 
-The server has ten modules. [The ten modules](./modules/index.mdx) shows the target of each of them, and what main has of it today.
-[ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the reasons and the rules for the borders. It supersedes ADR 0188 and ADR 0192.
+The [context map](#context-map) lists the modules of the server, and [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) gives their order and the rules for the borders.
 
-`server/application/src/test/resources/architecture/target-modules.tsv` lists the ten modules from low to high, and gives each package its module.
-`ModulithVerificationTest` checks the ten packages. The map gives a few packages to another module than the one that holds them. They still have to move ([#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479)).
+The `# server` rows of `server/application/src/test/resources/architecture/target-modules.tsv` hold this order, and the parts of each module from low to high.
+`ModulithVerificationTest` checks the modules, and `ModuleBordersArchTest.shouldOnlyUseLowerServerParts` checks the parts.
+`server-parts.txt` lists the uses of a higher part and the folders that are no part yet. Remove a line when its use goes away.
+
+The first rows of `target-modules.tsv` still have the ten modules of an earlier design.
+From low to high, they are Accounts, Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring and Operations.
+These rows give each package one of the ten modules. The rest of this section is about them.
 `ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
 
 If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
@@ -235,21 +239,21 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, Mentoring.
-The `mentoring` module owns the conversation, the feedback, the profile of the person and the rules for contact.
-It owns the door to the Personal sessions on the workflow runtime (`mentoring.sessions`).
+The `mentoring` module owns the conversation, the feedback and the rules for contact. The module `profile` owns what a person keeps in their own words.
+`mentoring` owns the door to the Personal sessions on the workflow runtime (`mentoring.sessions`).
 
-Only Operations may depend on Mentoring.
+Only Evaluation and Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
-Operations asks the Mentor for the feedback of the research export and for the public count of delivered feedback, through `mentoring::contract` ([ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)).
-Connections connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of the Mentor handles the messages.
+Evaluation asks Mentoring for the feedback of the research export, through `mentoring::contract` ([ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md)).
+Context connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of Mentoring handles the messages.
 
 These tests apply the module rules:
 
 | Rule | Test |
 | --- | --- |
-| A module declares no dependency against the layers. | `ModulithVerificationTest` |
+| A module declares only dependencies that the module order allows. | `ModulithVerificationTest` |
 | The border lists cover classes and table access across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ModuleBordersArchTest` |
-| The Mentor's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
+| Mentoring's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module. A foreign key to a higher module needs a line for its target table. | `ForeignKeyDirectionDatabaseTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
@@ -401,7 +405,7 @@ Accounts and Operations are closed modules. Import their published interfaces on
 The sign-in lookup belongs to Accounts. The integration adapter resolves the provider and its host.
 
 Operations owns the report and its filing decision. The model adapter calls the report lifecycle through the draft contract.
-For a research export, Practices reads the bundled catalog. An instance override cannot change the shipped criteria.
+For a research export, Learning reads the bundled catalog. An instance override cannot change the shipped criteria.
 
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
@@ -418,28 +422,23 @@ The account service owns the `account` update and the token revocation. It write
 
 `startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
 
-For a report about Hephaestus, the AI module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
-The report service owns the draft and decides whether to file it.
-The Actions module uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
-
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
-| `platform` | Tenant isolation, access controls, persistence, telemetry and privacy contracts | Shared Kernel for all modules | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
+| `platform` | Tenant isolation, access controls, persistence, telemetry and privacy contracts | Shared Kernel for all modules | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `accounts` | Accounts, linked identities, sign-in, sessions and client access | Customer/Supplier. It supplies the current account to product modules. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `organizations` | Organizations, workspaces and membership | Customer/Supplier. It supplies workspace access rules to product modules. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `ai` | Model providers, model choice, usage and budgets | Customer/Supplier. It supplies the runtime client to Reviews and Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `context` | Connections, items, access, evidence and commands | Anticorruption Layer. Its adapters translate between each tool and the shared model of work. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `notifications` | Subscriptions and delivery | Customer/Supplier. It reads events and delivers notifications to subscribers. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `learning` | Competencies, learning material and the catalog | Customer/Supplier. It supplies definitions to Reviews and entries to Profile. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `reviews` | Workflows, checks, findings, disputes and runs | Customer/Supplier. It uses evidence from Context and supplies results to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `profile` | Personal goals, feedback preferences and reflections | Customer/Supplier. It supplies preferences to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `mentoring` | Conversations, sessions and plans | Customer/Supplier. It uses review results and the preferences of the person. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `evaluation` | Cases, trial runs, judgments and research disclosures | Customer/Supplier. Its research export reads data from Reviews, Mentoring, Learning and Context. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) |
-| `operations` | Installation, releases, health, recovery and product feedback | Customer/Supplier. It supplies release information to Evaluation. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `organizations` | Organizations, workspaces and membership | Customer/Supplier. It supplies workspace access rules to product modules. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `ai` | Model providers, model choice, usage and budgets | Customer/Supplier. It supplies the runtime client to Reviews and Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `context` | Connections, items, access, evidence and commands | Anticorruption Layer. Its adapters translate between each tool and the shared model of work. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `notifications` | Subscriptions and delivery | Customer/Supplier. It reads events and delivers notifications to subscribers. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `learning` | Competencies, learning material and the catalog | Customer/Supplier. It supplies definitions to Reviews and entries to Profile. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `reviews` | Workflows, checks, findings, disputes and runs | Customer/Supplier. It uses evidence from Context and supplies results to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `profile` | Personal goals, feedback preferences and reflections | Customer/Supplier. It supplies preferences to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `mentoring` | Conversations, sessions and plans | Customer/Supplier. It uses review results and the preferences of the person. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `evaluation` | Cases, trial runs, judgments and research disclosures | Customer/Supplier. Its research export reads data from Reviews, Mentoring, Learning and Context. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `operations` | Installation, releases, health and recovery | Customer/Supplier. It supplies release information to Evaluation. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 
-Each provider adapter is the folder `integrations/<tool>` of the module that uses it. Work, Actions and Connections each have one for GitHub and one for GitLab.
-Connections manages the Figma app, grants and webhooks. Work reads Figma files and accepts FigJam submissions.
-Connections has the Slack connection, and the Mentor has the Slack conversation. Outline is mainly in Work.
+Each provider adapter is the folder `context.integrations.<tool>`: GitHub, GitLab, Slack, Outline and Figma each have one.
+Mentoring has a Slack folder of its own, `mentoring.integrations.slack`, for the conversation and the messages of channels.
 
 [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) requires one adapter for each provider behind neutral contracts.
 
@@ -492,7 +491,7 @@ It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
 
 For GitLab, the service keeps the current configuration without the old token metadata and group webhook ID.
-The stopped projects are not part of the configuration. The module Workspaces stores them for each server.
+The stopped projects are not part of the configuration. Context stores them for each server.
 
 The service stores the encrypted credential and requests activation in the same transaction.
 `ConnectionLifecycle` owns the transition, audit record and events.
@@ -520,7 +519,7 @@ Admission checks every result before feedback and delivery, and missing required
 [Practice review runtime](./practice-review-runtime.mdx) gives the boundary between the server and the runtime.
 
 No feedback waits for an approval.
-Actions checks the feedback mode and silent mode again before it posts.
+Context checks the feedback mode and silent mode again before it posts.
 Workspace review history gives no access to a member's Practice profile or conversation ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md)).
 
 The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, feedback and delivery.
@@ -626,8 +625,6 @@ A structural view has a legend, or the text before it explains the lines. [Docum
 | Where does each part run on a cluster, and who deploys and runs it? | Deployment | [Helm chart reference](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) |
 | Which part of the server owns which work? | Components of the server | [Components of the server](#components-of-the-server) |
 | Which part of Connections has which responsibility? | Components of Connections | [Connections](./connections.mdx#the-five-parts) |
-| Which modules does the server get, and which uses which? | Components of the server, the target | [The ten modules](./modules/index.mdx) |
-| Which parts does one module get, and which interfaces? | Components of one module, the target | The page of the module in [The ten modules](./modules/index.mdx) |
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |

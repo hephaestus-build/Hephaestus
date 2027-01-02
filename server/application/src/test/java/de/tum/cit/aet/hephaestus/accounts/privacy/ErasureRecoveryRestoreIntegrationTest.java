@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.ConnectedRepositoryFixtures.connectedRepository;
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -585,7 +586,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @EnumSource(names = {"WORKSPACE_PURGED", "WORKSPACE_DELETION_REQUESTED"})
     void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack(PrivacyJournalKind kind) throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         assertThat(status()).isEqualTo("PURGED");
 
         backup.restore();
@@ -618,7 +619,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEraseAgainTheNamespaceThatAnAdminErasedAfterTheBackup() throws Exception {
         String login = personalLogin();
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         var backup = Backup.of(jdbc, workspace.getId());
         eraseNamespace("[" + connection.getId() + "]");
         assertThat(namespaceNames()).noneMatch(name -> name.contains(login));
@@ -643,7 +644,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldEraseAgainTheNamespaceOfAWorkspaceThatWasPurgedAfterTheBackup() throws Exception {
         String login = personalLogin();
         var backup = Backup.of(jdbc, workspace.getId());
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         eraseNamespace("[]");
         String manifest = recordedAfter(backup);
 
@@ -2244,9 +2245,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""";
 
     private static final SyncedStores COMMITS = new SyncedStores(
-            List.of("commit_contributor", "commit_file_change", "commit_identity_change"), Map.of("git_commit", """
-                    {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
-                     "message_body":null,"authored_text_erased":true}"""));
+            List.of("git.commit_file", "git.actor_account"), Map.of("git.commit", """
+                    {"message":"","message_body":null,"text_erased":true}""", "git.actor", """
+                    {"name":null,"email":null,"erased":true}"""));
 
     private static final SyncedStores GITHUB_STORES = new SyncedStores(
             List.of(

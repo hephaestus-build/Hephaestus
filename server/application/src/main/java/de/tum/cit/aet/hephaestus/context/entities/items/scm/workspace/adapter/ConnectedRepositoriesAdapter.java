@@ -32,11 +32,6 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     private final WorkspaceSyncStates states;
 
     @Override
-    public boolean isExcluded(String nameWithOwner, @Nullable Long nativeId) {
-        return scopeFilter.refusesNew(nameWithOwner, nativeId);
-    }
-
-    @Override
     public Set<Long> followedIds(long workspaceId, long connectionId) {
         return monitors.ofSource(workspaceId, connectionId).stream()
                 .map(RepositoryMonitor::nativeId)

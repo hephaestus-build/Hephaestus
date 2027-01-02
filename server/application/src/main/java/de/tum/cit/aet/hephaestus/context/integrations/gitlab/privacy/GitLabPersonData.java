@@ -222,8 +222,7 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                 "proof_connection_id",
                                 "proof_access_generation",
                                 "connection_id",
-                                "server_id",
-                                "chosen_to_act")),
+                                "server_id")),
                 // A tombstone contains only the parent, item kind and provider number.
                 IntegrationTable.child(
                                 "gitlab.deleted_item", IntegrationTable.internal("project_id", "kind", "native_id"))

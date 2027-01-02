@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.context.connections.RepositoryConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositories.Reach;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.MemberLocks;
@@ -26,19 +27,18 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SharedRepositories {
-    /**
-     * @param actingConnectionId the connection that Hephaestus uses for reviews and for what it writes
-     * @param chosen whether an admin chose that connection; otherwise it is the one that was connected first
-     * @param connectionIds the active connections that reach the repository, oldest first
-     */
+    /** A choice survives a pause or disconnect and can precede the first import. */
     public record SharedRepository(
             long repositoryId,
             String nameWithOwner,
-            long actingConnectionId,
-            boolean chosen,
+            long serverId,
+            long nativeId,
+            @Nullable Long actingConnectionId,
+            @Nullable Long chosenConnectionId,
             List<Long> connectionIds) {}
 
     private final RepositoryMonitors monitors;
+    private final RepositoryConnections settings;
     private final WorkspaceQueries workspaces;
     private final MemberLocks admins;
     private final AuditLog audit;
@@ -70,9 +70,9 @@ public class SharedRepositories {
         if (connectionId != null && !before.connectionIds().contains(connectionId))
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This connection does not reach the repository now. Choose another one.");
-        Long chosen = before.chosen() ? before.actingConnectionId() : null;
+        Long chosen = before.chosenConnectionId();
         if (Objects.equals(chosen, connectionId)) return before;
-        monitors.chooseToAct(workspaceId, repositoryId, connectionId);
+        settings.choose(workspaceId, before.serverId(), before.nativeId(), connectionId);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.REPOSITORY_CONNECTION,
                 repositoryId,
@@ -90,12 +90,14 @@ public class SharedRepositories {
     }
 
     private static SharedRepository shared(List<Reach> rows) {
-        var acting = rows.getFirst();
+        var repository = rows.getFirst();
         return new SharedRepository(
-                acting.repositoryId(),
-                acting.path(),
-                acting.connectionId(),
-                acting.chosen(),
+                repository.repositoryId(),
+                repository.path(),
+                repository.serverId(),
+                repository.nativeId(),
+                repository.actingConnectionId(),
+                repository.chosenConnectionId(),
                 rows.stream().map(Reach::connectionId).sorted().toList());
     }
 }

@@ -224,7 +224,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/connections/{connectionId}/sync/jobs", "An integration connection; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/sync/resources", "An integration connection; no review content."),
-            Map.entry(W + "/connections/{connectionId}/token", "An integration connection; no review content."),
+            Map.entry(W + "/connections/{connectionId}/actions", "The allowed kinds of action; no review content."),
+            Map.entry(W + "/connections/{connectionId}/check", "An integration connection; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/unconfirmed-actions",
+                    "The ids, kinds and times of actions; no review content."),
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
@@ -312,10 +316,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/identity-providers", "IdentityProviderViewDTO: sign-in providers by name, type and base URL."),
             Map.entry("/mcp/oauth/authorize", "A redirect with no body."),
             Map.entry("/operator", "OperatorStatementDTO: the operator's statement and support links."),
-            Map.entry(
-                    "/product-feedback/mine",
-                    "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
-            Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
             Map.entry("/public/usage", "PublicUsageDTO: instance-wide counts."),
             Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
             Map.entry("/user/ai-choice", "AccountAiChoiceDTO: one choice and its time."),

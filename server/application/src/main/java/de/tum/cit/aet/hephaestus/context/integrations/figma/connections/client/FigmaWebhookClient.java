@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Reason;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

@@ -48,6 +48,7 @@ function dayReport(
 		instancePaused: false,
 		ownProviderBudgetVerdict: "WITHIN",
 		ownProviderPaused: false,
+		organizationLimitReached: false,
 		ownProviderInUse: ownProviderTotalCostUsd > 0,
 	};
 }

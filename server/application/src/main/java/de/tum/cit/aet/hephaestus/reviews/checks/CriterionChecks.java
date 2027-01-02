@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Admitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Decision;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -45,8 +47,10 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 @NamedInterface(name = "admission", propagate = false)
+@OwnerScope.StoredOwnerOperation
 public class CriterionChecks {
     private final JdbcClient jdbc;
+    private final OwnerScope owners;
     private final JsonMapper json;
 
     /**
@@ -508,7 +512,7 @@ public class CriterionChecks {
                     item_id,version,connection_id,part_type,part_key,side,start_line,end_line,quote,quote_before,quote_after,
                     source_digest,search_text,search_relation,searched_count)
                 SELECT r.id,:workspace,r."checkId",r."findingVersionId",r."disputeId",r.ordinal,p.kind,p.subject,
-                    p."itemId",p.version,i.acting_connection_id,p."partType",p."partKey",p.side,p."startLine",p."endLine",
+                    p."itemId",p.version,public.acting_connection(:workspace, p."itemId"),p."partType",p."partKey",p.side,p."startLine",p."endLine",
                     p.quote,p."quoteBefore",p."quoteAfter",p."sourceDigest",p."searchText",p."searchRelation",
                     p."searchedCount"
                 FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,"checkId" uuid,"findingVersionId" uuid,
@@ -516,7 +520,6 @@ public class CriterionChecks {
                 CROSS JOIN LATERAL jsonb_to_record(r.proof) AS p(kind text,subject boolean,"itemId" bigint,version text,
                     "partType" text,"partKey" text,side text,"startLine" int,"endLine" int,quote text,"quoteBefore" text,
                     "quoteAfter" text,"sourceDigest" text,"searchText" text,"searchRelation" text,"searchedCount" int)
-                LEFT JOIN public.item i ON i.id=p."itemId" AND i.workspace_id=:workspace
                 """).param("workspace", workspace).param("rows", rows).update();
         jdbc.sql("""
                 INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
@@ -1056,10 +1059,17 @@ public class CriterionChecks {
     /**
      * Erases what the Reviews of these items found. A Check of other work that quotes one of them stays, without the
      * words: it is about that work. A Check that compares other work with a requirement of an erased item goes too.
+     * The caller can hold work of several workspaces, so each call binds its own.
      *
      * @return how many rows it erased or emptied, without those that go with them
      */
     public int erase(long workspace, List<Long> items) {
+        var erased = new AtomicInteger();
+        owners.inWorkspaceJob(workspace, () -> erased.set(eraseRows(workspace, items)));
+        return erased.get();
+    }
+
+    private int eraseRows(long workspace, List<Long> items) {
         int erased = 0;
         for (var sql : List.of(
                 "DELETE FROM reviews.finding WHERE workspace_id=:workspace AND item_id IN (:items)",
@@ -1078,8 +1088,10 @@ public class CriterionChecks {
 
     /** Before the Reviews of the workspace, which take their Checks with them. A Finding belongs to its item alone. */
     public void deleteFindings(long workspace) {
-        jdbc.sql("DELETE FROM reviews.finding WHERE workspace_id=:workspace")
-                .param("workspace", workspace)
-                .update();
+        owners.inWorkspaceJob(
+                workspace,
+                () -> jdbc.sql("DELETE FROM reviews.finding WHERE workspace_id=:workspace")
+                        .param("workspace", workspace)
+                        .update());
     }
 }

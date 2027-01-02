@@ -10,8 +10,6 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 import { useTheme } from "@/runtime/theme/ThemeContext";
 
 interface UseCommandsOptions {
-	/** Opens the feedback composer, which the shell owns. */
-	onSendFeedback: () => void;
 	/** Opens the keyboard shortcuts sheet. */
 	onShowKeyboardShortcuts: () => void;
 }
@@ -20,7 +18,7 @@ interface UseCommandsOptions {
  * The commands of the signed-in person, and what runs one. It reads the same roles and the same
  * workspace as the sidebar, so the palette and the shortcuts never offer a page that the sidebar hides.
  */
-export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseCommandsOptions) {
+export function useCommands({ onShowKeyboardShortcuts }: UseCommandsOptions) {
 	const navigate = useNavigate();
 	const { isAppAdmin, hasRole } = useAuth();
 	const access = useWorkspaceAccess();
@@ -48,10 +46,6 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 		switch (action.type) {
 			case "toggle-sidebar": {
 				toggleSidebar();
-				break;
-			}
-			case "send-product-feedback": {
-				onSendFeedback();
 				break;
 			}
 			case "show-keyboard-shortcuts": {

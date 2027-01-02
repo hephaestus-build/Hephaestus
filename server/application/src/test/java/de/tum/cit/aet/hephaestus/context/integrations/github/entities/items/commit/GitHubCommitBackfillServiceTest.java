@@ -16,26 +16,27 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredential;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
@@ -272,14 +273,14 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldPropagateAnUnreadableHistoryWalk() {
             stubWalkableRepository();
-            doThrow(new GitRepositoryManager.GitOperationException("History walk failed", new RuntimeException()))
+            doThrow(new GitOperationException("History walk failed", new RuntimeException()))
                     .when(gitRepositoryManager)
                     .forEachMissingCommit(eq(KEY), any(), any());
             Repository repo = createMockRepository(1L, "owner/repo", "main");
             SyncTarget target = syncTarget();
 
             assertThatThrownBy(() -> service.backfillCommits(target, repo, 100L))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                    .isInstanceOf(GitOperationException.class)
                     .hasMessage("History walk failed");
         }
     }
@@ -342,8 +343,6 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         assertThat(origin.getValue().grant()).isEqualTo(grant);
         assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.GRAPHQL_SYNC);
         assertThat(origin.getValue().provider()).isEqualTo(IdentityProviderType.GITHUB);
-        assertThat(origin.getValue().commitUrl().apply("commit1"))
-                .isEqualTo("https://github.com/owner/repo/commit/commit1");
         assertThat(origin.getValue().userIdByEmail().apply("author@test.com")).isEqualTo(10L);
         assertThat(origin.getValue().userIdByEmail().apply("nobody@test.com")).isNull();
     }
@@ -395,7 +394,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldPropagateGitOperationException() {
             stubWalkableRepository();
-            doThrow(new GitRepositoryManager.GitOperationException("Clone failed", new RuntimeException()))
+            doThrow(new GitOperationException("Clone failed", new RuntimeException()))
                     .when(gitRepositoryManager)
                     .ensureRepository(any(RepositoryKey.class), anyString(), any());
 
@@ -403,7 +402,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
             SyncTarget target = syncTarget();
 
             assertThatThrownBy(() -> service.backfillCommits(target, repo, 100L))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
         }
 
         @Test

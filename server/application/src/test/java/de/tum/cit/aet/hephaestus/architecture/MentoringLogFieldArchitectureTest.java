@@ -187,7 +187,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.security.access.AccessDeniedException",
             // The link to the conversation in the app. It names a workspace and a message, and logs nothing.
             "de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress",
-            "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
+            "de.tum.cit.aet.hephaestus.platform.web.StorableText",
             "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.context.commands.action.ActionKind",
             "de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest",

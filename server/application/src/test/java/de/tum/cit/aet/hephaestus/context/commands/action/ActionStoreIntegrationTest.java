@@ -660,13 +660,12 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    /** A product-feedback issue, which reads back, claimed now with the given expiry. */
     private ActionStore.Claim startedBy(Instant expiresAt) {
         String key = "expiry:" + UUID.randomUUID();
         return store.start(
                         ActionRequest.keyedByIdempotency(
-                                IssueActions.KIND,
-                                null,
+                                SlackMessageAdapter.NOTICE,
+                                workspace(),
                                 key,
                                 key,
                                 JsonNodeFactory.instance.objectNode().put("n", 1),
@@ -729,7 +728,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartNoWriteOfARemovalAfterItsLastTime() {
         var removal = store.start(
-                        removingIssue("lost:" + UUID.randomUUID(), Instant.now().plusSeconds(3600)), LEASE)
+                        removingNotice(
+                                "lost:" + UUID.randomUUID(), Instant.now().plusSeconds(3600)),
+                        LEASE)
                 .orElseThrow();
         UUID id = removal.id();
         assertThat(store.beginWrite(removal, MARGIN, () -> true, () -> true)).isTrue();
@@ -963,7 +964,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheFenceAndTakeTheActionAgainToReadBack() {
-        UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 3));
+        UUID id = actions.enqueue(sendNotice("key:" + UUID.randomUUID(), 3));
         var first = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
 
@@ -981,7 +982,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** A refusal proves only that the attempt that got it wrote nothing. */
     @Test
     void shouldKeepTheMarkOfAnEarlierAttemptWhenTheProviderRefusesALaterOne() {
-        UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 3));
+        UUID id = actions.enqueue(sendNotice("key:" + UUID.randomUUID(), 3));
         var first = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
         store.settle(first, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
@@ -1001,7 +1002,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** Also at the last attempt, and as often as the workspace stays inactive. */
     @Test
     void shouldKeepTheFenceAndTheAttemptOfAWriteThatNobodyCanReadBackNow() {
-        UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 1));
+        UUID id = actions.enqueue(sendNotice("key:" + UUID.randomUUID(), 1));
         var first = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
 
@@ -1021,8 +1022,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHandEveryEndToTheAdapterInTheTransactionThatEndsIt() {
-        UUID done = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 3));
-        UUID lost = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 1));
+        UUID done = actions.enqueue(sendNotice("key:" + UUID.randomUUID(), 3));
+        UUID lost = actions.enqueue(sendNotice("key:" + UUID.randomUUID(), 1));
         var claims = claimOwn(List.of(done, lost));
         var ended = new ArrayList<ActionEnded>();
         for (var claim : claims) {
@@ -1053,8 +1054,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Every pair of states, so the trigger and {@link ActionState} cannot drift apart. A plain write never enters
-     * EXECUTING because only a claim takes the next epoch. A restore check can end an admitted action as uncertain.
-     * This table uses an action with no pending check.
+     * EXECUTING because only a claim takes the next epoch. A restore check can end an admitted action as uncertain,
+     * and a look at the provider can end an uncertain one. This table uses an action with neither.
      */
     @Test
     void shouldRefuseInDatabaseEveryTransitionThatTheStateTableRefuses() {
@@ -1071,13 +1072,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 }
                 assertThat(accepted)
                         .as("%s -> %s", from, to)
-                        .isEqualTo(from.canTransitionTo(to) && to != ActionState.EXECUTING && !restoreOnly(from, to));
+                        .isEqualTo(from.canTransitionTo(to) && to != ActionState.EXECUTING && !needsACheck(from, to));
             }
         }
     }
 
-    private static boolean restoreOnly(ActionState from, ActionState to) {
-        return from == ActionState.ADMITTED && (to == ActionState.DONE || to == ActionState.UNCERTAIN);
+    private static boolean needsACheck(ActionState from, ActionState to) {
+        return from == ActionState.UNCERTAIN
+                || (from == ActionState.ADMITTED && (to == ActionState.DONE || to == ActionState.UNCERTAIN));
     }
 
     /** A repeated message is the row of the first one with a higher revision, so nothing about the first one is lost. */
@@ -1737,10 +1739,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
     }
 
-    private static ActionRequest removingIssue(String key, Instant expires) {
+    private ActionRequest removingNotice(String key, Instant expires) {
         return new ActionRequest(
-                IssueActions.KIND,
-                null,
+                SlackMessageAdapter.REMOVE,
+                workspace(),
                 key,
                 key,
                 "v0:" + key,
@@ -1754,10 +1756,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 null);
     }
 
-    private static ActionRequest fileIssue(String key, int maxAttempts) {
+    private ActionRequest sendNotice(String key, int maxAttempts) {
         return ActionRequest.keyedByIdempotency(
-                IssueActions.KIND,
-                null,
+                SlackMessageAdapter.NOTICE,
+                workspace(),
                 key,
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", 1),

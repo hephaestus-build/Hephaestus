@@ -50,7 +50,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ActionState.class,
                         Set.of(ActionState.ADMITTED),
-                        Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED)),
+                        Set.of(ActionState.DONE, ActionState.FAILED, ActionState.CANCELLED)),
                 new Contract<>(
                         Account.Status.class,
                         Set.of(Account.Status.UNCLAIMED, Account.Status.ACTIVE),

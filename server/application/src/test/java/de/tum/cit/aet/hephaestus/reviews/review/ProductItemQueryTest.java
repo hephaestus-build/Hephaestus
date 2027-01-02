@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -88,6 +89,23 @@ class ProductItemQueryTest extends BaseUnitTest {
         assertThat(query.atUrl(4, url, "8")).isEmpty();
         when(first.match(link)).thenReturn(mergeRequest("45"));
         assertThat(query.atUrl(4, url)).contains(new ItemRef(4, 45, target.kind(), 8L));
+        when(source.pin(new ItemRef(4, 45, target.kind(), 8L), null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Not read any more"));
+        assertThat(query.atUrl(4, url))
+                .as("the other connection still reads the item")
+                .contains(target);
+        assertThat(query.atUrl(4, url, "8")).isEmpty();
+        doThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Away"))
+                .when(source)
+                .pin(new ItemRef(4, 45, target.kind(), 8L), null);
+        assertThat(query.atUrl(4, url))
+                .as("the other connection answers while the first tool is away")
+                .contains(target);
+        assertThatThrownBy(() -> query.atUrl(4, url, "8"))
+                .as("a tool that is away does not make the work unknown")
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        away -> assertThat(away.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
         when(first.match(link)).thenReturn(mergeRequest("46"));
         assertThat(query.atUrl(4, url)).isEmpty();
         assertThat(query.atUrl(4, url, "9")).contains(target);

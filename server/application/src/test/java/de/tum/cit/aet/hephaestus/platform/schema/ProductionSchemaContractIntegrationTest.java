@@ -19,12 +19,12 @@ import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfigura
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionManagerConfiguration;
+import de.tum.cit.aet.hephaestus.platform.privacy.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;

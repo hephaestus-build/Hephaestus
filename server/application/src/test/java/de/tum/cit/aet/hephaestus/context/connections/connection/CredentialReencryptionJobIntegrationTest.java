@@ -14,16 +14,22 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -36,7 +42,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private TransactionTemplate transactionTemplate;
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     @FixtureSql.Rows
@@ -46,6 +52,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
+    @UnboundEntryPoint
     @Test
     void shouldCommitHealthyRowsAndExcludeCorruptRowsFromLaterBatches() {
         ProviderUser owner = persistUser("rotation-owner-" + System.nanoTime());
@@ -53,33 +60,30 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
                 "rotation-ws-" + System.nanoTime(), "Rotation Test", "rotation-org", AccountType.ORG, owner);
         CredentialBundleConverter oldConverter = new CredentialBundleConverter(OLD_KEY);
 
-        Connection corrupt = connectionRepository.save(connection(workspace, 101L));
+        Connection corrupt = save(connection(workspace, 101L));
         corrupt.setCredentials(TOKEN, oldConverter);
         byte[] corrupted =
                 Objects.requireNonNull(corrupt.getCredentialsEncrypted()).clone();
         corrupted[corrupted.length - 1] ^= 1;
         ReflectionTestUtils.setField(corrupt, "credentialsEncrypted", corrupted);
-        corrupt = connectionRepository.save(corrupt);
-        Connection healthy = connectionRepository.save(connection(workspace, 102L));
+        corrupt = save(corrupt);
+        Connection healthy = save(connection(workspace, 102L));
         healthy.setCredentials(TOKEN, oldConverter);
-        healthy = connectionRepository.saveAndFlush(healthy);
+        healthy = save(healthy);
 
-        transactionTemplate.executeWithoutResult(__ -> job().rotateBatch());
+        job().rotateBatch();
 
-        Connection persistedCorrupt =
-                connectionRepository.findById(corrupt.getId()).orElseThrow();
-        Connection persistedHealthy =
-                connectionRepository.findById(healthy.getId()).orElseThrow();
+        Connection persistedCorrupt = stored(corrupt);
+        Connection persistedHealthy = stored(healthy);
         assertThat(persistedCorrupt.getCredentialsEncrypted()).isEqualTo(corrupted);
         assertThat(persistedCorrupt.getCredentialsKeyVersion()).isEqualTo(1);
         assertThat(persistedCorrupt.getCredentialsReencryptionFailedAt()).isEqualTo(QUARANTINED_AT);
         assertThat(persistedHealthy.getCredentialsKeyVersion()).isEqualTo(2);
 
-        Connection pending = connectionRepository.save(connection(workspace, 103L));
+        Connection pending = save(connection(workspace, 103L));
         pending.setCredentials(TOKEN, oldConverter);
-        pending = connectionRepository.saveAndFlush(pending);
-        var remaining = Objects.requireNonNull(
-                transactionTemplate.execute(__ -> connectionRepository.lockCredentialRotationBatch(2, 25)));
+        pending = save(pending);
+        var remaining = fixtureSql.read(rows -> connectionRepository.lockCredentialRotationBatch(2, 25));
         assertThat(remaining)
                 .extracting(CredentialToRotate::getId)
                 .contains(pending.getId())
@@ -87,6 +91,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     /** Its credential must move to the new key too: after the replacement, nobody has the old key. */
+    @UnboundEntryPoint
     @Test
     void shouldReEncryptTheCredentialOfAConnectionWhoseSettingsCannotBeRead() {
         Workspace workspace = createWorkspace(
@@ -98,9 +103,12 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
         var oldConverter = new CredentialBundleConverter(OLD_KEY);
         Connection healthy = connection(workspace, 104L);
         healthy.setCredentials(TOKEN, oldConverter);
-        healthy = connectionRepository.saveAndFlush(healthy);
-        long unreadable =
-                ConnectionFixtures.storeUnreadable(jdbc, connectionRepository, workspace.getId(), QUARANTINED_AT);
+        healthy = save(healthy);
+        long unreadable = fixtureSql
+                .first()
+                .bind()
+                .call(() -> ConnectionFixtures.storeUnreadable(
+                        jdbc, connectionRepository, workspace.getId(), QUARANTINED_AT));
         try {
             var context = EncryptionContext.forConnectionCredentials(workspace.getId(), "RETIRED", "unreadable");
             fixtureRows.update(
@@ -110,7 +118,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
                     workspace.getId(),
                     unreadable);
 
-            transactionTemplate.executeWithoutResult(__ -> job().rotateBatch());
+            job().rotateBatch();
 
             byte[] rotated = fixtureRows.queryForObject(
                     "SELECT credentials_encrypted FROM connection"
@@ -121,27 +129,36 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
             assertThat(new CredentialBundleConverter(NEW_KEY, 2, null, null)
                             .decrypt(Objects.requireNonNull(rotated), context, 2))
                     .isEqualTo(TOKEN);
-            assertThat(connectionRepository
-                            .findById(healthy.getId())
-                            .orElseThrow()
-                            .getCredentialsKeyVersion())
-                    .isEqualTo(2);
+            assertThat(stored(healthy).getCredentialsKeyVersion()).isEqualTo(2);
             // Otherwise the next run takes the same rows again and never reaches the others.
-            var next = Objects.requireNonNull(
-                    transactionTemplate.execute(__ -> connectionRepository.lockCredentialRotationBatch(2, 25)));
+            var next = fixtureSql.read(rows -> connectionRepository.lockCredentialRotationBatch(2, 25));
             assertThat(next).extracting(CredentialToRotate::getId).doesNotContain(healthy.getId(), unreadable);
         } finally {
             ConnectionFixtures.deleteUnreadable(jdbc, workspace.getId());
         }
     }
 
+    private Connection save(Connection connection) {
+        return fixtureSql.read(rows -> connectionRepository.saveAndFlush(connection));
+    }
+
+    private Connection stored(Connection connection) {
+        return fixtureSql.read(
+                rows -> connectionRepository.findById(connection.getId()).orElseThrow());
+    }
+
+    /** The job as Spring runs it: in each organization, and there in a transaction. */
     private CredentialReencryptionJob job() {
-        return new CredentialReencryptionJob(
+        var transactional = new ProxyFactory(new CredentialReencryptionJob(
                 connectionRepository,
                 new CredentialBundleConverter(NEW_KEY, 2, OLD_KEY, 1),
                 new SecurityProperties(null, NEW_KEY, 2, OLD_KEY, 1, true, 25, null, false),
                 Clock.fixed(QUARANTINED_AT, ZoneOffset.UTC),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry()));
+        transactional.setProxyTargetClass(true);
+        transactional.addAdvice(new TransactionInterceptor(
+                (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
+        return TwoOrganizations.visitedBy((CredentialReencryptionJob) transactional.getProxy(), fixtureSql.first());
     }
 
     private static Connection connection(Workspace workspace, long installationId) {

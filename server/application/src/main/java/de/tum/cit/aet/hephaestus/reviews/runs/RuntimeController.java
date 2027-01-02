@@ -7,7 +7,6 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -56,7 +55,6 @@ class RuntimeController {
 
     private final ReviewOperations operations;
     private final SessionOperations sessions;
-    private final TextOperations texts;
     private final RuntimeOrganizations organizations;
 
     @PostMapping(value = "/internal/runtime/{op}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -74,21 +72,6 @@ class RuntimeController {
             String generation = header(request, "Generation");
             String principal = header(request, "Principal");
             String audience = header(request, "Audience");
-            if (workspace.equals(RuntimeClient.INSTANCE)) {
-                require(
-                        owner.startsWith("run:")
-                                && principal.equals("system")
-                                && audience.equals("OPERATIONAL")
-                                && generation.equals("1"),
-                        "denied");
-                String run = owner.substring(4);
-                sameRun(op, envelope.path("body"), run);
-                return organizations
-                        .report(run)
-                        .bind()
-                        .call(() ->
-                                object().put("ok", true).set("value", texts.invoke(run, op, envelope.path("body"))));
-            }
             long ws = Long.parseLong(workspace);
             long epoch = Long.parseLong(generation);
             require(

@@ -25,16 +25,15 @@ import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
 import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
 import { Route as AuthenticatedPairRouteImport } from './routes/_authenticated/pair'
-import { Route as AuthenticatedProductFeedbackRouteImport } from './routes/_authenticated/product-feedback'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedVerifyPasskeyRouteImport } from './routes/_authenticated/verify-passkey'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthErrorRouteImport } from './routes/auth/error'
 import { Route as JoinWorkspaceSlugRouteImport } from './routes/join.$workspaceSlug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
+import { Route as AuthenticatedAdminAiBudgetRouteImport } from './routes/_authenticated/admin.ai-budget'
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authenticated/admin.catalog'
-import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
 import { Route as AuthenticatedAdminIntegrationAppsRouteImport } from './routes/_authenticated/admin.integration-apps'
 import { Route as AuthenticatedAdminLoginProvidersRouteImport } from './routes/_authenticated/admin.login-providers'
 import { Route as AuthenticatedAdminModelsRouteImport } from './routes/_authenticated/admin.models'
@@ -182,12 +181,6 @@ const AuthenticatedPairRoute = AuthenticatedPairRouteImport.update({
   path: '/pair',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedProductFeedbackRoute =
-  AuthenticatedProductFeedbackRouteImport.update({
-    id: '/product-feedback',
-    path: '/product-feedback',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -219,6 +212,12 @@ const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedAdminRoute,
 } as any)
+const AuthenticatedAdminAiBudgetRoute =
+  AuthenticatedAdminAiBudgetRouteImport.update({
+    id: '/ai-budget',
+    path: '/ai-budget',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
 const AuthenticatedAdminAuditRoute = AuthenticatedAdminAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
@@ -228,12 +227,6 @@ const AuthenticatedAdminCatalogRoute =
   AuthenticatedAdminCatalogRouteImport.update({
     id: '/catalog',
     path: '/catalog',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
-const AuthenticatedAdminFeedbackRoute =
-  AuthenticatedAdminFeedbackRouteImport.update({
-    id: '/feedback',
-    path: '/feedback',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminIntegrationAppsRoute =
@@ -646,16 +639,15 @@ export interface FileRoutesByFullPath {
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
-  '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
+  '/admin/ai-budget': typeof AuthenticatedAdminAiBudgetRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
-  '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
@@ -738,13 +730,12 @@ export interface FileRoutesByTo {
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
-  '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
+  '/admin/ai-budget': typeof AuthenticatedAdminAiBudgetRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
-  '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
@@ -826,16 +817,15 @@ export interface FileRoutesById {
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
   '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/pair': typeof AuthenticatedPairRoute
-  '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/_authenticated/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/_authenticated/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
+  '/_authenticated/admin/ai-budget': typeof AuthenticatedAdminAiBudgetRoute
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
-  '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/_authenticated/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/_authenticated/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/_authenticated/admin/models': typeof AuthenticatedAdminModelsRoute
@@ -921,16 +911,15 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/our-work'
     | '/pair'
-    | '/product-feedback'
     | '/settings'
     | '/verify-passkey'
     | '/auth/callback'
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/w/$workspaceSlug'
+    | '/admin/ai-budget'
     | '/admin/audit'
     | '/admin/catalog'
-    | '/admin/feedback'
     | '/admin/integration-apps'
     | '/admin/login-providers'
     | '/admin/models'
@@ -1013,13 +1002,12 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/our-work'
     | '/pair'
-    | '/product-feedback'
     | '/verify-passkey'
     | '/auth/callback'
     | '/auth/error'
     | '/join/$workspaceSlug'
+    | '/admin/ai-budget'
     | '/admin/audit'
-    | '/admin/feedback'
     | '/admin/integration-apps'
     | '/admin/login-providers'
     | '/admin/models'
@@ -1100,16 +1088,15 @@ export interface FileRouteTypes {
     | '/_authenticated/integrations'
     | '/_authenticated/our-work'
     | '/_authenticated/pair'
-    | '/_authenticated/product-feedback'
     | '/_authenticated/settings'
     | '/_authenticated/verify-passkey'
     | '/auth/callback'
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/_authenticated/w/$workspaceSlug'
+    | '/_authenticated/admin/ai-budget'
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/catalog'
-    | '/_authenticated/admin/feedback'
     | '/_authenticated/admin/integration-apps'
     | '/_authenticated/admin/login-providers'
     | '/_authenticated/admin/models'
@@ -1312,13 +1299,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPairRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/product-feedback': {
-      id: '/_authenticated/product-feedback'
-      path: '/product-feedback'
-      fullPath: '/product-feedback'
-      preLoaderRoute: typeof AuthenticatedProductFeedbackRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/settings': {
       id: '/_authenticated/settings'
       path: '/settings'
@@ -1361,6 +1341,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminIndexRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/admin/ai-budget': {
+      id: '/_authenticated/admin/ai-budget'
+      path: '/ai-budget'
+      fullPath: '/admin/ai-budget'
+      preLoaderRoute: typeof AuthenticatedAdminAiBudgetRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
     '/_authenticated/admin/audit': {
       id: '/_authenticated/admin/audit'
       path: '/audit'
@@ -1373,13 +1360,6 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/admin/catalog'
       preLoaderRoute: typeof AuthenticatedAdminCatalogRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
-    '/_authenticated/admin/feedback': {
-      id: '/_authenticated/admin/feedback'
-      path: '/feedback'
-      fullPath: '/admin/feedback'
-      preLoaderRoute: typeof AuthenticatedAdminFeedbackRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/integration-apps': {
@@ -1862,9 +1842,9 @@ const AuthenticatedAdminCatalogRouteWithChildren =
   )
 
 interface AuthenticatedAdminRouteChildren {
+  AuthenticatedAdminAiBudgetRoute: typeof AuthenticatedAdminAiBudgetRoute
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminCatalogRoute: typeof AuthenticatedAdminCatalogRouteWithChildren
-  AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
   AuthenticatedAdminIntegrationAppsRoute: typeof AuthenticatedAdminIntegrationAppsRoute
   AuthenticatedAdminLoginProvidersRoute: typeof AuthenticatedAdminLoginProvidersRoute
   AuthenticatedAdminModelsRoute: typeof AuthenticatedAdminModelsRoute
@@ -1880,9 +1860,9 @@ interface AuthenticatedAdminRouteChildren {
 }
 
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
+  AuthenticatedAdminAiBudgetRoute: AuthenticatedAdminAiBudgetRoute,
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminCatalogRoute: AuthenticatedAdminCatalogRouteWithChildren,
-  AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,
   AuthenticatedAdminIntegrationAppsRoute:
     AuthenticatedAdminIntegrationAppsRoute,
   AuthenticatedAdminLoginProvidersRoute: AuthenticatedAdminLoginProvidersRoute,
@@ -2116,7 +2096,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
   AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedPairRoute: typeof AuthenticatedPairRoute
-  AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   AuthenticatedVerifyPasskeyRoute: typeof AuthenticatedVerifyPasskeyRoute
   AuthenticatedWWorkspaceSlugRouteRoute: typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
@@ -2131,7 +2110,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
   AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedPairRoute: AuthenticatedPairRoute,
-  AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   AuthenticatedVerifyPasskeyRoute: AuthenticatedVerifyPasskeyRoute,
   AuthenticatedWWorkspaceSlugRouteRoute:

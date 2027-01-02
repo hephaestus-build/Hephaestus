@@ -38,7 +38,6 @@ public final class ActionTestSupport {
     /** The kind of each adapter of the server, for a test that goes through every kind. */
     public static final List<ActionKind> KINDS = List.of(
             EmailAdapter.KIND,
-            IssueActions.KIND,
             FeedbackSendAdapter.KIND,
             SlackMessageAdapter.REMOVE,
             SlackMessageAdapter.NOTICE,

@@ -1,11 +1,13 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
-import { competencies, storyLink } from "@/domain/learning/competency-examples";
+import { competencies, storyLink, storyReader } from "@/domain/learning/competency-examples";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { precedes } from "@/test/dom";
 
 import type { FeedbackFromHephaestusProps, ProfileFeedbackTab } from "./FeedbackFromHephaestus";
 import { everyChoice, focusChoices, focusItems, goalsLink } from "./profile-examples";
@@ -34,16 +36,20 @@ const areas = { competencies, competencyLink: storyLink, state: { status: "ready
 
 const statuses = (row: HTMLElement) => within(row).getByRole("list", { name: /by status$/u });
 
-/** The page with today's cards and tabs that change, as its route gives them. */
-function WithCards(props: ProfilePageProps) {
-	const cards = useExampleCards();
+/** The page with tabs that change, as its route gives them. */
+function WithTabs(props: ProfilePageProps) {
 	return (
-		<Stateful<ProfileFeedbackTab> initial="open">
+		<Stateful<ProfileFeedbackTab> initial={props.feedback.tab}>
 			{(tab, setTab) => (
-				<ProfilePage {...props} feedback={{ ...props.feedback, cards, tab, onTabChange: setTab }} />
+				<ProfilePage {...props} feedback={{ ...props.feedback, tab, onTabChange: setTab }} />
 			)}
 		</Stateful>
 	);
+}
+
+/** The page with today's cards. */
+function WithCards(props: ProfilePageProps) {
+	return <WithTabs {...props} feedback={{ ...props.feedback, cards: useExampleCards() }} />;
 }
 
 const meta = preview.meta({
@@ -51,7 +57,7 @@ const meta = preview.meta({
 	component: ProfilePage,
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
-	args: { feedback, focus, areas },
+	args: { feedback, focus, areas, reader: storyReader },
 	render: (args) => <WithCards {...args} />,
 	argTypes: {
 		feedback: { control: false },
@@ -68,6 +74,15 @@ export const Default = meta.story({
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toStrictEqual(["From Hephaestus", "In focus", "Development areas"]);
 		await expect(canvas.queryByText(/recent reviews|latest review/iu)).toBeNull();
+		// The page says who can see it before the first section, and also without a card.
+		const who = canvas.getByText(/^Only you can open this page\./u);
+		await expect(who).toHaveTextContent(
+			"Workspace admins can read the text of your feedback cards, and not your goals.",
+		);
+		await expect(
+			precedes(who, canvas.getByRole("heading", { level: 2, name: "From Hephaestus" })),
+		).toBe(true);
+		await expect(within(who).getByRole("link", { name: /Who can see what/u })).toBeVisible();
 		// In focus and Development areas count the questions of a competency from one read.
 		const inFocus = canvas.getByRole("link", { name: "Packaging work for review" });
 		const inAreas = canvas.getByRole("link", { name: /^Packaging work for review.+/u });
@@ -89,9 +104,33 @@ export const TheOtherTab = meta.story({
 	},
 });
 
+/** The page belongs to one account in one workspace. For another, it starts again. */
+export const AnotherReaderStartsAgain = meta.story({
+	render: (args) => (
+		<Stateful initial="ada">
+			{(account, setAccount) => (
+				<>
+					<Button variant="outline" onClick={() => setAccount("grace")}>
+						Switch account
+					</Button>
+					<WithCards {...args} reader={{ ...args.reader, account }} />
+				</>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas }) => {
+		const cards = () =>
+			within(canvas.getByRole("list", { name: "Open feedback" })).getAllByRole("article");
+		await userEvent.click(canvas.getByRole("button", { name: "Show 4 more cards" }));
+		await expect(cards()).toHaveLength(6);
+		await userEvent.click(canvas.getByRole("button", { name: "Switch account" }));
+		await expect(cards()).toHaveLength(2);
+	},
+});
+
 /** A first visit: each section says what comes there and how. */
 export const FirstVisit = meta.story({
-	render: (args) => <ProfilePage {...args} />,
+	render: (args) => <WithTabs {...args} />,
 	args: {
 		// Nothing is in focus, so every competency is a choice.
 		focus: { ...focus, items: [], choices: everyChoice },
@@ -103,9 +142,9 @@ export const FirstVisit = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No open feedback")).toBeVisible();
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
-		await expect(
-			canvas.getByText(/No review has asked a question about your work yet/u),
-		).toBeVisible();
+		await expect(canvas.getByText(/^No questions to show\./u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved and closed/u }));
+		await expect(await canvas.findByText("No resolved or closed feedback yet")).toBeVisible();
 	},
 });
 

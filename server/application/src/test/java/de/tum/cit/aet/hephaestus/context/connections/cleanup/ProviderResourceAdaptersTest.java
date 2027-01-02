@@ -44,7 +44,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connecti
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackResourceAdapter;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.io.IOException;
 import java.net.URI;

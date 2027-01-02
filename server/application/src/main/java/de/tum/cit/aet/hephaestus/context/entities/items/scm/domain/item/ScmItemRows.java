@@ -57,19 +57,23 @@ public class ScmItemRows {
                 .toList();
     }
 
-    /** The connections that read and monitor the repository of each row now, by the item of the repository. */
+    /** A connection must import the item under the same parent and monitor its repository. */
     Map<Long, List<Long>> readers(long workspaceId, List<Row> rows) {
         var monitored = monitored(workspaceId).stream()
                 .collect(Collectors.groupingBy(
                         Monitored::connectionId,
                         Collectors.mapping(monitor -> monitor.repository().id(), Collectors.toSet())));
-        var repositories = rows.stream()
-                .collect(Collectors.toMap(
-                        row -> row.item().getRootId(), row -> row.repository().id(), (one, same) -> one));
-        return items.readers(workspaceId, List.copyOf(repositories.keySet())).stream()
-                .filter(reader -> monitored
-                        .getOrDefault(reader.connectionId(), Set.of())
-                        .contains(repositories.get(reader.itemId())))
+        var byItem = rows.stream().collect(Collectors.toMap(row -> row.item().getId(), Function.identity()));
+        return items.readers(workspaceId, List.copyOf(byItem.keySet())).stream()
+                .filter(reader -> {
+                    var row = byItem.get(reader.itemId());
+                    return row != null
+                            && row.item().getRootId() == reader.rootId()
+                            && Objects.equals(row.item().getParentId(), reader.parentId())
+                            && monitored
+                                    .getOrDefault(reader.connectionId(), Set.of())
+                                    .contains(row.repository().id());
+                })
                 .collect(Collectors.groupingBy(
                         Reader::itemId, Collectors.mapping(Reader::connectionId, Collectors.toList())));
     }

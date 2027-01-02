@@ -8,8 +8,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * One module's part of a person's request: where it finds the person, the file that it discloses, and what it erases.
- * Accounts runs the request. It assembles the file, decides the order of the steps, and commits each step with its
- * receipt.
+ * Platform assembles the file, orders the steps and commits each step with its receipt.
  */
 public interface DataOwner {
     enum Owner {
@@ -21,7 +20,7 @@ public interface DataOwner {
         AI,
         CONNECTIONS,
         WORKSPACES,
-        INSTANCE,
+        EVALUATION,
         ACCOUNTS
     }
 

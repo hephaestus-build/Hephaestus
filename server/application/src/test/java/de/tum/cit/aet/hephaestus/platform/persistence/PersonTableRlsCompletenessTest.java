@@ -205,6 +205,19 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        if (table.equals("gitlab.group")) {
+            // A membership is visible only with its group. The function names the groups of the bound person only.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
+                            new Policy(
+                                    "r",
+                                    "(id IN ( SELECT p.group_id FROM person_gitlab_groups() p(group_id)))",
+                                    null)));
+            assertInvokerViews(table);
+            return;
+        }
         if (table.equals("workflow_decision")) {
             // The export of an admin reads the decisions that the admin made.
             assertPolicies(

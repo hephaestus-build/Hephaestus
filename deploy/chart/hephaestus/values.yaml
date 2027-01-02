@@ -436,7 +436,7 @@ config:
     from: ""
     fromName: Hephaestus
     replyTo: ""
-    # The instance's daily send budget. Optional emails, such as product feedback notifications, count toward both.
+    # The instance's daily send budget. Optional emails, such as connection alerts, count toward both.
     rateLimit:
       dailyCapacity: 250
       optionalDailyCapacity: 200

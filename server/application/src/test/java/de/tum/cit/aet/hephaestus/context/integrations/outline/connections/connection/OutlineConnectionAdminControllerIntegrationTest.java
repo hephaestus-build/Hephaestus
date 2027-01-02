@@ -66,8 +66,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceController;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -119,14 +119,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Proof for the connections of Outline: the secret-adjacent
- * {@code /connections/{id}/token} endpoints (the health snapshot and manual reconcile trigger were
+ * {@code /connections/{id}/check} and {@code /connections/{id}/token} endpoints (the health snapshot and manual reconcile trigger were
  * absorbed into the unified sync-observability API — see
  * {@code de.tum.cit.aet.hephaestus.integration.core.sync.api.SyncControllerIntegrationTest} for that
  * authorization coverage). The controller is guarded by a class-level
  * {@code @RequireAtLeastWorkspaceAdmin}; this test pins that a workspace MEMBER is refused (403) while a
  * workspace ADMIN is admitted (200), so a future refactor dropping the annotation cannot ship silently.
  * The key replacement is proved here end to end, on the rows it writes; the probe's behaviour lives in
- * {@link OutlineStoredTokenCheckTest}.
+ * {@link OutlineConnectionCheckTest}.
  */
 @TestPropertySource(
         properties = {
@@ -794,16 +794,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureAdminMembership(workspace);
         Workspace other = createWorkspace("other-team", "Other", "other-team", AccountType.ORG, persistUser("other"));
         Connection foreign = seedActiveOutlineConnection(other);
-        connectActivitySource(workspace, ensureGitHubProvider());
-        var github = connectionRepository
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
-
         tokenRequest(foreign.getId()).expectStatus().isNotFound().expectBody(Void.class);
-        tokenRequest(github.getId())
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody(Void.class);
         disconnect();
         tokenRequest().expectStatus().isNotFound().expectBody(Void.class);
 
@@ -1215,7 +1206,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private WebTestClient.ResponseSpec tokenRequest(long connectionId) {
         return webTestClient
                 .get()
-                .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connectionId)
+                .uri("/workspaces/{slug}/connections/{id}/check", workspace.getWorkspaceSlug(), connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange();
     }

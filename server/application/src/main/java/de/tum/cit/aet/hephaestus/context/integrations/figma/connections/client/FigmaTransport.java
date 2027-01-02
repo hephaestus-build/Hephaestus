@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaLimits;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Arrays;

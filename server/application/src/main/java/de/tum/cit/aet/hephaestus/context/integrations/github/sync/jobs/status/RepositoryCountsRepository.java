@@ -43,7 +43,7 @@ interface RepositoryCountsRepository extends Repository<Issue, Long> {
             (SELECT count(*) FROM comments c WHERE c.repository_id = p.id) AS comments,
             (SELECT count(*) FROM reviews v WHERE v.repository_id = p.id) AS reviews,
             (SELECT count(*) FROM diff_comments c WHERE c.repository_id = p.id) AS diff_comments,
-            (SELECT count(*) FROM git_commit g WHERE g.repository_id = p.id) AS commits
+            (SELECT count(*) FROM git.commit g WHERE g.repository_id = p.id) AS commits
         FROM unnest(CAST(:repositories AS bigint[])) p(id)
         """)
     List<CountsRow> count(Long[] repositories);

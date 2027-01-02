@@ -4,7 +4,7 @@ import environment from "@/environment";
 export const REPOSITORY_URL = "https://github.com/hephaestus-build/Hephaestus";
 
 /** Where a person proposes a change before they write it. */
-export const IDEAS_URL = `${REPOSITORY_URL}/discussions/categories/ideas`;
+export const IDEAS_URL = `${REPOSITORY_URL}/discussions/new?category=ideas`;
 
 /** Where a person asks for help. */
 export const SUPPORT_URL = `${REPOSITORY_URL}/discussions/categories/support`;

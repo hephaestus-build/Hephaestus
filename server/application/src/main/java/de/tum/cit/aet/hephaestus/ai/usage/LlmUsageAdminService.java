@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;
-import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,12 +30,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Instance-admin side of LLM cost governance: the cross-tenant month rollup (spend totals only —
- * metadata, no tenant content) and the per-workspace budget cap write.
+ * The AI cost reports of the installation and of an organization (spend totals only, no content), and the budgets that
+ * their admins set.
  *
- * <p>The {@link WorkspaceAgnostic} bypass is declared on {@link #getReport} alone, not on the class:
- * {@link #updateBudget} writes exactly one workspace's row, so it stays inside the tenancy inspector
- * where a stray cross-tenant write is still an error.
+ * <p>The reports alone declare the {@link WorkspaceAgnostic} bypass, not the class: {@link #updateBudget} writes exactly
+ * one workspace's row, so it stays inside the tenancy inspector.
  */
 @Service
 public class LlmUsageAdminService {
@@ -66,15 +64,11 @@ public class LlmUsageAdminService {
     }
 
     @Transactional(readOnly = true)
-    @WorkspaceAgnostic("Instance-admin spend rollup aggregates across all tenants (spend metadata only)")
+    @WorkspaceAgnostic("The report adds the costs of all organizations (spend metadata only)")
     public AdminLlmUsageReportDTO getReport(YearMonth month) {
         LlmBudgetService.MonthWindow window = LlmBudgetService.MonthWindow.of(month);
         boolean isCurrentMonth = LlmUsageService.isCurrentMonth(month);
         FxRateInfoDTO fx = fxRateLookup.forMonth(month).orElse(null);
-        List<AdminWorkspaceLlmUsageDTO> workspaces =
-                usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
-                        .map(row -> toRollup(row, month, isCurrentMonth))
-                        .toList();
         var budget =
                 budgetRepository.installationBalance(window.from()).orElse(LlmBudget.Balance.empty("INSTALLATION"));
         var totals = usageRepository.organizationTotals(month.atDay(1));
@@ -105,7 +99,21 @@ public class LlmUsageAdminService {
                                         .reduce(BigDecimal.ZERO, BigDecimal::add)),
                 isCurrentMonth ? budget.unknown() : totals.stream().anyMatch(OrganizationTotal::unknown),
                 isCurrentMonth ? window.to() : null);
-        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, organizations, installation);
+        return new AdminLlmUsageReportDTO(month.toString(), fx, organizations, installation);
+    }
+
+    /** Row security limits the rows to the organization of the request. */
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("The report lists every workspace of one organization (spend metadata only)")
+    public OrganizationLlmUsageReportDTO getOrganizationReport(YearMonth month) {
+        LlmBudgetService.MonthWindow window = LlmBudgetService.MonthWindow.of(month);
+        boolean isCurrentMonth = LlmUsageService.isCurrentMonth(month);
+        return new OrganizationLlmUsageReportDTO(
+                month.toString(),
+                fxRateLookup.forMonth(month).orElse(null),
+                usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
+                        .map(row -> toRollup(row, month, isCurrentMonth))
+                        .toList());
     }
 
     @Transactional

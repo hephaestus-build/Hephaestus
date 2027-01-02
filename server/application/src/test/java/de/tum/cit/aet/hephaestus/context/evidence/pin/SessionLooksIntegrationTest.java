@@ -179,10 +179,10 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
                         created.atOffset(ZoneOffset.UTC),
                         workspace,
                         id));
-        jdbc.update("""
+        records.inWorkspace(workspace, () -> jdbc.update("""
                 INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
                 VALUES (?,?,'CASE',?,'test',now(),jsonb_build_object('address',jsonb_build_object('item',?)))
-                """, workspace, id, UUID.randomUUID(), Long.toString(item));
+                """, workspace, id, UUID.randomUUID(), Long.toString(item)));
         return item;
     }
 

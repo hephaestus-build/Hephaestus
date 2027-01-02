@@ -17,22 +17,16 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -445,7 +439,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "gpt-calls",
                 PRICED,
                 null,
-                null,
                 Instant.now().plusSeconds(300)))));
         complete(workspaceId, call, null);
 
@@ -484,89 +477,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("pricing_state", "UNPRICED")
                 .containsEntry("cost_usd", null);
         assertThat((BigDecimal) row(call).get("cost_bound_usd")).isEqualByComparingTo("0.25");
-    }
-
-    @Test
-    void shouldMeasureAnInstanceDraftWithoutAWorkspace() {
-        UUID call = openInstanceDraft();
-        assertThat(row(call)).containsEntry("workspace_id", null).containsEntry("call_state", "OPEN");
-        var usage = new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
-        Boolean first = transactions.execute(tx -> recorder.complete(call, null, usage));
-        Boolean duplicate = transactions.execute(tx -> recorder.complete(call, null, usage));
-        assertThat(first).isTrue();
-        assertThat(duplicate).isFalse();
-        assertThat(row(call)).containsEntry("call_state", "ENDED").containsEntry("input_tokens", 1_000_000L);
-        assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("2.80");
-        assertThatThrownBy(() -> fixtureRows.update(
-                        "UPDATE llm_usage_event SET call_state='ENDED',source_type='REVIEW_JOB' WHERE id=?", call))
-                .hasMessageContaining("ck_llm_usage_event_scope");
-    }
-
-    @Test
-    void shouldKeepTheBoundWhenAnInstanceDraftEndsWithoutUsage() {
-        UUID call = openInstanceDraft();
-        transactions.executeWithoutResult(tx -> recorder.complete(call, null, null));
-        assertThat(row(call))
-                .containsEntry("call_state", "ENDED")
-                .containsEntry("pricing_state", "UNPRICED")
-                .containsEntry("unreported_calls", 1)
-                .containsEntry("cost_usd", null);
-        assertThat((BigDecimal) row(call).get("cost_bound_usd")).isEqualByComparingTo("0.25");
-    }
-
-    @Test
-    void shouldSettleAnEndedDraftCallAndAcceptLateMeasurementAtTheFrozenPrice() {
-        UUID call = openInstanceDraft();
-        abandon(call);
-        assertThat(row(call))
-                .containsEntry("call_state", "SETTLED")
-                .containsEntry("measurement_verification", "UNVERIFIABLE")
-                .containsEntry("pricing_state", "UNPRICED")
-                .containsEntry("cost_usd", null);
-        assertThat((BigDecimal) row(call).get("cost_bound_usd")).isEqualByComparingTo("0.25");
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(call, null, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0)));
-        assertThat(row(call)).containsEntry("call_state", "ENDED").containsEntry("pricing_state", "PRICED");
-        assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("2.80");
-    }
-
-    @Test
-    void shouldKeepAnInstanceCallsFirstFailureWhenItsSettledUsageArrivesLate() {
-        UUID call = openInstanceDraft();
-        long other = workspace("instance-failure-other");
-        var firstFailure = new ModelCallFailure("upstream_stalled", null);
-        Boolean wrongScope = transactions.execute(tx -> recorder.complete(call, other, null, firstFailure));
-        assertThat(wrongScope).isFalse();
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT failed_at FROM llm_usage_event WHERE id=?", Timestamp.class, call))
-                .isNull();
-        abandon(call);
-        Boolean unmeasured = transactions.execute(tx -> recorder.complete(call, null, null, firstFailure));
-        assertThat(unmeasured).isFalse();
-        Instant firstTime = failedAt(call);
-        assertThat(failure(call)).isEqualTo(firstFailure);
-        var usage = new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
-        var laterFailure = new ModelCallFailure("upstream_status", 503);
-        Boolean measured = transactions.execute(tx -> recorder.complete(call, null, usage, laterFailure));
-        Boolean duplicate = transactions.execute(tx -> recorder.complete(call, null, usage, laterFailure));
-        assertThat(measured).isTrue();
-        assertThat(duplicate).isFalse();
-        assertThat(failure(call)).isEqualTo(firstFailure);
-        assertThat(failedAt(call)).isEqualTo(firstTime);
-        assertThat(row(call))
-                .containsEntry("workspace_id", null)
-                .containsEntry("call_state", "ENDED")
-                .containsEntry("input_tokens", 1_000_000L);
-        assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("2.80");
-    }
-
-    @Test
-    void shouldSettleOnlyTheAbandonedDraft() {
-        UUID selected = openInstanceDraft();
-        UUID other = openInstanceDraft();
-        abandon(selected);
-        assertThat(row(selected)).containsEntry("call_state", "SETTLED");
-        assertThat(row(other)).containsEntry("call_state", "OPEN");
     }
 
     @ParameterizedTest
@@ -648,7 +558,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "mentor-model",
                 price,
                 new BigDecimal("0.25"),
-                null,
                 deadline))));
     }
 
@@ -660,9 +569,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .hasMessageContaining("ck_llm_usage_event_scope");
         assertThatThrownBy(() ->
                         fixtureRows.update("UPDATE llm_usage_event SET funding_source='WORKSPACE' WHERE id=?", call))
-                .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() ->
-                        fixtureRows.update("UPDATE llm_usage_event SET action_id=gen_random_uuid() WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
         assertThatThrownBy(() -> fixtureRows.update("UPDATE llm_usage_event SET lease_epoch=1 WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
@@ -699,7 +605,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "synthetic-probe",
                 LlmPriceSnapshot.unpricedInstance(),
                 null,
-                null,
                 Instant.now().plusSeconds(60)))));
     }
 
@@ -725,85 +630,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "synthetic-probe",
                 price,
                 new BigDecimal("0.25"),
-                null,
                 deadline))));
     }
 
-    @Test
-    void shouldHoldOnlyOneConcurrentDraftAndReportItsBoundApartFromMeasuredSpend() throws Exception {
-        BudgetFixtures.installation(fixtureRows, new BigDecimal("1.27"));
-        UUID probe = openProbe(null, Instant.now().plusSeconds(60));
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
-        open(workspace("installation-control"), PRICED);
-        var first = draftCall();
-        var second = draftCall();
-        var holder = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> assertThat(recorder.openInstallation(first, recorder.lockInstallationBudget()))
-                        .isPresent());
-        var follower = CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(
-                tx -> assertThat(recorder.openInstallation(second, recorder.lockInstallationBudget()))
-                        .isEmpty())));
-        holder.commitAfter(
-                follower, () -> assertThat(holder.blockedStatements()).anyMatch(sql -> sql.contains("llm_budget")));
-        follower.get(10, TimeUnit.SECONDS);
-        assertThat(fixtureRows.queryForList(
-                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?) AND call_state='OPEN'",
-                        UUID.class,
-                        first.sourceId(),
-                        second.sourceId()))
-                .containsExactly(first.sourceId());
-        var month = YearMonth.now(ZoneOffset.UTC);
-        var report = admin.getReport(month).installation();
-        assertThat(report.resetsAt())
-                .isEqualTo(LlmBudgetService.MonthWindow.of(month).to());
-        assertThat(admin.getReport(month.minusMonths(1)).installation().resetsAt())
-                .isNull();
-        assertThat(report.choice()).isEqualTo(AdminLlmUsageReportDTO.InstallationBudgetChoice.ADMIN);
-        assertThat(report.monthlyBudgetUsd()).isEqualByComparingTo("1.27");
-        assertThat(report.confirmedCostUsd()).isEqualByComparingTo("0.02");
-        assertThat(report.unmeasured().upperBoundUsd()).isEqualByComparingTo("1.25");
-        assertThat(report.unknown()).isFalse();
-    }
-
-    @Test
-    void shouldRefuseABoundedDraftWhenAnEarlierProbeHasUnknownCost() {
-        BudgetFixtures.installation(fixtureRows, new BigDecimal("10"));
-        openUnpricedProbe();
-        var call = draftCall();
-        transactions.executeWithoutResult(
-                tx -> assertThat(recorder.openInstallation(call, recorder.lockInstallationBudget()))
-                        .isEmpty());
-        assertThat(fixtureRows.queryForList("SELECT id FROM llm_usage_event WHERE source_id=?", call.sourceId()))
-                .isEmpty();
-        assertThat(admin.getReport(YearMonth.now(ZoneOffset.UTC)).installation().unknown())
-                .isTrue();
-    }
-
-    private UUID openInstanceDraft() {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(draftCall())));
-    }
-
-    private LlmUsageRecorder.OpenCall draftCall() {
-        return new LlmUsageRecorder.OpenCall(
-                null,
-                "REPORT_DRAFT",
-                UsageSourceType.PRODUCT_FEEDBACK_DRAFT,
-                UUID.randomUUID(),
-                1,
-                null,
-                ModelKind.CHAT,
-                null,
-                "draft-model",
-                PRICED,
-                new BigDecimal("0.25"),
-                null,
-                Instant.now().plusSeconds(60));
-    }
-
-    /** The deadline of each call passes. */
     private void abandon(UUID... calls) {
         for (UUID call : calls)
             fixtureRows.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
@@ -833,7 +662,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "gpt-calls",
                 price,
                 bound,
-                null,
                 Instant.now().plusSeconds(300)))));
     }
 

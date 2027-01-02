@@ -58,6 +58,26 @@ export const Rename = meta.story({
 		});
 	},
 });
+export const ChangeAddress = meta.story({
+	args: { action: "CHANGE_HOST" },
+	play: async ({ canvas, args }) => {
+		await expect(canvas.getByText(/passkeys and recovery codes/iu)).toBeVisible();
+		const change = canvas.getByRole("button", { name: "Change address" });
+		await expect(change).toBeDisabled();
+		const host = canvas.getByLabelText("New host name");
+		await userEvent.clear(host);
+		await userEvent.type(host, "College.example.org");
+		await userEvent.click(change);
+		await expect(args.onChange).toHaveBeenCalledWith({
+			version: 4,
+			action: "CHANGE_HOST",
+			host: "college.example.org",
+		});
+	},
+});
+export const AddressRefused = meta.story({
+	args: { action: "CHANGE_HOST", error: "Another organization already uses this address." },
+});
 export const Suspend = meta.story({ args: { action: "SUSPEND" } });
 export const Resume = meta.story({
 	args: { action: "RESUME", organization: { ...organization, state: "SUSPENDED" } },

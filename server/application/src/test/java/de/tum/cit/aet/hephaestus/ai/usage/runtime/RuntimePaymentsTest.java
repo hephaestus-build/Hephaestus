@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.budgets.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
@@ -109,7 +108,6 @@ class RuntimePaymentsTest {
             new LlmCallPoolProperties(Duration.ofMinutes(5)),
             models,
             mock(LlmModelResolver.class),
-            mock(LlmAdmissionService.class),
             outcomes,
             stop,
             restore,

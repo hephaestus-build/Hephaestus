@@ -637,6 +637,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         StoredWorkFixtures.connect(jdbc, space, two, shared);
         var root = StoredWorkFixtures.selectPlace(space, two, shared.id());
+        listed(workspace, one, shared);
+        listed(workspace, two, shared, reader);
+        // Only the repository has reached this connection so far.
+        get(workspace, "/items/" + first).expectStatus().isNotFound();
         String nativeId = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT native_id FROM item WHERE workspace_id=? AND id=?",
                 String.class,
@@ -648,7 +652,6 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(second).isEqualTo(first);
 
         listed(workspace, one, shared, reader);
-        listed(workspace, two, shared, reader);
         assertThat(ids(workspace)).containsExactly(first);
         var counts = body(workspace, "/counts?type=github.pull_request&by=type");
         assertThat(count(counts.get("total"))).isEqualTo(1);
@@ -687,7 +690,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "DELETE FROM github.connected_repository WHERE workspace_id=? AND connection_id=?", space, one);
         assertThat(ids(workspace)).containsExactly(first);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT acting_connection_id FROM item WHERE id=?", Long.class, Long.parseLong(first)))
+                        "SELECT public.acting_connection(workspace_id,id) FROM item WHERE id=?",
+                        Long.class,
+                        Long.parseLong(first)))
                 .as("the connection that still reads the repository acts on the work")
                 .isEqualTo(two);
 
@@ -785,7 +790,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         Place second = repository();
         Place closed = repository();
         for (Place place : List.of(shared, second, closed)) StoredWorkFixtures.connect(jdbc, space, two, place);
-        StoredWorkFixtures.selectPlace(space, two, shared.id());
+        var sharedRoot = StoredWorkFixtures.selectPlace(space, two, shared.id());
+        long sharedRow = StoredWorkFixtures.mirrorId(fixtureRows, space, Long.parseLong(inShared));
+        StoredWorkFixtures.selectWork(space, two, sharedRoot.itemId(), sharedRow);
         String inSecond = pull(workspace, second, reader, 3, "Second", opened, Map.of());
         String unreadable = pull(workspace, closed, reader, 4, "Unreadable", opened, Map.of());
         for (Place place : List.of(first, shared)) listed(workspace, one, place, reader);
@@ -1417,20 +1424,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .satisfies(group -> assertThat(asMap(group)).doesNotContainKey("oldest"));
 
         // A request that names only a team waits for a review too.
-        OrganizationJobs.workspace(workspace.getId())
-                .run(() -> fixtureRows.update(
-                        """
-                WITH owner AS (INSERT INTO github.organization(server_id,native_id,login) VALUES (?,?,'asked') RETURNING id),
-                asked AS (INSERT INTO github.team(server_id,native_id,organization_id,name,slug)
-                    SELECT ?,?,id,'App','app' FROM owner RETURNING id)
-                INSERT INTO github.requested_team(pull_request_id,team_id)
-                SELECT w.id,asked.id FROM asked,item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=?
-                """,
-                        provider.getId(),
-                        nativeIds.incrementAndGet(),
-                        provider.getId(),
-                        nativeIds.incrementAndGet(),
-                        Long.parseLong(second)));
+        long space = Objects.requireNonNull(workspace.getId());
+        var tools = new ToolRows(fixtureRows);
+        long owner = tools.gitHubOrganization(space, WorkspaceTestFixtures.sourceId(space), open.serverId(), "asked");
+        long team = tools.gitHubTeam(owner, null, "app", "VISIBLE");
+        tools.gitHubAsks(StoredWorkFixtures.mirrorId(fixtureRows, space, Long.parseLong(second)), team);
         assertThat(asList(body(workspace, "/items?type=github.pull_request&status=review")
                         .get("content")))
                 .singleElement()

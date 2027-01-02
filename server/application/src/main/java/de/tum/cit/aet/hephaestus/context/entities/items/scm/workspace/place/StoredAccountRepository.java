@@ -29,11 +29,11 @@ interface StoredAccountRepository extends Repository<ProviderUser, Long> {
     @Query(value = """
         SELECT DISTINCT m.account_id AS accountId, peer.id AS userId FROM public.provider_user u
         JOIN public.standing_link_view i ON i.server_id = u.server_id AND i.provider_team_id = ''
-            AND i.provider_user_key = u.provider_user_key
+            AND i.provider_user_key = u.provider_user_key AND i.provider_team_id = u.provider_team_id
         JOIN public.member_view m ON m.account_id = i.account_id AND m.workspace_id = :workspaceId AND m.is_current
         LEFT JOIN public.standing_link_view other ON other.account_id = m.account_id AND other.provider_team_id = ''
         LEFT JOIN public.provider_user peer ON peer.server_id = other.server_id AND peer.type = 'USER'
-            AND peer.provider_user_key = other.provider_user_key
+            AND peer.provider_user_key = other.provider_user_key AND peer.provider_team_id = other.provider_team_id
         WHERE u.id = ANY(CAST(:users AS bigint[])) AND u.type = 'USER'
         """, nativeQuery = true)
     List<Peer> peers(long workspaceId, Long[] users);
@@ -42,7 +42,7 @@ interface StoredAccountRepository extends Repository<ProviderUser, Long> {
     @Query(value = """
         SELECT u.id FROM public.provider_user u
         JOIN public.standing_link_view i ON i.server_id = u.server_id AND i.provider_team_id = ''
-            AND i.provider_user_key = u.provider_user_key
+            AND i.provider_user_key = u.provider_user_key AND i.provider_team_id = u.provider_team_id
         JOIN public.member_view m ON m.account_id = i.account_id AND m.workspace_id = :workspaceId AND m.is_current
         WHERE m.account_id = ANY(CAST(:accountIds AS bigint[]))
         """, nativeQuery = true)

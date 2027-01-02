@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"provider_event", "provider_event_replay"})
+@PersonDataStores({"provider_event", "provider_event_replay", "provider_event_closure"})
 @ErasesColumns("provider_event.subject")
 public class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
@@ -48,7 +48,13 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
                         "provider_event_replay",
                         "t.replayed_by = :account",
                         "id,workspace_id,provider,state,replayed_at,replayed_by",
-                        "replayed_by=NULL"));
+                        "replayed_by=NULL"),
+                // The account that closed a failed event. The reason and the time stay.
+                eventStore(
+                        "provider_event_closure",
+                        "t.closed_by = :account",
+                        "id,workspace_id,provider,state,closed_at,close_reason,closed_by",
+                        "closed_by=NULL"));
     }
 
     private PersonDataContributor eventStore(String store, String predicate, String columns, String redaction) {

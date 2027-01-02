@@ -123,7 +123,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update(
                 "UPDATE provider_event SET state = 'DEAD', error_class = 'failure', ended_at = now() WHERE workspace_id = ?",
                 workspaceId);
-        assertThat(store.failedEvents(workspaceId, 0, 1))
+        assertThat(store.failedEvents(workspaceId, false, 0, 1))
                 .extracting(ProviderEventStore.FailedEvent::provider)
                 .containsExactly(kind);
     }
@@ -573,6 +573,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 ProviderEvents.details(),
                 new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
+        // The later release knew the type when it stored the event. This release cannot read the subject.
+        fixtureRows.update("UPDATE provider_event SET handler_key = 'figma.later' WHERE delivery_key = 'version'");
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");
         assertThat(claim()).isEmpty();
@@ -798,7 +800,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.reapExpired(1))
                 .containsExactly(new ProviderEventStore.Reaped(claimed.id(), null, "github.?.?.installation", 1, true));
 
-        assertThat(store.failedEvents(null, 0, 10))
+        assertThat(store.failedEvents(null, false, 0, 10))
                 .filteredOn(dead -> dead.id() == claimed.id())
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.errorClass()).isEqualTo("LeaseExpired"));
@@ -855,7 +857,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         poison.handleFailure(nextAttempt(first.id()), badGateway());
 
-        assertThat(store.failedEvents(null, 0, 10))
+        assertThat(store.failedEvents(null, false, 0, 10))
                 .extracting(ProviderEventStore.FailedEvent::id)
                 .contains(first.id());
         assertThat(claim())
@@ -870,7 +872,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         poison.handleFailure(claimed, new ProviderReply.ThrottleException(until));
 
-        assertThat(store.failedEvents(null, 0, 10))
+        assertThat(store.failedEvents(null, false, 0, 10))
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.earliestRetryAt()).isCloseTo(until, within(1, ChronoUnit.MINUTES)));
         assertThat(store.replay(null, claimed.id(), 42L))

@@ -15,17 +15,15 @@ export const setup = {
 		webhookAccess:
 			"Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
 	},
-	disconnect: {
-		OUTLINE: {
-			name: tool.name,
-			stops: "Hephaestus stops syncing Outline.",
-			again:
-				"Add each collection again to mirror its documents. Erased Checks, Findings and feedback do not come back.",
-			instead: "To use a new API key, cancel and select Replace key.",
-			answerSource: "these documents",
-			content: "documents in Outline",
-			results: "these documents",
-			quote: "a document",
-		},
-	},
+	disconnect: () => ({
+		name: tool.name,
+		stops: "Hephaestus stops syncing Outline.",
+		again:
+			"Add each collection again to mirror its documents. Erased Checks, Findings and feedback do not come back.",
+		instead: "To use a new API key, cancel and select Replace key.",
+		answerSource: "these documents",
+		content: "documents in Outline",
+		results: "these documents",
+		quote: "a document",
+	}),
 } satisfies Setup;

@@ -70,7 +70,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .uri(path)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + first))
                 .header(HttpHeaders.IF_MATCH, etag)
-                .bodyValue(new UpdateNotificationPreferencesDTO(false, true, null))
+                .bodyValue(new UpdateNotificationPreferencesDTO(true))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -113,7 +113,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .uri("/user/notification-preferences")
                 .headers(TestAuthUtils.withCsrf(csrf))
                 .header(HttpHeaders.IF_MATCH, "*")
-                .bodyValue(new UpdateNotificationPreferencesDTO(false, true, null))
+                .bodyValue(new UpdateNotificationPreferencesDTO(true))
                 .exchange()
                 .expectStatus()
                 .isUnauthorized()
@@ -123,7 +123,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectMissingAndStaleHttpPreconditionsWithoutOverwritingChoices() {
         long account = account();
-        var enable = new UpdateNotificationPreferencesDTO(false, true, null);
+        var enable = new UpdateNotificationPreferencesDTO(true);
         String etag = Objects.requireNonNull(web.get()
                 .uri("/user/notification-preferences")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
@@ -157,7 +157,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .uri("/user/notification-preferences")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .header(HttpHeaders.IF_MATCH, etag)
-                .bodyValue(new UpdateNotificationPreferencesDTO(false, false, null))
+                .bodyValue(new UpdateNotificationPreferencesDTO(false))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.PRECONDITION_FAILED)
@@ -167,28 +167,13 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    @Test
-    void shouldRefuseAdministratorSubscriptionsForAnOrdinaryAccount() {
-        long account = account();
-        web.put()
-                .uri("/user/notification-preferences")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
-                .header(HttpHeaders.IF_MATCH, subscriptions.get(account).etag())
-                .bodyValue(new UpdateNotificationPreferencesDTO(true, false, null))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRejectMissingOrNullChoicesWithoutOverwritingSubscriptions(boolean explicitNull) {
         long account = account();
         update(account, true);
         var before = subscriptions.get(account);
-        var body = mapper.createObjectNode().put("productFeedback", false);
+        var body = mapper.createObjectNode();
         if (explicitNull) body.putNull("workspaceAlerts");
 
         web.put()
@@ -228,7 +213,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .header(
                         HttpHeaders.IF_MATCH,
                         Objects.requireNonNull(initial.getResponseHeaders().getETag()))
-                .bodyValue(new UpdateNotificationPreferencesDTO(false, true, null))
+                .bodyValue(new UpdateNotificationPreferencesDTO(true))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
@@ -250,7 +235,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .uri("/user/notification-preferences")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .header(HttpHeaders.IF_MATCH, subscriptions.get(account).etag())
-                .bodyValue(new UpdateNotificationPreferencesDTO(false, false, null))
+                .bodyValue(new UpdateNotificationPreferencesDTO(false))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -267,7 +252,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .header(
                         HttpHeaders.IF_MATCH,
                         Objects.requireNonNull(saved.getResponseHeaders().getETag()))
-                .bodyValue(new UpdateNotificationPreferencesDTO(false, true, null))
+                .bodyValue(new UpdateNotificationPreferencesDTO(true))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
@@ -277,7 +262,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRequireExplicitAnonymousPostAndLeaveOtherSubscriptionsEnabled() {
+    void shouldRequireExplicitAnonymousPost() {
         long account = account();
         update(account, true);
         String token = subscriptions
@@ -314,15 +299,13 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartWithReporterUpdatesAndWorkspaceAlertsWithoutCreatingRows() {
+    void shouldStartWithWorkspaceAlertsWithoutCreatingRows() {
         long account = account();
         Account unverified = accounts.findById(account).orElseThrow();
         unverified.setPrimaryEmailVerifiedAt(null);
         accounts.saveAndFlush(unverified);
         var preferences = subscriptions.get(account);
-        assertThat(preferences.productFeedback()).isFalse();
         assertThat(preferences.workspaceAlerts()).isTrue();
-        assertThat(preferences.productFeedbackUpdates()).isTrue();
         assertThat(preferences.emailAvailable()).isFalse();
         assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
     }
@@ -355,15 +338,11 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @EnumSource(NotificationSubscriptionKind.class)
     void shouldKeepOldRequestsCancelledAfterReSubscribingToAnyOptionalKind(NotificationSubscriptionKind kind) {
         long account = account();
-        var choices = new UpdateNotificationPreferencesDTO(
-                kind == NotificationSubscriptionKind.PRODUCT_FEEDBACK,
-                kind == NotificationSubscriptionKind.WORKSPACE_ALERTS,
-                kind == NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES);
+        var choices = new UpdateNotificationPreferencesDTO(true);
         subscriptions.update(
                 account,
                 choices,
-                EntityTagPrecondition.parse(subscriptions.get(account).etag()),
-                true);
+                EntityTagPrecondition.parse(subscriptions.get(account).etag()));
         var originalRequest = Instant.now();
         String token =
                 subscriptions.unsubscribeToken(account, kind, originalRequest).orElseThrow();
@@ -371,15 +350,14 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         subscriptions.update(
                 account,
                 choices,
-                EntityTagPrecondition.parse(subscriptions.get(account).etag()),
-                true);
+                EntityTagPrecondition.parse(subscriptions.get(account).etag()));
         assertThat(subscriptions.unsubscribeToken(account, kind, originalRequest))
                 .isEmpty();
         assertThat(subscriptions.unsubscribeToken(account, kind, Instant.now())).contains(token);
     }
 
     @Test
-    void shouldUnsubscribeIdempotentlyWithoutChangingTokenOrOtherChoices() {
+    void shouldUnsubscribeIdempotentlyWithoutChangingToken() {
         long account = account();
         update(account, true);
         String token = subscriptions
@@ -403,7 +381,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         long second = account();
         update(first, true);
         update(second, false);
-        assertThat(export.preferences(first)).isEqualTo(new Preferences(false, true, true));
+        assertThat(export.preferences(first)).isEqualTo(new Preferences(true));
         String token = subscriptions
                 .unsubscribeToken(first, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
@@ -415,9 +393,8 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     private void update(long account, boolean alerts) {
         subscriptions.update(
                 account,
-                new UpdateNotificationPreferencesDTO(false, alerts, null),
-                EntityTagPrecondition.parse(subscriptions.get(account).etag()),
-                false);
+                new UpdateNotificationPreferencesDTO(alerts),
+                EntityTagPrecondition.parse(subscriptions.get(account).etag()));
     }
 
     private long account() {

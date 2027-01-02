@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { ReviewerState } from "@/api/types.gen";
+import type { Glyph, NativeState } from "@/domain/integrations/contract/define-integration";
 import {
 	GitLabCheckCircleIcon,
 	GitLabClockIcon,
@@ -11,8 +12,7 @@ import {
 	GitLabMergeRequestClosedIcon,
 	GitLabMergeRequestDraftIcon,
 	GitLabMergeRequestIcon,
-} from "@/components/icons/gitlab-icons";
-import type { Glyph, NativeState } from "@/domain/integrations/contract/define-integration";
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import tone from "./State.module.css";
 

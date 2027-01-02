@@ -35,7 +35,6 @@ async function accountMenuPages(isAppAdmin: boolean) {
 				name="Test developer"
 				isAppAdmin={isAppAdmin}
 				help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
-				onSendFeedback={vi.fn()}
 				onSignOut={vi.fn()}
 			/>
 		</SidebarProvider>,

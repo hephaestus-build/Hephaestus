@@ -2,9 +2,6 @@
 # Each entry identifies one occurrence. Remove the entry when its comparison is bound or removed.
 # Locations point to the query method, SQL literal, or changelog predicate.
 
-# src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
-src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
-
 # src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:159 i.subject=
 # The channel of the message has the same server as the identity.
 src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 4cc0dc4d3098c9ef1673099b2139d7fc4b9fcb446934bb435569c59215c48c8d

@@ -1,20 +1,30 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.conformance;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 
 class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final String SIGNATURE = "X-Slack-Signature";
@@ -120,10 +130,62 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 body);
     }
 
+    /** Slack opens the address of an app and its interactivity address. */
+    @Override
+    boolean opensEveryAddressBelow() {
+        return false;
+    }
+
     /** An admin stores the signing secret of each Slack app. Row security needs the organization to read it. */
     @Override
     Set<String> keyReads() {
-        return Set.of("FROM organization", "hephaestus.webhook_registration", "FROM public.webhook_registration(?)");
+        return Set.of(
+                "FROM organization WHERE host = ?",
+                // Each transaction names its organization before its first read. This reads no row.
+                "set_config('hephaestus.organization_id'",
+                "hephaestus.webhook_registration",
+                "FROM public.webhook_registration(?)");
+    }
+
+    /** The secret belongs to an organization, so a refusal must not tell which organizations and apps exist. */
+    @Test
+    void shouldGiveOneAnswerWhenTheOrganizationOrTheSecretIsMissingOrTheSignatureIsWrong() {
+        var connection = connect(ConnectionState.ACTIVE);
+        var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
+        var unknownApp = new Delivery("/webhooks/slack/" + UUID.randomUUID(), signed.headers(), signed.body());
+        var wrongKey = delivery(connection, handledEvent(), UUID.randomUUID().toString(), "another-key");
+
+        var answers = new HashSet<String>();
+        answers.add(refusal(signed, "unknown-" + UUID.randomUUID() + ".example.test"));
+        answers.add(refusal(unknownApp, null));
+        answers.add(refusal(wrongKey, null));
+        jdbc.update(
+                "UPDATE integration_app SET disabled_at = now() WHERE id = ?",
+                Objects.requireNonNull(app).id());
+        answers.add(refusal(signed, null));
+
+        assertThat(answers).singleElement(STRING).startsWith("401 ").contains("\"detail\":\"invalid\"");
+        assertThat(storedPayloads(connection)).isEmpty();
+    }
+
+    private String refusal(Delivery delivery, @Nullable String host) {
+        var measured = trace.measure(
+                http,
+                client -> answer(
+                        host == null
+                                ? client
+                                : client.mutate()
+                                        .defaultHeader(HttpHeaders.HOST, host)
+                                        .build(),
+                        delivery));
+        assertThat(measured.sent())
+                .as("only the reads by key")
+                .extracting(SqlStatementCounter.Sent::sql)
+                .isNotEmpty()
+                .allMatch(sql -> keyReads().stream().anyMatch(sql::contains));
+        return measured.value()
+                .replace(delivery.path(), "<address>")
+                .replaceAll(",\"" + RequestReference.PROPERTY + "\":\"[0-9a-f]{32}\"", "");
     }
 
     @Override

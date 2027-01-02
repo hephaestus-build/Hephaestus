@@ -13,7 +13,7 @@ Hephaestus states no recovery-point or recovery-time objective. Rehearse a resto
 
 | Data | Recovery requirement |
 | --- | --- |
-| PostgreSQL | Preserve application state, encrypted provider credentials, JWT signing keys, practice results and delivery history. |
+| PostgreSQL | Preserve application state, encrypted provider credentials, JWT signing keys, Checks and delivery history. |
 | Encryption keys and configuration | Keep the keys and required Secret values outside the cluster as [Secret custody](./secret-custody#keep-the-required-keys-outside-the-cluster) describes. The database alone cannot recover encrypted values. |
 | Signed release lock and site values | Restore the release and configuration that match the database. Verify its chart and image digests. |
 | Platform recovery material | Keep the k3s token, datastore, manifests, certificates, and storage configuration as [Platform recovery material](#platform-recovery-material) describes. |
@@ -483,11 +483,6 @@ An account that you create after the restore sees no banner.
    Silent mode stays on.
    It withholds most of the sends that the hold releases, and Hephaestus does not post them later.
    In step 11, you record these sends. In step 12, you follow them up.
-
-   List each [product feedback destination](./product-feedback#configure-destinations) in use since the backup, including the last one.
-   If a destination changed, search each repository for issues from the app with the marker `hephaestus-product-feedback:`.
-   Check the issues against the erasures in step 7. After sign-in, set the last destinations again.
-   A change to the destinations does not redirect a search that step 7 already queued.
 9. From a recovery operator's address, sign in as an instance admin.
    Verify authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.

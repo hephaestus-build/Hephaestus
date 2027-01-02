@@ -35,7 +35,7 @@ export function workspaceMemberRows(
 export interface WorkspaceRoleChange {
 	accountId: string;
 	name: string;
-	from: WorkspaceRole;
+	from: string;
 	to: WorkspaceRole;
 	/** The account is the reader's own. */
 	own: boolean;
@@ -55,5 +55,5 @@ const OWNER_ASSIGNS: readonly WorkspaceRole[] = ["OWNER", "ADMIN", "MEMBER"];
 const ADMIN_ASSIGNS: readonly WorkspaceRole[] = ["ADMIN", "MEMBER"];
 
 /** Only an owner gives or takes the owner role; the server refuses it to anyone else. */
-export const assignableWorkspaceRoles = (readerRole: WorkspaceRole | undefined) =>
+export const assignableWorkspaceRoles = (readerRole: string | undefined) =>
 	hasMinimumWorkspaceRole(readerRole, "OWNER") ? OWNER_ASSIGNS : ADMIN_ASSIGNS;

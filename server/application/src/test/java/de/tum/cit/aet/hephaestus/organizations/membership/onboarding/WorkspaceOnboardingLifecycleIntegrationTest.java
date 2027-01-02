@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.membership.onboarding;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
@@ -84,7 +85,7 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
                 .isPresent();
         assertThat(settings.findByWorkspaceId(first.getId())).isPresent();
 
-        workspaceLifecycle.purgeWorkspace(first.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycle, first.getWorkspaceSlug());
         assertThat(settings.findByWorkspaceId(first.getId())).isEmpty();
         assertThat(members.findByWorkspace_IdAndId_AccountId(first.getId(), other))
                 .isEmpty();

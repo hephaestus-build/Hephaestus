@@ -309,11 +309,14 @@ class OrganizationIsolationDatabaseTest {
         try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
             var jdbc = new JdbcTemplate(source);
             var tx = new TransactionTemplate(new JdbcTransactionManager(source));
+            var jobs = new OrganizationEntries(JdbcClient.create(jdbc));
             var checks = new SoftAssertions();
             for (var customer : List.of(a, b)) {
                 var other = customer.equals(a) ? b : a;
                 tx.executeWithoutResult(status -> {
                     bind(jdbc, "hephaestus.organization_id", customer.id());
+                    checks.assertThat(jobs.workspaces(customer.id())).containsExactly(customer.workspace());
+                    checks.assertThat(jobs.workspaces(other.id())).isEmpty();
                     bind(jdbc, "hephaestus.owner_account", customer.account());
                     bind(jdbc, "hephaestus.owner_workspace", customer.workspace());
                     checks.assertThat(jdbc.queryForList(
@@ -321,7 +324,7 @@ class OrganizationIsolationDatabaseTest {
                                     Long.class))
                             .containsExactly(customer.repository());
                     checks.assertThat(jdbc.queryForList(
-                                    "SELECT id FROM git_repository WHERE native_id = 123", Long.class))
+                                    "SELECT id FROM git.repository WHERE native_id = 123", Long.class))
                             .containsExactly(customer.repository());
                     checks.assertThat(jdbc.update(
                                     "UPDATE github.repository SET description = 'Renamed' WHERE id = ?",
@@ -385,7 +388,6 @@ class OrganizationIsolationDatabaseTest {
             }
             checks.assertAll();
 
-            var jobs = new OrganizationEntries(JdbcClient.create(jdbc));
             var first = new OrganizationContext(a.id(), "one.example.test", false);
             var second = new OrganizationContext(b.id(), "two.example.test", false);
             assertThat(jobs.active()).containsExactly(first, second);

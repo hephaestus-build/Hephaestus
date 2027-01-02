@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -148,7 +149,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationT
                 installationId, installationId, "purge-" + installationId, GitHubAccountType.ORGANIZATION, null);
         long id = Objects.requireNonNull(created.getId());
         long connection = WorkspaceTestFixtures.sourceId(id);
-        workspaceLifecycleService.purgeWorkspace(created.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, created.getWorkspaceSlug());
         assertThat(row(id)).containsEntry("status", "PURGED");
         return new Purged(
                 id, connection, installationId, row(id), workspacesOf(installationId, row(id).get("account_login")));

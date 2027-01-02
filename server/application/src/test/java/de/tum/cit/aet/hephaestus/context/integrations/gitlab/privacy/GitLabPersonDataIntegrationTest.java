@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -88,7 +89,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                 "SELECT project_id FROM gitlab.merge_request t WHERE t.id=?", Long.class, authoredChange));
         long commit = id();
         jdbc.update("""
-                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
                     changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
                 """, commit, repository, "a".repeat(40), other);
         jdbc.update(
@@ -120,7 +121,10 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
             owners.ofPerson(null, List.of(identityOf(person), identityOf(other)));
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
             var selected = ProviderErasure.select(stores, person);
-            selected.erase("gitlab.merge_request", "work-" + person);
+            selected.erase(Map.of(
+                    "gitlab.merge_request", "work-" + person,
+                    "gitlab.pipeline_job", "job-" + person,
+                    "gitlab.pipeline_test_suite", "suite-" + person));
             return selected;
         }));
         var kept = Objects.requireNonNull(transactions.execute(status -> {
@@ -151,6 +155,14 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT source_branch FROM gitlab.merge_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
+        assertThat(jdbc.queryForObject(
+                        "SELECT name FROM gitlab.pipeline_job WHERE merge_request_id = ?", String.class, otherChange))
+                .isEqualTo("job-" + other);
+        assertThat(jdbc.queryForObject(
+                        "SELECT name FROM gitlab.pipeline_test_suite WHERE merge_request_id = ?",
+                        String.class,
+                        otherChange))
+                .isEqualTo("suite-" + other);
     }
 
     @Test
@@ -179,19 +191,33 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertRedacted() {
-        assertThat(jdbc.queryForObject(
-                        "SELECT source_branch IS NULL FROM gitlab.merge_request t WHERE t.id = ?",
-                        Boolean.class,
-                        authoredChange))
-                .isTrue();
+        assertThat(jdbc.queryForObject("""
+                        SELECT source_branch IS NULL AND head_pipeline_path IS NULL AND tests_total IS NULL
+                            AND NOT EXISTS (SELECT FROM gitlab.pipeline_job j WHERE j.merge_request_id = t.id)
+                            AND NOT EXISTS (SELECT FROM gitlab.pipeline_test_suite s WHERE s.merge_request_id = t.id)
+                        FROM gitlab.merge_request t WHERE t.id = ?
+                        """, Boolean.class, authoredChange)).isTrue();
     }
 
     private void syncChange(long id, long user) {
         jdbc.update("""
                 UPDATE gitlab.merge_request
-                SET source_branch = ?
+                SET source_branch = ?, head_pipeline_sha = ?, head_pipeline_status = 'SUCCESS',
+                    head_pipeline_path = '/project/-/pipelines/1', head_pipeline_complete = TRUE,
+                    tests_total = 1, tests_passed = 1, tests_failed = 0, tests_skipped = 0,
+                    tests_errors = 0, tests_partial = FALSE
                 WHERE id = ?
-                """, "work-" + user, id);
+                """, "work-" + user, "a".repeat(40), id);
+        jdbc.update("""
+                INSERT INTO gitlab.pipeline_job (merge_request_id, position, native_id, name, status)
+                SELECT id, 0, 1, ?, 'SUCCESS' FROM gitlab.merge_request
+                WHERE id = ? AND head_pipeline_path IS NOT NULL
+                """, "job-" + user, id);
+        jdbc.update("""
+                INSERT INTO gitlab.pipeline_test_suite (merge_request_id, position, name, total, passed, failed, skipped, errors)
+                SELECT id, 0, ?, 1, 1, 0, 0, 0 FROM gitlab.merge_request
+                WHERE id = ? AND head_pipeline_path IS NOT NULL
+                """, "suite-" + user, id);
     }
 
     private long user() {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -57,10 +58,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingre
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceListItemDTO;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
@@ -1028,7 +1029,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(resumed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
 
         // Purge
-        workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
         Workspace purged =
                 workspaceRepository.findById(persistedId(workspace.getId())).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);

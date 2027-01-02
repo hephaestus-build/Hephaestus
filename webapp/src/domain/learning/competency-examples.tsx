@@ -5,10 +5,17 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import type { CompetencyEvidence } from "./CompetencyList";
 import type { EntryRef } from "./learning-entry";
 import type { LearningEntryView } from "./LearningEntryLevel";
-import { type CountedQuestion, countedQuestion, type OwnQuestion } from "./question-status";
+import {
+	type CountedQuestion,
+	countedQuestion,
+	type OwnQuestion,
+	type Reader,
+} from "./question-status";
 
 /** The links of a story lead nowhere: a route gives the real ones. */
 export const storyLink = (key: string): ReactElement => <a href={`#${key}`} />;
+
+export const storyReader: Reader = { workspace: "acme", account: "ada" };
 
 export const oneConcern: OwnQuestion = {
 	key: "one-concern",

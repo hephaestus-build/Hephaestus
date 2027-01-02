@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection.ReportedProblem;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;

@@ -122,7 +122,8 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
         assertThat(reported.observeOn(work, time)).isTrue();
         assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.minusSeconds(1)))
                 .isFalse();
-        var details = Objects.requireNonNull(work.getHeadPipeline());
+        var details = Objects.requireNonNull(reported.details());
+        assertThat(work.setHeadPipeline(details)).as("already stored").isFalse();
         assertThat(details.complete()).isFalse();
         assertThat(details.jobs()).singleElement().satisfies(run -> {
             assertThat(run.name()).isEqualTo("Build");
@@ -134,7 +135,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
                 .isEqualTo(GitLabHeadPipeline.reported("SUCCESS", HEAD));
         assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.plusSeconds(1)))
                 .isTrue();
-        assertThat(work.getHeadPipeline()).isNull();
+        assertThat(work.setHeadPipeline(null)).as("nothing is stored").isFalse();
     }
 
     @Test

@@ -931,6 +931,7 @@ One set of tools serves both kinds. Each tool takes the `key` of the entry.
 | `get_learning_entry` | `LearningController.entry` | read | |
 | `get_learning_draft` | `LearningEntryController.draft` | read | |
 | `list_learning_versions` | `LearningEntryController.versions` | read | |
+| `get_learning_version` | `LearningEntryController.version` | read | |
 | `list_offered_learning` | `LearningAdoptionController.offered` | read | |
 | `get_offered_learning` | `LearningAdoptionController.offeredEntry` | read | |
 | `list_learning_releases`, `get_learning_release` | `LearningAdoptionController.releases` | read | |

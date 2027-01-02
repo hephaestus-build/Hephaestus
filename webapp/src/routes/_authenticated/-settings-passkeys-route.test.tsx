@@ -36,9 +36,6 @@ beforeEach(() => {
 		http.get("*/api/tools", () =>
 			HttpResponse.json({ available: [], creationPolicy: "SELF_SERVICE" }),
 		),
-		http.get("*/admin/product-feedback", () =>
-			HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
-		),
 	);
 	const original = Object.getOwnPropertyDescriptor(globalThis, "PublicKeyCredential");
 	Object.defineProperty(globalThis, "PublicKeyCredential", {

@@ -61,15 +61,10 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "item_event_change.trg_item_event_change_skips_erased_user",
                     "clears an erased person by setting NEW.user_id"),
+            Map.entry("git.commit.trg_keep_erased_text", "clears the message and keeps the mark on a commit"),
             Map.entry(
-                    "git_commit.trg_git_commit_author_marks_erased",
-                    "marks an erased author by setting NEW.author_erased; no writer names an unchanged key column"),
-            Map.entry(
-                    "git_commit.trg_git_commit_committer_marks_erased",
-                    "marks an erased committer by setting NEW.committer_erased; no writer names an unchanged key column"),
-            Map.entry(
-                    "git_commit.trg_git_commit_keeps_erased",
-                    "rewrites NEW: keeps the marks and clears what they stand for; no writer names an unchanged key column"),
+                    "git.commit_actor.trg_keep_erased_actor",
+                    "keeps the previous actor when a replay tries to replace an erased one"),
             Map.entry(
                     "github.comment.trg_comment_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),

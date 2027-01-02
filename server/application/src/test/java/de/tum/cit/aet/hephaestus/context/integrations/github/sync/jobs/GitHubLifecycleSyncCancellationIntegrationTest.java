@@ -39,9 +39,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.Re
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;
@@ -52,6 +51,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.Git
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitBackfillService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitMetadata;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.status.GitHubIntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
@@ -204,6 +205,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private final InstallationRepositoryMonitors monitors = mock(InstallationRepositoryMonitors.class);
     private final GitHubRepositorySyncService metadata = mock(GitHubRepositorySyncService.class);
+    private final GitHubCommitMetadata githubMetadata = mock(GitHubCommitMetadata.class);
     private final CommitRepository commits = mock(CommitRepository.class);
     private final GitHubIssueSyncService issues = mock(GitHubIssueSyncService.class);
     private final GitHubPullRequestSyncService pullRequests = mock(GitHubPullRequestSyncService.class);
@@ -269,7 +271,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         Run run = connect(false, old, 0);
         storedMonitors.delete(monitor(second));
         String sha = "a".repeat(40);
-        when(commits.findShasForMetadata(first.getId())).thenReturn(List.of(sha));
+        when(githubMetadata.findShasForMetadata(first.getId())).thenReturn(List.of(sha));
         var client = mock(HttpGraphQlClient.class);
         var page = mock(RequestSpec.class);
         when(graphQlClients.forScope(eq(workspace.getId()), any())).thenReturn(client);
@@ -564,7 +566,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldKeepACompletedRepositoryWarningAfterTakeover(boolean waitingOnly) {
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 15);
-        when(commits.findShasForMetadata(anyLong()))
+        when(githubMetadata.findShasForMetadata(anyLong()))
                 .thenThrow(new IllegalStateException("First commit read failed"))
                 .thenReturn(List.of());
         doAnswer(invocation -> {
@@ -589,7 +591,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         server(jobs, run.runner()).tick();
 
-        verify(commits).findShasForMetadata(warned);
+        verify(githubMetadata).findShasForMetadata(warned);
         assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Commit metadata enrichment failed");
         assertThat(lastJob(run.connection()).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
     }
@@ -1094,8 +1096,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubCommitBackfillService.class),
                 new CommitMetadataEnrichmentService(
                         commits,
+                        githubMetadata,
                         mock(PullRequestRepository.class),
-                        mock(CommitContributorRepository.class),
+                        mock(GitActors.class),
                         graphQlClients,
                         new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier),
                         exceptionClassifier,

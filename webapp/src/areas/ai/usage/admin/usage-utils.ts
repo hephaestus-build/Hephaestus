@@ -2,6 +2,7 @@ import type {
 	LlmBudgetChoice,
 	LlmUnmeasuredUsage,
 	LlmUsageByJobType,
+	OrganizationUsage,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
 import type { CapState } from "@/areas/ai/budgets/cap-state-defs";
@@ -16,7 +17,6 @@ const JOB_TYPE_LABELS: Record<LlmJobType, string> = {
 	PRACTICE_REVIEW: "Practice review",
 	CONVERSATION_TURN: "Conversation answer",
 	MODEL_CAPABILITY_PROBE: "Model tool-choice test",
-	REPORT_DRAFT: "Product feedback draft",
 };
 
 /** The label of a stored job type. Earlier months can hold job types that no current call writes, so they keep their stored name. */
@@ -295,3 +295,17 @@ export const UNPRICED_RUNS = {
 };
 
 export const WIDE_ONLY = "hidden lg:table-cell";
+
+/** The confirmed cost of a month, and what it leaves out. */
+export function spendingText(
+	usage: Pick<OrganizationUsage, "confirmedCostUsd" | "unmeasured" | "unknown">,
+) {
+	const cost = formatCostUsd(usage.confirmedCostUsd);
+	if (usage.unknown === true) {
+		return `${cost} confirmed. Some costs are unknown.`;
+	}
+	if (usage.unmeasured.calls > 0) {
+		return `${cost} confirmed, up to ${formatCostUsd(usage.unmeasured.upperBoundUsd)} more`;
+	}
+	return `${cost} confirmed`;
+}

@@ -40,7 +40,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldEnterAPersonalSpaceOnlyDuringItsErasure() {
-        var scope = classes.get(BASE_PACKAGE + ".organizations.workspaces.PersonalSpaceErasureScope");
+        var scope = classes.get(WorkspaceLifecycleService.class.getPackageName() + ".PersonalSpaceErasureScope");
         var erasure = classes.get(WorkspaceLifecycleService.class).getMethod("erasePersonalSpace", long.class);
         assertThat(erasure.getOwner().isAnnotatedWith(OwnerScope.StoredOwnerOperation.class))
                 .isTrue();

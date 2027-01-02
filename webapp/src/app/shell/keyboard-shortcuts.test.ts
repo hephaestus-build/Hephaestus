@@ -4,11 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
 	COMMAND_PALETTE_SHORTCUT,
-	FEEDBACK_SHORTCUT,
 	goToShortcut,
 	isInModalDialog,
 	APPLE,
-	SEND_SHORTCUT,
 	SHORTCUTS_SHEET_SHORTCUT,
 	SIDEBAR_SHORTCUT,
 	shortcutAria,
@@ -16,9 +14,7 @@ import {
 	shortcutLabel,
 } from "./keyboard-shortcuts";
 
-const COMMAND_AND_SHIFT: KeyboardEventInit = { ctrlKey: true, shiftKey: true };
-
-const press = (key: string, code: string, modifiers = COMMAND_AND_SHIFT) =>
+const press = (key: string, code: string, modifiers: KeyboardEventInit) =>
 	new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...modifiers });
 
 function taken(event: KeyboardEvent, shortcut: { keys: readonly [string] }, apple = false) {
@@ -34,43 +30,11 @@ function taken(event: KeyboardEvent, shortcut: { keys: readonly [string] }, appl
 	}
 }
 
-const opensFeedback = (event: KeyboardEvent, apple = false) =>
-	taken(event, FEEDBACK_SHORTCUT, apple);
 const opensPalette = (event: KeyboardEvent, apple: boolean) =>
 	taken(event, COMMAND_PALETTE_SHORTCUT, apple);
 
 /** Drops UI SDK's left-to-right isolates, which keep a key cap in order on a right-to-left page. */
 const plain = (text: string | undefined) => text?.replaceAll(/[⁦⁩]/gu, "");
-
-describe("the feedback shortcut", () => {
-	const opens = opensFeedback;
-
-	it("opens on the advertised letter with either command key", () => {
-		expect(opens(press("F", "KeyF"))).toBe(true);
-		expect(opens(press("f", "KeyF", { metaKey: true, shiftKey: true }))).toBe(true);
-		expect(opens(press("f", "KeyF", { ctrlKey: true, shiftKey: true }), true)).toBe(true);
-	});
-
-	it("follows the letter on a layout that moves it", () => {
-		// Dvorak: the key labelled F sits at the physical Y, and the physical F types U.
-		expect(opens(press("F", "KeyY"))).toBe(true);
-		expect(opens(press("U", "KeyF"))).toBe(false);
-	});
-
-	it("falls back to the physical key on a layout without Latin letters", () => {
-		expect(opens(press("А", "KeyF"))).toBe(true);
-		expect(opens(press("Ф", "KeyA"))).toBe(false);
-	});
-
-	it("needs both modifiers", () => {
-		expect(opens(press("F", "KeyF", { shiftKey: true }))).toBe(false);
-		expect(opens(press("f", "KeyF", { ctrlKey: true }))).toBe(false);
-	});
-
-	it("waits while an input method composes", () => {
-		expect(opens(press("F", "KeyF", { ...COMMAND_AND_SHIFT, isComposing: true }))).toBe(false);
-	});
-});
 
 describe("the command palette shortcut", () => {
 	const opens = opensPalette;
@@ -106,19 +70,6 @@ describe("the command palette shortcut", () => {
 	});
 });
 
-describe("the send shortcut", () => {
-	it("sends on Enter with either command key, and not on Enter alone", () => {
-		expect(taken(press("Enter", "Enter", { metaKey: true }), SEND_SHORTCUT, false)).toBe(true);
-		expect(taken(press("Enter", "Enter", { ctrlKey: true }), SEND_SHORTCUT, true)).toBe(true);
-		expect(taken(press("Enter", "Enter", {}), SEND_SHORTCUT, true)).toBe(false);
-	});
-
-	it("leaves the Enter that confirms a conversion to the input method", () => {
-		const confirming = press("Enter", "Enter", { metaKey: true, isComposing: true });
-		expect(taken(confirming, SEND_SHORTCUT, true)).toBe(false);
-	});
-});
-
 describe("the keyboard shortcuts sheet's shortcut", () => {
 	it("opens on a question mark, whether the layout needs Shift for it or not", () => {
 		expect(taken(press("?", "Slash", { shiftKey: true }), SHORTCUTS_SHEET_SHORTCUT)).toBe(true);
@@ -139,9 +90,6 @@ describe("key caps and aria-keyshortcuts", () => {
 	it("names the platform's keys", () => {
 		expect(plain(shortcutLabel(COMMAND_PALETTE_SHORTCUT, true))).toBe("⌘K");
 		expect(plain(shortcutLabel(COMMAND_PALETTE_SHORTCUT, false))).toBe("Ctrl+K");
-		expect(plain(shortcutLabel(FEEDBACK_SHORTCUT, true))).toBe("⇧⌘F");
-		expect(plain(shortcutLabel(FEEDBACK_SHORTCUT, false))).toBe("Ctrl+Shift+F");
-		expect(plain(shortcutLabel(SEND_SHORTCUT, false))).toBe("Ctrl+Enter");
 		expect(plain(shortcutLabel(SHORTCUTS_SHEET_SHORTCUT, true))).toBe("?");
 		expect(shortcutKeyCaps(goToShortcut("p"), true).map(plain)).toStrictEqual(["G", "P"]);
 	});

@@ -23,22 +23,22 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredential;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitFetchFailures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchFailures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
@@ -371,9 +371,6 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                     .upsertPushedCommit(
                             argThat(pushed -> Objects.equals(pushed.sha(), "abc123def456789012345678901234567890abcd")
                                     && Objects.equals(pushed.message(), "feat: add feature")
-                                    && Objects.equals(
-                                            pushed.htmlUrl(),
-                                            "https://github.com/owner/repo/commit/abc123def456789012345678901234567890abcd")
                                     && Objects.equals(pushed.repositoryId(), 100L)),
                             eq(2),
                             any());
@@ -716,8 +713,6 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             assertThat(origin.getValue().grant()).isEqualTo(GRANT);
             assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.WEBHOOK);
             assertThat(origin.getValue().provider()).isEqualTo(IdentityProviderType.GITHUB);
-            assertThat(origin.getValue().commitUrl().apply("abc"))
-                    .isEqualTo("https://github.com/owner/repo/commit/abc");
             assertThat(origin.getValue().userIdByEmail().apply("author@test.com"))
                     .isEqualTo(42L);
         }

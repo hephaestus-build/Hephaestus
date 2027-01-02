@@ -186,10 +186,8 @@ export const NoWorkspace = meta.story({
 		await expect(names).toStrictEqual([
 			"Settings",
 			"Mentoring: Goals",
-			"Feedback you sent",
 			"Your AI choice",
 			"Toggle sidebar",
-			"Send feedback",
 			"Keyboard shortcuts",
 			"User guide",
 			"What’s new",

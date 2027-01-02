@@ -65,6 +65,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.ai.usage.OrganizationLlmBudgetController", RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
@@ -99,12 +101,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.ProductFeedbackEmailPreparation",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.ProductFeedbackEmailListener",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
@@ -118,9 +114,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationAccountErasureAdapter",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService",
                     RuntimeRole.SERVER_PROPERTY),
             // ServerSchedulingConfig silences the @Scheduled tick off-server, but an ungated BEAN still
             // registers its gauges — permanent zeros in agent.run.* / conversation.in_flight.* from pods that
@@ -158,19 +151,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService",
-                    RuntimeRole.SERVER_PROPERTY),
-            // Product feedback is a member- and admin-facing web surface.
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackController",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackAdminController",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackService",
                     RuntimeRole.SERVER_PROPERTY),
             // The config-audit viewer and retention sweep are server-only; the recorder deliberately is
             // not, because every role writes to the trail.
@@ -233,7 +213,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineStoredTokenCheck",
+                    "de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConnectionCheck",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.collection.ConnectionCollectionController",

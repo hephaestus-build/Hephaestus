@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelController;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmSettingsController;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageAdminController;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageController;
+import de.tum.cit.aet.hephaestus.ai.usage.OrganizationLlmBudgetController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
@@ -44,6 +45,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
             PersonalAiSettingsController.class,
             LlmUsageAdminController.class,
             LlmUsageController.class,
+            OrganizationLlmBudgetController.class,
             WorkspaceLlmBudgetController.class,
         })
 @Order(Ordered.HIGHEST_PRECEDENCE)

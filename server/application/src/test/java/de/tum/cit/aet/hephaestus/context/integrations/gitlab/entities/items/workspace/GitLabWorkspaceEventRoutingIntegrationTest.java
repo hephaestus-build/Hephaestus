@@ -128,8 +128,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditRows;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
@@ -1373,7 +1373,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         connectProject(target, connection, project.getPathWithNamespace(), project.getNativeId());
         long root = StoredWorkFixtures.selectPlace(target.getId(), connection, project.getId())
                 .itemId();
-        return StoredWorkFixtures.selectWork(target.getId(), root, issue).itemId();
+        return StoredWorkFixtures.selectWork(target.getId(), connection, root, issue)
+                .itemId();
     }
 
     private void addWords(Workspace target, long item) {

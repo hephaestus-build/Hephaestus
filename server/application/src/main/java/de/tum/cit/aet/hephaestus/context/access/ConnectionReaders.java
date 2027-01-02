@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.access;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblems;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 class ConnectionReaders implements ItemReaders {
-    private final ConnectionRepository connections;
+    private final ConnectionSources connections;
     private final IntegrationCatalog catalog;
     private final ObjectProvider<Integration<?, ?, ?, ?>> integrations;
     private final AccountIdentityQuery accounts;
@@ -156,7 +156,7 @@ class ConnectionReaders implements ItemReaders {
     }
 
     private Integration<?, ?, ?, ?> integration(String provider) {
-        return ConnectionRepository.unique(integrations.stream()
+        return ConnectionSources.unique(integrations.stream()
                         .filter(value -> value.connect().provider().equals(provider))
                         .toList())
                 .orElseThrow(SecurityException::new);
@@ -173,7 +173,7 @@ class ConnectionReaders implements ItemReaders {
     }
 
     private SourceConnectionRow current(long workspace, long connection) {
-        return ConnectionRepository.unique(connections.findActiveOrNamed(workspace, connection))
+        return ConnectionSources.unique(connections.findActiveOrNamed(workspace, connection))
                 .filter(row -> row.id() == connection && usable(row))
                 .orElseThrow(SecurityException::new);
     }

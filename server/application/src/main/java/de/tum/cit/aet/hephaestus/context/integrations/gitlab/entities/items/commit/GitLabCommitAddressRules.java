@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAddressRules;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAddressRules;
 import org.springframework.stereotype.Component;
 
 @Component

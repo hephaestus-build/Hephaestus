@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, Suspense } from "react";
 import { designAddress } from "@/integrations/figma/selection";
 
-const OpenDesign = lazy(async () => import("./OpenDesign"));
+const OpenDesign = lazy(async () => import("./items/file/OpenDesign"));
 
 export function designLink(workspaceSlug: string, href: string, label: ReactNode) {
 	const url = designAddress(href);

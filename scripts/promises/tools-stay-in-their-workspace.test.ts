@@ -90,6 +90,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"get_learning_draft cursor",
 		"get_learning_entry cursor",
 		"get_learning_release cursor",
+		"get_learning_version cursor",
 		"get_offered_learning cursor",
 		"get_run_evidence cursor",
 		"get_run_step cursor",

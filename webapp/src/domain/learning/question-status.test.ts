@@ -66,4 +66,19 @@ describe("questionStatusSegments", () => {
 			["NOT_ENOUGH_YET", 2],
 		]);
 	});
+
+	it("counts a status that this build does not name as Unknown, so the parts add up", () => {
+		// `countQuestionStatuses` keys a count by the value that came, also one from a newer server.
+		const counts = Object.fromEntries([
+			["GOING_WELL", 1],
+			["FUTURE", 1],
+			["LATER", 1],
+		]);
+		expect(
+			questionStatusSegments(counts).map(({ status, count, label }) => [status, count, label]),
+		).toStrictEqual([
+			["GOING_WELL", 1, "Going well"],
+			["UNKNOWN", 2, "Unknown"],
+		]);
+	});
 });

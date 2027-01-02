@@ -21,7 +21,7 @@ import {
 	columnsOfBytes,
 	databaseTime,
 	endReservations,
-	holdReports,
+	holdMemberships,
 	journalAfter,
 	nextTransaction,
 	places,
@@ -142,6 +142,7 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const removedPointers = await pointersTo(removedAccount, removed.number ?? "");
 	for (const column of [
 		"account: identity.account_id",
+		"account: membership.account_id",
 		"provider_user: gitlab.group_member.user_id",
 	]) {
 		assert.ok(removedPointers.has(column), `the removed person has no row in ${column}`);
@@ -168,18 +169,18 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const backup = backUp();
 
 	await context.test("a stop in the middle does not end the removal", async () => {
-		const release = await holdReports();
+		const release = await holdMemberships();
 		try {
 			await deleteAccount(developer);
 			await eventually("the first part of the removal", async () => {
-				// The answer to the feedback goes before the report. The question goes after it, with the session.
+				// The answer to the feedback goes before the membership.
 				const now = await places({ answer: removed.answer ?? "" });
 				return now.size === 0 ? true : undefined;
 			});
 			await stop("SIGKILL");
-			const half = await places(removed);
+			const half = await pointersTo(removedAccount, removed.number ?? "");
 			assert.ok(
-				[...half.keys()].some((place) => place.startsWith("report: ")),
+				half.has("account: membership.account_id"),
 				"the removal had ended before the stop",
 			);
 		} finally {

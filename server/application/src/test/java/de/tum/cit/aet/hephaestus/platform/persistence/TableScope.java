@@ -27,10 +27,11 @@ enum TableScope {
                         "auth_rate_limit_bucket",
                         "catalog_entry",
                         "learning_catalog_entry",
-                        "commit_contributor",
-                        "commit_file_change",
-                        "commit_identity_change",
-                        "commit_identity_resolution",
+                        "git.actor",
+                        "git.actor_account",
+                        "git.commit_actor",
+                        "git.commit_file",
+                        "git.account_question",
                         "consent_decision",
                         "database_restore",
                         "databasechangelog",
@@ -39,8 +40,8 @@ enum TableScope {
                         "event_publication",
                         "first_admin",
                         "fx_rate",
-                        "git_commit",
-                        "git_repository",
+                        "git.commit",
+                        "git.repository",
                         "github.comment",
                         "github.deleted_item",
                         "github.issue",
@@ -53,6 +54,8 @@ enum TableScope {
                         "github.organization_member",
                         "github.pull_request",
                         "github.pull_request_assignee",
+                        "git.commit_parent",
+                        "github.commit",
                         "github.pull_request_commit",
                         "github.pull_request_label",
                         "github.repository",
@@ -109,8 +112,6 @@ enum TableScope {
                         "privacy_journal",
                         "privacy_journal_backup_horizon",
                         "privacy_journal_prune_floor",
-                        "product_feedback_destination",
-                        "product_feedback_filing",
                         "provenance_signing_key",
                         "provider_event_step",
                         "provider_resource_operation",
@@ -181,6 +182,7 @@ enum TableScope {
                         "emergency_access",
                         "gitlab.group",
                         "item_connection",
+                        "repository_connection",
                         "item_relation",
                         "llm_model_workspace_grant",
                         "mcp_client_grant",
@@ -277,12 +279,10 @@ enum TableScope {
                         "passkey_recovery_code",
                         "learning_goal",
                         "feedback_preference",
-                        "own_note",
-                        "product_feedback_consent");
+                        "own_note");
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
             case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
-            case INSTANCE_OR_WORKSPACE ->
-                Set.of("agent_action", "config_audit_event", "llm_budget", "product_feedback", "provider_event");
+            case INSTANCE_OR_WORKSPACE -> Set.of("agent_action", "config_audit_event", "llm_budget", "provider_event");
             case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("llm_usage_event");
         };
     }

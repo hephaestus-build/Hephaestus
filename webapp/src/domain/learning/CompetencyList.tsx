@@ -23,6 +23,8 @@ import {
 	countQuestionStatuses,
 	distinctQuestions,
 	type OwnQuestion,
+	type Reader,
+	readerKey,
 } from "./question-status";
 import { QuestionStatusCountList } from "./QuestionStatusCountList";
 import { QuestionStatusRing } from "./QuestionStatusRing";
@@ -56,6 +58,7 @@ export type CompetencyListProps = (
 	| ScopedCompetencies<"me", OwnQuestion>
 	| ScopedCompetencies<"everyone", CountedQuestion>
 ) & {
+	reader: Reader;
 	/** The link that opens a competency, without its text. */
 	competencyLink: (key: string) => ReactElement;
 	/** What is open over the page. Its row stays marked. */
@@ -198,7 +201,7 @@ const LOADING_ROWS = ["first", "second", "third", "fourth"];
  * its questions, Findings and learning material. A competency has no status of its own.
  */
 export function CompetencyList(props: CompetencyListProps) {
-	const { scope, competencies, competencyLink, other, open, state, retryRef } = props;
+	const { scope, reader, competencies, competencyLink, other, open, state, retryRef } = props;
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -238,6 +241,7 @@ export function CompetencyList(props: CompetencyListProps) {
 	}
 	return (
 		<CurrentList
+			key={readerKey(scope, reader)}
 			currentId={currentRow(open)}
 			render={<ItemGroup variant="outline" render={<ul aria-label="Competencies" />} />}
 		>

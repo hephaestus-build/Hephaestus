@@ -438,7 +438,6 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 new LlmPriceSnapshot(
                         UsageFundingSource.WORKSPACE, UsagePricingState.UNPRICED, null, null, null, null, null, null),
                 null,
-                null,
                 Instant.now().plusSeconds(600))));
 
         assertThat(open(workspace, OWN_PROVIDER, new BigDecimal("0.01")).verdict())
@@ -551,7 +550,6 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "held-model",
                 price,
                 bound,
-                null,
                 settleAfter);
     }
 

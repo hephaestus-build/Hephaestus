@@ -402,13 +402,6 @@ function checkPresentation(file: string, source: string, program: ESTree.Program
 			branch(test);
 		},
 		Property({ key, value, shorthand }) {
-			if (
-				file.startsWith("app/shell/commands/") &&
-				key.type === "Literal" &&
-				key.value === "product-feedback"
-			) {
-				skipUntil = value.end;
-			}
 			if (shorthand || (value.type === "Identifier" && value.name === "undefined")) {
 				return;
 			}

@@ -68,8 +68,6 @@ class ScheduledJobLockTest {
             Map.entry("SyncJobService#flushBufferedProgress", "LOCAL"),
             Map.entry("SyncRuns#tick", "ROW"),
             Map.entry("BoardFeedbackOverdue#end", "ROW"),
-            Map.entry("FilingService#fileDue", "ROW"),
-            Map.entry("RoutingService#routeAnswered", "ROW"),
             Map.entry("PublicUsagePolicyService#refreshLastKnownAllowed", "LOCAL"));
 
     // Compared as text: URL.equals resolves host names.

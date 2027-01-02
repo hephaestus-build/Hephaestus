@@ -10,7 +10,8 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PracticeFeedbackCardSkeleton } from "@/domain/feedback/PracticeFeedbackCard";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import type { LoadState } from "@/lib/panel-state";
+import type { PanelState } from "@/lib/panel-state";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { CARD_GUIDANCE, CARD_TRIGGER } from "@/domain/feedback/feedback-card-guidance";
 import { type FeedbackCardEntry, FeedbackCardList } from "@/domain/feedback/FeedbackCardList";
@@ -26,7 +27,12 @@ export interface FeedbackFromHephaestusProps {
 	 * each card that is not open, whether the work resolved it, the reader marked it, or it closed.
 	 */
 	cards: Record<ProfileFeedbackTab, readonly FeedbackCardEntry[]>;
-	state: LoadState;
+	/**
+	 * `refreshFailure` says that the newest read failed and the cards are those of the read before.
+	 * The route gives it only for a failure that says nothing about the reader's access
+	 * (`lastReadState`). The cards then stay in place, with an answer that the reader is writing.
+	 */
+	state: PanelState<{ refreshFailure?: RefreshFailure }>;
 }
 
 const TABS: Record<
@@ -61,7 +67,6 @@ const ABOUT_CARDS = (
 					term: "A card resolves",
 					text: "when reviews find no problems with the practice in several pieces of work in a row. The card shows how many more you need.",
 				},
-				{ term: "Feedback on one piece of work", text: "stays on that work." },
 			]}
 		/>
 	</InfoTip>
@@ -101,6 +106,13 @@ export function FeedbackFromHephaestus({
 					}}
 					className="gap-4"
 				>
+					{state.status === "ready" && state.refreshFailure !== undefined && (
+						<QueryErrorAlert
+							title="Your feedback may be out of date"
+							{...state.refreshFailure}
+							className="max-w-xl"
+						/>
+					)}
 					<LineTabsRail>
 						<TabsList variant="line" aria-label="Feedback">
 							{PROFILE_FEEDBACK_TABS.map((value) => (

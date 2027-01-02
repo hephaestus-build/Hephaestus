@@ -214,8 +214,9 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
               UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', seen = 'UNKNOWN',
                      restore_outcome = :outcome,
                      restore_reason = CAST(:reason AS text),
-                     check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,
-                     leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+                     check_after = NULL, check_leased_until = NULL, check_token = NULL,
+                     payload =\s""" + AgentActionRepository.UNPROVEN_PAYLOAD + """
+                     , leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
                WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('ADMITTED', 'EXECUTING')
                  AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())

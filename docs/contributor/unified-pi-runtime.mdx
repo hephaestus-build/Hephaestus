@@ -268,7 +268,7 @@ The session stores these addresses and not the text of the part.
 An address can hold a few words: the path of a file, or the heading of an Outline passage.
 
 - **At the send**, the server asks the tool if the person may open the item. If not, it answers 404 and stores nothing.
-- **At the start of the turn**, the session asks the server again (`about`, `MentorSubjects`).
+- **At the start of the turn**, the session asks the server again (`about`, `PersonalSubjects`).
   The answer is `open`, `changed` if the item has another revision now, or `unavailable`.
   For a Check, the answer also has its words, if the person may read them.
 - **At each view**, the server asks again (`ConversationSubjects`). A reader who cannot open the item sees neither its name nor the part.

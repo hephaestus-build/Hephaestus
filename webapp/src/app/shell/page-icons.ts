@@ -4,7 +4,6 @@ import {
 	LayoutDashboard,
 	LibraryBig,
 	type LucideIcon,
-	MessageSquareText,
 	Users,
 } from "lucide-react";
 
@@ -46,11 +45,9 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	users: Users,
 	"practice-catalog": LibraryBig,
 	"instance-ai-models": AiIcon,
-	reports: MessageSquareText,
 	"instance-settings": SettingsIcon,
 	"research-datasets": FlaskConical,
 	"user-settings": SettingsIcon,
-	"feedback-history": History,
 	"ai-choice": AiIcon,
 	"workspace-ai-choice": AiIcon,
 };

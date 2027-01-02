@@ -20,8 +20,8 @@ class ActionRequestTest extends BaseUnitTest {
     void shouldRejectMissingAndMismatchedRestoreScopes() {
         var constructor = ActionRequest.class.getDeclaredConstructors()[0];
         assertThatThrownBy(() -> constructor.newInstance(
-                        IssueActions.KIND,
-                        null,
+                        SlackMessageAdapter.NOTICE,
+                        1L,
                         "lane",
                         "key",
                         "delivery",
@@ -33,7 +33,7 @@ class ActionRequestTest extends BaseUnitTest {
                         null))
                 .hasCauseInstanceOf(IllegalArgumentException.class);
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> request(IssueActions.KIND, RestoreScope.NotNeeded.INSTANCE));
+                .isThrownBy(() -> request(SlackMessageAdapter.NOTICE, RestoreScope.NotNeeded.INSTANCE));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(FeedbackSendAdapter.KIND, new RestoreScope.SourceTime(Instant.EPOCH)));
         assertThatIllegalArgumentException()

@@ -79,7 +79,7 @@ class ProvenanceSignerTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveTheModelOutWhenNoModelWasInvolved() throws Exception {
-        var signed = signer().sign(ProvenanceRecord.Kind.ISSUE, TEXT, null, AT);
+        var signed = signer().sign(ProvenanceRecord.Kind.FEEDBACK, TEXT, null, AT);
 
         assertThat(JWSObject.parse(signed.jws()).getPayload().toJSONObject()).doesNotContainKey("model");
         assertThat(verifier().verify(signed.jws()).orElseThrow().model()).isNull();

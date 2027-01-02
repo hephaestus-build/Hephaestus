@@ -19,7 +19,7 @@ Settings open over the page you are on. Close them to go back to it.
 | **General** | [Theme](./user-settings#theme), [Time zone](./user-settings#time-zone) |
 | **Notifications** | [Email](./user-settings#email-notifications) |
 | **AI** | [AI choice](./user-settings#your-ai-choice), [Comments on your work](./user-settings#practice-feedback) |
-| **Privacy** | [Public GitHub issues](./user-settings#product-feedback), [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server) |
+| **Privacy** | [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server) |
 
 <Screenshot
   src="user-settings/ai"
@@ -133,7 +133,7 @@ You can also delete your account without a handover. An instance admin can then 
    If you have not signed in recently, Hephaestus first asks you to sign in again.
 
 The sign-in page shows the status of your deletion request.
-Hephaestus erases your sign-in details, AI choice, memberships, Checks, feedback, conversations, and product feedback reports.
+Hephaestus erases your sign-in details, AI choice, memberships, Checks, feedback and conversations.
 It also erases the contributor profiles and the copies of the work of the identities connected to your account.
 
 If Hephaestus posted feedback for you on GitHub or GitLab, erasure finishes after your instance operator removes those comments.
@@ -193,19 +193,17 @@ It does not change an answer that Hephaestus already gave.
 
 ### Email [#email-notifications]
 
-**Notifications** holds the optional emails. Which ones you can choose depends on your role.
+**Notifications** lets you choose whether to get connection alerts.
 If your instance sends no email, the section says so.
 Your address comes from a sign-in provider that gave a verified email address.
 You cannot enter another address.
 
 | Email | When it arrives | Starts |
 | --- | --- | --- |
-| **Updates on your product feedback** | Your report about Hephaestus becomes a GitHub issue, or you get an [issue update](./product-feedback#email-updates) | On |
 | **Connection alerts** | A connection in a workspace that you administer needs attention, such as a refused or expiring token, or recovers | On |
-| **Product feedback inbox** | Someone sends product feedback, or a maintainer needs to act on a GitHub issue after a report is erased. Only instance admins receive these emails. | Off |
 
-Turn each email on or off in this section.
-These choices do not affect feedback from practice reviews.
+Turn alerts on or off in this section.
+This choice does not affect feedback from practice reviews.
 You can also unsubscribe with the link in an email, without sign-in.
 Emails about account security, role changes and closed workspaces are not optional.
 
@@ -306,17 +304,6 @@ Turning it off does not stop reviews or remove comments already posted.
 Your feedback still reaches your Practices page and your conversation with Hephaestus.
 
 ## Privacy
-
-### Public GitHub issues [#product-feedback]
-
-These settings, in **Privacy**, appear when your instance files product feedback as public GitHub issues.
-
-- **Public GitHub issues** sets the default for your reports about Hephaestus. You can change it for each report.
-- **Mention @your-login on public issues** lets anyone see that you sent the report. It appears when you connected a GitHub account and made your first choice about public issues.
-
-Turning off **Public GitHub issues** keeps your waiting reports private.
-An issue that is already public needs **Make private** on each report.
-[Product feedback](./product-feedback) explains the choices.
 
 ### Slack messages [#slack]
 

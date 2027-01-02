@@ -2,16 +2,18 @@ import { useState } from "react";
 
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/context/connections/lib/disconnect-target";
-import { disconnectSettings, type DisconnectTool } from "@/areas/context/connections/lib/settings";
+import {
+	type DisconnectedConnection,
+	disconnectSettings,
+} from "@/areas/context/connections/lib/settings";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { DisconnectDialog } from "./DisconnectDialog";
 
-export interface WorkspaceConnectionDisconnectProps {
-	/** What the workspace is connected with, which decides what a disconnect leaves to do. */
-	tool: DisconnectTool;
+/** `kind` and `managedAtProvider` say what the workspace is connected with, which decides what a disconnect leaves to do. */
+export interface WorkspaceConnectionDisconnectProps extends DisconnectedConnection {
 	target: DisconnectTarget;
 	disconnectEffects: DisconnectEffects | undefined;
 	/** The caller reports the outcome. The confirmation closes before it is known. */
@@ -25,7 +27,8 @@ export interface WorkspaceConnectionDisconnectProps {
 
 /** The way out of a connection. It is the last section of every connection, and it asks first. */
 export function WorkspaceConnectionDisconnect({
-	tool,
+	kind,
+	managedAtProvider,
 	target,
 	disconnectEffects,
 	onDisconnect,
@@ -34,7 +37,7 @@ export function WorkspaceConnectionDisconnect({
 	focusAfterId,
 }: WorkspaceConnectionDisconnectProps) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
-	const { name, stops, alternative } = disconnectSettings(tool);
+	const { name, stops, alternative } = disconnectSettings({ kind, managedAtProvider });
 	const keepFocusOnPage = useFocusOnLeave(focusAfterId);
 
 	return (
@@ -60,7 +63,8 @@ export function WorkspaceConnectionDisconnect({
 
 			<DisconnectDialog
 				target={confirming}
-				tool={tool}
+				kind={kind}
+				managedAtProvider={managedAtProvider}
 				effects={disconnectEffects}
 				onConfirm={onDisconnect}
 				onClose={() => setConfirming(null)}

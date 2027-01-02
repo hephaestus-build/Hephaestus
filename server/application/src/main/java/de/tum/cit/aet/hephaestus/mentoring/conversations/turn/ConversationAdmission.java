@@ -86,6 +86,11 @@ public class ConversationAdmission {
         UsageFundingSource funding =
                 Objects.requireNonNull(config.connectionScope(), "Conversation model must have a funding source");
         LlmBudgetBlockReason blocked = budgets.verdict(workspaceId, route.admittedAs(admitted));
+        if (blocked == LlmBudgetBlockReason.ORGANIZATION_LIMIT) {
+            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                    .increment();
+            throw LlmBudgetExhaustedException.ofOrganization();
+        }
         if (blocked == LlmBudgetBlockReason.EXHAUSTED) {
             meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
                     .increment();

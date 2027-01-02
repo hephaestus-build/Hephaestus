@@ -28,6 +28,8 @@ const app = {
 	signingSecretSetAt: new Date("2026-01-02T00:00:00Z"),
 	enabled: true,
 	connectionCount: 1,
+	signInCount: 0,
+	linkedAccountCount: 0,
 	connections: [{ workspaceId: 43, connectionId: 7 }],
 	scopes: ["chat:write"],
 } satisfies IntegrationApp;
@@ -69,6 +71,30 @@ export const Organization = meta.story({
 			id: app.id,
 			body: { version: 2, enabled: false },
 		});
+	},
+});
+export const InUse = meta.story({
+	args: { state: { ...ready, apps: [{ ...app, signInCount: 1, linkedAccountCount: 12 }] } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("1 connection · 1 sign-in method · 12 linked accounts"),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Remove" })).toBeNull();
+	},
+});
+export const Remove = meta.story({
+	args: {
+		state: {
+			...ready,
+			apps: [{ ...app, connectionCount: 0, connections: [], linkedAccountCount: 1 }],
+		},
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByText(/One person must link their account again/u)).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Remove app" }));
+		await expect(args.onSave).toHaveBeenCalledWith({ mode: "remove", id: app.id });
 	},
 });
 export const Disabled = meta.story({

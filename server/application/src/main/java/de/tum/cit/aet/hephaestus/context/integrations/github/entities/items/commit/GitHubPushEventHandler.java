@@ -9,25 +9,24 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredential;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCloneUrl;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
@@ -224,7 +223,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                         scopeId,
                         DataSource.WEBHOOK,
                         IdentityProviderType.GITHUB,
-                        sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
                         email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITHUB))
                 .authorizedBy(grant);
         int[] failed = {0};
@@ -278,9 +276,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             String message =
                     CommitDetailsPersister.fit(extractHeadline(webhookCommit.message()), Commit.MESSAGE_LENGTH);
             String messageBody = extractBody(webhookCommit.message());
-            // webhookCommit.url() returns the API URL (api.github.com/...),
-            // not the browser-facing HTML URL; build it ourselves.
-            String htmlUrl = buildCommitUrl(repository.getNameWithOwner(), webhookCommit.sha());
             Instant authoredAt = webhookCommit.timestamp() != null ? webhookCommit.timestamp() : Instant.now();
 
             int added = webhookCommit.added() != null ? webhookCommit.added().size() : 0;
@@ -296,7 +291,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     webhookCommit.sha(),
                     message,
                     messageBody,
-                    htmlUrl,
                     authoredAt,
                     authoredAt, // committedAt = authoredAt (webhook doesn't distinguish)
                     pushActor(webhookCommit.author(), serverId),
@@ -319,7 +313,8 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
 
     private CommitObservation.Actor pushActor(GitHubPushEventDTO.@Nullable CommitUser user, @Nullable Long serverId) {
         Long userId = authorResolver.resolveByLogin(user != null ? user.username() : null, serverId);
-        return new CommitObservation.Actor(userId, user != null ? user.email() : null);
+        return new CommitObservation.Actor(
+                userId, user != null ? user.email() : null, user != null ? user.name() : null);
     }
 
     // Domain Event Publishing
@@ -334,7 +329,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             return;
         }
 
-        ScmEventPayload.CommitData commitData = ScmEventPayload.CommitData.from(commit);
+        ScmEventPayload.CommitData commitData = commit.eventData();
         EventContext context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),
@@ -383,9 +378,5 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             return message.substring(newlineIndex + 1).trim();
         }
         return null;
-    }
-
-    private String buildCommitUrl(String nameWithOwner, String sha) {
-        return CommitUtils.buildCommitUrl(nameWithOwner, sha);
     }
 }

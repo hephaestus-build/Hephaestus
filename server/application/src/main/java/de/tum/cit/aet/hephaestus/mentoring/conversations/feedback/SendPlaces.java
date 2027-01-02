@@ -29,7 +29,8 @@ public class SendPlaces {
 
     /**
      * The place of a send: the work when the comment is there, and the work with the remark that nobody knows while the
-     * tool did not confirm the comment. Empty when the tool has nothing of it.
+     * tool did not confirm the comment. Work without an address gives the kind of the work, which names the tool, and the id
+     * of the comment. Empty when the tool has nothing of it.
      */
     @Transactional(readOnly = true)
     public Optional<ExternalDelivery> of(
@@ -38,8 +39,9 @@ public class SendPlaces {
         return switch (state) {
             case CONFIRMED -> {
                 String url = url(workspaceId, itemId);
-                yield Optional.of(
-                        new ExternalDelivery(workspaceId, url.isEmpty() ? Objects.requireNonNull(receipt) : url));
+                yield Optional.of(new ExternalDelivery(
+                        workspaceId,
+                        url.isEmpty() ? kind(workspaceId, itemId) + Objects.requireNonNull(receipt) : url));
             }
             case ATTEMPTING, UNCERTAIN -> Optional.of(unchecked(workspaceId, itemId, key));
             case SAVED, FAILED, NOT_ATTEMPTED -> Optional.empty();
@@ -49,6 +51,13 @@ public class SendPlaces {
     private ExternalDelivery unchecked(long workspaceId, long itemId, String key) {
         String url = url(workspaceId, itemId);
         return new ExternalDelivery(workspaceId, "feedback-copy:" + key + (url.isEmpty() ? "" : "?on=" + url));
+    }
+
+    private String kind(long workspaceId, long itemId) {
+        return work.items(workspaceId, Set.of(itemId)).stream()
+                .map(row -> row.kind() + " ")
+                .findFirst()
+                .orElse("");
     }
 
     private String url(long workspaceId, long itemId) {

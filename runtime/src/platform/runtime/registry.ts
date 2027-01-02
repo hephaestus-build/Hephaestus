@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Signal, Reached } from "#src/reviews/runs/signals.ts";
 import type { Pin } from "#src/reviews/workflows/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
-import { start, equal, type Start } from "./schema.ts";
+import { start, equal } from "./schema.ts";
 import { permission, startDigest } from "./start.ts";
 import { javaRequest, type Env, type Binding } from "./transport.ts";
 
@@ -11,8 +11,7 @@ const AFTER_END = 7 * 86_400_000;
 const status = (state: string) => ({ ok: true, value: { state } });
 interface Registration {
 	binding: Binding;
-	/** Absent for a text run, which reads no work and takes no event. */
-	pin?: Pin;
+	pin: Pin;
 	digest: string;
 	stopped: boolean;
 	started: boolean;
@@ -27,14 +26,8 @@ function permits(binding: Binding, auth: Binding, op: string) {
 	}
 	return equal(binding, auth);
 }
-/** The evidence that a run reads. A text run reads none. */
-function pinOf(body: Start): Pin | undefined {
-	return body.mode === "text" ? undefined : body.pin;
-}
-
-function invalidSignal(pin: Pin | undefined, s: Signal) {
+function invalidSignal(pin: Pin, s: Signal) {
 	return (
-		!pin ||
 		s.event.pin.work !== pin.work ||
 		Date.parse(s.cause.at) <= Date.parse(pin.asOf) ||
 		Date.parse(s.event.pin.asOf) <= Date.parse(pin.asOf) ||
@@ -46,13 +39,7 @@ export class Run extends Erasable<Env> {
 	async reached(instance: string, auth: Binding, { step, payload }: Reached) {
 		return this.ctx.blockConcurrencyWhile(async () => {
 			const saved = await this.ctx.storage.get<Registration>("registration");
-			if (
-				!saved ||
-				!equal(saved.binding, auth) ||
-				saved.stopped ||
-				!saved.pin ||
-				saved.terminal !== undefined
-			) {
+			if (!saved || !equal(saved.binding, auth) || saved.stopped || saved.terminal !== undefined) {
 				return refused("gone");
 			}
 			const receipt = `reached:${step}`;
@@ -197,23 +184,21 @@ export class Run extends Erasable<Env> {
 		if (existing && (existing.started || existing.stopped)) {
 			return this.current(instance, existing);
 		}
-		if (body.mode !== "text") {
-			const reply = await javaRequest(
-				this.env,
-				{ ...auth, owner: `run:${auth.run}` },
-				"start",
-				digest,
-				{ owner: { kind: "run", id: auth.run }, digest },
-			);
-			if (!reply.ok) {
-				return refused(reply.reason);
-			}
-			const decision = permission.parse(reply.value);
-			if (!decision.accepted) {
-				return decision.outcome ? status(decision.outcome) : refused("gone");
-			}
+		const reply = await javaRequest(
+			this.env,
+			{ ...auth, owner: `run:${auth.run}` },
+			"start",
+			digest,
+			{ owner: { kind: "run", id: auth.run }, digest },
+		);
+		if (!reply.ok) {
+			return refused(reply.reason);
 		}
-		const pin = pinOf(body);
+		const decision = permission.parse(reply.value);
+		if (!decision.accepted) {
+			return decision.outcome ? status(decision.outcome) : refused("gone");
+		}
+		const { pin } = body;
 		if (!existing) {
 			await storage.put("registration", {
 				binding: auth,

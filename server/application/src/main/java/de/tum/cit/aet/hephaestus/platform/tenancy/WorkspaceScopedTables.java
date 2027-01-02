@@ -127,11 +127,6 @@ public class WorkspaceScopedTables {
             // whose models are in a pool shares it
             "llm_call_pool",
             "llm_call_permit",
-            // Product feedback goes to the instance's own repositories (ADR 0073): the destination singleton, each
-            // report's filing (deleted with its product_feedback row) and account-owned sharing choices
-            "product_feedback_destination",
-            "product_feedback_filing",
-            "product_feedback_consent",
             // llm_model_workspace_grant is deliberately absent: it carries a workspace_id,
             // so the
             // inspector watches it and its cross-tenant admin reads opt out per method
@@ -146,8 +141,6 @@ public class WorkspaceScopedTables {
             // ECB daily reference rates for display-only currency conversion; not a
             // tenant's property
             "fx_rate",
-            // numeric record of corrected commit links; it spans workspaces like the shared rows it corrects
-            "commit_identity_change",
             // Liquibase machinery
             "databasechangelog",
             "databasechangeloglock");
@@ -158,11 +151,15 @@ public class WorkspaceScopedTables {
      * {@link WorkspaceStatementInspector} requires that read to bind the workspace.
      */
     public static final Set<String> MIRROR_TABLES = Set.of(
-            "commit_contributor",
-            "commit_file_change",
-            "commit_identity_resolution",
-            "git_commit",
+            "git.actor",
+            "git.actor_account",
+            "git.commit_actor",
+            "git.commit_file",
+            "git.account_question",
+            "git.commit",
             "github.comment",
+            "git.commit_parent",
+            "github.commit",
             "github.deleted_item",
             "github.issue",
             "github.issue_assignee",
@@ -278,6 +275,9 @@ public class WorkspaceScopedTables {
         }
         // The membership view has the same boundary as membership, but no entity maps it.
         tables.add("member_view");
+        tables.add("repository_connection");
+        tables.add("root_actor");
+        tables.add("item_actor");
         tables.add("current_item");
         tables.add("current_item_event");
         tables.add("run_usage");

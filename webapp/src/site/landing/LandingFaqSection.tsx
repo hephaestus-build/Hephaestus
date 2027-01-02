@@ -55,7 +55,7 @@ const faqItems = [
 	{
 		key: "cost",
 		q: "What does it cost?",
-		a: "Hephaestus itself is free and MIT-licensed. If you run it yourself you pay your own AI provider, and your hosting costs. The instance admin can set a monthly budget for shared models in each workspace. The workspace admin can set a cap for the workspace’s own provider.",
+		a: "Hephaestus itself is free and MIT-licensed. If you run it yourself you pay your own AI provider, and your hosting costs. The organization admin can set a monthly budget for shared models in each workspace. The workspace admin can set a cap for the workspace’s own provider.",
 	},
 	{
 		key: "access",

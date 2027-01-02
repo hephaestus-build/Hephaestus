@@ -19,6 +19,8 @@ import {
 	PARTLY_MET_COUNTS_HALF,
 	QUESTION_CHANGE_DEFS,
 	QUESTION_STATUS_DEFS,
+	type Reader,
+	readerKey,
 } from "./question-status";
 
 /**
@@ -30,6 +32,7 @@ export type QuestionListProps = (
 	| { scope: "me"; questions: readonly OwnQuestion[] }
 	| { scope: "everyone"; questions: readonly CountedQuestion[] }
 ) & {
+	reader: Reader;
 	/** The Checks of one question, by its key. They mount when the reader unfolds it. */
 	renderChecks: (key: string) => ReactNode;
 	/** The level of each question's heading, one below the heading that the list stands under. */
@@ -96,13 +99,13 @@ function countedRow({ key, question, checks }: CountedQuestion): Row {
  * different questions do not compare. A question that comes twice shows once.
  */
 export function QuestionList(props: QuestionListProps) {
-	const { renderChecks, headingLevel = 3 } = props;
+	const { reader, renderChecks, headingLevel = 3 } = props;
 	const rows =
 		props.scope === "me"
 			? distinctQuestions(props.questions).map(ownRow)
 			: distinctQuestions(props.questions).map(countedRow);
 	return (
-		<Accordion multiple>
+		<Accordion key={readerKey(props.scope, reader)} multiple>
 			{rows.map(({ key, question, marks, explanation }) => (
 				<AccordionItem key={key} value={key}>
 					<AccordionTrigger headingLevel={headingLevel}>

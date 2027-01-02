@@ -54,6 +54,43 @@ void test("each server exception keeps its owner", () => {
 	);
 });
 
+void test("only the listed callers can follow a Git type to its new package", () => {
+	const old =
+		"context.entities.items.integrations.scm.git.GitChanges -> context.integrations.git.workdir.GitCloneUrl | Context";
+	const moved = old.replace(".workdir.", ".sync.");
+	const problems = (...rows: string[]) =>
+		baselineCount(
+			"server-parts.txt",
+			[DEBT_MARKER, ...rows].join("\n"),
+			`${DEBT_MARKER}\n${old}`,
+		)[0]?.problems;
+	assert.deepEqual(problems(moved), []);
+	assert.equal(problems(old, moved)?.length, 1);
+	assert.equal(problems(moved.replace("GitChanges", "GitFiles"))?.length, 1);
+	assert.equal(problems(moved.replace("GitCloneUrl", "GitCredentials"))?.length, 1);
+});
+
+void test("a renamed Git dependency must have existed throughout the pull request", (t) => {
+	const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+	const name = "server-parts.txt";
+	const old =
+		"context.entities.items.integrations.scm.git.GitCommits -> context.integrations.git.commit.CommitDetails | Context";
+	const moved = old.replace(".commit.", ".entities.");
+	list(name, old);
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record Git calls");
+	list(name, moved);
+	assert.ok(gate().passed);
+	git("commit", "--quiet", "-am", "move commit details");
+	assert.ok(gate().passed);
+	list(name, old);
+	assert.match(gate().output, /cannot take/u);
+	list(name);
+	git("commit", "--quiet", "-am", "remove the call");
+	list(name, moved);
+	assert.match(gate().output, /cannot take/u);
+});
+
 void test("a lone carriage return cannot hide an entry in a comment", () => {
 	const name = "foreign-uses.txt";
 	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\n# x\rpractices`), /carriage return/u);

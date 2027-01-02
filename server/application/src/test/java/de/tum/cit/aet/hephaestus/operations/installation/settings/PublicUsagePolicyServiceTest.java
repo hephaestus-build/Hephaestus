@@ -43,6 +43,9 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
             when(settings.findById(FIRST.id())).thenReturn(Optional.of(row));
             row.setPublicUsageAllowed(false);
             assertThat(configured.allowed()).isFalse();
+            when(settings.readPublicUsageAllowed()).thenReturn(false).thenReturn(null);
+            assertThat(configured.policy()).isEqualTo(new PublicUsagePolicyDTO(false, true));
+            assertThat(configured.policy()).isEqualTo(new PublicUsagePolicyDTO(true, false));
         });
     }
 

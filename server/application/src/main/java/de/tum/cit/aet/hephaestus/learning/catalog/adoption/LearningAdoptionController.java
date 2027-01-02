@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.LearningReleaseDecisionDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.OfferedLearningDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.TakeOfferedLearningRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -62,10 +63,11 @@ public class LearningAdoptionController {
     @ApiResponse(responseCode = "204", description = "The workspace has the entry")
     @ApiResponse(
             responseCode = "409",
-            description = "The workspace has an entry of its own with this key",
+            description = "The workspace has an entry of its own with this key, or the catalog has another text now",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<Void> take(WorkspaceContext ctx, @PathVariable String key) {
-        adoption.take(ctx, key);
+    public ResponseEntity<Void> take(
+            WorkspaceContext ctx, @PathVariable String key, @RequestBody @Valid TakeOfferedLearningRequestDTO request) {
+        adoption.take(ctx, key, request.offeredTag());
         return ResponseEntity.noContent().build();
     }
 

@@ -27,14 +27,15 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connecti
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithMockUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -64,6 +65,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -354,14 +356,12 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 .isEqualTo(member);
     }
 
+    @UnboundEntryPoint
     @Test
-    @WithMockUser(authorities = "app_admin")
     void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
-        var actor = persistAccount("organization admin " + UUID.randomUUID());
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-admin"));
-        UUID id = pending();
-        var before = rows.findById(id).orElseThrow();
+        var own = fixtureSql.first().bind();
+        UUID id = own.call(this::pending);
+        var before = own.call(() -> rows.findById(id)).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
 
         another.fromFirstHost().run(() -> {
@@ -370,19 +370,26 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
             assertThat(rows.findById(id).orElseThrow().getAttemptEpoch())
                     .as("the pass of another organization cannot authorize the removal, so it takes no attempt")
                     .isEqualTo(before.getAttemptEpoch());
-            assertThat(admin.ofInstance(0, 100).getContent())
-                    .extracting(shown -> shown.removal().id())
-                    .doesNotContain(id);
-            assertThatThrownBy(() -> admin.releaseOrphan(id, true, before.getIdentityHash()))
-                    .isInstanceOf(ResponseStatusException.class);
+            // An admin of this organization cannot sign in to the other one, so ask for what its console reads.
+            assertThat(listed()).doesNotContain(id);
+            assertThat(rows.hasOwner(id))
+                    .as("the owner blocks the release as an orphan, also where its row is hidden")
+                    .isTrue();
         });
-        assertThat(rows.existsById(id)).isTrue();
+        assertThat(own.call(() -> rows.existsById(id))).isTrue();
 
-        transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id)));
-        another.fromFirstHost()
-                .run(() -> assertThat(admin.ofInstance(0, 100).getContent())
-                        .extracting(shown -> shown.removal().id())
-                        .contains(id));
+        own.run(() ->
+                transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id))));
+        another.fromFirstHost().run(() -> {
+            assertThat(listed()).contains(id);
+            assertThat(rows.hasOwner(id)).isFalse();
+        });
+    }
+
+    private List<UUID> listed() {
+        return rows.readPage(PageRequest.of(0, 100))
+                .map(ProviderResourceOperationView::id)
+                .getContent();
     }
 
     @Test

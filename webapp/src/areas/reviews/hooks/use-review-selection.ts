@@ -21,6 +21,7 @@ import { refText } from "@/domain/items/ladder";
 import { formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { panelState } from "@/lib/panel-state";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 export interface ReviewSelectionRead {
 	/** The record the scope narrows to, tracked from the menu of a row or filtered by. */
@@ -65,10 +66,9 @@ function useRecordRead(
 	const path = { workspaceSlug };
 
 	const checkId = selection?.kind === "check" ? selection.checkId : undefined;
-	const resultOptions = getReviewCheckOptions({ path: { ...path, checkId: checkId ?? "" } });
-	const checkQuery = useQuery({
-		...resultOptions,
-		queryFn: checkId === undefined ? skipToken : resultOptions.queryFn,
+	const check = useEvidenceRead({
+		...getReviewCheckOptions({ path: { ...path, checkId: checkId ?? "" } }),
+		enabled: checkId !== undefined,
 	});
 
 	const reviewId = selection?.kind === "review" ? selection.reviewId : undefined;
@@ -137,10 +137,10 @@ function useRecordRead(
 			return {
 				selection,
 				picked,
-				name: panelState(checkQuery, (result) => ({
-					status: "ready" as const,
-					name: resultSummary({ summary: result.summary ?? undefined }),
-				})),
+				name:
+					check.status === "ready"
+						? { status: "ready", name: resultSummary({ summary: check.data.summary ?? undefined }) }
+						: check,
 				trace,
 			};
 		}

@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -53,9 +55,9 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     /** What the provider holds: one entry per write, by the action that wrote it. */
     private final Map<UUID, AtomicInteger> provider = new ConcurrentHashMap<>();
 
-    /** A provider with readback, such as an issue found by its marker. */
+    /** A provider with readback, such as a message found by its marker. */
     private ActionAdapter readingBack(Runnable afterWrite) {
-        return ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
+        return ActionTestSupport.adapter(SlackMessageAdapter.NOTICE, attempt -> {
             if (attempt.writeStarted()) {
                 AtomicInteger written = provider.get(attempt.id());
                 return written == null ? new ActionResult.Retry(Duration.ZERO) : new ActionResult.Done("found");
@@ -72,6 +74,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         recover();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRepeatNoWriteAndLoseNoReceiptWhenThePrimaryIsLostBetweenSendAndReceipt() throws SQLException {
         String lane = "failover:" + UUID.randomUUID();
@@ -86,7 +89,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
             }
         }));
 
-        ActionTestSupport.runLane(executor, jdbc, lane);
+        fixtureSql.first().bind().run(() -> ActionTestSupport.runLane(executor, jdbc, lane));
         assertThat(lost[0]).as("the outage refused the application role").isTrue();
         recover();
 
@@ -97,14 +100,15 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         // every lane of the shared database, so the live actions that other tests left wait meanwhile.
         var aside = jdbc.queryForList(
                 "SELECT id, next_attempt_at, leased_until FROM agent_action WHERE ended_at IS NULL AND id <> ?", id);
+        var scheduled = TwoOrganizations.visitedBy(executor, fixtureSql.first());
         try {
             jdbc.update(
                     "UPDATE agent_action SET next_attempt_at = now() + interval '1 day',"
                             + " leased_until = CASE WHEN state = 'EXECUTING' THEN now() + interval '1 day' ELSE leased_until END"
                             + " WHERE ended_at IS NULL AND id <> ?",
                     id);
-            await().atMost(Duration.ofSeconds(30)).until(() -> {
-                executor.runDue();
+            await().pollInSameThread().atMost(Duration.ofSeconds(30)).until(() -> {
+                scheduled.runDue();
                 executor.awaitIdle(ActionExecutor.LEASE);
                 return "DONE".equals(state(id));
             });
@@ -131,24 +135,26 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         UUID id = enqueue(lane);
         var cut = new boolean[1];
         var fenced = new boolean[1];
-        var executor = ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
-            try {
-                outage(true);
-                cut[0] = !canLogIn();
-            } catch (SQLException failed) {
-                throw new IllegalStateException(failed);
-            }
-            fenced[0] = true;
-            boolean admitted;
-            try {
-                admitted = attempt.fence().beginWrite();
-            } catch (RuntimeException refused) {
-                admitted = false;
-            }
-            if (!admitted) return new ActionResult.Abandoned();
-            provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger()).incrementAndGet();
-            return new ActionResult.Done(null);
-        }));
+        var executor = ActionTestSupport.withAdapter(
+                context, ActionTestSupport.adapter(SlackMessageAdapter.NOTICE, attempt -> {
+                    try {
+                        outage(true);
+                        cut[0] = !canLogIn();
+                    } catch (SQLException failed) {
+                        throw new IllegalStateException(failed);
+                    }
+                    fenced[0] = true;
+                    boolean admitted;
+                    try {
+                        admitted = attempt.fence().beginWrite();
+                    } catch (RuntimeException refused) {
+                        admitted = false;
+                    }
+                    if (!admitted) return new ActionResult.Abandoned();
+                    provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger())
+                            .incrementAndGet();
+                    return new ActionResult.Done(null);
+                }));
 
         ActionTestSupport.runLane(executor, jdbc, lane);
         recover();
@@ -216,11 +222,17 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID enqueue(String lane) {
+        long workspace = 997965L;
+        jdbc.update("""
+ INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+ VALUES (?, 'drill-notices', 'Drill', 'drill-notices', 'ORG', 'ACTIVE')
+ ON CONFLICT (id) DO NOTHING
+ """, workspace);
         return fixtureSql
                 .asCaller(actions)
                 .enqueue(ActionRequest.keyedByIdempotency(
-                        IssueActions.KIND,
-                        null,
+                        SlackMessageAdapter.NOTICE,
+                        workspace,
                         lane,
                         lane + ":" + UUID.randomUUID(),
                         JsonNodeFactory.instance.objectNode(),

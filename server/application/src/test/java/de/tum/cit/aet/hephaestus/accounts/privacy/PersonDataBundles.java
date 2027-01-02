@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -9,11 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -60,13 +54,5 @@ public final class PersonDataBundles {
         try (var _ = TenancyBypass.open(REASON)) {
             return contributor.erase(keys, scope);
         }
-    }
-
-    public static JsonNode of(
-            ExportRunner exports, PersonDataService service, PlatformTransactionManager transactions, UUID request) {
-        var read = new TransactionTemplate(transactions);
-        read.setReadOnly(true);
-        read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        return Objects.requireNonNull(read.execute(status -> exports.render(service.previewRecords(request), null)));
     }
 }

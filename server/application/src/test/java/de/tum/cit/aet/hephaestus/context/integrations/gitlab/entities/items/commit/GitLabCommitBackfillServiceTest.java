@@ -13,20 +13,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabTestEntities;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
@@ -71,7 +71,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 repositoryFetch,
                 mock(CommitRepository.class),
                 mock(CommitDetailsPersister.class),
-                mock(CommitContributorRepository.class),
+                mock(GitActors.class),
                 mock(CommitAuthorResolver.class),
                 targets,
                 projectAdmission);
@@ -92,7 +92,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 repositoryFetch,
                 commits,
                 mock(CommitDetailsPersister.class),
-                mock(CommitContributorRepository.class),
+                mock(GitActors.class),
                 mock(CommitAuthorResolver.class),
                 mock(SyncTargetProvider.class),
                 projectAdmission);
@@ -126,7 +126,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 repositoryFetch,
                 mock(CommitRepository.class),
                 mock(CommitDetailsPersister.class),
-                mock(CommitContributorRepository.class),
+                mock(GitActors.class),
                 mock(CommitAuthorResolver.class),
                 mock(SyncTargetProvider.class),
                 projectAdmission);
@@ -250,7 +250,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 repositoryFetch,
                 mock(CommitRepository.class),
                 persister,
-                mock(CommitContributorRepository.class),
+                mock(GitActors.class),
                 mock(CommitAuthorResolver.class),
                 mock(SyncTargetProvider.class),
                 projectAdmission);

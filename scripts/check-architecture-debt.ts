@@ -19,6 +19,30 @@ interface Entry {
 	readonly line: number;
 }
 
+// These callers still use the same Git types after the repository and commit packages move.
+const gitMoves = new Map<string, string>();
+for (const [caller, type, from, to] of [
+	["GitChanges", "GitCloneUrl", "workdir", "sync"],
+	["GitChanges", "GitCredentials", "workdir", "sync"],
+	["GitChanges", "GitRepositoryManager", "workdir", "sync"],
+	["GitChanges", "RepositoryDiff", "workdir", "sync"],
+	["GitCommitAuthors", "CommitDetails", "commit", "entities"],
+	["GitCommits", "CommitDetails", "commit", "entities"],
+	["GitCommits", "GitRepositoryManager", "workdir", "sync"],
+	["GitFiles", "GitRepositoryManager", "workdir", "sync"],
+] as const) {
+	const prefix = `context.entities.items.integrations.scm.git.${caller} -> context.integrations.git.`;
+	gitMoves.set(`${prefix}${to}.${type}`, `${prefix}${from}.${type}`);
+}
+
+function wasListed(name: string, key: string, version: ReadonlyMap<string, Entry>) {
+	if (version.has(key)) {
+		return true;
+	}
+	const previous = name === "server-parts.txt" ? gitMoves.get(key) : undefined;
+	return previous !== undefined && version.has(previous);
+}
+
 function entries(name: string, source: string): Map<string, Entry> {
 	const result = new Map<string, Entry>();
 	for (const [index, raw] of source.split("\n").entries()) {
@@ -80,7 +104,12 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 			continue;
 		}
 		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
-		if (previous.has(key) || name === "foreign-uses.txt") {
+		const oldKey = name === "server-parts.txt" ? gitMoves.get(key) : undefined;
+		if (oldKey !== undefined && current.has(oldKey)) {
+			problems.push(`${name}:${String(entry.line)}: remove the previous name of ${key}.`);
+			continue;
+		}
+		if (wasListed(name, key, previous) || name === "foreign-uses.txt") {
 			continue;
 		}
 
@@ -128,7 +157,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			.split("\n")
 			.map((commit) => entries(name, git(["show", `${commit}:${file}`], cwd)));
 		const kept = [...(versions[0]?.keys() ?? [])].filter((key) =>
-			versions.every((version) => version.has(key)),
+			versions.every((version) => wasListed(name, key, version)),
 		);
 		return [DEBT_MARKER, ...kept].join("\n");
 	};

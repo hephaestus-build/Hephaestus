@@ -11,6 +11,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 const featureFlags = {
 	practicesEnabled: true,
 	onlyOwner: false,
+	role: "MEMBER",
 	linkHosts: [] as string[],
 } as const;
 

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import java.time.Duration;

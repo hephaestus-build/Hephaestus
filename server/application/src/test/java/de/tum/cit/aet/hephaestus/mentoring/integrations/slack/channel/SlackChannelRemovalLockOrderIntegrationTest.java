@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -184,12 +186,18 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private boolean purge() {
-        return lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null), owner);
+        return inWorkspace(
+                () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null), owner));
     }
 
     private ConsentState remove() {
-        return consent.transition(workspaceId, CHANNEL, ConsentState.REVOKED, null)
-                .getConsentState();
+        return inWorkspace(() -> consent.transition(workspaceId, CHANNEL, ConsentState.REVOKED, null)
+                .getConsentState());
+    }
+
+    /** Both requests come in their workspace. */
+    private <T> T inWorkspace(Supplier<T> request) {
+        return OrganizationJobs.workspace(workspaceId).call(request::get);
     }
 
     /** A new workspace whose channel waits for its announcement, with the attempt that carries the announcement out. */

@@ -23,7 +23,11 @@ import {
 import { WorkspaceChangeRoleDialog } from "@/areas/organizations/membership/admin/members/WorkspaceChangeRoleDialog";
 import { WorkspaceRemoveMemberDialog } from "@/areas/organizations/membership/admin/members/WorkspaceRemoveMemberDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import {
+	isWorkspaceRole,
+	type WorkspaceRole,
+	workspaceRoleLabel,
+} from "@/domain/workspaces/workspace-roles";
 import {
 	filedUnder,
 	pathString,
@@ -46,7 +50,7 @@ export function useMemberActions({
 	members,
 }: {
 	workspaceSlug?: string;
-	readerRole?: WorkspaceRole;
+	readerRole?: string;
 	hasRoster?: boolean;
 	members: MemberAccessRow[];
 }) {
@@ -105,7 +109,7 @@ export function useMemberActions({
 			toast.success(
 				rejoins
 					? `${name} is back in this workspace`
-					: `${name}’s role is now ${WORKSPACE_ROLE_LABELS[body.role]}`,
+					: `${name}’s role is now ${workspaceRoleLabel(body.role)}`,
 			);
 			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 			if (rejoins) {
@@ -246,8 +250,12 @@ export function useMemberActions({
 	};
 
 	// Adding back gives the member the role they had, through the same checks as any role change.
-	const handleAddBack = (member: MemberAccessRow, trigger: HTMLElement) =>
-		handleRoleChange(member, member.membership.role, trigger);
+	const handleAddBack = (member: MemberAccessRow, trigger: HTMLElement) => {
+		const { role } = member.membership;
+		if (isWorkspaceRole(role)) {
+			handleRoleChange(member, role, trigger);
+		}
+	};
 
 	return {
 		controls: {

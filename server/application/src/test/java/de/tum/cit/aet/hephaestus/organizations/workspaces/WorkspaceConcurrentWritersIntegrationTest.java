@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -125,7 +126,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         Future<Throwable> suspend = OrganizationJobs.workspace(workspaceId)
                 .call(() -> whileFirstWriterHoldsItsTransaction(
-                        () -> lifecycle.purgeWorkspace(slug), () -> lifecycle.suspendWorkspace(slug)));
+                        () -> purgeIdle(lifecycle, slug), () -> lifecycle.suspendWorkspace(slug)));
 
         assertThat(suspend.get(30, SECONDS)).isInstanceOf(WorkspaceLifecycleViolationException.class);
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspaceId))
@@ -144,7 +145,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         Future<Throwable> purge = whileFirstWriterHoldsItsTransaction(
                 () -> assertThat(workflowPackages.save(workspaceId, "hand-off", files, null))
                         .isPositive(),
-                () -> lifecycle.purgeWorkspace(slug));
+                () -> purgeIdle(lifecycle, slug));
 
         assertThat(purge.get(30, SECONDS)).isNull();
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspaceId))

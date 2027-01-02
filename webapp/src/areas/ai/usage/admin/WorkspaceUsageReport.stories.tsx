@@ -89,7 +89,7 @@ export const BothCapsHealthy = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("$13.48")).toBeVisible();
 		await expect(shared.getByText("of $25")).toBeVisible();
-		await expect(shared.getByText("Set by an instance admin")).toBeVisible();
+		await expect(shared.getByText("Set by an organization admin")).toBeVisible();
 		await expect(shared.getByText("54% used")).toBeVisible();
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(own.getByText("of $10")).toBeVisible();
@@ -206,14 +206,14 @@ export const SharedNoLimit = meta.story({
 	play: async ({ canvas }) => {
 		const shared = within(await tileOf(canvas, "Shared models"));
 		shared.getByText("No limit");
-		shared.getByText("Set by an instance admin");
+		shared.getByText("Set by an organization admin");
 		await expect(
 			canvas.queryByRole("progressbar", { name: "Shared-model budget used" }),
 		).toBeNull();
 	},
 });
 
-/** Only an instance admin chooses this budget, so the page says who, and offers no control for it. */
+/** Only an organization admin chooses this budget, so the page says who, and offers no control for it. */
 export const SharedBudgetNotChosen = meta.story({
 	args: {
 		report: { ...capped, instanceMonthlyBudgetUsd: undefined, instanceBudgetChoice: "NOT_CHOSEN" },
@@ -222,13 +222,13 @@ export const SharedBudgetNotChosen = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("Not chosen")).toBeVisible();
 		shared.getByText(
-			"Nobody has chosen this budget yet, so paid models wait. An instance admin chooses an amount or No limit.",
+			"Nobody has chosen this budget yet, so paid models wait. An organization admin chooses an amount or No limit.",
 		);
-		await expect(shared.queryByText("Set by an instance admin")).toBeNull();
+		await expect(shared.queryByText("Set by an organization admin")).toBeNull();
 		const alert = within(canvas.getByRole("status"));
 		alert.getByText("No shared-model budget is chosen yet");
 		alert.getByText(
-			"Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+			"Paid shared models wait until an organization admin chooses a monthly amount or No limit for this workspace.",
 		);
 		await expect(canvas.queryByRole("button", { name: /budget/u })).toBeNull();
 	},
@@ -246,7 +246,7 @@ export const SharedNoLimitNotChosenByPerson = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("No limit (not chosen by a person)")).toBeVisible();
 		shared.getByText(
-			"An upgrade kept this budget without a limit. An instance admin confirms No limit or sets an amount.",
+			"An upgrade kept this budget without a limit. An organization admin confirms No limit or sets an amount.",
 		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
@@ -349,6 +349,22 @@ export const BothCapsUnverifiable = meta.story({
 			await expect(banner).not.toHaveTextContent(/\b7\b/u);
 			await expect(banner).toHaveTextContent("Rates may be missing or measurements unverified.");
 		}
+	},
+});
+
+export const PausedByOrganization = meta.story({
+	args: {
+		report: {
+			...capped,
+			instancePaused: true,
+			ownProviderPaused: true,
+			organizationLimitReached: true,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"Paused by your organization’s AI limit",
+		);
 	},
 });
 

@@ -1084,7 +1084,7 @@ for ((taskName, command) in
                     ),
             )
         }
-        if (command != "update") args("public,slack,outline,gitlab,github")
+        if (command != "update") args("public,slack,outline,gitlab,github,git")
         args(
             "--search-path=${file("src/main/resources")}",
             command,

@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Internal: the list of tools of a workspace now says for each tool when it was last updated, whether an update runs, and whether an update is overdue. No page shows this yet.
+The API now says for each tool of a workspace when it was last updated, whether an update runs, and whether an update is overdue.

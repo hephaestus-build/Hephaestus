@@ -1,6 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
+import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
+
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -9,7 +11,7 @@ import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useSearchPatch } from "@/lib/search-params";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { ReviewDetailContent } from "./-review-detail";
-import { reviewPageSearch, type ReviewPlace } from "./-review-search";
+import { reviewPageSearch } from "./-review-search";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$reviewId")({
 	head: pageHead("Review"),

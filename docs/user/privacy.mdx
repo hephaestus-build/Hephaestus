@@ -87,7 +87,6 @@ Earlier Checks and feedback can still quote the record.
 - **Practice Checks and feedback.** A Check can record problems, examples and quotes from other people, even if nobody gets a comment.
 - **Activity.** Hephaestus records pull requests, reviews, issues, comments and open work, such as requests for your review.
 - **Your account.** This includes sign-in details, connected accounts, memberships, preferences, your goals, conversations and responses to feedback.
-- **[Product feedback](./product-feedback).** A report includes the app version and, when available, the kind of page you used.
 - **Security and cost records.** These include sign-ins with IP address and browser, settings changes, review diagnostics and AI usage.
 
 The app uses essential cookies and browser storage for sign-in, security, preferences and recent pages you opened from **Search**.
@@ -203,7 +202,6 @@ The results, problems, feedback and work traces require a workspace admin or own
 
 - **Security log.** Instance admins can read and export security events, including sign-ins. An event can include your name, email address, IP address and browser.
 - **Erasure requests.** Instance admins see a count for each store when they prepare an erasure. They see no record contents there.
-- **Product feedback.** Instance admins see reports with your name and email address. With GitHub filing on, even a private report can reach an AI provider and a private GitHub repository.
 
 ### What does a research export include? [#research-exports]
 
@@ -230,7 +228,6 @@ While **Post on the work** is on, feedback can appear on GitHub or GitLab.
 Everyone who can see that work can read those comments.
 New team workspaces start with the switch on. Existing workspaces keep their settings.
 A workspace admin can turn it off under [Feedback mode](./practice-reviews#feedback-mode).
-Anyone can also read a [public GitHub issue from product feedback](./product-feedback#what-a-public-issue-contains) you allowed Hephaestus to publish.
 
 Hephaestus has no public page about your activity or your workspace’s activity.
 If you chose to show or hide on such a page in an earlier version, that choice stays stored but has no effect.
@@ -272,7 +269,7 @@ Others get only anonymized datasets.
 The [practice history export](./privacy#research-exports) leaves out your conversation.
 
 **Save and continue** records your decisions with the version of the text that you saw.
-Hephaestus asks again if new text allows more or different research use, or if your instance names a different research organization.
+Hephaestus asks again if the text changes, or if your instance names a different research organization.
 
 ### What happens if I withdraw? [#research-participation]
 
@@ -334,7 +331,6 @@ These controls change what Hephaestus does with your data:
   Earlier feedback about others and answers can still quote them.
 - [Email notifications](./user-settings#email-notifications) lets you choose optional emails.
 - [Research](./user-settings#research-participation) lets you give or withdraw permission.
-- [Public GitHub issues](./product-feedback#change-your-defaults) sets your default for product feedback.
 
 To disagree with feedback, [respond to it on your Practices page](./practice-profile#respond-to-feedback).
 A disagreement is not erasure.
@@ -401,7 +397,6 @@ You can ask the privacy contact for records outside the account export.
 
 - Checks of other reviews, the text of withdrawn feedback, and feedback never delivered.
 - Activity records and copies of source content.
-- Product feedback reports.
 - Other kept copies.
 
 Without an account, you get a reply outside Hephaestus.
@@ -444,6 +439,11 @@ Hephaestus keeps these records where they apply.
 - Your login, if it names a workspace on your own GitHub or GitLab account. Nobody else can then take that name.
 - The Outline documents that you wrote or edited with your team. They are your team’s work. Hephaestus removes you as their author, editor and collaborator. The text stays as your team wrote it.
 - What other people wrote in their own conversations with Hephaestus. It can stay until they delete it, even if it names or quotes you. Hephaestus also deletes its own answers there that may have used your work. An answer that rests only on their message can stay too.
+
+Git keeps the original names and email addresses in your commits, including in the local copy of each repository.
+Hephaestus cannot erase a Git name or email address that it cannot link to an account.
+When Hephaestus recognizes an email that belonged only to your erased account, it leaves your name and email out of its commit records.
+This also applies if someone adds the repository again.
 
 ### What happens to copies on other services?
 
@@ -502,13 +502,12 @@ Checks and feedback can still quote the comment.
   Once a copy expires or you delete it, nobody can read its checks. Hephaestus then deletes them.
   A review record can contain board text for up to 24 hours after the run, even after deletion.
 
-### What about my account and reports?
+### What about my account?
 
 - **Your changes to a Mentoring Plan.** They stay when you leave a workspace.
   You can undo them while the page shows the milestone.
   Hephaestus deletes them with the plan, workspace or account, or on erasure.
 - **Memberships.** Hephaestus keeps membership records until account deletion, workspace removal or erasure.
-- **Product feedback reports.** Reports have no time limit. [Erasure](./product-feedback#erase-your-report-data) can leave public copies outside GitHub.
 
 ### What else can stay on the server?
 

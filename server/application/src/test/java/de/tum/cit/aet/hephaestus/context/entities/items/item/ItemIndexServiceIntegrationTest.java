@@ -216,7 +216,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
         assertThat(writer.imports(second.toRef())).contains(b.itemId());
         assertThat(writer.find(workspace, b.itemId()).orElseThrow().ref().connectionId())
-                .isNull();
+                .isEqualTo(b.connectionId());
         assertThatThrownBy(() -> open(first, issue, "123", a)).hasRootCauseInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.execute(status -> imports.supply(
                         first.toRef(),

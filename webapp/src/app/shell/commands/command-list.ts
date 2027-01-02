@@ -9,7 +9,6 @@ import { accountPages, memberEntries } from "./member-pages";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {
-	FEEDBACK_SHORTCUT,
 	goToShortcut,
 	type KeyboardShortcut,
 	SHORTCUTS_SHEET_SHORTCUT,
@@ -48,7 +47,6 @@ export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
 /** An action that the palette cannot express as a page. The app shell runs it. */
 export type CommandAction =
 	| { type: "toggle-sidebar" }
-	| { type: "send-product-feedback" }
 	| { type: "show-keyboard-shortcuts" }
 	/** A page outside the app, which opens in a new tab. */
 	| { type: "open-address"; url: string }
@@ -198,16 +196,6 @@ export function commandList({
 		{
 			keywords: ["navigation"],
 			shortcut: SIDEBAR_SHORTCUT,
-		},
-	);
-	action(
-		"send-product-feedback",
-		"Send feedback",
-		"Actions",
-		{ type: "send-product-feedback" },
-		{
-			keywords: ["bug", "idea", "question", "report", "support", "contact", "help"],
-			shortcut: FEEDBACK_SHORTCUT,
 		},
 	);
 	action(

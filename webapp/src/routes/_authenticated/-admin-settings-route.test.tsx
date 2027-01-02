@@ -488,7 +488,7 @@ const USAGE_SWITCH = "Publish statistics";
 
 /** The public usage policy. */
 function usagePolicy(allowed: boolean): PublicUsagePolicy {
-	return { allowed };
+	return { allowed, chosen: true };
 }
 
 /** Reads the switch anew: a change of what is read can mount another one. */
@@ -677,6 +677,26 @@ describe("Statistics", () => {
 		expect(link.getAttribute("href")).toBe("/usage");
 		expect(figures.requests).toStrictEqual([]);
 		expect(reads.requests).toHaveLength(7);
+	});
+
+	it("returns to the setting of the installation", async () => {
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		const user = userEvent.setup();
+		const reads = serve("get", USAGE, ok(usagePolicy(false)));
+		const resets = serve("delete", USAGE, ok({ allowed: true, chosen: false }));
+		renderRouteAt("/admin/settings");
+		const reset = await screen.findByRole(
+			"button",
+			{ name: "Use the installation’s setting" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		reads.answer = ok({ allowed: true, chosen: false });
+		await user.click(reset);
+
+		await screen.findByText(/The installation sets this/u);
+		expect(isOn(USAGE_SWITCH)).toBe("true");
+		expect(resets.requests).toHaveLength(1);
 	});
 });
 

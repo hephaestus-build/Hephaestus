@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mer
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue.StoredIssue;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue.StoredItem;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.UnstoredNotes;
@@ -10,12 +11,14 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,6 +39,96 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     Optional<MergeRequest> selected(long workspaceId, long connectionId, long itemId, ItemKind kind);
 
     Optional<MergeRequest> findByServerIdAndNativeId(long serverId, long nativeId);
+
+    /** A job, a test suite or both, which only share a place in their lists, beside what the merge request has. */
+    record PipelineRow(
+            String sha,
+            @Nullable String status,
+            @Nullable Instant observedAt,
+            @Nullable String path,
+            @Nullable Boolean complete,
+            @Nullable Integer total,
+            @Nullable Integer passed,
+            @Nullable Integer failed,
+            @Nullable Integer skipped,
+            @Nullable Integer errors,
+            @Nullable Boolean partial,
+            @Nullable Long jobId,
+            @Nullable String job,
+            @Nullable String stage,
+            @Nullable String jobStatus,
+            @Nullable Instant startedAt,
+            @Nullable Instant finishedAt,
+            @Nullable String suite,
+            @Nullable Integer suiteTotal,
+            @Nullable Integer suitePassed,
+            @Nullable Integer suiteFailed,
+            @Nullable Integer suiteSkipped,
+            @Nullable Integer suiteErrors) {
+        private @Nullable PipelineJob pipelineJob() {
+            return jobId == null || job == null || jobStatus == null
+                    ? null
+                    : new PipelineJob(jobId, job, stage, jobStatus, startedAt, finishedAt);
+        }
+
+        private @Nullable PipelineTestSuite testSuite() {
+            return suite == null
+                            || suiteTotal == null
+                            || suitePassed == null
+                            || suiteFailed == null
+                            || suiteSkipped == null
+                            || suiteErrors == null
+                    ? null
+                    : new PipelineTestSuite(suite, suiteTotal, suitePassed, suiteFailed, suiteSkipped, suiteErrors);
+        }
+    }
+
+    /** One statement reads the pipeline and both lists, because a sync can replace them between two statements. */
+    @NativeQuery("""
+            SELECT m.head_pipeline_sha, m.head_pipeline_status, m.head_pipeline_observed_at, m.head_pipeline_path,
+              m.head_pipeline_complete, m.tests_total, m.tests_passed, m.tests_failed, m.tests_skipped, m.tests_errors,
+              m.tests_partial, job.native_id, job.name AS job_name, job.stage, job.status AS job_status, job.started_at,
+              job.finished_at, suite.name AS suite_name, suite.total, suite.passed, suite.failed, suite.skipped,
+              suite.errors
+            FROM gitlab.merge_request m
+            LEFT JOIN ((SELECT * FROM gitlab.pipeline_job WHERE merge_request_id = :id) job
+              FULL JOIN (SELECT * FROM gitlab.pipeline_test_suite WHERE merge_request_id = :id) suite USING (position))
+              ON true
+            WHERE m.id = :id AND m.head_pipeline_sha IS NOT NULL
+            ORDER BY position
+            """)
+    List<PipelineRow> findPipelineRows(@Param("id") long id);
+
+    /** The pipeline of a commit of the merge request, which can be an earlier one than the head. */
+    default Optional<HeadPipeline> findHeadPipeline(long id) {
+        var rows = findPipelineRows(id);
+        if (rows.isEmpty()) return Optional.empty();
+        var of = rows.getFirst();
+        var path = of.path();
+        var details = path == null
+                ? null
+                : new HeadPipelineDetails(
+                        of.sha(),
+                        path,
+                        rows.stream()
+                                .map(PipelineRow::pipelineJob)
+                                .filter(Objects::nonNull)
+                                .map(job -> job.job(path))
+                                .toList(),
+                        Boolean.TRUE.equals(of.complete()),
+                        MergeRequest.testReport(
+                                of.total(),
+                                of.passed(),
+                                of.failed(),
+                                of.skipped(),
+                                of.errors(),
+                                Boolean.TRUE.equals(of.partial()),
+                                rows.stream()
+                                        .map(PipelineRow::testSuite)
+                                        .filter(Objects::nonNull)
+                                        .toList()));
+        return Optional.of(new HeadPipeline(of.sha(), of.status(), of.observedAt(), details));
+    }
 
     /** The merge request that has the number now. A deleted one frees its number. */
     @WorkspaceAgnostic(

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.contract;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -15,9 +14,6 @@ public interface WorkItems {
      * Unknown ids and ids of other workspaces have no entry.
      */
     Map<Long, String> kinds(long workspaceId, Set<Long> itemIds);
-
-    /** Hold the active item until the caller records the decision for its acting connection. */
-    Optional<Long> holdActingConnection(long workspaceId, long itemId);
 
     /** Includes removed items. An unknown id or an id from another workspace has no row. */
     List<Stored> items(long workspaceId, Set<Long> itemIds);

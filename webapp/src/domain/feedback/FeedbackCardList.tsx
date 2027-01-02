@@ -54,13 +54,22 @@ function CardItem({
  * list cannot leave it out. Without a card there is no answer to give, and the list shows nothing.
  */
 export function FeedbackCardList({ label, cards, foldAfter, heading }: FeedbackCardListProps) {
-	const [showsAll, setShowsAll] = useState(false);
+	const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+	// The first card that the button showed. It takes the focus when the button has gone.
+	const [restFrom, setRestFrom] = useState<string>();
 	const firstOfTheRest = useId();
 	const showAllRef = useFocusOnLeave(firstOfTheRest);
 	if (cards.length === 0) {
 		return null;
 	}
-	const shown = foldAfter === undefined || showsAll ? cards.length : foldAfter;
+	const folds = foldAfter !== undefined && restFrom === undefined;
+	// A card that the reader has seen stays when a newer card moves it past the fold: it can hold
+	// an answer in writing.
+	const shown = folds ? cards.filter(({ id }, index) => index < foldAfter || seen.has(id)) : cards;
+	if (shown.some(({ id }) => !seen.has(id))) {
+		setSeen(new Set([...seen, ...shown.map(({ id }) => id)]));
+	}
+	const rest = cards.filter(({ id }) => !shown.some((card) => card.id === id));
 	return (
 		<div className="flex flex-col gap-4">
 			<p className="flex items-start gap-1.5 text-sm text-muted-foreground">
@@ -69,25 +78,21 @@ export function FeedbackCardList({ label, cards, foldAfter, heading }: FeedbackC
 			</p>
 			{/* Room between the cards, so that the edge of each card parts it from the next. */}
 			<ul aria-label={label} className="flex flex-col gap-6">
-				{cards.slice(0, shown).map(({ id, card }, index) => (
-					<CardItem
-						key={id}
-						id={index === foldAfter ? firstOfTheRest : undefined}
-						heading={heading}
-					>
+				{shown.map(({ id, card }) => (
+					<CardItem key={id} id={id === restFrom ? firstOfTheRest : undefined} heading={heading}>
 						{card}
 					</CardItem>
 				))}
 			</ul>
-			{shown < cards.length && (
+			{rest[0] !== undefined && (
 				<Button
 					ref={showAllRef}
 					variant="outline"
 					size="sm"
 					className="self-start"
-					onClick={() => setShowsAll(true)}
+					onClick={() => setRestFrom(rest[0]?.id)}
 				>
-					Show {countOf(cards.length - shown, "more card", "more cards")}
+					Show {countOf(rest.length, "more card", "more cards")}
 					<ChevronDownIcon data-icon="inline-end" aria-hidden />
 				</Button>
 			)}

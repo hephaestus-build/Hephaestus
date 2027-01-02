@@ -188,7 +188,8 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         var preview = service.preview(administrator, person, linked ? List.of() : List.of(link))
                 .request();
         assertThat(preview.getCountsJson()).contains("\"outline_document\":2");
-        var exported = PersonDataBundles.of(exportRunner, service, transactionManager, preview.getId())
+        var exported = personDataSteps
+                .previewFile(exportRunner, service, transactionManager, preview.getId())
                 .toString();
         assertThat(exported).contains("first words", "second words").doesNotContain(WORDS);
         service.requestErasure(preview.getId(), administrator, true, false);

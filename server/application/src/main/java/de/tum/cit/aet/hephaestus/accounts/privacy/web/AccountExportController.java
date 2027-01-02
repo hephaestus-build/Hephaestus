@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.export.dto.ExportCreatedDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.dto.ExportStatusDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

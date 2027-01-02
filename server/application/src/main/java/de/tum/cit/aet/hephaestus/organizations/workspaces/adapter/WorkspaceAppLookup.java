@@ -28,7 +28,8 @@ public class WorkspaceAppLookup implements WorkspaceApps, AppRegistrations.Locks
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForChange(@Nullable Long workspaceId) {
         // Serialize enabling and creating apps, including the first one when no app row exists yet.
-        jdbc.sql("SELECT id FROM organization WHERE id=current_organization() FOR UPDATE")
+        // A purge holds the workspace and then writes rows that name the organization, and FOR UPDATE would stop them.
+        jdbc.sql("SELECT id FROM organization WHERE id=current_organization() FOR NO KEY UPDATE")
                 .query(Long.class)
                 .single();
         return workspaceId == null || holdActive(workspaceId).isPresent();

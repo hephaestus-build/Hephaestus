@@ -41,20 +41,9 @@ public sealed interface AdminAction {
 
     record InstallationBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) implements AdminAction {}
 
+    record OrganizationBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd) implements AdminAction {}
+
     record NewWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) implements AdminAction {}
-
-    record DestinationsChanged(
-            long actor,
-            @Nullable String publicRepository,
-            @Nullable String privateRepository,
-            @Nullable Long privateRepositoryNativeId,
-            boolean paused,
-            int noticeVersion)
-            implements AdminAction {}
-
-    record CleanupConfirmed(long actor, UUID cleanupId, String step, String repository) implements AdminAction {}
-
-    record FeedbackFiled(long actor, UUID feedbackId) implements AdminAction {}
 
     /** Only the minimum that the release met may appear here. No participant count or identifier. */
     record DatasetReleased(long actor, long workspaceId, UUID disclosureId, int schemaVersion, int minimumParticipants)
@@ -93,7 +82,8 @@ public sealed interface AdminAction {
 
     record OperatorStatementChanged(long actor) implements AdminAction {}
 
-    record PublicUsageChanged(long actor, boolean allowed) implements AdminAction {}
+    /** @param allowed {@code null} when the organization returns to the setting of the installation */
+    record PublicUsageChanged(long actor, @Nullable Boolean allowed) implements AdminAction {}
 
     record PublicAddressConfirmed(
             long actor, String address, @Nullable String previousAddress, String previousState)

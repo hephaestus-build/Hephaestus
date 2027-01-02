@@ -217,7 +217,7 @@ count by (runtime_role, version) (application_build_info{job="hephaestus"})
 | ------------------------------------------ | --------- | --------- | ----------------------------------------------------------------------- |
 | `conversation_context_fence_hold_seconds`  | Histogram | none      | How long an erasure held a workspace's context fence, from its first lock to its commit or rollback. Meanwhile, the workspace's answers wait to write and to call their model. They retry for about two minutes, so a hold over 30 seconds is logged. `_bucket` series at 1, 10, 30 and 60 seconds. `HephaestusConversationContextHeldLong` fires above 60 |
 
-The alert `HephaestusSessionTurnsFailing` reports failed turns of the Mentor and of shared sessions.
+The alert `HephaestusSessionTurnsFailing` reports failed turns of personal and shared sessions.
 
 A person can ask Hephaestus a question on the work: in a comment or in a Slack channel.
 
@@ -254,7 +254,7 @@ Hephaestus then sends no call to that method for that Slack workspace until the 
 
 ## Review model tool choice metric
 
-Each server counts the models that practice reviews and the mentor run on and that reviews cannot require to call their tool.
+Each server counts the models that practice reviews and conversations run on and that reviews cannot require to call their tool.
 It counts only models that are on, on a connection that is on, with an assignment for practice review that is on.
 It reads the database every 30 seconds. If a read fails, the gauge keeps its last values and the server log records `integration.gauge.read_failed`.
 
@@ -726,25 +726,25 @@ No series names a workspace or a person.
 
 | `kind` | Meaning |
 | --- | --- |
-| `PERSONAL_TURN_DECIDED`, `SHARED_TURN_DECIDED` | A turn of a Mentor or of a shared session ended with an answer, an action or the decision to do nothing |
+| `PERSONAL_TURN_DECIDED`, `SHARED_TURN_DECIDED` | A turn of a personal or a shared session ended with an answer, an action or the decision to do nothing |
 | `PERSONAL_TURN_FAILED`, `SHARED_TURN_FAILED` | A turn ended after its last try failed |
 | `PERSONAL_TURN_LIMITED`, `SHARED_TURN_LIMITED` | A question, or the same news, used 40 requests to the model, or one hour, without a decision |
 
 A turn that a person stopped does not count.
 A turn can count twice after a restart of the runtime.
 
-## Mentor metrics
+## Conversation access checks [#mentor-metrics]
 
-The mentor checks the account and workspace of a request without waiting for a lock.
+Hephaestus checks the account and workspace of a request without waiting for a lock.
 A check that finds the row held by a write reads it again after a short pause, up to three times.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `membership`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read. The work runs again later, and a request of a person gets a 503. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
+| `conversation_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `membership`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read. The work runs again later, and a request of a person gets a 503. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusConversationAuthorityBusy` reads `busy` |
 
 ## Model provider metrics
 
-Reviews, conversations and product feedback drafts call a model through the workflow runtime.
+Reviews and conversations call a model through the workflow runtime.
 The server counts each of these calls once, when the runtime reports its end.
 A server registers every series of a provider at start.
 A new connection gets its series within one minute.

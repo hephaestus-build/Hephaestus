@@ -15,11 +15,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.Category;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashMap;
@@ -56,7 +56,10 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     private CommitRepository commitRepository;
 
     @Mock
-    private CommitContributorRepository contributorRepository;
+    private GitHubCommitMetadata githubMetadata;
+
+    @Mock
+    private GitActors contributorRepository;
 
     @Mock
     private GitHubGraphQlSyncCoordinator coordinator;
@@ -79,7 +82,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterRefusedMetadataBatches() {
         var service = metadataService();
-        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
+        when(githubMetadata.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -113,7 +116,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterARefusedAuthorFollowUp() {
         var service = metadataService();
-        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
+        when(githubMetadata.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -174,7 +177,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     }
 
     private CommitMetadataEnrichmentService metadataServiceWithCommit() {
-        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
+        when(githubMetadata.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -210,6 +213,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     private CommitMetadataEnrichmentService metadataService() {
         return new CommitMetadataEnrichmentService(
                 commitRepository,
+                githubMetadata,
                 mock(PullRequestRepository.class),
                 contributorRepository,
                 provider,

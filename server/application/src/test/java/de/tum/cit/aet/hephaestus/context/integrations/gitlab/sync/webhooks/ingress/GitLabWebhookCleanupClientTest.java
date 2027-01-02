@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.platform.security.PrivateHostAllowlist;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.platform.web.http.SsrfGuardedResolverGroup;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.net.InetAddress;

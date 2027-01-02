@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.SourcePath;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
@@ -51,19 +51,19 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
 
     @Override
     public Optional<ActiveConnection> findActive(long workspaceId) {
-        return ConnectionRepository.unique(activeSources(workspaceId));
+        return ConnectionSources.unique(activeSources(workspaceId));
     }
 
     @Override
     public Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return ConnectionRepository.unique(activeSources(workspaceId).stream()
+        return ConnectionSources.unique(activeSources(workspaceId).stream()
                 .filter(source -> source.kind().equals(kind))
                 .toList());
     }
 
     @Override
     public Optional<ActiveConnection> findActive(long workspaceId, long connectionId) {
-        return ConnectionRepository.unique(sources(connections.findActiveOrNamed(workspaceId, connectionId)))
+        return ConnectionSources.unique(sources(connections.findActiveOrNamed(workspaceId, connectionId)))
                 .filter(row -> row.state() == ConnectionState.ACTIVE)
                 .flatMap(row -> access(row.kind(), row.config()).map(access -> active(row, access)));
     }
@@ -146,7 +146,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
         var active = all.stream()
                 .filter(connection -> connection.state() == ConnectionState.ACTIVE)
                 .toList();
-        return active.isEmpty() ? all.stream().findFirst() : ConnectionRepository.unique(active);
+        return active.isEmpty() ? all.stream().findFirst() : ConnectionSources.unique(active);
     }
 
     private List<SourceConnectionRow> sources(List<SourceConnectionRow> rows) {

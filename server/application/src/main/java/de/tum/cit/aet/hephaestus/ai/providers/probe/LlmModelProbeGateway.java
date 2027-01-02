@@ -229,7 +229,6 @@ public class LlmModelProbeGateway {
                 charge.model(),
                 price,
                 bound,
-                null,
                 recorder.recoveryDeadline(CALL_TIMEOUT),
                 model.scope() == UsageFundingSource.INSTANCE ? model.modelId() : null);
         UUID id;

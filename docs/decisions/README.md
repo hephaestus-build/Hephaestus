@@ -43,7 +43,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0094](0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md) A provider mirror changes only on a definitive provider answer, and a tombstone is never an erasure.
 - [0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) Each provider has one adapter behind neutral contracts.
 - [0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) Stop the previous release for the 1.0 upgrade. The upgrade floor is 1.0.0-rc.31.
-- [0097](0097-product-feedback-becomes-a-github-issue-and-only-the-reporters-tick-and-a-code-gate-make-it-public.md) Product feedback becomes a GitHub issue, and only the reporter's tick and a code gate make it public.
 - [0098](0098-each-email-is-one-outbox-action-and-is-sent-at-most-once.md) Each email is one outbox action that the deciding transaction enqueues, and Hephaestus sends it at most once.
 - [0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md) Each module owns its aggregates, declares its dependencies, and changes a lifecycle only through the aggregate.
 - [0100](0100-the-server-serves-the-web-app.md) The server serves the web app.
@@ -101,7 +100,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) Reviews judges, the Mentor speaks, and Delivery acts.
 - [0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) One starting schema at 1.0.0-rc.31 replaces the released changelogs before it.
 - [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes.
-- [0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) Each rule has one owner in the ten-module design. The borders close in stages.
 - [0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) Practices are edited in Hephaestus, and no repository edits them.
 - [0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) A workspace is a path on the instance host and has no host of its own.
 - [0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) The overview shows the work first and gives nobody a position.
@@ -114,6 +112,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0207](0207-figma-connects-to-a-workspace.md) Figma connects to a workspace.
 - [0208](0208-the-web-app-groups-code-by-module-and-part.md) The web app groups code by module and part.
 - [0209](0209-a-part-of-the-web-app-reads-its-own-data-in-a-hook-or-a-container-and-a-view-takes-props.md) A part of the web app reads its own data in a hook or a container, and a view takes props.
+- [0210](0210-each-server-module-uses-only-lower-modules.md) Each server module uses only lower modules.
 
 ### Not built yet
 
@@ -147,6 +146,7 @@ Later decisions replaced these designs. Check the point below before you remove 
 - [0068](0068-reviews-and-heph-run-on-one-agent-runtime.md) Attempt signing keys, rotation and revocation.
 - [0102](0102-sync-status-hints-use-postgresql-notifications.md) Why each PostgreSQL listener keeps its own connection, and why no broker returns.
 - [0191](0191-each-area-of-the-webapp-has-its-own-folder-and-areas-do-not-import-each-other.md) Why the web app keeps areas apart. ADR 0208 replaces the folder rules.
+- [0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) Which module locks first when a result is withdrawn. ADR 0210 replaces the ten modules.
 
 - [0194](0194-a-workspace-has-one-source-control-tool-at-a-time.md) Why repository access must name its connection.
 

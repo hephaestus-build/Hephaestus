@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.rep
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.connections.RepositoryConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository.FeatureLevels;
@@ -27,6 +28,7 @@ class GitHubRepositories implements ToolRepositories {
     private static final FeatureLevels WHOLE = new FeatureLevels(Set.of(), Set.of(), null);
 
     private final ConnectedRepositoryRepository monitors;
+    private final RepositoryConnections settings;
     private final RepositoryRepository repositories;
     private final RepositorySourceLocks locks;
     private final IdentityProviderLookup providers;
@@ -131,7 +133,11 @@ class GitHubRepositories implements ToolRepositories {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void remove(long workspaceId, long monitorId) {
-        monitors.findByIdAndWorkspaceId(monitorId, workspaceId).ifPresent(monitors::delete);
+        monitors.findByIdAndWorkspaceId(monitorId, workspaceId).ifPresent(monitor -> {
+            // GitHub removes a repository outright. There is no pause of one repository.
+            settings.remove(workspaceId, monitor.getServerId(), monitor.getNativeId(), monitor.getConnectionId());
+            monitors.delete(monitor);
+        });
         monitors.flush();
     }
 
@@ -161,15 +167,14 @@ class GitHubRepositories implements ToolRepositories {
     public List<Reach> reachedBySeveral(long workspaceId) {
         return monitors.findShared(workspaceId).stream()
                 .map(row -> new Reach(
-                        row.getRepositoryId(), row.getNameWithOwner(), row.getConnectionId(), row.getChosen()))
+                        row.getRepositoryId(),
+                        row.getNameWithOwner(),
+                        row.getConnectionId(),
+                        row.getServerId(),
+                        row.getNativeId(),
+                        row.getChosenConnectionId(),
+                        row.getActingConnectionId()))
                 .toList();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void chooseToAct(long workspaceId, long repositoryId, @Nullable Long connectionId) {
-        monitors.clearChosenToAct(workspaceId, repositoryId);
-        if (connectionId != null) monitors.chooseToAct(workspaceId, repositoryId, connectionId);
     }
 
     @Override

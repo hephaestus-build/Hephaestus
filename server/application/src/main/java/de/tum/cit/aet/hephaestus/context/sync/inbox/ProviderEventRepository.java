@@ -126,6 +126,15 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
 
         @Nullable
         Instant getEarliestRetryAt();
+
+        @Nullable
+        Instant getClosedAt();
+
+        @Nullable
+        String getCloseReason();
+
+        @Nullable
+        Long getClosedBy();
     }
 
     /** The events of one provider in one open or dead state. */
@@ -163,7 +172,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
                    COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
                        AS "newestFailedEpochSeconds"
             FROM provider_event e LEFT JOIN workspace_standing w ON w.workspace_id = e.workspace_id
-            WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
+            WHERE state IN ('QUEUED', 'LEASED', 'DEAD') AND closed_at IS NULL
             GROUP BY provider, state
             """,
             nativeQuery = true)
@@ -713,17 +722,23 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     List<ErasedRow> deleteForDisconnect(@Param("workspaceId") long workspaceId, @Param("provider") String provider);
 
+    String FAILED_EVENT = """
+            e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.error_class AS "errorClass",
+            e.received_at AS "receivedAt", e.ended_at AS "failedAt", e.replayed_at AS "replayedAt",
+            e.replayed_by AS "replayedBy", e.closed_at AS "closedAt", e.close_reason AS "closeReason", e.closed_by AS "closedBy",
+            CASE WHEN e.available_at > clock_timestamp() THEN e.available_at END AS "earliestRetryAt"
+            """;
+
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
-    @Query(value = """
-            SELECT id, workspace_id AS "workspaceId", provider, error_class AS "errorClass", received_at AS "receivedAt",
-                   ended_at AS "failedAt", replayed_at AS "replayedAt", replayed_by AS "replayedBy",
-                   CASE WHEN available_at > clock_timestamp() THEN available_at END AS "earliestRetryAt"
-            FROM provider_event
-            WHERE state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND id > :idAfter
-            ORDER BY id LIMIT :limit
+    @Query(value = "SELECT " + FAILED_EVENT + """
+            FROM provider_event e
+            WHERE e.state = 'DEAD' AND e.workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
+              AND e.id > :idAfter AND (e.closed_at IS NOT NULL) = :closed
+            ORDER BY e.id LIMIT :limit
             """, nativeQuery = true)
     List<FailedEventRow> failedEvents(
             @Param("workspaceId") @Nullable Long workspaceId,
+            @Param("closed") boolean closed,
             @Param("idAfter") long idAfter,
             @Param("limit") int limit);
 
@@ -735,15 +750,31 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
               WHERE id = :id AND state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
               FOR UPDATE)
             UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, transient_since = NULL, lock_wait_started_at = NULL,
-                   available_at = GREATEST(e.available_at, clock_timestamp()), ended_at = NULL, error_class = NULL, replayed_at = clock_timestamp(), replayed_by = :actor
+                   available_at = GREATEST(e.available_at, clock_timestamp()), ended_at = NULL, error_class = NULL, replayed_at = clock_timestamp(), replayed_by = :actor,
+                   closed_at = NULL, close_reason = NULL, closed_by = NULL
               FROM old WHERE e.id = old.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider,
                       old.error_class AS "errorClass", e.received_at AS "receivedAt", old.ended_at AS "failedAt",
                       e.replayed_at AS "replayedAt", e.replayed_by AS "replayedBy",
+                      e.closed_at AS "closedAt", e.close_reason AS "closeReason", e.closed_by AS "closedBy",
                       CASE WHEN e.available_at > clock_timestamp() THEN e.available_at END AS "earliestRetryAt"
             """, nativeQuery = true)
     Optional<FailedEventRow> replay(
             @Param("workspaceId") @Nullable Long workspaceId, @Param("id") long id, @Param("actor") long actor);
+
+    /** Closes a failed event, or opens it again without a reason. The payload stays, so a replay is still possible. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+            UPDATE provider_event e SET close_reason = CAST(:reason AS varchar),
+                   closed_at = CASE WHEN CAST(:reason AS varchar) IS NOT NULL THEN clock_timestamp() END,
+                   closed_by = CAST(:actor AS bigint)
+             WHERE e.id = :id AND e.state = 'DEAD' AND e.workspace_id = :workspaceId
+            RETURNING\s""" + FAILED_EVENT, nativeQuery = true)
+    Optional<FailedEventRow> close(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("reason") @Nullable String reason,
+            @Param("actor") @Nullable Long actor);
 
     @Query(value = """
         SELECT CAST(id AS text) AS id, state, NULL AS "futureDueAt"

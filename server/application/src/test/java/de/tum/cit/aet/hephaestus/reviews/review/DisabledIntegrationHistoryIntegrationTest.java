@@ -10,10 +10,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
@@ -52,6 +54,9 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
 
     @Autowired
     ItemRepository storedItems;
+
+    @Autowired
+    PracticeRepository practices;
 
     @Autowired
     PracticeVersionService versions;
@@ -105,7 +110,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         for (var ref : List.of(thread, document)) {
             assertThatThrownBy(() -> items.pin(ref, null))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("The item has no unambiguous source.");
+                    .hasMessage("The item has no reader.");
         }
         for (var route : List.of(
                 "/practice-groups/standings",
@@ -189,14 +194,28 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     }
 
     private Scenario history(ItemRef ref) {
+        var connected = scenario.item().getKind();
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "history-" + ref.itemId(),
-                PracticeKind.of(ref.kind()),
-                DefinitionTestFixtures.definition(ref.kind(), "Describe the work", "Explain the purpose.", null),
+                PracticeKind.of(connected),
+                DefinitionTestFixtures.definition(connected, "Describe the work", "Explain the purpose.", null),
                 null,
                 0,
                 scenario.account().getId()));
+        long practiceId = practice.getId();
+        // No new practice can read a disabled integration. This one is older than the switch.
+        // The database refuses to change the kind of a stored practice, so write the old row without that trigger.
+        OrganizationJobs.workspace(scenario.workspace().getId())
+                .run(() -> fixtureSql.write(jdbc -> {
+                    jdbc.execute("SET LOCAL session_replication_role = replica");
+                    assertThat(jdbc.update(
+                                    "UPDATE practice SET kind = ? WHERE id = ?",
+                                    ref.kind().value(),
+                                    practiceId))
+                            .isOne();
+                }));
+        practice = practices.findById(practiceId).orElseThrow();
         var item = storedItems
                 .findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId())
                 .orElseThrow();

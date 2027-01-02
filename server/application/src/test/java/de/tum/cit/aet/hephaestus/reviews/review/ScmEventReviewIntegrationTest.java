@@ -1022,8 +1022,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         prepared.version().value(),
                         prepared.version().value(),
                         prepared.version().value());
-        assertThat(pulls.pullRequest(pull.getId()).getHeadCheckRuns())
-                .isEqualTo(settled(head, redAgain, readAt.plusSeconds(300)));
+        assertThat(pulls.headCheckRuns(pull.getId())).isEqualTo(settled(head, redAgain, readAt.plusSeconds(300)));
     }
 
     private List<@Nullable String> checksCompleted(ItemRef item) {

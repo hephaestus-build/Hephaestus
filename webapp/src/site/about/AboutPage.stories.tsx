@@ -31,14 +31,6 @@ const meta = preview.meta({
 export const Default = meta.story({
 	name: "Production",
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Report a bug/u })).toHaveAttribute(
-			"href",
-			"https://github.com/hephaestus-build/Hephaestus/issues/new?template=bug.yml",
-		);
-		await expect(canvas.getByRole("link", { name: "send feedback" })).toHaveAttribute(
-			"href",
-			expect.stringContaining("sendFeedback=true"),
-		);
 		await expect(canvas.getByRole("button", { name: "Copy version details" })).toBeVisible();
 		await expect(canvas.queryByText(/^Started/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: /^Version 0\.74\.0/u })).toHaveAttribute(
@@ -87,7 +79,6 @@ export const Preview = meta.story({
 			`https://github.com/hephaestus-build/Hephaestus/commit/${commit}`,
 		);
 		await expect(canvas.queryByRole("link", { name: /^Version/u })).toBeNull();
-		await expect(canvas.queryByRole("link", { name: "send feedback" })).toBeNull();
 		await expect(canvas.queryByRole("navigation", { name: "Related pages" })).toBeNull();
 	},
 });

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -21,11 +22,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.adapter.Sc
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitMirrorRetention;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitMirrorRetention;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -182,7 +183,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM github.connected_repository WHERE workspace_id=? AND native_id=9001",
                 Long.class,
                 departingWorkspace);
-        if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
+        if (purge) purgeIdle(workspaceLifecycleService, tenantA.getWorkspaceSlug());
         else
             repositoryMonitors.removeRepositoryMonitorsForInstallation(
                     departingWorkspace,
@@ -513,7 +514,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                         tenantA.getId()))
                 .isEmpty();
 
-        workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, tenantA.getWorkspaceSlug());
 
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO))

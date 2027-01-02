@@ -1,5 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-This change was only for team projects. Team projects were removed before this feature shipped.
+This change was only for team projects, which are removed in the same release.

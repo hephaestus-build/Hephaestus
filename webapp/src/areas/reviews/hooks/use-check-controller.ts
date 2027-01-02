@@ -1,18 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { toast } from "@/lib/toast";
 
 import {
 	createCheckMarkMutation,
 	getReviewCheckOptions,
+	getReviewCheckQueryKey,
 	removeCheckMarkMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CheckLevelProps } from "@/areas/reviews/runs/admin/CheckLevel";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/admin/review-search";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
-import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 const READS_OF_CHECK_MARKS: ReadonlySet<string> = new Set([
 	...PRACTICE_REVIEW_READS,
@@ -36,10 +37,10 @@ export function useCheckController(
 ): Pick<CheckLevelProps, "check" | "marks"> {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, checkId };
-	const checkQuery = useQuery(getReviewCheckOptions({ path }));
+	const read = useEvidenceRead(getReviewCheckOptions({ path }));
 	const settled = {
 		onError: (error: unknown) => {
-			void checkQuery.refetch();
+			void queryClient.invalidateQueries({ queryKey: getReviewCheckQueryKey({ path }) });
 			toast.error("We could not change this check", { description: problemDetailOf(error) });
 		},
 	};
@@ -61,7 +62,7 @@ export function useCheckController(
 	});
 
 	return {
-		check: panelState(checkQuery, (check) => ({ status: "ready" as const, check })),
+		check: read.status === "ready" ? { status: "ready", check: read.data } : read,
 		marks: {
 			pending: mark.isPending || removal.isPending,
 			onMark: async (kind, reason) => mark.mutateAsync({ path, body: { kind, reason } }),

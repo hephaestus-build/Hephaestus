@@ -1,10 +1,5 @@
 import { OperatorStatementSection } from "@/areas/accounts/account/settings/OperatorStatementSection";
-import {
-	hasProductFeedbackSharing,
-	ProductFeedbackSharingSetting,
-} from "@/areas/accounts/account/settings/ProductFeedbackSharingSetting";
 import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
-import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import { usePrivacySettings } from "@/areas/accounts/privacy/hooks/use-privacy-settings";
 import { useSlackPreferences } from "@/areas/accounts/privacy/hooks/use-slack-preferences";
@@ -20,14 +15,9 @@ export function PrivacySettings({
 	/** This server runs research, and the person has answered its question. */
 	hasResearch: boolean;
 }) {
-	const { operatorStatement, productFeedbackSharingState, research } = usePrivacySettings();
+	const { operatorStatement, research } = usePrivacySettings();
 	return (
 		<>
-			{hasProductFeedbackSharing(productFeedbackSharingState) && (
-				<SettingsGroup title="What everyone can see">
-					<ProductFeedbackSharingSetting state={productFeedbackSharingState} />
-				</SettingsGroup>
-			)}
 			{hasSlack && <SlackSettings returnTo={returnTo} />}
 			{hasResearch && <ResearchSetting {...research} />}
 			<OperatorStatementSection {...operatorStatement} />

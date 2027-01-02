@@ -16,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
+    String ORGANIZATION =
+            " WHERE organization_id = current_organization() AND workspace_id IS NULL AND purse = 'ORGANIZATION'";
+
     String INSTALLATION =
             "SELECT monthly_usd, origin FROM llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION'";
 
@@ -34,6 +37,42 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
             SET monthly_usd = excluded.monthly_usd, origin = excluded.origin, version = llm_budget.version + 1
             """)
     void chooseInstallation(@Param("amount") @Nullable BigDecimal amount, @Param("origin") @Nullable String origin);
+
+    /**
+     * Creates the row before it locks it. Without a row the calls of a new organization would lock nothing here, and the
+     * usage trigger would create the row after the workspace budget. That order deadlocks with a call that finds the row.
+     */
+    default Optional<LlmBudget.Choice> lockOrganizationBudget() {
+        addOrganizationBudget();
+        return findOrganizationBudgetForUpdate();
+    }
+
+    @WorkspaceAgnostic("The organization has one budget row across its workspaces")
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO llm_budget(id,organization_id,workspace_id,purse,version)
+            VALUES (gen_random_uuid(),current_organization(),NULL,'ORGANIZATION',0)
+            ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO NOTHING
+            """)
+    void addOrganizationBudget();
+
+    @WorkspaceAgnostic("Every workspace and every personal call of the organization shares this limit")
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("SELECT monthly_usd, origin FROM llm_budget" + ORGANIZATION + " FOR UPDATE")
+    Optional<LlmBudget.Choice> findOrganizationBudgetForUpdate();
+
+    /** Without an amount the organization sets no limit of its own. The row keeps the month's totals. */
+    @WorkspaceAgnostic("The organization has one limit across its workspaces")
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO llm_budget(id,organization_id,workspace_id,purse,monthly_usd,version)
+            VALUES (gen_random_uuid(),current_organization(),NULL,'ORGANIZATION',:amount,0)
+            ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
+            SET monthly_usd = excluded.monthly_usd, version = llm_budget.version + 1
+            """)
+    void chooseOrganization(@Param("amount") @Nullable BigDecimal amount);
 
     String BALANCE = """
             SELECT b.purse, b.monthly_usd, b.origin,
@@ -66,6 +105,12 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
     @WorkspaceAgnostic("Shared models count toward the installation total across organizations")
     @NativeQuery(INSTALLATION_BALANCE)
     Optional<LlmBudget.Balance> installationBalance(@Param("at") @Nullable Instant at);
+
+    @WorkspaceAgnostic("The organization's total covers all its workspaces and personal calls")
+    @NativeQuery(BALANCE + " FROM llm_budget" + MONTH + """
+            COALESCE(CAST(:at AS timestamptz), clock_timestamp()) AT TIME ZONE 'UTC')::date AS first_day) m
+            """ + ORGANIZATION)
+    Optional<LlmBudget.Balance> organizationBalance(@Param("at") @Nullable Instant at);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

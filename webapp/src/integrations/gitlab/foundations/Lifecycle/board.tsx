@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { GitLabCodeIcon, GitLabCommentsIcon } from "@/components/icons/gitlab-icons";
 import type { Board, Piece, Availability } from "@/domain/integrations/contract/define-integration";
 import { GitLabActivity, GitLabTimeline, actions } from "@/integrations/gitlab/components/Activity";
 import { Badge } from "@/integrations/gitlab/components/Badge";
@@ -17,6 +16,7 @@ import {
 import { kinds, state } from "@/integrations/gitlab/components/states";
 import { Brand } from "@/integrations/gitlab/foundations/Brand";
 import * as x from "@/integrations/gitlab/foundations/fixtures";
+import { GitLabCodeIcon, GitLabCommentsIcon } from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { adapter } from "@/integrations/gitlab/integration";

@@ -17,6 +17,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -62,7 +63,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         assertThat(parts.refuses(use("reviews.runs.A", "reviews.checks.B"))).isFalse();
         assertThat(parts.refuses(use("operations.releases.A", "operations.health.B")))
                 .isFalse();
-        assertThat(parts.refuses(use("operations.productfeedback.A", "operations.installation.B")))
+        assertThat(parts.refuses(use("operations.releases.A", "operations.installation.B")))
                 .isTrue();
         assertThat(parts.refuses(use("operations.health.A", "operations.releases.B")))
                 .isTrue();
@@ -104,18 +105,23 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         var refused = Borders.refused(uses(classes.stream()), modules, annotations);
         var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), classes);
         var tables = TableUses.inSource(TableUses.statements(classes), schema);
-        assertThat(TableUses.acrossPlatform(tables, modules, schema))
-                .as(
-                        "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
-                                + " it from TableUses.PLATFORM_USES")
-                .isEqualTo(TableUses.PLATFORM_USES);
-        assertThat(tables.values().stream().map(TableUses::outsideItsTool))
-                .as("Only the integrations folder of a tool uses a table in the schema of the tool")
-                .allMatch(Set::isEmpty);
         TableUses.refused(tables, modules, schema)
                 .forEach((module, lines) ->
                         refused.computeIfAbsent(module, key -> new TreeMap<>()).putAll(lines));
-        Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);
+        // One violation must not hide the others.
+        SoftAssertions.assertSoftly(all -> {
+            all.assertThat(TableUses.acrossPlatform(tables, modules, schema))
+                    .as(
+                            "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
+                                    + " it from TableUses.PLATFORM_USES")
+                    .isEqualTo(TableUses.PLATFORM_USES);
+            all.assertThat(tables.entrySet().stream()
+                            .map(entry -> TableUses.outsideItsTool(entry.getKey(), entry.getValue()))
+                            .filter(uses -> !uses.isEmpty()))
+                    .as("Each integration owns its tables. A host can read the Git facts of its work")
+                    .isEmpty();
+            all.check(() -> Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused));
+        });
     }
 
     /** The chat source still lives under mentoring.integrations.slack.item, which belongs to Work. */

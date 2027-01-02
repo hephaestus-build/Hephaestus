@@ -84,7 +84,7 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
         prefer(author, "item", Long.toString(item), "Be brief here");
         prefer(author, "practice", "a-practice-of-another-workspace", "Elsewhere");
         prefer(author, "item", Long.toString(item + 1), "On other work");
-        profiles.saveGoalFromSession(author, null, "goal", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(ws, author, null, "goal", "Write smaller tests", "active");
 
         String name = owner.queryForObject(
                 "SELECT v.name FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id = ?",

@@ -17,7 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -67,15 +66,6 @@ public class ConnectedProject {
      */
     @Column(nullable = false)
     private Long nativeId;
-
-    /**
-     * Whether an admin chose this connection to review and write in a project that several connections of the workspace
-     * reach. Only {@link ConnectedProjectRepository} writes it. A partial unique index allows one for each project.
-     */
-    @Column(nullable = false, insertable = false, updatable = false)
-    @ColumnDefault("false")
-    @Setter(AccessLevel.NONE)
-    private boolean chosenToAct;
 
     /** Review policy independent of project coverage selection and provider sync state. */
     @JdbcTypeCode(SqlTypes.JSON)

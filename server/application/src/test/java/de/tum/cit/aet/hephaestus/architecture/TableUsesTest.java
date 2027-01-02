@@ -25,6 +25,7 @@ class TableUsesTest {
             "Accounts\topen",
             "Practices\tclosed",
             "Mentoring\topen",
+            "platform\tplatform",
             "accounts\tAccounts",
             "practices\tPractices",
             "mentoring\tMentoring"));
@@ -222,8 +223,31 @@ class TableUsesTest {
         uses.add(new Borders.Use(name("context.integrations.gitlab.entities.items.IssueSync"), "gitlab.issue"));
         uses.add(new Borders.Use("gitlab.note", "gitlab.issue"));
         uses.add(new Borders.Use("gitlab.issue", "account"));
+        // The schema of a module is no tool. Its owner comes from TableOwners, as for a table of public.
+        uses.add(new Borders.Use(name("mentoring.Mentor"), "reviews.dispute"));
+        uses.add(new Borders.Use("feedback", "reviews.finding"));
 
-        assertThat(TableUses.outsideItsTool(uses)).containsExactlyInAnyOrderElementsOf(refused);
+        assertThat(TableUses.outsideItsTool(TableUses.READS, uses)).containsExactlyInAnyOrderElementsOf(refused);
+    }
+
+    @Test
+    void shouldLetOnlyTheHostsJoinTheirWorkToGitAndNeverWriteItsTables() {
+        var host = new Borders.Use(name("context.integrations.github.entities.items.PullRequests"), "git.commit");
+        var other = new Borders.Use(name("context.integrations.slack.queries.Messages"), "git.commit");
+        var queue = new Borders.Use(name("context.integrations.gitlab.sync.Job"), "git.account_question");
+        var uses = Set.of(host, other, queue);
+        assertThat(TableUses.outsideItsTool(TableUses.READS, uses)).containsExactlyInAnyOrder(other, queue);
+        assertThat(TableUses.outsideItsTool(TableUses.WRITES, uses)).containsExactlyInAnyOrderElementsOf(uses);
+        var wrong = new Borders.Use("github.commit", "git.actor");
+        var unrelated = new Borders.Use("gitlab.issue", "git.commit");
+        assertThat(TableUses.outsideItsTool(
+                        TableUses.KEY,
+                        Set.of(
+                                wrong,
+                                unrelated,
+                                new Borders.Use("gitlab.merge_request_commit", "git.commit"),
+                                new Borders.Use("github.repository", "git.repository"))))
+                .containsExactlyInAnyOrder(wrong, unrelated);
     }
 
     @Test
@@ -315,6 +339,17 @@ class TableUsesTest {
         assertThat(TableUses.wrongContracts(Map.of("raise", "Mentoring"), bodies, MODULES, SCHEMA))
                 .as("a wrong owner")
                 .containsExactly("raise");
+    }
+
+    @Test
+    void shouldAcceptOnlyDeclaredPlatformTablesInAPlatformContract() {
+        var schema = new Schema(Map.of("audit", name("platform.audit"), "other", name("unknown")), Map.of());
+        var bodies = Map.of(
+                "record_event", "INSERT INTO audit VALUES (1)",
+                "copy_event", "INSERT INTO audit SELECT * FROM other");
+        assertThat(TableUses.wrongContracts(
+                        Map.of("record_event", "platform", "copy_event", "platform"), bodies, MODULES, schema))
+                .containsExactly("copy_event");
     }
 
     @Test

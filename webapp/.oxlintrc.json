@@ -301,6 +301,12 @@
 			"rules": { "hephaestus/same-page-search-keeps-scroll": "error" }
 		},
 		{
+			// A test reads through the page that it renders, so it calls no read of its own.
+			"files": ["src/**"],
+			"excludeFiles": ["**/*.test.ts", "**/*.test.tsx"],
+			"rules": { "hephaestus/no-direct-quote-read": "error" }
+		},
+		{
 			// A registry install keeps upstream's classes: `webapp/AGENTS.md` § `src/components/ui/`.
 			"files": ["src/components/ui/**"],
 			"rules": {

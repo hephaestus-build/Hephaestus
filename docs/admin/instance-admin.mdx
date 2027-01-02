@@ -131,6 +131,42 @@ A provider that the server configuration added shows **Seeded**.
 If you delete a provider that the configuration still sets, the next start of the server can add it again and enable it.
 To keep a provider off, disable it.
 
+## Organizations
+
+Each organization has its own address, accounts and workspaces.
+An instance admin manages them in **Instance settings → Organizations**, at the address of the first organization.
+
+### Change the address of an organization
+
+A passkey works only at the address where the person registered it.
+Thus, a change of the address removes each passkey and recovery code of the organization, and it ends each session.
+Other organizations keep theirs.
+
+1. Point the DNS record and the certificate of the new host name to this installation.
+2. Add the callback address of the new host name to each sign-in provider of the organization.
+   If nobody can sign in with another method, nobody can use the organization after the change.
+3. Tell the people of the organization that they must sign in again and add a passkey again.
+4. Select **Change address** on the row of the organization, and enter the new host name.
+5. To move the webhooks of GitLab and Outline to the new address, [hold the changes and allow them again](./new-public-address#hold-the-changes-again).
+6. Replace the old host name in the settings of the Slack app, if the organization has one.
+
+To undo the change, change the address back. The removed passkeys do not return.
+You cannot change the address of the first organization here.
+It is the address of the installation: see [Move to a new public address](./new-public-address).
+
+### Remove an integration app
+
+**Integration apps** shows how many connections, sign-in methods and linked accounts depend on each app.
+An app of the installation counts them in all organizations.
+
+1. Disconnect each connection that uses the app.
+2. Delete each sign-in method that uses the app.
+3. Select **Remove** on the app.
+
+Hephaestus deletes the credentials of the app.
+A person who linked an account through the app must link it again.
+To only replace a credential, use **Edit**.
+
 ## Workspaces
 
 1. Inspect workspace metadata and status.
@@ -228,11 +264,11 @@ The console shows all of these types as **Model assignment**.
 
 ## Usage
 
-The instance admin sets or clears a workspace's cap on shared-model spend. A workspace admin sets the separate cap for that workspace's own provider.
+The instance admin sets the [installation budget](./ai-providers#installation-budget). An organization admin sets the shared-model budget of each workspace. A workspace admin sets the separate cap for that workspace's own provider.
 A cap blocks new spend. It is not a refund or a guarantee that the provider's bill is correct.
 [AI providers](./ai-providers) owns model setup, prices, model access, and assignments.
 
-1. Inspect monthly AI usage by workspace.
+1. As an organization admin, open **Organization administration → Settings → AI budget**.
 
 The table of workspaces has one row for each workspace:
 

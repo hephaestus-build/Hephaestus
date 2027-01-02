@@ -34,12 +34,10 @@ import tools.jackson.databind.ObjectMapper;
 @ErasesColumns({"agent_action.native_recipient", "agent_action.subject_account_id"})
 public class ActionPersonDataCatalog implements PersonDataCatalog {
     /**
-     * The rows that belong to the person: addressed to the account, or to one of the exact frozen native identities. The
-     * issues of the person's reports are not among them: a deleted row could never remove its issue. The store of the
-     * filings exports them and turns them into removals.
+     * The rows that belong to the person: addressed to the account, or to one of the exact frozen native identities.
      */
     private static final String OWNED = """
-            t.kind <> 'FILE_ISSUE' AND t.id IN (
+            t.id IN (
               SELECT a.id FROM agent_action a WHERE a.subject_account_id = :account
               UNION
               SELECT a.id FROM jsonb_to_recordset(CAST(:identities AS jsonb))

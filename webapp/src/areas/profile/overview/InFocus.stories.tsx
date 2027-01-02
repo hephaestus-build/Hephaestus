@@ -96,6 +96,10 @@ export const NothingInFocus = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
 		await expect(canvas.getByText(/^Choose a competency/u)).toBeVisible();
+		// A goal belongs to the account. The section says how far it goes before the reader writes one.
+		await expect(
+			canvas.getByText(/A goal without a competency goes with you to each workspace\.$/u),
+		).toBeVisible();
 		// A goal that the reader reached is not in focus. The link to every goal is the way back to it.
 		await expect(canvas.getByRole("link", { name: "All goals and preferences" })).toHaveAttribute(
 			"href",
@@ -103,9 +107,13 @@ export const NothingInFocus = meta.story({
 		);
 		await expect(canvas.getAllByRole("button", { name: "Add to focus" })).toHaveLength(1);
 		await userEvent.click(canvas.getByRole("button", { name: "Add to focus" }));
-		await userEvent.click(
-			await screen.findByRole("menuitem", { name: "Acting on review feedback" }),
+		const choice = await screen.findByRole("menuitem", { name: "Acting on review feedback" });
+		// The choice saves at once, so it says what it changes before an assistant can press it.
+		await expect(choice).toHaveAttribute(
+			"data-agent-confirm",
+			"Adds Acting on review feedback to what you have in focus.",
 		);
+		await userEvent.click(choice);
 		await expect(args.onChoose).toHaveBeenCalledWith("acting-on-review-feedback");
 	},
 });
@@ -186,22 +194,42 @@ export const ActionsWithoutAGoal = meta.story({
 	},
 });
 
-/** While one change is on its way, no other change starts: not in a row, and not from Add to focus. */
+/** Each key that opens a menu, on a button that waits. No menu opens. */
+async function expectNoMenuByKeyboard(button: HTMLElement) {
+	await expect(button).toHaveAttribute("aria-disabled", "true");
+	button.focus();
+	await expect(button).toHaveFocus();
+	for (const key of ["{Enter}", " ", "{ArrowDown}", "{ArrowUp}"]) {
+		await userEvent.keyboard(key);
+		await expect(button).toHaveAttribute("aria-expanded", "false");
+		await expect(screen.queryByRole("menu")).toBeNull();
+	}
+}
+
+/**
+ * While one change is on its way, no other change starts: not in a row, and not from Add to focus.
+ * Each menu button stays in the Tab order, so that a keyboard user still finds it, and no key opens
+ * its menu.
+ */
 export const ChangeInFlight = meta.story({
 	args: { pending: { id: packagingWithAGoal.id } },
 	play: async ({ args, canvas }) => {
-		// The menu button stays in the Tab order, so that a keyboard user still finds it.
-		await expect(
-			canvas.getByRole("button", { name: "Actions for Testing your changes" }),
-		).toHaveAttribute("aria-disabled", "true");
 		await expect(
 			canvas.getByRole("button", { name: "Add a goal for Testing your changes" }),
 		).toBeDisabled();
 		const add = canvas.getByRole("button", { name: "Add to focus" });
-		await expect(add).toHaveAttribute("aria-disabled", "true");
 		await userEvent.click(add);
 		await expect(screen.queryByRole("menu")).toBeNull();
+		await expectNoMenuByKeyboard(add);
+		// The row that changes, and a row that does not.
+		await expectNoMenuByKeyboard(
+			canvas.getByRole("button", { name: "Actions for Packaging work for review" }),
+		);
+		await expectNoMenuByKeyboard(
+			canvas.getByRole("button", { name: "Actions for Testing your changes" }),
+		);
 		await expect(args.onChoose).not.toHaveBeenCalled();
+		await expect(args.onRemove).not.toHaveBeenCalled();
 	},
 });
 
@@ -212,11 +240,7 @@ export const ChangeInFlight = meta.story({
 export const FirstEntryInFlight = meta.story({
 	args: { items: [], pending: "adding" },
 	play: async ({ args, canvas }) => {
-		const add = canvas.getByRole("button", { name: "Add to focus" });
-		await expect(add).toHaveAttribute("aria-disabled", "true");
-		add.focus();
-		await userEvent.keyboard("{Enter}");
-		await expect(screen.queryByRole("menu")).toBeNull();
+		await expectNoMenuByKeyboard(canvas.getByRole("button", { name: "Add to focus" }));
 		await expect(args.onChoose).not.toHaveBeenCalled();
 	},
 });

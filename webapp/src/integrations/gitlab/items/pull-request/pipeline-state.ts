@@ -1,7 +1,7 @@
 import type { CheckState } from "@/api/types.gen";
-import { GitLabStatusFailedIcon } from "@/components/icons/gitlab-icons";
 import type { NativeState } from "@/domain/integrations/contract/define-integration";
 import { state } from "@/integrations/gitlab/components/states";
+import { GitLabStatusFailedIcon } from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import tone from "@/integrations/gitlab/components/State.module.css";
 

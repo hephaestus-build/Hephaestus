@@ -12,7 +12,6 @@ import type {
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
-	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ConnectionDetail,
 	ConnectionChannel,
@@ -29,7 +28,6 @@ import type {
 	LlmConnection,
 	LlmModel,
 	LoginProviderView,
-	ProductFeedbackDestinations,
 	ReleaseStatus,
 	RunEvent,
 	RunSummary,
@@ -38,7 +36,11 @@ import type {
 	WorkItemRow,
 } from "@/api/types.gen";
 import { mockAvailableModels, servedAlone } from "@/areas/ai/models/admin/workspace-llm/fixtures";
-import { adminUsageReport, usageReport } from "@/areas/ai/usage/admin/fixtures";
+import {
+	adminUsageReport,
+	organizationUsageReport,
+	usageReport,
+} from "@/areas/ai/usage/admin/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,
@@ -58,7 +60,6 @@ import {
 	VERSIONS,
 } from "@/areas/mentoring/plans/admin/fixtures";
 import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
-import { myReports } from "@/areas/operations/productfeedback/fixtures";
 import {
 	mockMemberships,
 	mockTeams,
@@ -193,19 +194,6 @@ const release = {
 	status: "NEVER_CHECKED",
 } satisfies Wire<ReleaseStatus>;
 
-const destinations = {
-	publicRepository: "hephaestus-build/Hephaestus",
-	dailyDraftLimit: 50,
-	paused: false,
-	noticeVersion: 3,
-	publicCheck: "INSTALLED",
-	privateCheck: "UNSET",
-	draftsToday: 4,
-	reportsToMove: 0,
-	reportIdsToMove: [],
-	needsAction: 0,
-} satisfies Wire<ProductFeedbackDestinations>;
-
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/installation-apps", () =>
@@ -264,10 +252,6 @@ export const instanceHandlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 }),
 	),
-	http.get("*/admin/product-feedback/destinations", () => HttpResponse.json(destinations)),
-	http.get("*/admin/product-feedback/needs-action", () =>
-		HttpResponse.json({ items: [], cleanups: [] }),
-	),
 	http.get("*/admin/login-providers/:registrationId/dependent-accounts", () =>
 		HttpResponse.json({ count: 12 }),
 	),
@@ -293,15 +277,29 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
 		HttpResponse.json(
-			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12"),
 		),
+	),
+	http.get("*/admin/llm/organization-usage", ({ request }) =>
+		HttpResponse.json(
+			organizationUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+		),
+	),
+	http.get("*/admin/llm/organization-budget", () =>
+		HttpResponse.json({
+			confirmedCostUsd: 0,
+			unmeasured: { calls: 0, upperBoundUsd: 0 },
+			unknown: false,
+			paused: false,
+			resetsAt: "2027-01-01T00:00:00Z",
+		}),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 ];
 
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
- * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research,
+ * `acme`, has a passkey and a Slack identity, and the instance runs research,
  * so every section of the settings shows its controls. A workspace can start with
  * GitHub, or with the GitLab server where the reader has a linked account.
  */
@@ -350,24 +348,12 @@ export const accountHandlers = [
 	),
 	http.get("*/user/notification-preferences", () =>
 		HttpResponse.json({
-			productFeedback: false,
-			productFeedbackUpdates: true,
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,
 			etag: '"0"',
 		} satisfies NotificationPreferences),
 	),
-	http.get("*/product-feedback/sharing", () =>
-		HttpResponse.json({
-			filesToGitHub: true,
-			publicRepository: "hephaestus-build/Hephaestus",
-			githubLogin: "octocat",
-			allowPublic: false,
-			mention: false,
-		} satisfies Wire<ProductFeedbackSharing>),
-	),
-	http.get("*/product-feedback/mine", () => HttpResponse.json(myReports)),
 	http.get("*/user/passkeys", () =>
 		HttpResponse.json({
 			assuranceEnforced: true,
@@ -1014,7 +1000,7 @@ export function workspaceHandlers() {
 				ending: { removes: [], keeps: ["The collection stays in Outline."] },
 			}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>

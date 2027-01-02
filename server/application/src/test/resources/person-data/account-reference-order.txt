@@ -8,6 +8,5 @@ silent_mode
 notification_subscription
 work_copy_generation
 slack.direct_message_grant
-product_feedback
 research_disclosure_subject
 membership

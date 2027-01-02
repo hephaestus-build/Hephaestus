@@ -132,11 +132,11 @@ Follow-up ADR-4 in the 1.0 ledger corrects that line (PR #4105).
 **Status of this amendment:** Accepted (Felix, 12-05 call): quality work inside existing access.
 
 This amendment extends decision 6 to reports and failures across clients and services.
-It keeps the existing rules for telemetry. Use the existing process for product reports and issue review.
+It keeps the existing rules for telemetry. Use the existing process for issue review.
 
 1. Record the stage and outcome for failures in sign-in, a host operation, a Practice Review, consideration or delivery.
    Record a policy decision to stay silent separately from a failure.
-2. A product report or a flag on feedback can open a quality case.
+2. A GitHub issue or a flag on feedback can open a quality case.
    Give the case an owner and link the facts that the owner can read.
    Apply the existing access rules to each link.
 3. Review reported cases and a representative sample of feedback that nobody flagged.

@@ -136,12 +136,13 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             SELECT i.id,w.native_id,r.native_id AS native_project_id,r.path_with_namespace,w.iid,i.kind,
                    w.id AS row_id, r.id AS project_id, i.server_id, w.head_sha, w.updated_at, w.title, w.description,
                    upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
-                   a.native_number AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
+                   a.native_number AS author, a.type AS author_type, c.connection_id, actor.connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITLAB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='gitlab.project' AND root.removed_at IS NULL
+            LEFT JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
             JOIN gitlab.project r ON r.server_id=root.server_id AND r.native_id=root.native_number
             JOIN gitlab.connected_project selected ON selected.workspace_id=c.workspace_id
                 AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id

@@ -4,7 +4,7 @@ description: Where the server checks a write, keeps a message, chooses email rec
 page_type: explanation
 ---
 
-Actions sends comments, replies and email. It also changes the state of a review thread.
+Actions sends comments, replies and email. Its code is in the modules `context` and `notifications`. It also changes the state of a review thread.
 The owner of a message decides what the message says and whether the recipient should still get it.
 An integration says which changes its tool has. Actions checks whether the provider permits the change.
 
@@ -22,9 +22,8 @@ The table names the other end of each interface on the frame.
 | Actions API | Sending Guard, Outbox, Notices | The web app |
 | Write Checks | Sending Guard | Mentoring |
 | Restore Hold | Outbox | Accounts |
-| Messages | Outbox | Mentoring, Work, Operations, Notices |
+| Messages | Outbox | Mentoring, Work, Notices |
 | Active Connections | Connections | Outbox |
-| Report Events | Operations | Notices |
 | Connection Events | Connections | Notices |
 | Account Events | Accounts | Notices |
 | Workspace Addresses | Workspaces | Notices |
@@ -45,9 +44,8 @@ The table names the other end of each interface on the frame.
 
 The Tool Writer uses the interfaces and receipts in `context.commands.spi`.
 The adapters in `context.commands.adapter` handle data export and erasure.
-The Mentor owns the responses in `mentoring.conversations.feedback.dto` that tell the browser extension which feedback reached the work.
+Mentoring owns the responses in `mentoring.conversations.feedback.dto` that tell the browser extension which feedback reached the work.
 
-Operations publishes the report events. Actions declares their types in `notifications.reports`.
 Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
@@ -57,21 +55,17 @@ See [Transactions](./transactions.mdx) for the locks that protect a write.
 A session uses `IntegrationActions` in `context.commands.spi` to request a change in a connected tool.
 The owner implements `IntegrationActions.Authority`, so Actions can ask whether the change is still wanted.
 
-Other modules use these packages.
-The [module map](./modules/index.mdx) explains how the build assigns a type to a module.
+Other modules also use these packages.
+Work in this table is the part of `context` that keeps the copy of the work.
 
 | Package | Module | What it uses |
 | --- | --- | --- |
-| `context.commands.action` | Operations | File a report as an issue and check that issue after a restore. |
+| `context.commands.action` | Operations | Check what was sent after a database restore. |
 | `context.commands.action` | Mentoring | Queue feedback and Slack replies and record the result of a send. |
 | `context.commands.action` | Work | Join Slack channels and send requests for consent. |
 | `context.commands.egress` | Mentoring | Check whether a send can start and handle a refusal. |
-| `notifications.reports` | Operations | Announce a report or a change to it and supply its details for email. |
-| `context.commands.spi` | Operations | Create or update an issue for a report. |
 | `context.commands.spi` | Mentoring | Request a change in a connected tool. Supply the destination and text of a comment and read the receipt. |
 | `context.commands.spi` | Work | Say where a piece of work is and which documents and repositories a workspace follows. |
-
-[The target for Actions](./modules/actions.mdx) shows which interfaces still have to change.
 
 ## Where to make a change
 

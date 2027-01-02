@@ -101,10 +101,6 @@ public class RepositoryMonitors {
         return all(tool -> tool.reachedBySeveral(workspaceId)).toList();
     }
 
-    public void chooseToAct(long workspaceId, long repositoryId, @Nullable Long connectionId) {
-        tools.forEach(tool -> tool.chooseToAct(workspaceId, repositoryId, connectionId));
-    }
-
     public void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths) {
         tools.forEach(tool -> tool.patchGeneratedPaths(workspaceId, paths));
     }

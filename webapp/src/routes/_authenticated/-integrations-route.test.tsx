@@ -104,7 +104,7 @@ function mockIntegrationPage(entry = SLACK) {
 				connectionsOf([entry], { included: { total: 0, errored: 0, pending: 0, stale: 0 } }),
 			),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/channels", () =>

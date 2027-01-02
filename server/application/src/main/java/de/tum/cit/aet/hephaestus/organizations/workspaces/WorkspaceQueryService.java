@@ -106,6 +106,10 @@ public class WorkspaceQueryService {
         var withAnotherActiveOwner = withActiveOwner(listed.stream()
                 .map(row -> new WorkspaceOwner(row.workspaceId(), row.otherOwnerAccountId()))
                 .toList());
+        // An owner has one row for each other owner, and each row carries the same role.
+        var roles = listed.stream()
+                .collect(Collectors.toMap(
+                        WorkspaceListData.Listed::workspaceId, WorkspaceListData.Listed::role, (role, _) -> role));
         var onlyOwned = listed.stream()
                 .filter(row -> row.role() == Membership.WorkspaceRole.OWNER)
                 .map(WorkspaceListData.Listed::workspaceId)
@@ -129,6 +133,7 @@ public class WorkspaceQueryService {
                     return WorkspaceListItemDTO.from(
                             workspace,
                             addresses.of(workspace.workspaceSlug()),
+                            Objects.requireNonNull(roles.get(workspace.id())),
                             onlyOwned.contains(workspace.id()),
                             listing.map(ConnectedProvider.Listing::linkHosts)
                                     .map(linkHosts::withInstanceHosts)

@@ -35,7 +35,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             // The receipt of an erased organization, without a name. It outlives each workspace of the organization.
             "organization_erasure",
             // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
-            "git_repository",
+            "git.repository",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",
@@ -50,12 +50,10 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "workspace_id is NULL only for a GitHub App installation event, which can arrive before its workspace",
             "config_audit_event",
             "workspace_id is NULL only for a curated practice change, which belongs to the instance",
-            "product_feedback",
-            "workspace_id is NULL only for product feedback sent outside a workspace",
             "llm_budget",
             "ck_llm_budget_purse permits only installation and personal budgets without a workspace",
             "llm_usage_event",
-            "ck_llm_usage_event_scope allows no workspace for an instance draft, probe or personal conversation");
+            "ck_llm_usage_event_scope allows no workspace for a probe or personal conversation");
 
     /**
      * Global tables that still have a {@code workspace_id}, and why it does not make the row workspace data. SQL tenancy
@@ -74,10 +72,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "learning_goal",
                     "a goal belongs to an account; workspace_id only names the workspace of the competency"),
-            Map.entry(
-                    "llm_call_permit",
-                    "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"
-                            + " is NULL only for a product feedback call"),
+            Map.entry("llm_call_permit", "instance-owned provider capacity. The workspace only orders fair grants"),
             Map.entry(
                     "workspace_slug_history",
                     "a former slug resolves to its workspace before any workspace context exists"));

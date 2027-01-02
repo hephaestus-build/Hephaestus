@@ -158,7 +158,9 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(snapshot.dependencies()).contains(SourceDependencies.boardSender(ws, board, mine));
         var section = snapshot.sections().getFirst();
         assertThat(section.status()).isEqualTo("complete");
-        assertThat(section.entries().getFirst().text()).contains("First visit", "Show a sample project.");
+        // Each element is an entry of its own, so that a finding can name its place.
+        assertThat(section.entries()).extracting(SourceOperations.Entry::source).containsExactly("1:1", "1:2", "1:3");
+        assertThat(section.entries().get(1).text()).contains("Show a sample project.");
         assertThat(evidence.permits(review, id, revision, snapshot.dependencies()))
                 .isTrue();
         assertThat(evidence.capture(other, id, revision)).isEmpty();

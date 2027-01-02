@@ -22,21 +22,22 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredential;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitFetchFailures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitReviewRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchFailures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
@@ -94,7 +95,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providers);
+        preparer = new GitReviewRepository(git, stored, connections, credentials, providers);
     }
 
     @TempDir
@@ -187,7 +188,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 new FabricLayout(root.toString()),
                 GitTransportFixtures.guarded(),
                 new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(manager, stored, connections, credentials, providers);
+        var realPreparer = new GitReviewRepository(manager, stored, connections, credentials, providers);
         var pin = ScmCaptureFixtures.context(
                 new ObjectMapper()
                         .createObjectNode()

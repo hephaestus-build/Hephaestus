@@ -21,10 +21,11 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A person, bot, or organization as a provider names it: the author of issues, pull requests, comments, messages and
- * documents. The row copies the profile of the provider. The server, {@link #providerUserKey} and
- * {@link #providerTeamId} name it, as they name a person in {@code PersonIdentity}. {@code nativeId} is the key as a
- * number. The database derives it, and it is empty for a provider whose keys are not numbers.
+ * A person, bot, or organization as a provider names it, such as the author of an issue, a pull request or a comment.
+ * The row copies the profile of the provider. GitHub and GitLab write these rows. Slack and Outline keep the key of a
+ * writer in tables of their own; a row here can hold such a key too. The server, {@link #providerUserKey} and
+ * {@link #providerTeamId} name the person, as in {@code PersonIdentity}. {@code nativeId} is the key as a number. The
+ * database derives it, and it is empty for a key that is no number or that belongs to a team.
  */
 @Entity
 @AttributeOverride(name = "nativeId", column = @Column(name = "native_number", insertable = false, updatable = false))

@@ -169,6 +169,7 @@ assert.deepEqual(final.reply, [
 			dependsOn: ["revision", "thread:9"],
 			seen: 3,
 			text: "CI passed.",
+			looked: ["42"],
 			action: {
 				name: "slack.reply",
 				input: { text: "CI passed.", message: "review:11", thread: "9" },

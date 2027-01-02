@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.com
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityStop;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitUtils;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;

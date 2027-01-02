@@ -31,6 +31,7 @@ const workspace = {
 	status: "ACTIVE",
 	practicesEnabled: false,
 	onlyOwner: false,
+	role: "MEMBER",
 	linkHosts: [] as string[],
 } satisfies WorkspaceListItem;
 
@@ -49,7 +50,6 @@ function renderMobileSidebar(onOpenSearch = vi.fn()) {
 								build: { version: "1.0.0" },
 								onShowKeyboardShortcuts: vi.fn(),
 							}}
-							onSendFeedback={vi.fn()}
 							onSignOut={vi.fn()}
 						/>
 					}

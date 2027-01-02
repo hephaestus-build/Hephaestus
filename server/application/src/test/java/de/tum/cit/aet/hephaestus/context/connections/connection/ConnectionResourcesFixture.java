@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConf
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.HeldResources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.HeldResourcesFixture;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.util.List;
 
 /** The real {@link ConnectionResources} without its beans. */

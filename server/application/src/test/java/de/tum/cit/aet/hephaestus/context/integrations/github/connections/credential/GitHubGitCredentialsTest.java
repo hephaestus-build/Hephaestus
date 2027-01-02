@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.connections.creden
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitLab;
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.granted;
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.sentToken;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.granted;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.sentToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspa
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitAccess;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;

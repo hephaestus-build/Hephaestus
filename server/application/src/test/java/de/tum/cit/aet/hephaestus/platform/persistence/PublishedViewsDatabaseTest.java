@@ -66,7 +66,7 @@ class PublishedViewsDatabaseTest {
         assertThat(column(first, events)).containsExactly("978006");
         assertThat(column(second, events)).isEmpty();
         assertReadOnly(first, "current_item_event");
-        execute(first, "UPDATE item SET removed_at=now(), acting_connection_id=NULL WHERE id=978006");
+        execute(first, "UPDATE item SET removed_at=now() WHERE id=978006");
         assertThat(column(first, items)).isEmpty();
         assertThat(column(first, events)).isEmpty();
 
@@ -82,12 +82,83 @@ class PublishedViewsDatabaseTest {
         assertReadOnly(first, "run_usage");
     }
 
+    @Test
+    void shouldKeepMatchingNativeIdsInDifferentOrganizationsSeparate() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("scm_views");
+        NativeOrganization.seedWork(database);
+        var first = PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database));
+        var second = NativeOrganization.otherApplication(database);
+        execute(second, """
+                INSERT INTO integration_server(id,type,server_url)
+                VALUES (978107,'GITHUB','https://github.com')
+                """);
+        storeWork(first, 978007);
+        storeWork(second, 978107);
+
+        for (String view : new String[] {"scm_place_row", "scm_item_row", "scm_work_row"}) {
+            String query = "SELECT DISTINCT server_id FROM " + view;
+            assertThat(column(first, query)).as(view).containsExactlyInAnyOrder("978007", "978017");
+            assertThat(column(second, query)).as(view).containsExactlyInAnyOrder("978107", "978117");
+        }
+        String participants = "SELECT work_id FROM scm_work_participant";
+        assertThat(column(first, participants)).containsExactlyInAnyOrder("978008", "978018");
+        assertThat(column(second, participants)).containsExactlyInAnyOrder("978108", "978118");
+        String parents = """
+                SELECT p.id FROM scm_item_row r JOIN scm_review_parent p ON p.id=r.parent_row_id
+                WHERE r.kind='github.pull_request_review'
+                """;
+        assertThat(column(first, parents)).containsExactly("978008");
+        assertThat(column(second, parents)).containsExactly("978108");
+
+        for (String view : new String[] {
+            "github.place_row",
+            "github.item_row",
+            "github.review_parent",
+            "github.work_row",
+            "github.work_participant",
+            "gitlab.place_row",
+            "gitlab.item_row",
+            "gitlab.work_row",
+            "gitlab.work_participant",
+            "public.scm_place_row",
+            "public.scm_item_row",
+            "public.scm_review_parent",
+            "public.scm_work_row",
+            "public.scm_work_participant"
+        }) {
+            assertReadOnly(first, view);
+        }
+    }
+
+    private static void storeWork(TestDatabase app, long server) {
+        execute(app, """
+                INSERT INTO github.repository(id,server_id,native_id,name_with_owner,is_archived,is_disabled,is_private,visibility)
+                VALUES (%1$d,%1$d,11,'project/example',false,false,false,'PUBLIC');
+                INSERT INTO github.pull_request(id,server_id,native_id,repository_id,number,title,state)
+                VALUES (%1$d+1,%1$d,42,%1$d,1,'Example','OPEN');
+                INSERT INTO provider_user(id,server_id,provider_user_key,login)
+                VALUES (%1$d,%1$d,'99','reviewer');
+                INSERT INTO github.review(server_id,native_id,pull_request_id,is_dismissed,state,author_id)
+                VALUES (%1$d,77,%1$d+1,false,'APPROVED',%1$d);
+
+                INSERT INTO integration_server(id,type,server_url)
+                VALUES (%1$d+10,'GITLAB','https://gitlab.example.test');
+                INSERT INTO gitlab.project(id,server_id,native_id,path_with_namespace,archived,visibility)
+                VALUES (%1$d+10,%1$d+10,11,'project/example',false,'PUBLIC');
+                INSERT INTO gitlab.issue(id,server_id,native_id,project_id,iid,title,state)
+                VALUES (%1$d+11,%1$d+10,42,%1$d+10,1,'Example','opened');
+                INSERT INTO provider_user(id,server_id,provider_user_key,login)
+                VALUES (%1$d+10,%1$d+10,'99','assignee');
+                INSERT INTO gitlab.issue_assignee(issue_id,user_id) VALUES (%1$d+11,%1$d+10);
+                """.formatted(server));
+    }
+
     private static void assertReadOnly(TestDatabase app, String view) {
         assertThat(column(app, """
-                SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace
+                SELECT '%1$s' FROM pg_class WHERE oid='%1$s'::regclass
                   AND 'security_invoker=true'=ANY(reloptions)
                   AND NOT has_table_privilege(oid, 'INSERT,UPDATE,DELETE')
-                  AND relname='%s'
+                  AND has_table_privilege(oid, 'SELECT')
                 """.formatted(view))).containsExactly(view);
     }
 }

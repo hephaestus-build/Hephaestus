@@ -1,23 +1,23 @@
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { Stateful } from "@/stories/stateful";
 
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
+import { CARD_GUIDANCE } from "@/domain/feedback/feedback-card-guidance";
 import { ADMINS_CAN_READ_ANSWERS } from "@/domain/feedback/FeedbackCardList";
 import { FeedbackFromHephaestus, type FeedbackFromHephaestusProps } from "./FeedbackFromHephaestus";
 
 const NO_CARDS = { open: [], resolved: [] };
 
-/** The section with the example cards and a tab that changes. */
-function WithCards(props: FeedbackFromHephaestusProps) {
-	const cards = useExampleCards();
+/** The section with a tab that changes, as its route gives it. */
+function WithTabs(props: FeedbackFromHephaestusProps) {
 	return (
 		<Stateful initial={props.tab}>
 			{(tab, setTab) => (
 				<FeedbackFromHephaestus
 					{...props}
-					cards={cards}
 					tab={tab}
 					onTabChange={(next) => {
 						props.onTabChange(next);
@@ -27,6 +27,10 @@ function WithCards(props: FeedbackFromHephaestusProps) {
 			)}
 		</Stateful>
 	);
+}
+
+function WithCards(props: FeedbackFromHephaestusProps) {
+	return <WithTabs {...props} cards={useExampleCards()} />;
 }
 
 const meta = preview.meta({
@@ -90,27 +94,83 @@ export const ADraftSurvivesATabChange = meta.story({
 	},
 });
 
-/** No card yet: the tab says when a card appears. No answer can be given, so the sentence is absent. */
-export const NoFeedbackYet = meta.story({
-	render: (args) => <FeedbackFromHephaestus {...args} />,
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No open feedback")).toBeVisible();
-		await expect(canvas.getByText(/A card appears when reviews find problems/u)).toBeVisible();
-		await expect(canvas.queryByText(ADMINS_CAN_READ_ANSWERS)).toBeNull();
+/** The newest read failed. The cards of the read before stay, under a notice with Retry. */
+export const ARefreshFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ args: { state }, canvas }) => {
+		await expect(canvas.getByText("Your feedback may be out of date")).toBeVisible();
+		await expect(canvas.getAllByRole("article")).toHaveLength(2);
+		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
+		await expect(state.status === "ready" && state.refreshFailure?.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
-export const NothingResolvedYet = meta.story({
-	args: { tab: "resolved" },
-	render: (args) => <FeedbackFromHephaestus {...args} />,
+/**
+ * A refresh fails while the reader writes a disagreement. The cards of the read before stay, and so
+ * does the reason. The notice says that the cards can be out of date. After the next read it goes.
+ */
+export const ADraftSurvivesAFailedRefresh = meta.story({
+	render: (args) => (
+		<Stateful initial={false}>
+			{(failed, setFailed) => (
+				<>
+					<WithCards
+						{...args}
+						state={{
+							status: "ready",
+							refreshFailure: failed
+								? { error: { status: 503 }, pending: false, onRetry: () => setFailed(false) }
+								: undefined,
+						}}
+					/>
+					<Button variant="outline" size="sm" onClick={() => setFailed(true)}>
+						Fail the next refresh
+					</Button>
+				</>
+			)}
+		</Stateful>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No resolved or closed feedback yet")).toBeVisible();
+		const [first] = canvas.getAllByRole("article");
+		await userEvent.click(
+			within(first ?? canvas.getByRole("list")).getByRole("button", { name: "Disagree" }),
+		);
+		await userEvent.type(await canvas.findByRole("textbox"), "The refactor was agreed.");
+		await userEvent.click(canvas.getByRole("button", { name: "Fail the next refresh" }));
+		await expect(await canvas.findByText("Your feedback may be out of date")).toBeVisible();
+		// Each read of the field is a new one: a field of a list that was built again is empty.
+		await expect(canvas.getByRole("textbox")).toHaveValue("The refactor was agreed.");
+		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
+		await waitFor(async () =>
+			expect(canvas.queryByText("Your feedback may be out of date")).toBeNull(),
+		);
+		await expect(canvas.getByRole("textbox")).toHaveValue("The refactor was agreed.");
+	},
+});
+
+/**
+ * No card yet: each tab says what comes there. No answer can be given, so the sentence that says
+ * who reads an answer is absent.
+ */
+export const NoFeedbackYet = meta.story({
+	render: (args) => <WithTabs {...args} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No open feedback")).toBeVisible();
+		await expect(canvas.getByText(CARD_GUIDANCE)).toBeVisible();
+		await expect(canvas.queryByText(ADMINS_CAN_READ_ANSWERS)).toBeNull();
+		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved and closed/u }));
+		await expect(await canvas.findByText("No resolved or closed feedback yet")).toBeVisible();
 	},
 });
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-	render: (args) => <FeedbackFromHephaestus {...args} />,
+	render: (args) => <WithTabs {...args} />,
 	play: async ({ canvas }) => {
 		await waitFor(async () =>
 			expect(canvas.getByRole("status")).toHaveTextContent("Loading your feedback"),
@@ -120,11 +180,13 @@ export const Loading = meta.story({
 	},
 });
 
+/** A read that failed shows no card, also when the route still holds the cards of a read before. */
 export const LoadFailed = meta.story({
 	args: { state: { status: "error", pending: false, error: null, onRetry: fn() } },
-	render: (args) => <FeedbackFromHephaestus {...args} />,
 	play: async ({ args: { state }, canvas }) => {
 		await expect(canvas.getByText("We could not load your feedback")).toBeVisible();
+		await expect(canvas.queryByRole("article")).toBeNull();
+		await expect(canvas.queryByRole("tab")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},

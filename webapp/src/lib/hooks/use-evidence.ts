@@ -1,9 +1,8 @@
-import { hashKey, useQuery } from "@tanstack/react-query";
+import { hashKey } from "@tanstack/react-query";
 
 import { getOwnEvidenceOptions } from "@/api/@tanstack/react-query.gen";
-import type { EvidenceState, OwnReaderProps } from "@/domain/evidence/readers";
-import { panelState } from "@/lib/panel-state";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import type { OwnReaderProps } from "@/domain/evidence/readers";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 export { EvidenceReaderContext } from "@/domain/evidence/readers";
 
@@ -11,22 +10,9 @@ export { EvidenceReaderContext } from "@/domain/evidence/readers";
 export function OwnEvidenceReader({ workspaceSlug, reader, request, children }: OwnReaderProps) {
 	const { checkId, locator } = request;
 	const { piece, ...query } = locator;
-	const options = getOwnEvidenceOptions({ path: { workspaceSlug, checkId, piece }, query });
-	const read = useQuery({
-		...options,
+	const state = useEvidenceRead({
+		...getOwnEvidenceOptions({ path: { workspaceSlug, checkId, piece }, query }),
 		queryKeyHashFn: (key) => hashKey([key, reader]),
-		gcTime: 0,
-		staleTime: 0,
-		refetchOnMount: "always",
-		refetchOnWindowFocus: false,
-		refetchOnReconnect: false,
-		retry: false,
 	});
-	useQueryReadRefusal(options.queryKey, read.isError, read.error);
-	// Another open disclosure can keep the same query alive. Wait for this read's access check.
-	return children(
-		panelState(read, (found): EvidenceState =>
-			read.isFetchedAfterMount ? { status: "ready", piece: found } : { status: "loading" },
-		),
-	);
+	return children(state.status === "ready" ? { status: "ready", piece: state.data } : state);
 }

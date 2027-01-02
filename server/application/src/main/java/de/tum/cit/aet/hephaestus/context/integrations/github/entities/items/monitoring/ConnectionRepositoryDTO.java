@@ -76,7 +76,7 @@ public record ConnectionRepositoryDTO(
             RecordedConnection connection) {
         boolean active = connection.state() == ConnectionState.ACTIVE;
         long own = connection.connectionId();
-        boolean acting = active && (shared == null || shared.actingConnectionId() == own);
+        boolean acting = active && (shared == null || Long.valueOf(own).equals(shared.actingConnectionId()));
         var can = new ArrayList<GitHubRepositoryAction>();
         if (active && !acting) can.add(GitHubRepositoryAction.ACT);
         if (active && !ConnectionRepositoryService.isChosenInGitHub(connection)) can.add(GitHubRepositoryAction.END);

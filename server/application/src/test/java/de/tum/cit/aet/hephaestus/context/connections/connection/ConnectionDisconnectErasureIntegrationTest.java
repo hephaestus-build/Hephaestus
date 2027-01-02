@@ -422,7 +422,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getId(),
                 connection.getId());
         expireCredentials();
-        Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
+        Connection erased = stored(connection);
         assertThat(erased.getCredentialsEncrypted()).isNull();
         assertThat(ownedOperationCount()).isOne();
     }
@@ -450,13 +450,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
         expireCredentials();
 
-        assertThat(connectionRepository.findById(poisoned.getId()).orElseThrow().getCredentialsEncrypted())
-                .isNotNull();
-        assertThat(connectionRepository
-                        .findById(connection.getId())
-                        .orElseThrow()
-                        .getCredentialsEncrypted())
-                .isNull();
+        assertThat(stored(poisoned).getCredentialsEncrypted()).isNotNull();
+        assertThat(stored(connection).getCredentialsEncrypted()).isNull();
     }
 
     /** An older server reads a connection of a tool that a later one added. */
@@ -471,11 +466,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
         expireCredentials();
 
-        assertThat(connectionRepository
-                        .findById(connection.getId())
-                        .orElseThrow()
-                        .getCredentialsEncrypted())
-                .isNull();
+        assertThat(stored(connection).getCredentialsEncrypted()).isNull();
     }
 
     @Test
@@ -644,7 +635,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
         connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect();
-        var current = connectionRepository.findById(connection.getId()).orElseThrow();
+        var current = stored(connection);
         releaseRemoval(current);
         ConnectionProviderResourceCleanup expiry = Objects.requireNonNull(removals.getIfAvailable());
         expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
@@ -657,8 +648,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         expireCredentials();
         expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();
-        assertThat(connectionRepository.findById(current.getId()).orElseThrow().getCredentialsEncrypted())
-                .isNull();
+        assertThat(stored(current).getCredentialsEncrypted()).isNull();
     }
 
     /** The disconnect waits for the workspace behind a role change, so the role counts as it is afterwards. */
@@ -877,14 +867,23 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void releaseRemoval(Connection current) {
-        var ref = operationReferences
-                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
-                .getFirst();
-        var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
+        var operation = fixtureSql.read(jdbc -> {
+            var ref = operationReferences
+                    .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
+                    .getFirst();
+            return operationRows.findById(ref.getOperation().getId()).orElseThrow();
+        });
         var actor = persistAccount("operation release " + UUID.randomUUID());
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
-        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
+        fixtureSql
+                .asCaller(removalAdmin)
+                .release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
+    }
+
+    /** Reads the row in its organization, also in a test of a job, which has none. */
+    private Connection stored(Connection of) {
+        return fixtureSql.read(jdbc -> connectionRepository.findById(of.getId()).orElseThrow());
     }
 
     private void expireCredentials() {
@@ -893,11 +892,14 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void storeUnreadableConnection(Duration age) {
-        ConnectionFixtures.storeUnreadable(
-                jdbcTemplate,
-                connectionRepository,
-                workspace.getId(),
-                Instant.now().minus(age));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> ConnectionFixtures.storeUnreadable(
+                        jdbcTemplate,
+                        connectionRepository,
+                        workspace.getId(),
+                        Instant.now().minus(age)));
     }
 
     private long storeActiveUnreadableConnection() {

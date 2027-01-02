@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -83,6 +84,26 @@ class PipelineJobIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(rows()).isOne();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"pipeline_job", "pipeline_test_suite"})
+    void shouldNotMoveAPartToAMergeRequestWithoutAPipeline(String table) {
+        var counts = new HeadPipelineDetails.Counts(1, 1, 0, 0, 0);
+        store(
+                SHA,
+                new HeadPipelineDetails(
+                        SHA,
+                        PIPELINE,
+                        List.of(job(1, "build", "SUCCESS", AT)),
+                        true,
+                        new HeadPipelineDetails.Report(
+                                counts, false, List.of(new HeadPipelineDetails.Suite("unit", counts)))));
+        long other = Objects.requireNonNull(mergeRequest(32, true).getId());
+
+        refused(
+                "has no stored pipeline",
+                "UPDATE gitlab." + table + " SET merge_request_id = " + other + " WHERE merge_request_id = ?");
+    }
+
     private static HeadPipelineDetails.Job job(long id, String name, String status, @Nullable Instant finishedAt) {
         return new HeadPipelineDetails.Job(
                 id, name, "stage", status, null, finishedAt, HeadPipelineDetails.Job.path(PIPELINE, id));
@@ -97,8 +118,7 @@ class PipelineJobIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private @Nullable HeadPipelineDetails stored() {
-        return transactions.execute(
-                status -> mergeRequests.findById(change).orElseThrow().getHeadPipeline());
+        return mergeRequests.findHeadPipeline(change).map(HeadPipeline::details).orElse(null);
     }
 
     private int rows() {

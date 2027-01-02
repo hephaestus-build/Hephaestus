@@ -10,7 +10,8 @@ export function RecentSignInConfirmAccess({
 }: {
 	challenge: StepUpChallenge | undefined;
 	onClose: () => void;
-	returnTo: string;
+	/** Where the sign-in returns. Without it, to the open page. */
+	returnTo?: string;
 }) {
 	const confirmAccess = useConfirmAccess(challenge !== undefined, returnTo);
 	return (

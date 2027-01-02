@@ -11,8 +11,6 @@ import { useCommands } from "@/app/shell/use-commands";
 interface KeyboardShortcutsContainerProps {
 	sheetOpen: boolean;
 	onSheetOpenChange: (open: boolean) => void;
-	/** Opens the feedback composer, which the shell owns. */
-	onSendFeedback: () => void;
 }
 
 /**
@@ -23,10 +21,8 @@ interface KeyboardShortcutsContainerProps {
 export default function KeyboardShortcutsContainer({
 	sheetOpen,
 	onSheetOpenChange,
-	onSendFeedback,
 }: KeyboardShortcutsContainerProps) {
 	const { commands, run } = useCommands({
-		onSendFeedback,
 		onShowKeyboardShortcuts: () => onSheetOpenChange(true),
 	});
 	usePlainKeyShortcuts(commands, run);

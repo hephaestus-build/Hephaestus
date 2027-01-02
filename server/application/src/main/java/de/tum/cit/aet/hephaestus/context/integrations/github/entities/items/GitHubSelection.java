@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
@@ -154,8 +155,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     // Only for a verified message on the selected installation. A reader still needs its own grant.
     public Optional<Work> delivered(Receiver receiver, GitHubSubjects.Subject item) {
-        var query = jdbc.sql(GitHubSubjects.SUBJECTS
-                        + " AND i.id=? AND w.node_id=? AND i.acting_connection_id=c.connection_id")
+        var query = jdbc.sql(
+                        GitHubSubjects.SUBJECTS + " AND i.id=? AND w.node_id=? AND actor.connection_id=c.connection_id")
                 .params(receiver.workspaceId(), receiver.connectionId(), item.itemId(), item.nodeId());
         return rows(receiver, query).stream().findFirst();
     }
@@ -257,12 +258,14 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         Long.parseLong(work.id()),
                         work.row(),
                         work.version())
-                .map(GitHubSelection::checks);
+                .map(pull -> checks(
+                        pull,
+                        pulls.findHeadCheckRuns(Objects.requireNonNull(pull.getId()))
+                                .orElse(null)));
     }
 
-    static ItemMembers checks(PullRequest pull) {
+    static ItemMembers checks(PullRequest pull, @Nullable HeadCheckRuns runs) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
-        var runs = pull.getHeadCheckRuns();
         if (runs != null && !head.equals(runs.sha())) runs = null;
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "sha", head);
@@ -381,7 +384,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     // The grant names the submission. Its pull request and repository must still belong to this same connection.
     private static final String SUBMITTED = """
-            SELECT i.id,c.connection_id,i.acting_connection_id=c.connection_id AS acting,
+            SELECT i.id,c.connection_id,p.acting,
                    p.id AS parent,p.repository_id,p.name_with_owner,p.number,v.native_id AS member,v.state,v.is_dismissed AS dismissed,
                    v.submitted_at,v.body,v.commit_id AS sha,v.updated_at AS observed_at,
                    a.server_id,a.native_number,a.type,a.native_number=p.author AS by_author

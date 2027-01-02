@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.organizations.organization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.StoredOrganizations;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads the directory before an organization is bound. */
+/** Reads the organization directory and the workspaces of a bound organization. */
 @Repository
 @RequiredArgsConstructor
 public class OrganizationEntries implements StoredOrganizations {
@@ -27,6 +28,14 @@ public class OrganizationEntries implements StoredOrganizations {
     }
 
     @Override
+    public Optional<OrganizationContext> active(String host) {
+        return jdbc.sql(DIRECTORY + " WHERE host = ? AND state = 'ACTIVE'")
+                .param(host.toLowerCase(Locale.ROOT))
+                .query(CONTEXT)
+                .optional();
+    }
+
+    @Override
     public List<OrganizationContext> active() {
         return jdbc.sql(DIRECTORY + " WHERE state = 'ACTIVE' ORDER BY id")
                 .query(CONTEXT)
@@ -39,6 +48,14 @@ public class OrganizationEntries implements StoredOrganizations {
                 .param(organizationId)
                 .query(CONTEXT)
                 .single();
+    }
+
+    @Override
+    public List<Long> workspaces(long organizationId) {
+        return jdbc.sql("SELECT id FROM workspace WHERE organization_id = ?")
+                .param(organizationId)
+                .query((row, index) -> row.getLong(1))
+                .list();
     }
 
     @Override

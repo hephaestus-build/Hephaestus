@@ -69,6 +69,7 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
     private static final Pattern TABLE = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     private final Environment environment;
+    private final MigrationSecrets existing;
     private final Duration timeout;
     private final boolean migrateRunMode;
     private final String migrationGuide;
@@ -78,7 +79,8 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
     private record Migration(SpringLiquibase liquibase, DataSource configured, Connection session) {}
 
     /** Reads the environment rather than {@code @Value}: the run mode's context has no placeholder configurer. */
-    public MigrationLock(Environment environment) {
+    public MigrationLock(Environment environment, MigrationSecrets existing) {
+        this.existing = existing;
         this.environment = environment;
         this.timeout = environment.getRequiredProperty("hephaestus.database.migration-wait", Duration.class);
         this.migrateRunMode = environment.acceptsProfiles(Profiles.of(DatabaseMigration.PROFILE));
@@ -117,7 +119,8 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
                 resetTransaction(migration.session());
                 RowSweepAdmissionKey.install(
                         migration.session(),
-                        Binder.get(environment).bindOrCreate("hephaestus.security", SecurityProperties.class));
+                        Binder.get(environment).bindOrCreate("hephaestus.security", SecurityProperties.class),
+                        existing);
             } catch (SQLException e) {
                 throw new IllegalStateException("Could not finish the database migration", e);
             } finally {

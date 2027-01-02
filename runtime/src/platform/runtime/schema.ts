@@ -427,16 +427,7 @@ export const reviewStart = z
 			(equal(x.trial.version, x.version) && (!("pin" in x.trial) || equal(x.trial.pin, x.pin))),
 	);
 export type ReviewStart = z.infer<typeof reviewStart>;
-export const textStart = z.strictObject({
-	mode: z.literal("text"),
-	run: id,
-	system: text,
-	// The request limit of the call is larger. RuntimePayments applies it.
-	prompt: z.string().min(1).max(262_144),
-	deadline: z.iso.datetime(),
-});
-export type TextStart = z.infer<typeof textStart>;
-export const start = z.union([reviewStart, criteriaStart, textStart]) satisfies z.ZodType<
+export const start = z.union([reviewStart, criteriaStart]) satisfies z.ZodType<
 	Runtime["start"]["request"]
 >;
 export type Start = z.infer<typeof start>;

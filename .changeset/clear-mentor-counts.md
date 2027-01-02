@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-The Mentor uses dated counts for your recent work. It can tell you when a work list is unavailable.
+Hephaestus uses dated counts for your recent work. It can tell you when a work list is unavailable.

@@ -85,6 +85,9 @@ public class AdminActionRecorder {
                                 fields().put("installationMonthlyBudgetUsd", monthly)
                                         .put("installationUnlimited", unlimited))
                         .recordInCurrentTransaction();
+            case AdminAction.OrganizationBudgetChanged(var monthly) ->
+                current(AuthEvent.EventType.LLM_SETTINGS_CHANGED, fields().put("organizationMonthlyBudgetUsd", monthly))
+                        .recordInCurrentTransaction();
             case AdminAction.NewWorkspaceBudgetChanged(var monthly, var unlimited) ->
                 current(
                                 AuthEvent.EventType.LLM_SETTINGS_CHANGED,
@@ -92,36 +95,6 @@ public class AdminActionRecorder {
                                         .put("newWorkspaceBudgetUnlimited", unlimited))
                         .recordInCurrentTransaction();
 
-            case AdminAction.DestinationsChanged(
-                    var actor,
-                    var published,
-                    var restricted,
-                    var nativeId,
-                    var paused,
-                    var version) ->
-                event(
-                                AuthEvent.EventType.PRODUCT_FEEDBACK_DESTINATIONS_CHANGED,
-                                actor,
-                                fields().put("publicRepository", published)
-                                        .put("privateRepository", restricted)
-                                        .put("privateRepositoryNativeId", nativeId)
-                                        .put("paused", paused)
-                                        .put("noticeVersion", version))
-                        .recordInCurrentTransaction();
-            case AdminAction.CleanupConfirmed(var actor, var cleanup, var step, var repository) ->
-                event(
-                                AuthEvent.EventType.PRODUCT_FEEDBACK_CLEANUP_CONFIRMED,
-                                actor,
-                                fields().put("cleanupId", cleanup.toString())
-                                        .put("step", step)
-                                        .put("repository", repository))
-                        .recordInCurrentTransaction();
-            case AdminAction.FeedbackFiled(var actor, var feedback) ->
-                event(
-                                AuthEvent.EventType.PRODUCT_FEEDBACK_FILED_BY_ADMIN,
-                                actor,
-                                fields().put("feedbackId", feedback.toString()))
-                        .recordInCurrentTransaction();
             case AdminAction.DatasetReleased(var actor, var workspace, var disclosure, var schema, var minimum) ->
                 event(
                                 AuthEvent.EventType.RESEARCH_DATASET_RELEASED,

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryAlreadyMonitoredException;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories.SharedRepository;
@@ -159,8 +158,6 @@ public class ConnectionRepositoryService {
                         nativeId.get());
             } catch (EntityNotFoundException notShown) {
                 return new IncludedRepositoryDTO(wanted.nativeId(), null, refusal);
-            } catch (RepositoryExcludedFromWorkspacesException excluded) {
-                refusal = "This instance keeps this repository out of workspaces.";
             } catch (RepositorySelectionChangedException changed) {
                 refusal = "The connection changed while Hephaestus asked GitHub. Try again.";
             } catch (RepositoryAlreadyMonitoredException already) {

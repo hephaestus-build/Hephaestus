@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemE
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkRows;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -41,6 +42,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -52,6 +55,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +64,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** A review captures GitHub's work from GitHub's own tables. No row of this test is in a table of another tool. */
 class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
@@ -222,6 +228,48 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
             assertThat(person.account().login()).isEqualTo(author.getLogin());
         });
         assertThat(rows.work(ScmItemEvents.ISSUE, id)).isEmpty();
+    }
+
+    @Test
+    void shouldShowTheChecksWithTheirOwnCommitWhenASyncReplacesThemDuringTheRead(
+            @Autowired MeetingTransactions meetings, @Autowired TransactionOperations transactions) {
+        long id = Objects.requireNonNull(pullRequest(7, true).getId());
+        Function<HeadCheckRuns, Boolean> sync = runs -> transactions.execute(status -> {
+            var row = pullRequests.findById(id).orElseThrow();
+            row.setHeadRefOid(runs.sha());
+            return row.observeHeadCheckRuns(runs);
+        });
+        assertThat(sync.apply(runs("a", "first"))).isTrue();
+        var next = runs("b", "second", "third");
+
+        var met = meetings.meet(
+                Tx.stopping(() -> rows.work(ScmItemEvents.PULL_REQUEST, id), "from github.pull_request "),
+                Tx.running(() -> sync.apply(next)));
+
+        var shown = met.first().orElseThrow();
+        assertThat(shown.sha()).as("the head of the first statement").isEqualTo("a".repeat(40));
+        assertThat(shown.runs()).isEqualTo(next);
+    }
+
+    private static HeadCheckRuns runs(String commit, String... names) {
+        var at = Instant.parse("2026-12-01T10:00:00Z");
+        return new HeadCheckRuns(
+                commit.repeat(40),
+                Stream.of(names)
+                        .map(name -> new HeadCheckRuns.Run(
+                                name,
+                                null,
+                                "success",
+                                true,
+                                null,
+                                at,
+                                at,
+                                new HeadCheckRuns.Occurrence(
+                                        HeadCheckRuns.Kind.CHECK_RUN, "CR_" + name, null, "completed", "success")))
+                        .toList(),
+                true,
+                at,
+                null);
     }
 
     @Test

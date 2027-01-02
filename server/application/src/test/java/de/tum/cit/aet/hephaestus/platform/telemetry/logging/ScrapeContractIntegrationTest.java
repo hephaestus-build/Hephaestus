@@ -92,7 +92,6 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("integration_event_lag_seconds_bucket", "the first event creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_count", "the first event creates it, with its kind"),
             Map.entry("practice_review_refused_total", "the first refused review creates it, with its reason"),
-            Map.entry("product_feedback_steps_total", "the first step creates it, with its outcome"),
             Map.entry("webhook_publish_total", "the first delivery creates it, with its provider and outcome"));
 
     /** The series of a server at start. A meter that registers too many label sets at start grows past it. */

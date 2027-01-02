@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import org.junit.jupiter.api.AfterEach;

@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -54,6 +55,7 @@ class OrganizationAdministration {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "The organization changed. Reload the page and try again.");
         }
+        var details = "\"organizationId\":" + id + ",\"action\":\"" + command.action() + "\"";
         try {
             switch (command.action()) {
                 case RENAME -> {
@@ -62,6 +64,13 @@ class OrganizationAdministration {
                         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a name for the organization.");
                     if (target.getName().equals(name.strip())) return target;
                     target.rename(name);
+                }
+                case CHANGE_HOST -> {
+                    var host = requireHost(command.host());
+                    if (target.getHost().equals(host)) return target;
+                    requireSeparate(id, host);
+                    target.move(host);
+                    details += ",\"passkeysRemoved\":" + rows.forgetPasskeys(id);
                 }
                 case SUSPEND -> target.suspend();
                 case RESUME -> target.resume();
@@ -77,7 +86,7 @@ class OrganizationAdministration {
         organizations.flush();
         if (!audit.event(AuthEvent.EventType.ORGANIZATION_CHANGED, AuthEvent.Result.SUCCESS)
                 .actingAccount(actor)
-                .details("{\"organizationId\":" + id + ",\"action\":\"" + command.action() + "\"}")
+                .details("{" + details + "}")
                 .recordNowInCurrentTransaction()) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "We could not record the change. Try again.");
@@ -94,13 +103,7 @@ class OrganizationAdministration {
     public Organization create(
             long actor, String name, String host, LoginProviderService.Draft signIn, String subject) {
         var current = requireFirstHost();
-        if (!OrganizationContext.validHost(host)
-                || host.contains(":")
-                || !host.contains(".")
-                || host.chars().noneMatch(Character::isLetter)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Enter a domain name without a protocol or port.");
-        }
+        requireHost(host);
         requireSubject(signIn.type(), subject);
         var install = providers.prepareFirstSignIn(signIn);
         long id = rows.nextId();
@@ -110,11 +113,7 @@ class OrganizationAdministration {
                     var first = organizations.findByFirstTrue().orElseThrow();
                     if (current.id() != first.getId() || !current.host().equals(first.getHost()))
                         throw new AccessDeniedException("Open the first organization to manage the instance.");
-                    if (organizations.overlaps(host)) {
-                        throw new ResponseStatusException(
-                                HttpStatus.CONFLICT,
-                                "Choose a host that is separate from the other organizations’ passkey domains.");
-                    }
+                    requireSeparate(id, host);
                     rows.insert(id, name.strip(), host);
                     recordAssignment(actor, true);
                     long server = install.install(
@@ -123,6 +122,26 @@ class OrganizationAdministration {
                     recordLocal(AuthEvent.EventType.ORGANIZATION_CREATED);
                     return organizations.findById(id).orElseThrow();
                 })));
+    }
+
+    private static String requireHost(@Nullable String host) {
+        if (host == null
+                || !OrganizationContext.validHost(host)
+                || host.contains(":")
+                || !host.contains(".")
+                || host.chars().noneMatch(Character::isLetter)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Enter a domain name without a protocol or port.");
+        }
+        return host;
+    }
+
+    private void requireSeparate(long id, String host) {
+        if (organizations.overlaps(id, host)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Choose a host that is separate from the other organizations’ passkey domains.");
+        }
     }
 
     private static void requireSubject(ProviderType type, String subject) {

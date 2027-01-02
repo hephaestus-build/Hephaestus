@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -148,7 +149,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
         setWorkspaceText(own);
         setWorkspaceText(other);
 
-        lifecycle.purgeWorkspace(own.getWorkspaceSlug());
+        purgeIdle(lifecycle, own.getWorkspaceSlug());
 
         assertThat(workspaces.findSupportResources(own.getId())).isEmpty();
         assertThat(workspaces.findSupportResources(other.getId())).contains(WORKSPACE_TEXT);

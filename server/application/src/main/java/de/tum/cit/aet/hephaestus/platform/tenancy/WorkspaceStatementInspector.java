@@ -437,7 +437,7 @@ public class WorkspaceStatementInspector {
         if (write || !WorkspaceScopedTables.MIRROR_TABLES.contains(name)) return false;
         return switch (column.toLowerCase(Locale.ROOT)) {
             case "server_id" -> true;
-            case "repository_id" -> name.equals("git_commit");
+            case "repository_id" -> name.equals("git.commit");
             case "organization_id" -> name.equals("github.organization_member");
             default -> false;
         };

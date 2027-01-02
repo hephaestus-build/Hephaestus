@@ -195,6 +195,25 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldKeepThePathButLeaveMissingOrInvalidLinesUnknown() {
+            var position = Map.of(
+                    "new_path",
+                    "src/auth.ts",
+                    "new_line",
+                    4294967305L,
+                    "line_range",
+                    Map.of("start", Map.of("old_line", 9.5, "new_line", 0)));
+            var event = createMergeRequestNoteEvent("create", false, false, position);
+            var parent = new MergeRequest();
+            when(parents.resolve(eq(event), any())).thenReturn(parent);
+
+            handle(handler, event);
+
+            assertThat(assertStoredOn(parent).position())
+                    .isEqualTo(new NotePosition(null, "src/auth.ts", null, null, null, null, null));
+        }
+
+        @Test
         void shouldHandOverThePlaceAndTheDiscussionOfANoteOnALine() {
             var position = Map.of("new_path", "src/auth.ts", "old_path", "src/auth.ts", "new_line", 12);
             GitLabNoteEventDTO event = createMergeRequestNoteEvent("create", false, false, position);

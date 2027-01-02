@@ -430,7 +430,7 @@ A handler that throws also fails the test that sent the request, for example a f
 - Answer each request in the test that depends on it.
   Use a fixture in the wire shape from `webapp/src/mocks/fixtures`.
 - Add a shared default only for a read that every signed-in page sends.
-  Its answer must be neutral, such as no waiting product feedback.
+  Its answer must be neutral.
 - `/workspaces` and `members/me` have no default. Each test states the reader's workspaces and role.
 
 `webapp/src/test/unanswered-request-debt.ts` lists the test files that do not fail on an unanswered request yet.

@@ -167,7 +167,7 @@ class GitHubTokenCheck implements TokenCheck {
                 || reply instanceof ProviderReply.Throttled;
     }
 
-    private static ProviderReply replyTo(RuntimeException failure) {
+    static ProviderReply replyTo(RuntimeException failure) {
         var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
         if (limited != null) return new ProviderReply.Throttled(limited.until());
         WebClientResponseException refusal = ProviderReply.refusalOf(failure);

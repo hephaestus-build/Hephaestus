@@ -21,11 +21,21 @@ public class LlmBudgetExhaustedException extends RuntimeException {
         super(message(fundingSource));
     }
 
+    private LlmBudgetExhaustedException(String message) {
+        super(message);
+    }
+
+    /** The limit of the organization covers every model, so it names no funding source. */
+    public static LlmBudgetExhaustedException ofOrganization() {
+        return new LlmBudgetExhaustedException("The monthly AI budget of your organization allows no more work. "
+                + "Hephaestus pauses until next month, unless an organization admin raises the budget.");
+    }
+
     private static String message(UsageFundingSource fundingSource) {
         return fundingSource == UsageFundingSource.WORKSPACE
                 ? "This workspace has reached its monthly AI cap. Hephaestus pauses until next month, unless a "
                         + "workspace admin raises the cap."
                 : "This workspace has reached its monthly AI budget. Hephaestus pauses until next month, unless "
-                        + "an instance admin raises the budget.";
+                        + "an organization admin raises the budget.";
     }
 }

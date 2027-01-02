@@ -66,7 +66,7 @@ describe("WorkspaceLlmUsagePage", () => {
 
 		const tiles = screen.getByRole("region", { name: "Spend this month" });
 		within(tiles).getByText("of $25");
-		within(tiles).getByText("Set by an instance admin");
+		within(tiles).getByText("Set by an organization admin");
 		within(tiles).getByText("of $10");
 		within(tiles).getByText("Billed to you by your provider");
 
@@ -75,7 +75,9 @@ describe("WorkspaceLlmUsagePage", () => {
 		within(byJobType).getByRole("columnheader", { name: "Own provider" });
 		within(byJobType).getByRole("columnheader", { name: "Unavailable cost" });
 		within(byJobType).getByText("$8.20");
-		within(byJobType).getByText("$1.92");
+		within(within(byJobType).getByRole("row", { name: /^Conversation answer/u })).getByText(
+			"$2.40",
+		);
 
 		const byDay = screen.getByRole("table", { name: "AI spend by day" });
 		within(byDay).getByRole("columnheader", { name: "Shared models" });
@@ -128,7 +130,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				.getAllByRole("cell")
 				.slice(1, 5)
 				.map((cell) => cell.textContent),
-		).toStrictEqual(["$3.84", "$0.06", "$1.92", "$0.03"]);
+		).toStrictEqual(["$5.28", "$0.07", "$2.40", "$0.03"]);
 	});
 
 	it("names the practice reviews this month ran, beside the figures they used", async () => {
@@ -175,7 +177,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				"an exhausted shared budget",
 				{ instancePaused: true, instanceBudgetVerdict: "EXHAUSTED", instanceTotalCostUsd: 25 },
 				"Shared-model budget reached",
-				"Paused until 1 August (UTC), or until an instance admin raises the budget. Practice reviews and conversations can keep running on your own models.",
+				"Paused until 1 August (UTC), or until an organization admin raises the budget. Practice reviews and conversations can keep running on your own models.",
 				"/w/acme/admin/models",
 			],
 			[

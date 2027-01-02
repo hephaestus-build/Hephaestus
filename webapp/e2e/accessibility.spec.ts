@@ -89,7 +89,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Instance AI usage", path: "/admin/usage" },
 	{ name: "Instance settings", path: "/admin/settings" },
 	{ name: "Sign-in providers", path: "/admin/login-providers" },
-	{ name: "Product feedback", path: "/admin/feedback" },
 	{ name: "Person data", path: "/admin/person-data" },
 ];
 
@@ -495,34 +494,16 @@ base.describe("complete processes, keyboard only", () => {
 		await expect(pageHeading).toBeInViewport();
 	});
 
-	signedInTest("feedback is saved and reachable from the account menu", async ({ page }) => {
+	signedInTest("the keyboard reaches both public GitHub links in Help", async ({ page }) => {
 		await open(page, "/w/e2e/admin/members");
 		await accountRow(page).focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Send feedback" }).focus();
+		await page.getByRole("menuitem", { name: "Help" }).focus();
 		await page.keyboard.press("Enter");
-
-		const dialog = page.getByRole("dialog", { name: "Send feedback" });
-		await expect(dialog).toBeVisible();
-		await tabTo(page, dialog.getByRole("textbox"));
-		const message = `Let the keyboard reach every chart tooltip. ${randomUUID()}`;
-		await page.keyboard.type(message);
-		await tabTo(page, dialog.getByRole("button", { name: /^Send/u }));
-		const beforeSend = await liveRegions(page);
-		await page.keyboard.press("Enter");
-
-		await expectAnnounced(beforeSend, "Report sent");
-		await expect(dialog).toBeHidden();
-		await expect(page.getByText("Report sent", { exact: true })).toBeVisible();
-		await expectFocusKept(page);
-
-		await accountRow(page).focus();
-		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Send feedback" }).focus();
-		await page.keyboard.press("Enter");
-		await tabTo(page, dialog.getByRole("link", { name: "Feedback you sent" }));
-		await page.keyboard.press("Enter");
-		await expect(page.getByRole("heading", { level: 1, name: "Feedback you sent" })).toBeVisible();
-		await expect(page.getByText(message, { exact: true })).toBeVisible();
+		const bug = page.getByRole("menuitem", { name: "Report a bug" });
+		await expect(bug).toBeVisible();
+		await bug.focus();
+		await page.keyboard.press("ArrowDown");
+		await expect(page.getByRole("menuitem", { name: "Suggest an idea" })).toBeFocused();
 	});
 });

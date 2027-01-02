@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | Hephaestus writes feedback for everyone on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
-| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads them in each workspace, and can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
+| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads them in each workspace, except a goal with a competency, which only the workspace of that competency reads. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Board reviews | Each current member who opens the plugin on a board can read the results of its reviews. |
@@ -536,7 +536,7 @@ These items go to the operator's counsel. This page is not legal advice.
 
 ## Board reviews
 
-A member sends a FigJam board for a review, and the mentor writes one feedback for everybody on it.
+A member sends a FigJam board for a review, and Hephaestus writes one feedback for everybody on it.
 Each member can also ask about it in their own conversation.
 A review of the next version is a same-work repair. A later, separate item is later work.
 
@@ -742,7 +742,7 @@ Each case below tests the rules of this section. A new tool, client or kind of w
 | Hephaestus | The common contract: which work and chances are eligible, the evidence, the audience, proportionate support and the revisit |
 
 A new tool or client enters through an adapter or an entry route of this contract (ADR 0165 decision 4).
-It adds no second review path, audience model or mentor runtime.
+It adds no second review path, audience model or second runtime.
 The reuse of the contract across tools is an internal design test. It is not a product claim, and it is no reason for a universal event bus.
 The research on Hephaestus stays in software engineering. It measures later work locally where it can, and claims no effect across courses.
 

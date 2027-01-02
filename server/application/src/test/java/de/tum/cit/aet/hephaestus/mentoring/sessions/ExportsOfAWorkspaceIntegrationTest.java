@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -132,7 +133,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldEndTheDownloadsOfTheMembersWhenTheWorkspaceIsDeleted() {
-        lifecycle.purgeWorkspace(affected.getWorkspaceSlug());
+        purgeIdle(lifecycle, affected.getWorkspaceSlug());
         assertOnlyTheMentorsOfTheWorkspaceLoseTheirDownload();
     }
 

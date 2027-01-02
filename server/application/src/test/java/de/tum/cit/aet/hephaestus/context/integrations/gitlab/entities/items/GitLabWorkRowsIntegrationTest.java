@@ -7,19 +7,25 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkRows;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ChangeCopies;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** The page of an issue or a merge request reads GitLab's own rows. */
 class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
@@ -62,6 +68,49 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     @Test
+    void shouldShowAPipelineWithItsOwnCommitWhenASyncReplacesItDuringTheRead(
+            @Autowired MeetingTransactions meetings, @Autowired TransactionOperations transactions) {
+        long id = mergeRequest(7, true).getId();
+        Function<HeadPipelineDetails, Boolean> sync = pipeline -> transactions.execute(status -> {
+            var row = mergeRequests.findById(id).orElseThrow();
+            row.observeHeadPipeline(pipeline.sha(), "failed", Instant.parse("2026-12-01T10:00:00Z"));
+            return row.setHeadPipeline(pipeline);
+        });
+        assertThat(sync.apply(pipeline("a", 1, "first"))).isTrue();
+        var next = pipeline("b", 2, "second", "third");
+
+        var met = meetings.meet(
+                Tx.stopping(() -> rows.work(ScmItemEvents.MERGE_REQUEST, id), "from gitlab.merge_request "),
+                Tx.running(() -> sync.apply(next)));
+
+        var shown = met.first().orElseThrow();
+        assertThat(shown.checked()).isEqualTo(next.sha());
+        assertThat(shown.pipeline()).isEqualTo(next);
+    }
+
+    /** As many jobs as names, and one test suite, so the two lists differ in their length. */
+    private static HeadPipelineDetails pipeline(String commit, int tests, String... jobs) {
+        String path = "/o/r/-/pipelines/" + tests;
+        var counts = new HeadPipelineDetails.Counts(tests, tests, 0, 0, 0);
+        return new HeadPipelineDetails(
+                commit.repeat(40),
+                path,
+                IntStream.range(0, jobs.length)
+                        .mapToObj(place -> new HeadPipelineDetails.Job(
+                                tests * 10L + place,
+                                jobs[place],
+                                null,
+                                "FAILED",
+                                null,
+                                null,
+                                HeadPipelineDetails.Job.path(path, tests * 10L + place)))
+                        .toList(),
+                true,
+                new HeadPipelineDetails.Report(
+                        counts, false, List.of(new HeadPipelineDetails.Suite("suite of " + commit, counts))));
+    }
+
+    @Test
     void shouldShowNoWorkThatIsConfidentialDeletedOrOfAnErasedPerson() {
         var confidential = issue(1, 0);
         jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", confidential.getId());
@@ -91,6 +140,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         reviewer(change, erased, "APPROVED");
         approve(change, approver);
         note(change, discussion(change), approver, "One more thing.");
+        // A note on a line is a comment, so its author is no reviewer.
         note(change, discussion(change), reviewer, "This name says nothing.");
         note(change, discussion(change), author, "A note to myself.");
         erase(erased);
@@ -100,8 +150,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 .containsExactlyInAnyOrder(
                         tuple(asked.getId(), ToolWorkRows.Standing.REQUESTED),
                         tuple(approver.getId(), ToolWorkRows.Standing.APPROVED),
-                        tuple(refuses.getId(), ToolWorkRows.Standing.CHANGES_REQUESTED),
-                        tuple(reviewer.getId(), ToolWorkRows.Standing.COMMENTED));
+                        tuple(refuses.getId(), ToolWorkRows.Standing.CHANGES_REQUESTED));
         assertThat(rows.requestedTeams(change.getId(), List.of(1L))).isEmpty();
     }
 
@@ -129,7 +178,6 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         tuple("PULL_REQUEST_OPENED", null, null),
                         tuple("COMMENTED", "Please look at the names.", null),
                         tuple("CODE_COMMENTED", "This name says nothing.", null),
-                        tuple("REVIEW_COMMENTED", null, "COMMENTED"),
                         tuple("REVIEW_APPROVED", null, null),
                         tuple("REVIEW_CHANGES_REQUESTED", null, "CHANGES_REQUESTED"));
         assertThat(history)

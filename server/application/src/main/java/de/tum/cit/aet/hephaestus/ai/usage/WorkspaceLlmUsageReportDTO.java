@@ -18,8 +18,8 @@ public record WorkspaceLlmUsageReportDTO(
         @Nullable
         @Schema(
                 description = "Monthly cap in USD on spend the host pays for (shared models); null when the budget"
-                        + " has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace"
-                        + " admin can see it but not change it.")
+                        + " has no amount, as instanceBudgetChoice says. Set by organization admins only — a"
+                        + " workspace admin can see it but not change it.")
         BigDecimal instanceMonthlyBudgetUsd,
 
         @Nullable
@@ -102,6 +102,13 @@ public record WorkspaceLlmUsageReportDTO(
 
         @NonNull @Schema(description = "Whether work on this workspace's OWN provider is currently paused.")
         Boolean ownProviderPaused,
+
+        @NonNull
+        @Schema(
+                description =
+                        "Whether both are paused because of the monthly limit of the organization, which covers all"
+                                + " its workspaces. An organization admin can raise it.")
+        Boolean organizationLimitReached,
 
         @NonNull List<LlmUsageByJobTypeDTO> byJobType,
         @NonNull List<LlmUsageByDayDTO> byDay,

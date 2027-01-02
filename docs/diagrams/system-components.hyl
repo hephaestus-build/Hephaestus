@@ -62,7 +62,7 @@ umlDiagram(showComponentKeyword = false) {
     p4 -- `Runtime connection` with {
         over = start(0.75).line(end(0.19318))
     }
-    mcs = `Conversation`.provides("ConversationService", 0.6806, dist = 92, namePos = [112, 32])
+    mcs = `Conversation`.provides("ConversationAdmission", 0.6806, dist = 92, namePos = [112, 32])
     `Web API`.requires(0.3194, mcs)
     slack = `Integration adapters`.requires(0.3558, dist = 30)
     slack dependsOn mcs with {

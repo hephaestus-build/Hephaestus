@@ -27,9 +27,6 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<NotificationSubscription> findByUnsubscribeToken(UUID unsubscribeToken);
 
-    @Query("SELECT s.accountId FROM NotificationSubscription s WHERE s.kind = :kind AND s.enabled = true")
-    List<Long> subscribedAccountIds(NotificationSubscriptionKind kind);
-
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """

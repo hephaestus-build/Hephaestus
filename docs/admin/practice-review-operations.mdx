@@ -152,11 +152,11 @@ For a result refusal, see [result admission](/contributor/practice-review-pipeli
 
 ## Fixed limits
 
-- **Current results and open problems.**
+- **Current Checks and open problems.**
   The server compares up to 4,096 distinct practice versions with the current versions in one selection.
-  If a selection exceeds the limit, the server returns HTTP 422 before it counts or pages the results.
+  If a selection exceeds the limit, the server returns HTTP 422 before it counts or pages the Checks.
   Check `http_server_requests_seconds_count{status="422"}` by route and confirm the reason in the response.
-  Filter results by practice or date.
+  Filter Checks by practice or date.
   A smaller result page does not reduce the number of versions in the selection.
 - **Repository capture.**
   A capture holds every file at the reviewed commit and the Git history that it can reach.

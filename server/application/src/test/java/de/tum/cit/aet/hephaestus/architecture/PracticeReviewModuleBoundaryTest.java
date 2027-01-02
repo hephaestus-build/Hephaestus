@@ -28,13 +28,10 @@ class PracticeReviewModuleBoundaryTest {
 
     @Test
     void shouldKeepDomainAndProviderTypesOutOfCoreProducts() {
-        // The activity page reads the source-control mirror, and a product report becomes an issue of the operator.
         noClasses()
                 .that(resideInAPackage(BASE_PACKAGE + "..")
                         .and(not(resideInAnyPackage(PROVIDER_CODE)))
-                        .and(not(resideInAnyPackage(
-                                BASE_PACKAGE + ".context.queries.activity..",
-                                BASE_PACKAGE + ".operations.productfeedback.."))))
+                        .and(not(resideInAPackage(BASE_PACKAGE + ".context.queries.activity.."))))
                 .should()
                 .dependOnClassesThat(resideInAnyPackage(PROVIDER_CODE))
                 .because("domain adapters resolve provider identity and evidence through neutral ports")

@@ -50,10 +50,6 @@ context.connections.integrations.AuthMode	Connections	published
 context.connections.integrations.ConnectionVersion	Connections	published
 context.connections.integrations.DisconnectEffects	Connections	published
 context.connections.integrations.EventRouter	Connections	published
-context.connections.integrations.GitAccess	Connections	published
-context.connections.integrations.GitCredential	Connections	published
-context.connections.integrations.GitCredentialSource	Connections	published
-context.connections.integrations.GitRefusal	Connections	published
 context.connections.integrations.Integration	Connections	published
 context.connections.integrations.IntegrationSync	Connections	published
 context.connections.integrations.ItemContent	Connections	published
@@ -138,7 +134,7 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # web	learning	competencies material catalog	learning
 # web	mentoring	conversations plans	feedback
 # web	notifications	subscriptions delivery	-
-# web	operations	installation releases health recovery productfeedback	-
+# web	operations	installation releases health recovery	-
 # web	organizations	organization workspaces membership	workspaces
 # web	platform	audit	navigation
 # web	profile	overview goals reflections preferences	-
@@ -156,7 +152,7 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # server	profile	goals,preferences,reflections insights privacy	platform accounts organizations learning
 # server	mentoring	conversations sessions plans privacy	platform accounts organizations ai context learning reviews profile
 # server	evaluation	traces,cases configurations runs judgments studies privacy	platform accounts organizations ai context learning reviews mentoring
-# server	operations	installation,health,recovery,contributors,releases+health,productfeedback+health privacy	platform accounts organizations ai context notifications learning reviews profile mentoring evaluation
+# server	operations	installation,health,recovery,contributors,releases+health privacy	platform accounts organizations ai context notifications learning reviews profile mentoring evaluation
 # entry	profile/ProfileChanges.java
 # entry	profile/ProfileController.java
 # entry	profile/ProfileDTO.java

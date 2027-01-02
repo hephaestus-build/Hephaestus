@@ -1,7 +1,7 @@
-import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Navigate } from "@tanstack/react-router";
+import { getRouteApi, lazyRouteComponent, Navigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
-import { OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
+import { OwnCheckAnswer, OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, CheckDetail } from "@/api/types.gen";
@@ -69,8 +69,6 @@ import {
 import { PracticeGroupDetailLevel } from "@/areas/reviews/checks/summary/PracticeGroupDetailLevel";
 import { PracticeStandingChips } from "@/areas/reviews/checks/summary/PracticeStandingChips";
 import { PracticeStandingSummary } from "@/areas/reviews/checks/summary/PracticeStandingSummary";
-import { ProfileReviewLevel } from "@/areas/reviews/checks/summary/ProfileReviewLevel";
-import { ProfileReviewsLevel } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
 import {
 	REVIEW_PAGE_SIZE,
@@ -94,13 +92,23 @@ import {
 	practiceLevel,
 } from "@/domain/navigation/practice-profile-address";
 import { useNow } from "@/lib/hooks/use-now";
-import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
+import { combinePanelStates, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 import { firstReviewLinks } from "@/domain/items/first-review-links";
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
+
+/** The two review levels load when the first level opens, whose stack waits for its own code then. */
+const ProfileReviewLevel = lazyRouteComponent(
+	async () => import("@/areas/reviews/checks/summary/ProfileReviewLevel"),
+	"ProfileReviewLevel",
+);
+const ProfileReviewsLevel = lazyRouteComponent(
+	async () => import("@/areas/reviews/checks/summary/ProfileReviewsLevel"),
+	"ProfileReviewsLevel",
+);
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
@@ -161,6 +169,14 @@ export function OwnPracticeRecord({
 		enabled: featureState.practicesEnabled === true,
 	});
 	const openReviewId = openLevelId(detailStack, "review");
+	const levelOpen = detailStack.length > 0;
+	// A level that opens over another would hide it while its code loads.
+	useEffect(() => {
+		if (levelOpen) {
+			void ProfileReviewsLevel.preload?.();
+			void ProfileReviewLevel.preload?.();
+		}
+	}, [levelOpen]);
 	const openPracticeSlug = openLevelId(detailStack, "practice");
 	// The practice level's filter. The check a link asked for is read on its own, because its
 	// review may sit on a page of the feed that has not loaded.
@@ -171,14 +187,10 @@ export function OwnPracticeRecord({
 		workId: search.checkWork,
 		checkId: openPracticeSlug === undefined ? undefined : search.check,
 	};
-	const askedCheckOptions = getOwnCheckOptions({
-		path: { workspaceSlug, checkId: checkFilter.checkId ?? "" },
+	const askedCheck = useEvidenceRead({
+		...getOwnCheckOptions({ path: { workspaceSlug, checkId: checkFilter.checkId ?? "" } }),
+		enabled: checkFilter.checkId !== undefined,
 	});
-	const askedCheck = useQuery({
-		...askedCheckOptions,
-		queryFn: checkFilter.checkId === undefined ? skipToken : askedCheckOptions.queryFn,
-	});
-	useQueryReadRefusal(askedCheckOptions.queryKey, askedCheck.isError, askedCheck.error);
 	const reviews = usePracticeProfileReviews({
 		workspaceSlug,
 		listOpen: openLevelId(detailStack, "reviews") !== undefined || openReviewId !== undefined,
@@ -354,15 +366,20 @@ export function OwnPracticeRecord({
 					checkWork: filter.workId,
 				}),
 			selected: selectedCheckState(askedCheck, checkFilter.checkId, openPracticeSlug),
-			renderCheck: (result) => (
-				<OwnCheckDetail
-					workspaceSlug={workspaceSlug}
-					checkId={result.id}
-					practiceSlug={result.practiceSlug}
-					practice={detail.practice ?? detail.described}
-					onGuide={() => setView({ practiceTab: "guide" })}
-				/>
-			),
+			renderCheck: (result) => {
+				const check = {
+					workspaceSlug,
+					checkId: result.id,
+					practiceSlug: result.practiceSlug,
+					practice: detail.practice ?? detail.described,
+					onGuide: () => setView({ practiceTab: "guide" }),
+				};
+				return result.id === checkFilter.checkId ? (
+					<OwnCheckAnswer {...check} read={askedCheck} />
+				) : (
+					<OwnCheckDetail {...check} />
+				);
+			},
 			skeletonRows: REVIEW_PAGE_SIZE,
 		}),
 		// The timeframe keeps the check a link asked for open while the server reads
@@ -545,16 +562,17 @@ function OwnCopy({
  * misrouted answer never shows another practice's words under this practice.
  */
 function selectedCheckState(
-	query: UseQueryResult<CheckDetail, unknown>,
+	read: PanelState<{ data: CheckDetail }>,
 	checkId: string | undefined,
 	practiceSlug: string | undefined,
 ): SelectedCheckState | undefined {
 	if (checkId === undefined || practiceSlug === undefined) {
 		return undefined;
 	}
-	return panelState(query, (result): SelectedCheckState =>
-		result.id === checkId && result.practiceSlug === practiceSlug
-			? { status: "ready", result: listedResultOf(result) }
-			: { status: "elsewhere" },
-	);
+	if (read.status !== "ready") {
+		return read;
+	}
+	return read.data.id === checkId && read.data.practiceSlug === practiceSlug
+		? { status: "ready", result: listedResultOf(read.data) }
+		: { status: "elsewhere" };
 }

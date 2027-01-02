@@ -9,7 +9,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressRepository.ProviderChanges;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -110,6 +111,21 @@ class ProviderChangesTest extends BaseUnitTest {
 
         verify(settings).storePublicAddressIfMissing("https://old.example.org");
         verifyNoMoreInteractions(settings);
+    }
+
+    @Test
+    void shouldJudgeAnOrganizationOnItsOwnHostByTheAddressOfTheInstallation() {
+        when(settings.readProviderChanges()).thenReturn(Optional.of(new Row(false, "https://example.org", false)));
+
+        new OrganizationContext(2, "second.example.test", false).bind().run(() -> {
+            assertThat(adapter.providerChangesAllowed()).isTrue();
+            assertThat(adapter.recognizes("https://second.example.test/webhooks"))
+                    .isTrue();
+            assertThat(adapter.recognizes("https://example.org/webhooks")).isFalse();
+            adapter.decideBy("https://second.example.test/webhooks");
+        });
+
+        verify(settings).storePublicAddressIfMissing("https://example.org");
     }
 
     @Test

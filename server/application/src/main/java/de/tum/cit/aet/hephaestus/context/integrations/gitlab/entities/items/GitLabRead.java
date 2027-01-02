@@ -23,10 +23,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmToolP
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSelection.Scope;

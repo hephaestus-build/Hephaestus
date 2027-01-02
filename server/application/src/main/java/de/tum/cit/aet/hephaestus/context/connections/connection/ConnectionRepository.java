@@ -39,7 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @Transactional(readOnly = true)
-public interface ConnectionRepository extends JpaRepository<Connection, Long>, AppConnections {
+public interface ConnectionRepository
+        extends JpaRepository<Connection, Long>, AppConnections, ConnectionSources, ConnectionAccounts {
     @Override
     @WorkspaceAgnostic("An organization administrator sees the connections that use an app in that organization")
     @NativeQuery("""
@@ -50,15 +51,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             ORDER BY c.workspace_id,c.id
             """)
     List<AppConnectionDTO> activeForApp(UUID app, @Nullable Long workspace);
-
-    @Override
-    @WorkspaceAgnostic("The first host can count active connections for an instance app without listing them")
-    @NativeQuery("SELECT public.app_connection_count(:app)")
-    long instanceAppCount(UUID app);
-
-    static <T> Optional<T> unique(List<T> matches) {
-        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
-    }
 
     record SourcePath(long connectionId, String path) {}
 
@@ -108,28 +100,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     @NativeQuery("SELECT id FROM connection WHERE workspace_id = :workspaceId ORDER BY id FOR SHARE")
     List<Long> shareForNotices(long workspaceId);
 
-    record SourceConnectionRow(
-            long id,
-            IntegrationKind kind,
-            ConnectionState state,
-            long lifecycleGeneration,
-            long credentialsGeneration,
-            long version,
-            ConnectionConfig config,
-            @Nullable String providerAccountId,
-            Connection.@Nullable Root root,
-            @Nullable Instant activatedAt,
-            @Nullable Instant rotationFailedAt,
-            Map<ConnectionProblemType, ReportedProblem> reported,
-            @Nullable Long serverId) {}
-
     /**
      * The active connections of a workspace, or the named one in any state, of every kind. The caller chooses the kinds,
      * because Hibernate keeps no plan of a query with a list parameter.
      */
+    @Override
     @Transactional(readOnly = true)
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository$SourceConnectionRow(
+            SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
                 c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId)
             FROM Connection c
@@ -140,7 +118,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     List<SourceConnectionRow> findActiveOrNamed(long workspaceId, @Nullable Long connectionId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository$SourceConnectionRow(
+            SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
                 c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId)
             FROM Connection c
@@ -520,7 +498,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<Long> serverIds);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
-        return unique(findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(kind)));
+        return ConnectionSources.unique(
+                findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(kind)));
     }
 
     @Query("""
@@ -595,6 +574,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             """)
     List<SettingsRow> findSettingsRows(long workspaceId, Collection<IntegrationKind> kinds);
 
+    @Override
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery$ConnectionView(
                 c.id, c.kind, c.state, c.providerAccountId, c.displayName)
@@ -828,19 +808,15 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             nativeQuery = true)
     List<String> findDisplayNamesForErasure(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
-    interface StoredAccount {
-        Long getConnectionId();
-
-        String getAccountId();
-    }
-
     /** The provider's ID of the account that each token connection of the workspace stores. */
+    @Override
     @Query(
             value = "SELECT id AS \"connectionId\", config->>'accountId' AS \"accountId\" FROM connection"
                     + " WHERE workspace_id = :workspaceId AND config->>'accountId' IS NOT NULL",
             nativeQuery = true)
     List<StoredAccount> findStoredAccounts(@Param("workspaceId") long workspaceId);
 
+    @Override
     @WorkspaceAgnostic("A person's export and erasure find each workspace whose token connection stores their account")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM connection WHERE kind = :kind AND server_url = :serverUrl"
@@ -849,6 +825,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     List<Long> findWorkspaceIdsByStoredAccount(
             @Param("kind") String kind, @Param("serverUrl") String serverUrl, @Param("accountId") String accountId);
 
+    @Override
     @WorkspaceAgnostic(
             "A person's export and erasure leave out each workspace whose token connection stores another account")
     @Query(

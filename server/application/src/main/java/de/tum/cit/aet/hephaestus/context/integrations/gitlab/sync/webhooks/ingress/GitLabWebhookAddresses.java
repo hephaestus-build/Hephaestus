@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.N
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.Reason;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;

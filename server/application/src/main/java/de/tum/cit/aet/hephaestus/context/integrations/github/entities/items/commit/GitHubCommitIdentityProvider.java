@@ -2,8 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.com
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitActorReader.CommitActor;
@@ -62,7 +61,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     private boolean namesErasedAccount(long serverId, String email) {
-        Long account = CommitAuthorResolver.extractNativeIdFromNoreply(email);
+        Long account = GitHubCommitAddressRules.extractNativeIdFromNoreply(email);
         return account != null && removals.isRemoved(serverId, Long.toString(account), null);
     }
 

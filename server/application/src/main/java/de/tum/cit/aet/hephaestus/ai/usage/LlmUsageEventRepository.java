@@ -155,10 +155,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<LlmUsageEvent> findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
             long workspaceId, UUID sourceId, String runtimeCall, int sourceAttempt);
 
-    @WorkspaceAgnostic("A call of the instance has no workspace; the source id and the call name exactly one row")
-    Optional<LlmUsageEvent> findByWorkspaceIdIsNullAndSourceIdAndRuntimeCallAndSourceAttempt(
-            UUID sourceId, String runtimeCall, int sourceAttempt);
-
     interface Capacity {
         int getBusy();
 
@@ -243,13 +239,13 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Modifying(flushAutomatically = true)
     @Query(value = """
         INSERT INTO llm_usage_event (
-            id, workspace_id, action_id, settle_after, initial_pricing_state, call_state, job_type, source_type, source_id, source_attempt,
+            id, workspace_id, settle_after, initial_pricing_state, call_state, job_type, source_type, source_id, source_attempt,
             review_id, model_kind, practice_id, review_step_id, model, cost_usd, pricing_state, funding_source, applied_price_id,
             applied_workspace_model_id, applied_instance_model_id, applied_per_1m_input_usd, applied_per_1m_output_usd,
             applied_per_1m_cache_read_usd, applied_per_1m_cache_write_usd, cost_bound_usd, total_calls, started_at,
             occurred_at
         ) VALUES (
-            :id, :#{#call.workspaceId()}, :#{#call.actionId()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()}, 'OPEN', :#{#call.jobType()},
+            :id, :#{#call.workspaceId()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()}, 'OPEN', :#{#call.jobType()},
             :#{#call.sourceType().name()}, :#{#call.sourceId()}, :#{#call.sourceAttempt()}, :#{#call.reviewId()},
             :#{#call.modelKind().name()}, :#{#call.session()?.practiceId()},
             :#{#call.session()?.stepId()}, :#{#call.model()}, :costUsd,
@@ -305,17 +301,17 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     /**
      * Settles the open calls whose deadline passed: capability probes, personal AI calls, mentor
-     * attempts' calls and report drafts. A settled call keeps its upper bound, so a personal call still counts against both personal caps
+     * attempts' calls. A settled call keeps its upper bound, so a personal call still counts against both personal caps
      * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
-            "Recovery settles the expired calls of capability probes, report drafts, the personal purse and mentor attempts")
+            "Recovery settles the expired calls of capability probes, the personal purse and mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT','PRODUCT_FEEDBACK_DRAFT')
+        WHERE e.call_state='OPEN' AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT')
           AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
@@ -691,6 +687,10 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             nativeQuery = true)
     List<DailyAggregate> aggregateByDay(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
+
+    @WorkspaceAgnostic("Reads the tenant root itself, by its own slug")
+    @Query(value = "SELECT w.id FROM workspace w WHERE w.slug = :slug AND w.kind = 'TEAM'", nativeQuery = true)
+    Optional<Long> findTeamId(@Param("slug") String slug);
 
     String REPORT_MONTH = "(CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date";
     String LIVE_MONTH = REPORT_MONTH + " = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date";

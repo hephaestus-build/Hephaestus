@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
@@ -31,7 +33,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -49,11 +51,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -139,7 +141,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     ConnectedRepositoryRepository monitors;
 
     @Autowired
-    ItemEventReviewListener listener;
+    ItemEventService events;
 
     @Autowired
     ProductItemQuery productItems;
@@ -232,24 +234,26 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     private String traceAfterAnEvent(Given given) {
-        var written = fixtureSql.first().bind().call(() -> thread(Given.NOTHING_CHOSEN, true));
-        long workspace = workspace(written);
-        String version = fixtureSql
-                .first()
-                .bind()
-                .call(() -> OrganizationJobs.workspace(workspace)
-                        .call(() -> productItems
-                                .pin(productItems.require(workspace, written.itemId()), null)
-                                .version()
-                                .value()));
-        fixtureSql.first().bind().run(() -> arrange(given, written));
-        var event = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
-                  found_by)
-                VALUES (?,?,?,'slack.thread.settled',?,now()-interval '2 hours','WEBHOOK')
-                """, event, workspace, written.itemId(), version);
-        listener.on(new ItemEventRecorded(workspace, event, written.itemId()));
+        var written = fixtureSql.first().bind().call(() -> {
+            var work = thread(Given.NOTHING_CHOSEN, true);
+            long workspace = workspace(work);
+            String version = OrganizationJobs.workspace(workspace)
+                    .call(() -> productItems
+                            .pin(productItems.require(workspace, work.itemId()), null)
+                            .version()
+                            .value());
+            arrange(given, work);
+            events.record(new ItemEventInput(
+                    workspace,
+                    work.itemId(),
+                    ThreadEvents.SETTLED,
+                    version,
+                    Instant.now().minus(Duration.ofHours(2)),
+                    FoundBy.WEBHOOK,
+                    null,
+                    null));
+            return work;
+        });
         return get(written, "trace");
     }
 

@@ -1,21 +1,25 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.CommitMessages;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitCommitAuthors;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.blame.BlameGenerator;
+import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.TreeWalk;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -79,6 +83,55 @@ public class GitHistory {
         if (result == null
                 || !authors.readable(repository, result.stream().map(Entry::sha).toList())) return null;
         return result;
+    }
+
+    /** One-based line numbers. Look up the actor by SHA, never by the raw identity in the clone. */
+    public record Origin(int line, String sha, String path, int sourceLine) {}
+
+    /** The caller proves access to this revision. A hidden source or an incomplete range hides the whole answer. */
+    public @Nullable List<Origin> blame(RepositoryKey repository, String sha, String path, int first, int last) {
+        if (!ObjectId.isId(sha) || path.isBlank() || first < 1 || last < first || last - first >= 1000) return null;
+        List<Origin> lines = read(repository, repo -> {
+            try (var walk = new RevWalk(repo);
+                    var blame = new BlameGenerator(repo, path)) {
+                var tip = walk.parseCommit(ObjectId.fromString(sha));
+                try (var file = TreeWalk.forPath(repo, path, tip.getTree())) {
+                    if (file == null || file.getFileMode(0).getObjectType() != Constants.OBJ_BLOB) return null;
+                    var blob = repo.open(file.getObjectId(0));
+                    if (blob.getSize() > 4 * 1024 * 1024) return null;
+                    try (var stream = blob.openStream()) {
+                        if (RawText.isBinary(stream)) return null;
+                    }
+                }
+                blame.push(null, tip);
+                var result = new ArrayList<Origin>();
+                while (blame.next()) {
+                    if (Thread.currentThread().isInterrupted()) return null;
+                    int start = Math.max(first - 1, blame.getResultStart());
+                    int end = Math.min(last, blame.getResultEnd());
+                    if (start >= end) continue;
+                    var source = blame.getSourceCommit();
+                    if (source == null) return null;
+                    for (int i = start; i < end; i++) {
+                        result.add(new Origin(
+                                i + 1,
+                                source.name(),
+                                blame.getSourcePath(),
+                                blame.getSourceStart() + i - blame.getResultStart() + 1));
+                    }
+                    if (result.size() == last - first + 1) {
+                        result.sort(Comparator.comparingInt(Origin::line));
+                        return List.copyOf(result);
+                    }
+                }
+                return null;
+            }
+        });
+        if (lines == null) return null;
+        var commits = Stream.concat(Stream.of(sha), lines.stream().map(Origin::sha))
+                .distinct()
+                .toList();
+        return authors.readable(repository, commits) ? lines : null;
     }
 
     private static @Nullable Entry entry(RevCommit commit) {

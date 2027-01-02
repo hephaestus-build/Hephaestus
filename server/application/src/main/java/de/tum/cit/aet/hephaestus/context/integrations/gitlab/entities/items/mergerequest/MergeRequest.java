@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mer
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.UnstoredNotes;
@@ -332,8 +332,12 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
         return changed;
     }
 
-    /** The jobs and the test report of the pipeline of {@link #headPipelineSha}. Null when they were not read. */
-    public @Nullable HeadPipelineDetails getHeadPipeline() {
+    /**
+     * The jobs and the test report of the pipeline of {@link #headPipelineSha}. Null when they were not read. Only for
+     * a writer that holds the lock of this row: the lists come from statements of their own, and a sync can replace them
+     * before. A reader asks {@link MergeRequestRepository#findHeadPipeline}.
+     */
+    private @Nullable HeadPipelineDetails storedHeadPipeline() {
         String path = headPipelinePath;
         if (path == null) return null;
         return new HeadPipelineDetails(
@@ -341,27 +345,40 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
                 path,
                 pipelineJobs.stream().map(job -> job.job(path)).toList(),
                 Boolean.TRUE.equals(headPipelineComplete),
-                testReport());
+                testReport(
+                        testsTotal,
+                        testsPassed,
+                        testsFailed,
+                        testsSkipped,
+                        testsErrors,
+                        Boolean.TRUE.equals(testsPartial),
+                        testSuites));
     }
 
-    private HeadPipelineDetails.@Nullable Report testReport() {
-        if (testsTotal == null
-                || testsPassed == null
-                || testsFailed == null
-                || testsSkipped == null
-                || testsErrors == null) return null;
+    static HeadPipelineDetails.@Nullable Report testReport(
+            @Nullable Integer total,
+            @Nullable Integer passed,
+            @Nullable Integer failed,
+            @Nullable Integer skipped,
+            @Nullable Integer errors,
+            boolean partial,
+            List<PipelineTestSuite> suites) {
+        if (total == null || passed == null || failed == null || skipped == null || errors == null) return null;
         return new HeadPipelineDetails.Report(
-                new HeadPipelineDetails.Counts(testsTotal, testsPassed, testsFailed, testsSkipped, testsErrors),
-                Boolean.TRUE.equals(testsPartial),
-                testSuites.stream().map(PipelineTestSuite::suite).toList());
+                new HeadPipelineDetails.Counts(total, passed, failed, skipped, errors),
+                partial,
+                suites.stream().map(PipelineTestSuite::suite).toList());
     }
 
-    /** Stores what one read showed of the pipeline that {@link #observeHeadPipeline} recorded. */
-    public void setHeadPipeline(@Nullable HeadPipelineDetails details) {
+    /**
+     * Stores what one read showed of the pipeline that {@link #observeHeadPipeline} recorded.
+     *
+     * @return whether anything changed
+     */
+    public boolean setHeadPipeline(@Nullable HeadPipelineDetails details) {
         if (details != null && !details.sha().equals(headPipelineSha))
             throw new IllegalArgumentException("The pipeline ran for another commit");
-        // An unread list needs no change when nothing is stored.
-        if (details == null && headPipelinePath == null) return;
+        if (Objects.equals(storedHeadPipeline(), details)) return false;
         headPipelinePath = details == null ? null : details.path();
         headPipelineComplete = details == null ? null : details.complete();
         pipelineJobs.clear();
@@ -376,6 +393,7 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
         testsPartial = report == null ? null : report.partial();
         if (details != null) details.jobs().stream().map(PipelineJob::of).forEach(pipelineJobs::add);
         if (report != null) report.suites().stream().map(PipelineTestSuite::of).forEach(testSuites::add);
+        return true;
     }
 
     /** Count also the issues outside the selection, so the review can detect incomplete coverage. */

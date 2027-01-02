@@ -19,7 +19,7 @@ const meta = preview.meta({
 	component: WorkspaceConnectionDisconnect,
 	parameters: { layout: "padded" },
 	args: {
-		tool: "GITLAB",
+		kind: "GITLAB",
 		target,
 		disconnectEffects: DISCONNECT_EFFECTS.GITLAB,
 		onDisconnect: fn(),
@@ -47,7 +47,8 @@ export const GitLab = meta.story({
 /** A disconnect removes the app installation, and the card says how to change only the repositories. */
 export const GitHubApp = meta.story({
 	args: {
-		tool: "GITHUB_APP",
+		kind: "GITHUB",
+		managedAtProvider: true,
 		target: exampleDisconnectTarget("GITHUB", "GitHub"),
 		disconnectEffects: DISCONNECT_EFFECTS.GITHUB_APP,
 	},
@@ -65,7 +66,8 @@ export const GitHubApp = meta.story({
 
 export const GitHubToken = meta.story({
 	args: {
-		tool: "GITHUB_TOKEN",
+		kind: "GITHUB",
+		managedAtProvider: false,
 		target: exampleDisconnectTarget("GITHUB", "GitHub"),
 		disconnectEffects: DISCONNECT_EFFECTS.GITHUB_TOKEN,
 	},

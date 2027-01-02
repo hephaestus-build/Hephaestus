@@ -1,19 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import {
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	CircleQuestionMarkIcon,
 	LogOutIcon,
-	MessageSquarePlusIcon,
 } from "lucide-react";
 import { type Ref, useRef, useState } from "react";
 
-import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
-import { FEEDBACK_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
 import { pageIcons } from "@/app/shell/page-icons";
 import { PersonAvatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -37,7 +32,7 @@ import { settingsLink } from "@/domain/navigation/settings-pages";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { firstNonBlank, hasText } from "@/lib/text";
 
-import { HelpEntries, type HelpEntriesProps, Keys } from "./HelpEntries";
+import { HelpEntries, type HelpEntriesProps } from "./HelpEntries";
 
 export interface AccountMenuProps {
 	name?: string;
@@ -49,10 +44,7 @@ export interface AccountMenuProps {
 	/** An instance admin reaches instance administration from here. */
 	isAppAdmin?: boolean;
 	isOrganizationAdmin?: boolean;
-	/** Product feedback that waits for an instance admin. */
-	waitingReports?: number;
 	help: HelpEntriesProps;
-	onSendFeedback: () => void;
 	/** The row, where focus returns from what the menu opened. */
 	ref?: Ref<HTMLButtonElement>;
 	onSignOut: () => void;
@@ -67,9 +59,7 @@ export function AccountMenu({
 	workspaceSlug,
 	isAppAdmin = false,
 	isOrganizationAdmin = false,
-	waitingReports = 0,
 	help,
-	onSendFeedback,
 	ref,
 	onSignOut,
 }: AccountMenuProps) {
@@ -86,7 +76,6 @@ export function AccountMenu({
 		<HelpEntries {...help} onShowKeyboardShortcuts={leaveFor(help.onShowKeyboardShortcuts)} />
 	);
 	const shownName = firstNonBlank(name, username) ?? "Your account";
-	const waiting = isAppAdmin && waitingReports > 0;
 	const search = { chromeWorkspace: workspaceSlug };
 	const SettingsIcon = pageIcons["user-settings"];
 	const InstanceIcon = pageIcons["instance-administration"];
@@ -105,21 +94,10 @@ export function AccountMenu({
 						ref={ref}
 						render={<SidebarMenuButton size="lg" tooltip={shownName} />}
 					>
-						<span className="relative">
-							<PersonAvatar size="sm" person={{ avatarUrl, name, login: username }} />
-							{waiting && (
-								<WaitingDot className="absolute -end-0.5 -top-0.5 hidden ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
-							)}
-						</span>
+						<PersonAvatar size="sm" person={{ avatarUrl, name, login: username }} />
 						<span className="min-w-0 flex-1 truncate font-medium group-data-[collapsible=icon]:sr-only">
 							{shownName}
 						</span>
-						{waiting && (
-							<>
-								<WaitingDot className="me-1 group-data-[collapsible=icon]:hidden" />
-								<span className="sr-only">{reportsWaiting(waitingReports)}</span>
-							</>
-						)}
 					</DropdownMenuTrigger>
 					<DropdownMenuContent side="top" align="start" sideOffset={4} className="w-64">
 						{helpInPlace ? (
@@ -165,22 +143,11 @@ export function AccountMenu({
 										<DropdownMenuItem render={<Link to="/admin" search={search} />}>
 											{InstanceIcon && <InstanceIcon aria-hidden />}
 											<span>{PAGE_LABELS["instance-administration"]}</span>
-											{waiting && (
-												<Badge variant="secondary" className="ms-auto">
-													<span aria-hidden>{waitingReports > 99 ? "99+" : waitingReports}</span>
-													<span className="sr-only">{reportsWaiting(waitingReports)}</span>
-												</Badge>
-											)}
 										</DropdownMenuItem>
 									)}
 								</DropdownMenuGroup>
 								<DropdownMenuSeparator />
 								<DropdownMenuGroup>
-									<DropdownMenuItem onSelect={leaveFor(onSendFeedback)}>
-										<MessageSquarePlusIcon aria-hidden />
-										<span>Send feedback</span>
-										<Keys shortcut={FEEDBACK_SHORTCUT} />
-									</DropdownMenuItem>
 									{isMobile ? (
 										<DropdownMenuItem
 											closeOnSelect={false}
@@ -222,8 +189,4 @@ export function AccountMenu({
 			</SidebarMenuItem>
 		</SidebarMenu>
 	);
-}
-
-function WaitingDot({ className }: { className?: string }) {
-	return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-primary", className)} />;
 }

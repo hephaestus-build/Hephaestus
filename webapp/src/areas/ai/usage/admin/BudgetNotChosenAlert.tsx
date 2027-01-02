@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export interface BudgetNotChosenAlertProps {
 	purse: Purse;
-	/** The workspace's name on the instance console. `null` on the workspace's own page. */
+	/** The workspace's name on the organization’s page. `null` on the workspace's own page. */
 	subjectName: string | null;
 }
 
@@ -15,7 +15,7 @@ interface Copy {
 }
 
 /**
- * The words say that paid models wait, and name who chooses: an instance admin chooses the
+ * The words say that paid models wait, and name who chooses: an organization admin chooses the
  * shared-model budget, and a workspace admin chooses the provider cap. Each console renders the purses
  * whose reader is not the chooser too.
  */
@@ -28,7 +28,7 @@ function copyFor(purse: Purse, subjectName: string | null): Copy {
 				}
 			: {
 					title: "No shared-model budget is chosen yet",
-					body: "Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+					body: "Paid shared models wait until an organization admin chooses a monthly amount or No limit for this workspace.",
 				};
 	}
 	return purse === "SHARED"

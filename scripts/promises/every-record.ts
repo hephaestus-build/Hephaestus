@@ -256,8 +256,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 			competencies: [],
 			content,
 		});
-		await owner.json("POST", `${entry}/draft/publish`, { expectedRevision: 1 });
-		await owner.json("PUT", `${entry}/draft`, { expectedRevision: null, content });
+		const { revision } = asRecord(await owner.json("GET", `${entry}/draft`), "draft");
+		await owner.json("POST", `${entry}/draft/publish`, { expectedRevision: revision });
+		await owner.json("PUT", `${entry}/draft`, {
+			expectedRevision: null,
+			currentVersion: 1,
+			content,
+		});
 	}
 	const [goal] = asArray(
 		await owner.json("POST", `${place}/profile/goals`, { competency }),

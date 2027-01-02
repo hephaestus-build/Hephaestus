@@ -40,13 +40,14 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
             "public.record_stop_after_restore()",
             "public.restore_stop_events(p_actor bigint)",
-            "public.app_connection_count(p_app uuid)",
             "public.provider_resource_has_owner(p_operation uuid)",
+            "public.app_dependents(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
+            "public.emergency_actors(p_workspace bigint)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
+            "public.forget_passkeys(p_organization bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
-            "public.runtime_report_organization(p_feedback uuid)",
             "public.matching_items(ws bigint, source bigint, terms text)",
             "public.feedback_preferences_on_item(ws bigint, p_item bigint)",
             "public.evaluation_owners()",
@@ -105,7 +106,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_person_learning_versions()",
             "public.erase_person_mentoring_plans()",
             "public.maintain_auth_event_partitions()",
-            "public.own_goal_competencies()",
+            "public.competency_names(ids bigint[])",
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",
             "public.erase_person_practice_publications()",
@@ -117,8 +118,6 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> ROW_TRIGGERS = Set.of(
             "public.clear_work_description", // Clear copies under the server ID on the changed issue or request.
             "public.delete_board_feedback_of_source",
-            "public.delete_goals_without_words", // The goal belongs to an account, and the admin who deletes never sees
-            // it.
             "public.end_mentoring_plan_names",
             "slack.invalidate_members",
             "public.llm_adjust_charges",
@@ -185,17 +184,22 @@ class DefinerFunctionAllowlistDatabaseTest {
                         .replaceAll("\\s+", " ");
                 var guard = assertThat(body).as("organization guard in %s", name);
                 switch (name) {
-                    // These routes identify the owner before the worker or callback can bind it.
-                    case "public.runtime_report_organization", "public.runtime_workspace_organization" ->
+                    // The callback must identify the workspace owner before it can bind it.
+                    case "public.runtime_workspace_organization" ->
                         guard.contains(
                                 "public.current_organization() is null",
                                 "current_setting('hephaestus.runtime_callback'");
                     case "public.connection_webhook_holders" ->
                         guard.contains(
                                 "public.current_organization() is null or w.organization_id = public.current_organization()");
+                    // Only the first host can forget the passkeys of an organization, and never its own.
+                    case "public.forget_passkeys" ->
+                        guard.contains(
+                                "where o.id=p_organization and not o.first_organization and public.first_host()",
+                                "where c.organization_id=p_organization and o.id=c.organization_id"
+                                        + " and not o.first_organization and public.first_host()");
                     // Installation totals are available only on the first host.
-                    case "public.app_connection_count", "public.llm_organization_totals" ->
-                        guard.contains("public.first_host()");
+                    case "public.llm_organization_totals" -> guard.contains("public.first_host()");
                     // A first admin appointment or an emergency grant names both the home and target organizations.
                     case "public.audit_first_admin" ->
                         guard.contains(
@@ -207,6 +211,10 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "home.id=public.current_organization()",
                                 "o.id=public.current_organization()",
                                 "g.instance_admin_id=p_actor");
+                    // A version names two people, so the guard compares the owner with both.
+                    case "public.erase_person_learning_versions" ->
+                        guard.contains(
+                                "where public.current_owner_account() in (created_by_id, updated_by_id) returning");
                     // The owner helpers check the organization before returning a key.
                     default ->
                         guard.doesNotContain("public.current_organization() is null or")

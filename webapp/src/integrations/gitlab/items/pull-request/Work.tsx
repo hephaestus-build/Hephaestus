@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { GitLabCheckIcon, GitLabCommentsIcon } from "@/components/icons/gitlab-icons";
 import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import { Counter } from "@/integrations/gitlab/components/Counter";
@@ -9,6 +8,10 @@ import { health, todo, workflow } from "@/integrations/gitlab/components/library
 import { Progress } from "@/integrations/gitlab/components/Progress";
 import { GitLabReference, referenceText } from "@/integrations/gitlab/components/Reference";
 import { epic, issue, kinds, mergeRequest } from "@/integrations/gitlab/components/states";
+import {
+	GitLabCheckIcon,
+	GitLabCommentsIcon,
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { formatNumber } from "@/lib/numbers";

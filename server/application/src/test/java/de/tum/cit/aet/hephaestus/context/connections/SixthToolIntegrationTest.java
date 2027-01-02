@@ -2,23 +2,15 @@ package de.tum.cit.aet.hephaestus.context.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jayway.jsonpath.DocumentContext;
-import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataSweeper;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDetailDTO;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRequestType;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSummaryDTO;
@@ -26,9 +18,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.CreateConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.CreateConnectionResultDTO;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RemovalCredentials;
-import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
@@ -36,7 +25,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
@@ -44,44 +32,23 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomController;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomPages;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore.Document;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore.Shelved;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WithUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Queue;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -95,38 +62,24 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
- * disconnects and leaves nothing at its provider, through its own beans alone.
+ * A tool that no shared code knows connects with a pasted token, disconnects and leaves nothing at its provider, through
+ * its own beans alone. The database has no server for it, so it receives no events.
  * {@link WithdrawnToolIntegrationTest} runs without the adapter.
- * A second tool, with documents, shows its words, shelves, documents and numbers through its own beans alone.
  */
-@Import({
-    TestTool.Stored.class,
-    SixthToolIntegrationTest.Adapter.class,
-    QuillroomConnection.class,
-    QuillroomWork.class,
-    QuillroomPages.class,
-    QuillroomController.class
-})
+@Import({TestTool.Stored.class, SixthToolIntegrationTest.Adapter.class})
 @WithAdminUser
 class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final IntegrationKind TOOL = TestTool.KIND;
 
     private static final String TOKEN_PREFIX = "token-of-";
 
-    private static final Instant INKED = Instant.parse("2026-03-04T10:00:00Z");
-
     @Autowired
     private ApplicationContext context;
-
-    @Autowired
-    private ProviderEventConsumer consumer;
 
     @Autowired
     private ConnectionRepository connections;
@@ -160,15 +113,10 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
-    @Autowired
-    private QuillroomStore store;
-
     @BeforeEach
     void forgetWhatTheToolReceived() {
-        received.events().clear();
         received.erased().clear();
         received.removed().clear();
-        received.answers().clear();
     }
 
     /** The database is shared, and a server without this tool cannot read the settings of a connection of it. */
@@ -177,103 +125,25 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
-    @UnboundEntryPoint
-    @Test
-    void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() {
-        var connected = connection(connect(workspace("sixth-a"), "team-a").id());
-        connect(workspace("sixth-b"), "team-b");
-
-        deliver("signed", HttpStatus.ACCEPTED);
-        deliver("signed", HttpStatus.ACCEPTED);
-
-        assertThat(fixtureRows.queryForList(
-                        "SELECT workspace_id FROM provider_event WHERE provider = 'sixth'", Long.class))
-                .as("one event for the workspace of the team, also when the tool sends it again")
-                .containsExactly(connected.getWorkspaceId());
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(consumer.claimAndHandle()).isFalse();
-        assertThat(received.events()).singleElement().satisfies(event -> {
-            assertThat(event.tool()).isEqualTo(TOOL.path());
-            assertThat(event.name()).isEqualTo("changed");
-            assertThat(event.workspaceId()).isEqualTo(connected.getWorkspaceId());
-        });
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT subject FROM provider_event WHERE provider = 'sixth' AND workspace_id = ?",
-                        String.class,
-                        connected.getWorkspaceId()))
-                .isEqualTo("sixth.team-a.changed");
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT source_server_url FROM provider_event WHERE provider = 'sixth' AND workspace_id = ?",
-                        String.class,
-                        connected.getWorkspaceId()))
-                .isEqualTo(TestTool.SERVER);
-    }
-
     @Test
     void shouldRefuseADeliveryThatTheNewToolDidNotSign() {
         connect(workspace("sixth-a"), "team-a");
 
-        deliver("forged", HttpStatus.UNAUTHORIZED);
-
-        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
-                .isZero();
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldReportATokenThatTheNewToolRefusesUntilAnAdminReplacesIt() {
-        var workspace = workspace("sixth-a");
-        var connected = connect(workspace, "team-a");
-        received.answers().add(new ToolResponse.TokenRefused());
-        deliver("signed", HttpStatus.ACCEPTED);
-
-        assertThat(consumer.claimAndHandle()).isTrue();
-
-        assertThat(read(workspace).problem()).satisfies(problem -> {
-            assertThat(problem.type()).isEqualTo(ConnectionProblemType.CREDENTIAL_REFUSED);
-            assertThat(problem.action()).isEqualTo(ConnectionProblemAction.REPLACE_TOKEN);
-        });
+        // As the tool sends it: over HTTP, without a session.
         webTestClient
-                .put()
-                .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connected.id())
-                .headers(TestAuthUtils.withCurrentUser())
+                .post()
+                .uri(ApiWebTestClient.root(context, "/webhooks/sixth"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("token", "team-a"))
+                .header("X-Sixth", "forged")
+                .bodyValue("{\"team\":\"team-a\"}")
                 .exchange()
                 .expectStatus()
-                .isNoContent()
+                .isUnauthorized()
                 .expectBody(Void.class);
-        assertThat(read(workspace).problem()).isNull();
-        makeTheEventDue();
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(received.events()).as("the event waited for the new token").hasSize(1);
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldHandleAnEventOnlyAfterTheTimeThatTheNewToolNames() {
-        connect(workspace("sixth-a"), "team-a");
-        var until = Instant.now().plus(Duration.ofMinutes(10));
-        received.answers().add(new ToolResponse.WaitUntil(until));
-        deliver("signed", HttpStatus.ACCEPTED);
-
-        assertThat(consumer.claimAndHandle()).isTrue();
-
-        assertThat(consumer.claimAndHandle())
-                .as("nothing is due before the time")
-                .isFalse();
-        assertThat(Objects.requireNonNull(
-                                fixtureRows.queryForObject("SELECT available_at FROM provider_event", Timestamp.class))
-                        .toInstant())
-                .isAfter(until.minusSeconds(1));
-        assertThat(received.events()).isEmpty();
-        makeTheEventDue();
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(received.events()).hasSize(1);
     }
 
     @Test
-    void shouldEraseTheDataOfTheNewToolAndStoreNoFurtherEventAfterADisconnect() {
+    void shouldEraseTheDataOfTheNewToolAfterADisconnect() {
         var connected = connection(connect(workspace("sixth-a"), "team-a").id());
 
         lifecycle.disconnect(
@@ -290,9 +160,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(received.erased())
                 .extracting(WorkspaceConnectionRef::workspaceId)
                 .containsExactly(connected.getWorkspaceId());
-        deliver("signed", HttpStatus.ACCEPTED);
-        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
-                .isZero();
     }
 
     @Test
@@ -324,137 +191,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(ConnectionState.ACTIVE);
     }
 
-    @Test
-    @WithUser
-    void shouldShowTheWordsShelvesDocumentsAndNumbersOnlyToWhomTheToolLetsRead() {
-        var library = library();
-        var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
-        var notes = shelve(library, 2L, "Notes", "Drafts", Set.of(library.reader()));
-        shelve(library, 3L, "Letter", "Letters", Set.of(library.reader()));
-        var sealed = shelve(library, 4L, "Sealed", "Sealed", Set.of());
-
-        assertThat(show("/work/quillroom/shelves", true).<List<String>>read("$[*].name"))
-                .containsExactly("Drafts", "Letters");
-        String drafts = show("/work/quillroom/shelves", true).read("$[0].id");
-
-        String cursor = show("/work/quillroom/documents?size=2", true).read("$.nextCursor");
-        assertThat(show("/work/quillroom/documents?size=2&cursor=" + cursor, true)
-                        .<List<String>>read("$.content[*].id"))
-                .containsExactly(plan);
-        assertThat(show("/work/quillroom/documents?shelf=" + drafts, true).<List<String>>read("$.content[*].id"))
-                .containsExactly(notes, plan);
-        assertThat(show("/work/quillroom/insights", true).<Integer>read("$.documents.count"))
-                .isEqualTo(3);
-        List<String> queries = show("/work/quillroom/insights", true).read("$.shelves[*].documents.query");
-        List<Integer> counts = show("/work/quillroom/insights", true).read("$.shelves[*].documents.count");
-        assertThat(queries).hasSize(2);
-        for (int at = 0; at < queries.size(); at++)
-            assertThat(show("/work/quillroom/documents?" + queries.get(at), true)
-                            .<List<String>>read("$.content[*].id"))
-                    .hasSize(counts.get(at));
-        assertThat(show("/work/quillroom/documents/" + plan, true).<String>read("$.text"))
-                .isEqualTo("Text of Plan");
-        assertThat(show("/work/items/" + plan, true).<String>read("$.item.reference.title"))
-                .isEqualTo("Plan");
-
-        for (var path : List.of(
-                "/work/quillroom/documents/" + sealed,
-                "/work/quillroom/documents?shelf=" + drafts.replace("Drafts", "Sealed"))) refuse(path, true, 404);
-        for (var malformed : List.of("documents?size=51", "documents?collection=1", "insights?collection=1"))
-            refuse("/work/quillroom/" + malformed, true, 400);
-        refuse("/work/quillroom/documents/" + plan, false, 404);
-        assertThat(show("/work/quillroom/shelves", false).<List<Object>>read("$[*]"))
-                .isEmpty();
-        assertThat(show("/work/quillroom/documents", false).<List<Object>>read("$.content[*]"))
-                .isEmpty();
-        assertThat(show("/work/quillroom/insights", false).<Integer>read("$.documents.count"))
-                .isZero();
-    }
-
-    @Test
-    @WithUser
-    void shouldShowNoDocumentAfterTheConnectionOfItsToolEnded() {
-        var library = library();
-        var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
-        assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
-                .hasSize(1);
-
-        ConnectionFixtures.reachState(library.connection(), ConnectionState.DISCONNECTED);
-        connections.saveAndFlush(library.connection());
-
-        assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
-                .isEmpty();
-        assertThat(show("/work/quillroom/documents", true).<List<Object>>read("$.content[*]"))
-                .isEmpty();
-        refuse("/work/quillroom/documents/" + plan, true, 404);
-    }
-
-    private record Library(Workspace workspace, Connection connection, long reader) {}
-
-    /** A workspace with a tool of documents that has no accounts to link. The mentor may read none of them. */
-    private Library library() {
-        var user = persistUser("testuser");
-        var workspace = createWorkspace("sample", "Sample", "sample", AccountType.ORG, user);
-        ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
-        var connection = new Connection(
-                Objects.requireNonNull(workspace.getId()),
-                QuillroomConnection.KIND,
-                new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team"));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        return new Library(workspace, connections.saveAndFlush(connection), accountId(user));
-    }
-
-    private String shelve(Library library, long source, String title, String shelf, Set<Long> readers) {
-        long workspace = Objects.requireNonNull(library.workspace().getId());
-        long connection = Objects.requireNonNull(library.connection().getId());
-        ItemRef item = WorkFixtures.supply(
-                workspace, connection, new ItemKind("quillroom.document"), Long.toString(source), null);
-        store.shelve(
-                item, new Document(title, "Text of " + title), new Shelved(shelf, INKED.plusSeconds(source), readers));
-        return Long.toString(item.itemId());
-    }
-
-    private DocumentContext show(String path, boolean listed) {
-        var body = request(path, listed)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .returnResult()
-                .getResponseBody();
-        return JsonPath.parse(new String(Objects.requireNonNull(body), StandardCharsets.UTF_8));
-    }
-
-    private void refuse(String path, boolean listed, int status) {
-        request(path, listed).expectStatus().isEqualTo(status);
-    }
-
-    private WebTestClient.ResponseSpec request(String path, boolean listed) {
-        var request = webTestClient.get().uri("/workspaces/sample" + path);
-        if (listed) request.headers(TestAuthUtils.withCurrentUser());
-        else request.headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"));
-        return request.exchange();
-    }
-
-    private void makeTheEventDue() {
-        assertThat(fixtureRows.update(
-                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE state = 'QUEUED'"))
-                .isOne();
-    }
-
-    /** As the tool does it: over HTTP, without a session. */
-    private void deliver(String signature, HttpStatus expected) {
-        webTestClient
-                .post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/sixth"))
-                .contentType(MediaType.APPLICATION_JSON)
-                .header("X-Sixth", signature)
-                .bodyValue("{\"team\":\"team-a\"}")
-                .exchange()
-                .expectStatus()
-                .isEqualTo(expected)
-                .expectBody(Void.class);
-    }
-
     private Workspace workspace(String slug) {
         return fixtureSql.first().bind().call(() -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
@@ -482,38 +218,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return connected;
     }
 
-    /** The one connection of the workspace, as an admin reads it. */
-    private ConnectionDetailDTO read(Workspace workspace) {
-        var answer = webTestClient
-                .get()
-                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(ConnectionDetailDTO.class)
-                .hasSize(1)
-                .returnResult()
-                .getResponseBody();
-        return Objects.requireNonNull(answer).getFirst();
-    }
-
     private Connection connection(long id) {
         return fixtureSql.first().bind().call(() -> connections.findById(id).orElseThrow());
     }
 
-    /** What the adapter was asked to do, and what the tool says to its next requests if it does not do them. */
-    record Received(
-            List<Event> events,
-            List<WorkspaceConnectionRef> erased,
-            List<Removed> removed,
-            Queue<ToolResponse> answers) {}
-
-    sealed interface ToolResponse {
-        record TokenRefused() implements ToolResponse {}
-
-        record WaitUntil(Instant until) implements ToolResponse {}
-    }
+    /** What the adapter was asked to do. */
+    record Received(List<WorkspaceConnectionRef> erased, List<Removed> removed) {}
 
     record Removed(String team, @Nullable CredentialBundle credential) {}
 
@@ -545,11 +255,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         @Bean
         Received received() {
-            return new Received(
-                    new CopyOnWriteArrayList<>(),
-                    new CopyOnWriteArrayList<>(),
-                    new CopyOnWriteArrayList<>(),
-                    new ConcurrentLinkedQueue<>());
+            return new Received(new CopyOnWriteArrayList<>(), new CopyOnWriteArrayList<>());
         }
 
         @Bean
@@ -666,6 +372,22 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
             };
         }
 
+        /** The server does not start with a verifier that has no parser for the subjects of its tool. */
+        @Bean
+        SubjectParser sixthParser() {
+            return new SubjectParser() {
+                @Override
+                public IntegrationKind kind() {
+                    return TOOL;
+                }
+
+                @Override
+                public EventTypeKey parse(String fullSubject) {
+                    return new EventTypeKey(TOOL, fullSubject.substring(fullSubject.lastIndexOf('.') + 1));
+                }
+            };
+        }
+
         @Bean
         WebhookSignatureVerifier sixthVerifier() {
             return new WebhookSignatureVerifier() {
@@ -685,53 +407,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         return new VerifiedEvent(
                                 "sixth." + team + ".changed", new Team(TestTool.SERVER, team, null), false, List.of());
                     });
-                }
-            };
-        }
-
-        @Bean
-        SubjectParser sixthParser() {
-            return new SubjectParser() {
-                @Override
-                public IntegrationKind kind() {
-                    return TOOL;
-                }
-
-                @Override
-                public EventTypeKey parse(String fullSubject) {
-                    return new EventTypeKey(TOOL, fullSubject.substring(fullSubject.lastIndexOf('.') + 1));
-                }
-            };
-        }
-
-        @Bean
-        EventHandler sixthHandler(Received received, ConnectionService tokens, ConnectionProblemRecorder recorder) {
-            return new EventHandler() {
-                @Override
-                public String tool() {
-                    return TOOL.path();
-                }
-
-                @Override
-                public String eventName() {
-                    return "changed";
-                }
-
-                @Override
-                public Answer handle(Event delivery, EventSteps attempt) {
-                    switch (received.answers().poll()) {
-                        case null -> received.events().add(delivery);
-                        case ToolResponse.WaitUntil wait -> throw new ThrottleException(wait.until());
-                        case ToolResponse.TokenRefused _ -> {
-                            long workspaceId = Objects.requireNonNull(delivery.workspaceId());
-                            String token = tokens.findActiveBearerToken(workspaceId, TOOL)
-                                    .orElseThrow()
-                                    .token();
-                            recorder.observeCredential(TOOL, workspaceId, token, true);
-                            throw new IllegalStateException("The tool refused the token");
-                        }
-                    }
-                    return new Answer.Done();
                 }
             };
         }

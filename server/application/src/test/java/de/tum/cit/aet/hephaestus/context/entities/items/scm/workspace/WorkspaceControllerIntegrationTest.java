@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -349,7 +350,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void listWorkspacesIsSortedByDisplayName() {
+    void listWorkspacesIsSortedByDisplayNameAndGivesTheCallersOwnRole() {
         ProviderUser ownerAlpha = persistUser("sorted-alpha-owner");
         ProviderUser ownerZulu = persistUser("sorted-zulu-owner");
         ProviderUser ownerBravo = persistUser("sorted-bravo-owner");
@@ -361,7 +362,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspaceBravo =
                 createWorkspace("sorted-bravo", "Bravo Workspace", "sorted-bravo", AccountType.ORG, ownerBravo);
 
-        ensureAdminMembership(workspaceZulu);
+        ensureOwnerMembership(workspaceZulu);
         ensureAdminMembership(workspaceAlpha);
         ensureAdminMembership(workspaceBravo);
 
@@ -380,8 +381,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNotNull()
                 .filteredOn(workspace ->
                         List.of("sorted-zulu", "sorted-alpha", "sorted-bravo").contains(workspace.workspaceSlug()))
-                .extracting(WorkspaceListItemDTO::workspaceSlug)
-                .containsExactly("sorted-alpha", "sorted-bravo", "sorted-zulu");
+                .extracting(WorkspaceListItemDTO::workspaceSlug, WorkspaceListItemDTO::role)
+                .containsExactly(
+                        tuple("sorted-alpha", Membership.WorkspaceRole.ADMIN),
+                        tuple("sorted-bravo", Membership.WorkspaceRole.ADMIN),
+                        tuple("sorted-zulu", Membership.WorkspaceRole.OWNER));
     }
 
     @Test
@@ -772,7 +776,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ProviderUser owner = persistUser("purged-owner");
         Workspace workspace = createWorkspace("purged-space", "Purged", "purged", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
         ProblemDetail problem = webTestClient
                 .patch()

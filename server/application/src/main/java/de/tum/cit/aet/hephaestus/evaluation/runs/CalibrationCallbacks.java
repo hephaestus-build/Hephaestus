@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
@@ -21,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -36,7 +34,7 @@ class CalibrationCallbacks implements SessionCallbacks {
     private final WorkflowConversations conversations;
     private final CalibrationOperations operations;
     private final WorkflowDrafts drafts;
-    private final ReviewPracticeQueries practices;
+    private final CalibrationCriteria criteria;
     private final TrialHistory history;
     private final CalibrationTrials trials;
     private final CaseEvidence evidence;
@@ -92,8 +90,10 @@ class CalibrationCallbacks implements SessionCallbacks {
                     var run = UUID.fromString(data.required("run").asString());
                     if (saved == null) throw WorkflowConversations.denied();
                     history.requireScope(ws, account, run, workflow, saved);
-                    var trial = json.valueToTree(operations.inspect(
-                            ws, account, run, data.path("path").asString(null)));
+                    var report = operations.inspect(
+                            ws, account, run, data.path("path").asString(null));
+                    ObjectNode trial = json.valueToTree(report);
+                    criteria.addTo(trial, ws, report.version());
                     // The conversation has the input and the output of the step. The requests repeat them at full
                     // length.
                     for (var step : trial.path("steps")) {
@@ -114,10 +114,8 @@ class CalibrationCallbacks implements SessionCallbacks {
                 if (head.draft() != null) view.put("expectedVersion", head.draft());
                 if (head.active() != null) view.put("active", head.active());
                 view.set("practices", json.valueToTree(head.practices()));
-                var versions =
-                        head.practices().values().stream().map(Long::valueOf).collect(Collectors.toSet());
-                if (!versions.isEmpty())
-                    view.set("practiceDetails", json.valueToTree(practices.versions(ws, versions)));
+                var version = head.version();
+                if (version != null) criteria.addTo(view, ws, version);
                 if (row.getSourceRun() != null) view.put("sourceRun", String.valueOf(row.getSourceRun()));
                 view.set("files", json.valueToTree(head.files()));
                 if (saved != null) view.set("pin", trials.pin(ws, account, saved));

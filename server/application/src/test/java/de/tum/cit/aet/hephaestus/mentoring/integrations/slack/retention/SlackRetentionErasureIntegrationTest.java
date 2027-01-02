@@ -325,8 +325,9 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     void shouldKeepCorrectAndForgetWhatHephaestusWroteInAThread() {
         long ws = workspace.getId();
         String root = tsOf(Instant.now());
-        long thread = insertThreadWithParticipants(ws, "C1", root, 100L);
-        long item = itemOf(thread);
+        var ref = slack.seedThread(ws, "C1", root, root, 1, "{100}");
+        long thread = Objects.requireNonNull(slackThreadRepository.threadId(ref));
+        long item = ref.itemId();
         insertMessage(root, root, Instant.now());
 
         assertThat(keep(item, "1.1", root, "First")).isOne();

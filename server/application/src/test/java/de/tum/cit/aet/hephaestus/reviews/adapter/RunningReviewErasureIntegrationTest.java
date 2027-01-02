@@ -723,7 +723,8 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     private PersonIdentity linkedAuthor() {
         long provider = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
-        String subject = "author-" + base.account().getId();
+        String subject = Long.toString(
+                7_000_000_000L + Objects.requireNonNull(base.account().getId()));
         var link = new Identity();
         link.setAccount(base.account());
         link.setServerId(provider);

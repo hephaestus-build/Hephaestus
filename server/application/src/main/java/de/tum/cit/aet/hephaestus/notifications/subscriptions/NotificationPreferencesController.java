@@ -19,7 +19,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -73,13 +72,6 @@ public class NotificationPreferencesController {
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
-            responseCode = "403",
-            description = "Enabling this subscription requires instance administration",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
             responseCode = "409",
             description = "Enabling email requires a verified contact on an active account",
             content =
@@ -105,8 +97,7 @@ public class NotificationPreferencesController {
             @Parameter(required = true, description = "Current preferences ETag")
                     @RequestHeader(value = "If-Match", required = false)
                     @Nullable
-                    String ifMatch,
-            Authentication authentication) {
+                    String ifMatch) {
         if (ifMatch == null) {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "The If-Match header is required.");
         }
@@ -117,8 +108,7 @@ public class NotificationPreferencesController {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "The If-Match header must be a valid entity tag.", invalid);
         }
-        boolean admin = authentication.getAuthorities().stream().anyMatch(a -> "app_admin".equals(a.getAuthority()));
-        var result = subscriptions.update(CurrentAccount.requireId(), request, precondition, admin);
+        var result = subscriptions.update(CurrentAccount.requireId(), request, precondition);
         return ResponseEntity.ok().eTag(result.etag()).body(result);
     }
 }

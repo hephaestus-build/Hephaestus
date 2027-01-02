@@ -46,6 +46,9 @@ erDiagram
         JSONB trace_context
         BIGINT connection_id
         VARCHAR(32) unanswered
+        TIMESTAMPTZ closed_at
+        VARCHAR(16) close_reason
+        BIGINT closed_by
     }
 
     ProviderEventStep {

@@ -54,6 +54,11 @@ public class LearningCatalogService {
         check(kind, content);
         var released = before == null ? null : before.released();
         if (content.equals(released)) return restore(Objects.requireNonNull(before));
+        // An entry that a release dropped can leave a row with its kind, its place and its exclusion.
+        if (before == null)
+            jdbc.sql("DELETE FROM public.learning_catalog_entry WHERE key=:key")
+                    .param("key", key)
+                    .update();
         jdbc.sql("""
                 INSERT INTO public.learning_catalog_entry(key,kind,content,base,position)
                 SELECT :key,:kind,CAST(:content AS jsonb),CAST(:base AS jsonb),CAST(:position AS integer)

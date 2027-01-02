@@ -8,7 +8,6 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.ai.usage.contract.PersonalReviews;
-import de.tum.cit.aet.hephaestus.ai.usage.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople;
@@ -51,7 +50,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(ToolWorkPeople.class)
                         || javaClass.isAssignableTo(ToolPersonRows.class)
                         || javaClass.isAssignableTo(PersonalReviews.class)
-                        || javaClass.isAssignableTo(ReportDrafts.class)
                         || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
                         || javaClass.isEquivalentTo(ResearchDisclosureAccountErasureAdapter.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)

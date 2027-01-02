@@ -64,12 +64,7 @@ class MaintenanceBarrierDatabaseTest {
                 .as("a lease table whose new leases the barrier does not refuse")
                 .containsExactlyInAnyOrderElementsOf(NOT_LEASED.keySet());
         assertThat(PracticeDatabase.column(database, GUARDED))
-                .contains(
-                        "agent_action",
-                        "product_feedback_filing",
-                        "provider_event",
-                        "provider_resource_operation",
-                        "sync_job");
+                .contains("agent_action", "provider_event", "provider_resource_operation", "sync_job");
     }
 
     /** The check finds a lease table by its columns, not by a list of names, so a new one cannot slip past. */

@@ -228,7 +228,6 @@ export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 
 /** Pages of the person, not of a workspace. */
 export function accountPages(workspaceSlug?: string) {
-	const search = { chromeWorkspace: workspaceSlug };
 	return [
 		{
 			id: "user-settings",
@@ -249,10 +248,5 @@ export function accountPages(workspaceSlug?: string) {
 		},
 		// A workspace shows them as tabs of Mentoring.
 		...(workspaceSlug === undefined ? [goalsPage()] : []),
-		{
-			id: "feedback-history",
-			link: linkOptions({ to: "/product-feedback", search }),
-			keywords: ["feedback you sent", "reports", "bug reports"],
-		},
 	] as const;
 }

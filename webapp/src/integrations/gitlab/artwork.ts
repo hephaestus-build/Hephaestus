@@ -1,9 +1,4 @@
 import { createElement, lazy } from "react";
-import {
-	GitLabGroupIcon,
-	GitLabCommentIcon,
-	GitLabReviewListIcon,
-} from "@/components/icons/gitlab-icons";
 import type {
 	Glyph,
 	Artwork,
@@ -21,6 +16,11 @@ import {
 	kinds,
 	discussion,
 } from "@/integrations/gitlab/components/states";
+import {
+	GitLabGroupIcon,
+	GitLabCommentIcon,
+	GitLabReviewListIcon,
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
 import { tool } from "./tool";

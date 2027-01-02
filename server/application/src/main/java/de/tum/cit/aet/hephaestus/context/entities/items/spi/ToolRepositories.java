@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The monitored repositories of one source-control tool. Each tool has one bean, and other code asks all of them through
@@ -32,6 +33,12 @@ public interface ToolRepositories extends ToolRepositoryRemovals, ToolRepository
     /** The workspaces whose current source monitors a repository at exactly this path. */
     List<Long> workspacesMonitoringPath(String path);
 
-    /** @param chosen whether an admin chose this connection to review and write in the repository */
-    record Reach(long repositoryId, String path, long connectionId, boolean chosen) {}
+    record Reach(
+            long repositoryId,
+            String path,
+            long connectionId,
+            long serverId,
+            long nativeId,
+            @Nullable Long chosenConnectionId,
+            @Nullable Long actingConnectionId) {}
 }

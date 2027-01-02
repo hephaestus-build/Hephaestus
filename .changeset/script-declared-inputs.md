@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-A practice review now starts without the earlier result of the practice on the same work.
+A practice review now starts without the earlier Check of the practice on the same work.

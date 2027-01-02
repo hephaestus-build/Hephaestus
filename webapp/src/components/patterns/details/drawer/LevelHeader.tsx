@@ -65,6 +65,9 @@ export interface LevelHeaderProps {
  * With `loading`, the shape of the name stands in and the drawer is named by what loads. `aside` holds a
  * summary beside the title and wraps below it on a narrow panel. `info` puts what the level is for behind
  * an (i), so the level starts with its content. `personal` keeps the name and the facts from the page tools.
+ *
+ * The path row stays in view. The head below it takes at most two fifths of the window height, then it
+ * scrolls, so a long `description` leaves the body its room. Put a summary of more than one line in the body.
  */
 export function LevelHeader(props: LevelHeaderProps) {
 	const { LevelHeaderView } = useLevelParts();

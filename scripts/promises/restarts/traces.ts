@@ -27,7 +27,6 @@ async function sameSteps(
 	review: Reviewed,
 ): Promise<Traces> {
 	const texts = {
-		report: marker("report"),
 		run: marker("run"),
 		answer: marker("answer"),
 		learningGoal: marker("learninggoal"),
@@ -35,8 +34,6 @@ async function sameSteps(
 		note: marker("note"),
 	};
 	const [onPage = ""] = review.privateIds;
-	await person.json("PUT", "/product-feedback/sharing", { allowPublic: true, mention: true });
-	await person.json("POST", `${place}/product-feedback`, { kind: "BUG", message: texts.report });
 	await person.json("PUT", `${place}/practices/feedback/${onPage}/response`, {
 		usefulness: "HELPFUL",
 		comment: texts.answer,

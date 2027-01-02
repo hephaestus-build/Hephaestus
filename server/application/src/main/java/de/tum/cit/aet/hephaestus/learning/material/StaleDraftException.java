@@ -22,18 +22,27 @@ public class StaleDraftException extends RuntimeException {
     private final @Nullable Instant updatedAt;
 
     StaleDraftException(Reason reason, @Nullable AccountRefDTO updatedBy, @Nullable Instant updatedAt) {
+        this(reason, updatedBy, updatedAt, null);
+    }
+
+    private StaleDraftException(
+            Reason reason,
+            @Nullable AccountRefDTO updatedBy,
+            @Nullable Instant updatedAt,
+            @Nullable StaleDraftException cause) {
         super(
                 reason == Reason.GONE
                         ? "The draft is gone. Somebody published or discarded it."
-                        : "Somebody saved this draft after you opened it.");
+                        : "Somebody saved this draft after you opened it.",
+                cause);
         this.reason = reason;
         this.updatedBy = updatedBy;
         this.updatedAt = updatedAt;
     }
 
     /** The same refusal for a reader that learns no names. */
-    public StaleDraftException withoutPerson() {
-        return new StaleDraftException(reason, null, updatedAt);
+    public static StaleDraftException withoutPerson(StaleDraftException stale) {
+        return new StaleDraftException(stale.reason, null, stale.updatedAt, stale);
     }
 
     public Reason reason() {

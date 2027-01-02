@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.ai.usage.contract.PersonalReviews;
-import de.tum.cit.aet.hephaestus.ai.usage.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -34,7 +33,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonalReviews reviews;
-    private final ReportDrafts reports;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -42,16 +40,11 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                 new LedgerStore(
                         "llm_usage_event",
                         "llm_usage_event",
-                        // Only the payer's call-id path reaches a personal call. Drafts supply their own
-                        // keys, including sources with no call yet. The calls of the person's sessions are selected by
-                        // their account.
                         """
-                        t.source_type <> 'PERSONAL_CONVERSATION' AND (
+                        t.source_type <> 'PERSONAL_CONVERSATION' AND
                             t.review_id = ANY(:reviews)
-                            OR (t.source_type='PRODUCT_FEEDBACK_DRAFT' AND t.workspace_id IS NULL
-                                AND t.source_id = ANY(:drafts)))
                         """,
-                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,session_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
+                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,lease_epoch,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,session_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
                         "source_id,workspace_id",
                         "review_id=NULL, review_step_id=NULL, payer_account_id=NULL, session_account_id=NULL"),
                 // Another admin can change the settings while the erasure runs, and then they name that admin.
@@ -68,8 +61,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     }
 
     /**
-     * The ledger rows of the person's reviews, turns, report drafts and personal conversations, selected by their
-     * source: a review's run or a turn, each with its own workspace, or a draft or a personal attempt with none. The person's turns are
+     * The ledger rows of the person's reviews, turns and personal conversations, selected by their
+     * source: a review's run or a turn, each with its own workspace, or a personal attempt with none. The person's turns are
      * selected also before they have a row, because a call of a turn that runs may open after the preview. A personal
      * call opens only under the person-data write fence, so an erasure that holds it sees every one. The erasure
      * detaches every row of each selected source from it: all of them take one new source id together and lose their
@@ -88,8 +81,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
          * The open calls that settle at their bound with the detach. The call of a review's run may not stay open
          * without its review, and its run finds it no more. A turn's call ends on its own.
          */
-        private static final String SETTLES =
-                "e.call_state='OPEN'" + " AND (e.source_type='PRODUCT_FEEDBACK_DRAFT' OR e.job_type='RUNTIME_REVIEW')";
+        private static final String SETTLES = "e.call_state='OPEN' AND e.job_type='RUNTIME_REVIEW'";
 
         private static final String SESSION_CALLS = " FROM llm_usage_event t"
                 + " JOIN jsonb_to_recordset(CAST(:keys AS jsonb)) AS s(session_account_id bigint, workspace_id bigint)"
@@ -115,16 +107,14 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         @Override
         public PersonDataSelection select(PersonScope scope) {
             Long account = scope.accountId();
-            var drafts = account == null ? Set.<UUID>of() : reports.draftIds(account);
             var reviewIds = reviews.reviewIds(
                     account, scope.scmArtifactIds(), scope.conversationIds(), scope.outlineDocumentIds());
             var parameters = new HashMap<String, Object>();
             parameters.put("reviews", new SqlArrayValue("uuid", reviewIds.toArray()));
-            parameters.put("drafts", new SqlArrayValue("uuid", drafts.toArray()));
             var sources = new PersonDataSelection(jdbc.query(
                     "SELECT s.source_id::text, s.workspace_id::text FROM ("
                             + "SELECT t.source_id, t.workspace_id FROM llm_usage_event t WHERE " + predicate
-                            + " UNION SELECT unnest(:drafts), NULL::bigint) s ORDER BY 1, 2",
+                            + ") s ORDER BY 1, 2",
                     parameters,
                     (rs, row) -> {
                         String source = Objects.requireNonNull(rs.getString("source_id"));
@@ -136,7 +126,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     }));
             if (account == null) return sources;
             // A personal call is selected on its own, by its id: its source is the attempt, which only this row names.
-            // The source-keyed export and erasure skip personal rows, so a report that shares an attempt's
+            // The source-keyed export and erasure skip personal rows, so a review that shares an attempt's
             // UUID never reaches another payer's call.
             List<PersonDataSelection.RowKey> rows = new ArrayList<>(sources.rows());
             rows.addAll(jdbc.query(
@@ -240,16 +230,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             if (selection.rows().isEmpty()) return 0;
             List<UUID> calls = personalCalls(selection);
             if (!sourceKeys(selection).isEmpty()) {
-                // A draft settlement takes the installation budget. Recovery can hold a personal call while it
-                // waits for that budget to settle a probe. Take the personal call locks before settling any draft.
-                if (!calls.isEmpty()) {
-                    jdbc.queryForObject("""
-                            SELECT count(*) FROM (
-                                SELECT id FROM llm_usage_event WHERE id = ANY(:calls)
-                                    AND source_type = 'PERSONAL_CONVERSATION' ORDER BY id FOR UPDATE
-                            ) held
-                            """, Map.of("calls", new SqlArrayValue("uuid", calls.toArray())), Long.class);
-                }
                 jdbc.update("""
                         WITH detached AS (
                             SELECT s.workspace_id, s.source_id, gen_random_uuid() AS detached

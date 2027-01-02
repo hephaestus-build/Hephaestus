@@ -375,6 +375,19 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
                 .satisfies(kept -> assertThat(kept.getWithdrawnAt()).isNull());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"new_line\":4294967305}", "{\"new_line\":9.5}", "{}"})
+    void shouldLeaveAnInvalidOrMissingStartUnknown(String start) {
+        item(ScmItemEvents.MERGE_REQUEST, change);
+        var payload = reviewed();
+        var position = (ObjectNode) attributes(payload).get("position");
+        position.putObject("line_range").set("start", mapper.readTree(start));
+
+        receive(payload);
+
+        assertThat(stored()).containsEntry("commit_sha", REVIEWED).containsEntry("start_new_line", null);
+    }
+
     @Test
     void shouldKeepTheOriginalPositionWithoutSubmittingAReviewOnEditsOrSync() {
         item(ScmItemEvents.MERGE_REQUEST, change);

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -157,7 +158,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
         });
         assertThat(stored).as("the run may write").hasValue(1);
 
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
 
         assertThat(events.of(RuntimeControls.Command.class, RuntimeControls.Command::runId, run))
                 .containsExactly(new RuntimeControls.Command(workspaceId, review, run, "BOARD", 1, true));

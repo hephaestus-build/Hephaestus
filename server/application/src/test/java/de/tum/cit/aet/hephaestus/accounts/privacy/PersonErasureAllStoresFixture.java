@@ -36,6 +36,7 @@ final class PersonErasureAllStoresFixture {
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
+            "agreed_moment",
             "artifact",
             "artifact_dependency",
             "review_target",
@@ -48,8 +49,10 @@ final class PersonErasureAllStoresFixture {
             "figma.member_grant",
             "figma.file_access",
             "outline.collection",
+            "outline.group",
             "outline.document",
             "outline.document_user",
+            "outline.group_membership",
             "outline.collection_membership",
             "outline.document_collaborator",
             "outline.comment",
@@ -114,16 +117,6 @@ final class PersonErasureAllStoresFixture {
         Timestamp now = Timestamp.from(Instant.now());
         Timestamp later = Timestamp.from(Instant.now().plusSeconds(86400));
         row("auth_rate_limit_bucket", "id", AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(account)));
-        row(
-                "identity_restriction",
-                "server_id",
-                person.provider(),
-                "provider_user_key",
-                "42",
-                "provider_team_id",
-                "",
-                "kind",
-                "ERASED");
         row(
                 "person_data_request",
                 "administrator_account_id",
@@ -212,28 +205,6 @@ final class PersonErasureAllStoresFixture {
                 "payload",
                 CANARY.getBytes(StandardCharsets.UTF_8));
         row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
-        UUID report = UUID.randomUUID();
-        row(
-                "product_feedback",
-                "id",
-                report,
-                "account_id",
-                account,
-                "workspace_id",
-                workspace,
-                "kind",
-                "BUG",
-                "message",
-                CANARY,
-                "page_path",
-                CANARY,
-                "app_version",
-                "test-release",
-                "resolved_by_account_id",
-                account);
-        row("product_feedback_consent", "account_id", account, "allow_public", false, "mention", false);
-        row("product_feedback_filing", "feedback_id", report, "state", "DRAFT_QUEUED");
-        singletonAttribution("product_feedback_destination", "updated_by_account_id", account);
         singletonAttribution("instance_llm_settings", "updated_by_account_id", account);
         UUID disclosure = UUID.randomUUID();
         row(
@@ -325,8 +296,7 @@ final class PersonErasureAllStoresFixture {
                 "slack_user_id",
                 "UTARGET");
         UUID place = UUID.randomUUID();
-        long organization = Objects.requireNonNull(
-                owner.queryForObject("SELECT organization_id FROM workspace WHERE id=?", Long.class, workspace));
+        long organization = organizationOf(workspace);
         row(
                 "personal_message_place",
                 "organization_id",
@@ -444,6 +414,12 @@ final class PersonErasureAllStoresFixture {
                 "error_class",
                 "Failure",
                 "replayed_by",
+                account,
+                "closed_at",
+                Timestamp.from(Instant.now()),
+                "close_reason",
+                "NOT_NEEDED",
+                "closed_by",
                 account);
         row("activity_automation", "workspace_id", workspace, "user_id", person.user());
         row(
@@ -461,6 +437,22 @@ final class PersonErasureAllStoresFixture {
                 "confirmed_by_account_id",
                 account);
         var moment = UUID.randomUUID();
+        row(
+                "agreed_moment",
+                "id",
+                UUID.randomUUID(),
+                "workspace_id",
+                workspace,
+                "account_id",
+                account,
+                "destination",
+                "follow-up",
+                "cause_id",
+                "later",
+                "due_at",
+                later,
+                "delivered",
+                false);
         owner.update(
                 "INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered) VALUES(?,?,'review','schedule',?,false)",
                 moment,
@@ -622,7 +614,8 @@ final class PersonErasureAllStoresFixture {
                     || jsonb_build_object('id', gen_random_uuid(), 'check_id', (SELECT id FROM copied)::text))).*
                   FROM finding s WHERE s.check_id=? AND s.workspace_id=? RETURNING check_id)
                 INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'check_id', (SELECT id FROM copied)::text))).*
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'check_id', (SELECT id FROM copied)::text,
+                                        'writer_account_ids', ARRAY[?::bigint]))).*
                 FROM evidence e WHERE e.check_id=? AND e.workspace_id=?
                 """,
                 priorResult.toString(),
@@ -631,6 +624,7 @@ final class PersonErasureAllStoresFixture {
                 workspace,
                 person.result(),
                 workspace,
+                account,
                 person.result(),
                 workspace);
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
@@ -723,6 +717,25 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
     }
 
+    /** After the import. The database refuses to store a pipeline for an author already marked as erased. */
+    void restrictAuthor(Subject person) {
+        row(
+                "identity_restriction",
+                "server_id",
+                person.provider(),
+                "provider_user_key",
+                "42",
+                "provider_team_id",
+                "",
+                "kind",
+                "ERASED");
+    }
+
+    private long organizationOf(long workspace) {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT organization_id FROM workspace WHERE id=?", Long.class, workspace));
+    }
+
     void seedRuntime(Subject person, long otherAccount) {
         long workspace = person.workspace();
         var run = UUID.randomUUID();
@@ -751,6 +764,8 @@ final class PersonErasureAllStoresFixture {
         var artifact = UUID.randomUUID();
         row(
                 "artifact",
+                "organization_id",
+                organizationOf(workspace),
                 "workspace_id",
                 workspace,
                 "id",
@@ -761,6 +776,8 @@ final class PersonErasureAllStoresFixture {
                 Timestamp.from(Instant.now().plusSeconds(86400)),
                 "object_version",
                 CANARY,
+                "object_key",
+                new byte[65],
                 "metadata",
                 shared);
         row(
@@ -972,10 +989,11 @@ final class PersonErasureAllStoresFixture {
     private void personalCall(long account) {
         UUID call = UUID.randomUUID();
         owner.update("""
-                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, lease_epoch,
+                INSERT INTO llm_usage_event(organization_id, id, job_type, source_type, source_id, source_attempt, lease_epoch,
                     model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
-                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', ?,
-                    'OPEN', 1, now() + interval '1 minute', now(), now())
+                SELECT organization_id, ?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', id,
+                    'OPEN', 1, now() + interval '1 minute', now(), now()
+                FROM account WHERE id=?
                 """, call, UUID.randomUUID(), account);
         seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
     }
@@ -1497,42 +1515,45 @@ final class PersonErasureAllStoresFixture {
     /** Commits of the repository {@code base + 2}, which every tool stores in the same tables. */
     private void seedCommits(long user, long base) {
         row(
-                "git_commit",
+                "git.commit",
                 "id",
                 base + 9,
                 "repository_id",
                 base + 2,
-                "author_id",
-                user,
-                "committer_id",
-                user,
                 "sha",
                 Long.toHexString(base).repeat(8).substring(0, 40),
-                "author_email",
-                CANARY,
-                "committer_email",
-                CANARY,
                 "message",
                 CANARY,
                 "message_body",
                 CANARY);
+        row("git.actor", "id", base + 9, "repository_id", base + 2, "name", CANARY, "email", CANARY);
         row(
-                "commit_contributor",
-                "commit_id",
+                "git.actor_account",
+                "actor_id",
                 base + 9,
                 "user_id",
                 user,
-                "role",
-                "CO_AUTHOR",
-                "name",
-                CANARY,
-                "email",
-                CANARY,
-                "ordinal",
-                0);
+                "source",
+                "HOST",
+                "since",
+                Timestamp.from(Instant.now()));
+        for (String role : List.of("AUTHOR", "COMMITTER", "CO_AUTHOR")) {
+            row(
+                    "git.commit_actor",
+                    "repository_id",
+                    base + 2,
+                    "commit_id",
+                    base + 9,
+                    "actor_id",
+                    base + 9,
+                    "role",
+                    role,
+                    "ordinal",
+                    0);
+        }
         // A commit of another author that the person only co-authored: its message is the author's text.
         row(
-                "git_commit",
+                "git.commit",
                 "id",
                 base + 20,
                 "repository_id",
@@ -1543,22 +1564,19 @@ final class PersonErasureAllStoresFixture {
                 OTHER_AUTHORS_MESSAGE,
                 "message_body",
                 OTHER_AUTHORS_MESSAGE);
-        row("commit_contributor", "commit_id", base + 20, "user_id", user, "role", "CO_AUTHOR", "ordinal", 1);
         row(
-                "commit_identity_change",
-                "target",
-                "git_commit.author_id",
-                "row_id",
+                "git.commit_actor",
+                "repository_id",
+                base + 2,
+                "commit_id",
+                base + 20,
+                "actor_id",
                 base + 9,
-                "old_user_id",
-                user,
-                "new_user_id",
-                user,
-                "outcome",
-                "resolved",
-                "changed_at",
-                Timestamp.from(Instant.now()));
-        row("commit_file_change", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
+                "role",
+                "CO_AUTHOR",
+                "ordinal",
+                1);
+        row("git.commit_file", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
     }
 
     /** A monitored repository of the workspace whose last listing names the person as a reader. */
@@ -1693,7 +1711,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("figma.file_access", Map.of("item_id", file.item(), "identity_id", identity)));
     }
 
-    void seedOutline(long workspace, long connection, String subject, long identity, long collectionId) {
+    long seedOutline(long workspace, long connection, String subject, long identity, long collectionId) {
         String nativeCollection = UUID.randomUUID().toString();
         row(
                 "outline.collection",
@@ -1748,6 +1766,15 @@ final class PersonErasureAllStoresFixture {
                 TEAM_DOCUMENT,
                 "content_hash",
                 TEAM_DOCUMENT);
+        String group = "group-" + collectionId;
+        outlineRow("outline.group", """
+                INSERT INTO outline."group"(workspace_id, connection_id, group_id, name, synced_at)
+                VALUES (?, ?, ?, 'Project team', now()) RETURNING id
+                """, workspace, connection, group);
+        outlineRow("outline.group_membership", """
+                INSERT INTO outline.group_membership(workspace_id, connection_id, group_id, identity_id)
+                VALUES (?, ?, ?, ?) RETURNING id
+                """, workspace, connection, group, identity);
         outlineRow("outline.collection_membership", """
                 INSERT INTO outline.collection_membership(workspace_id, connection_id, collection_id, identity_id, permission)
                 VALUES (?, ?, ?, ?, 'read') RETURNING id
@@ -1772,6 +1799,7 @@ final class PersonErasureAllStoresFixture {
                     created_at, reader_registration, reader_generation, document_revision)
                 VALUES (?, ?, ?, 'revision', ?, now(), ?, 1, 3) RETURNING id
                 """, workspace, connection, mirror, subject, collectionId);
+        return document.itemId();
     }
 
     private void outlineRow(String table, String insert, Object... fields) {
@@ -1788,10 +1816,7 @@ final class PersonErasureAllStoresFixture {
         }
     }
 
-    /**
-     * Deletes the instance-wide rows that {@link #seed} created. No database cleanup runs between test classes, and a
-     * configured product feedback destination, for one, changes where a later class's reports go.
-     */
+    /** No database cleanup runs between test classes. Remove the instance settings that this fixture inserted. */
     void removeInsertedSingletons() {
         insertedSingletons.forEach(table -> owner.update("DELETE FROM " + table + " WHERE id=1"));
         insertedSingletons.clear();
@@ -1843,6 +1868,81 @@ final class PersonErasureAllStoresFixture {
         Map<String, Object> keys = new HashMap<>();
         for (String key : keyNames) keys.put(key, Objects.requireNonNull(values.get(key)));
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
+    }
+
+    /** A Check about the person, the words they wrote, their answer and both sides of a dispute. */
+    UUID seedDisputedCheck(Subject person) {
+        long workspace = person.workspace();
+        long account = person.account();
+        UUID check = UUID.randomUUID();
+        owner.update("""
+                WITH workflow AS (
+                    INSERT INTO workflow_version(workspace_id,workflow_key,version,digest,files,created_at)
+                    VALUES (?,'all-stores',1,repeat('a',64),'{"criteria.json":"{}"}',now())
+                    RETURNING id,workspace_id,workflow_key
+                ), question AS (
+                    INSERT INTO reviews.criterion(workspace_id,workflow_key,answer_form,unit)
+                    SELECT workspace_id,workflow_key,'MEASUREMENT','words' FROM workflow RETURNING id,workspace_id
+                ), version AS (
+                    INSERT INTO reviews.criterion_version(workspace_id,criterion_id,number,question,instructions)
+                    SELECT workspace_id,id,1,'How many words?','Count the words.' FROM question
+                    RETURNING id,criterion_id,workspace_id
+                ), linked AS (
+                    INSERT INTO reviews.workflow_version_criterion(
+                        workspace_id,workflow_version_id,workflow_key,key,criterion_version_id,criterion_id,position)
+                    SELECT w.workspace_id,w.id,w.workflow_key,'words',v.id,v.criterion_id,0 FROM workflow w CROSS JOIN version v
+                    RETURNING *
+                ), coverage AS (
+                    INSERT INTO reviews.review_coverage(workspace_id,review_id,criterion_id,item_id,criterion_version_id,
+                        workflow_version_id,item_version,complete)
+                    SELECT l.workspace_id,r.review_id,l.criterion_id,r.item_id,l.criterion_version_id,
+                        l.workflow_version_id,'version',true FROM linked l JOIN public.review_check r
+                        ON r.workspace_id=l.workspace_id WHERE r.id=? RETURNING *
+                )
+                INSERT INTO reviews.review_check(id,workspace_id,review_id,criterion_id,criterion_version_id,item_id,
+                    item_version,answer_form,status,value,occurred_at)
+                SELECT ?,workspace_id,review_id,criterion_id,criterion_version_id,item_id,item_version,
+                    'MEASUREMENT','ANSWERED',1,now() FROM coverage
+                """, workspace, person.result(), check);
+        owner.update(
+                "INSERT INTO reviews.check_person(workspace_id,check_id,account_id) VALUES (?,?,?)",
+                workspace,
+                check,
+                account);
+        owner.update("""
+                INSERT INTO reviews.evaluator_output(workspace_id,check_id,criterion_version_id,position,evaluator,
+                    account_id,status,value)
+                SELECT workspace_id,id,criterion_version_id,0,'PERSON',?,'ANSWERED',value
+                FROM reviews.review_check WHERE workspace_id=? AND id=?
+                """, account, workspace, check);
+        owner.update("""
+                INSERT INTO reviews.dispute(id,workspace_id,check_id,about,reason,created_by_id,decision,
+                    decision_reason,decided_by_id,decided_at)
+                VALUES (gen_random_uuid(),?,?,'ANSWER',?,?,'STANDS',?,?,now())
+                """, workspace, check, CANARY, account, CANARY, account);
+        owner.update("""
+                WITH quote AS (
+                    INSERT INTO reviews.evidence(id,workspace_id,check_id,ordinal,kind,item_id,version,quote)
+                    SELECT gen_random_uuid(),workspace_id,id,0,'LOCATION',item_id,item_version,?
+                    FROM reviews.review_check WHERE workspace_id=? AND id=? RETURNING id,workspace_id
+                )
+                INSERT INTO reviews.evidence_person(workspace_id,evidence_id,account_id)
+                SELECT workspace_id,id,? FROM quote
+                """, CANARY, workspace, check, account);
+        return check;
+    }
+
+    void assertDisputedCheckAnonymized(long workspace, UUID check) {
+        assertThat(owner.queryForObject("""
+                SELECT d.created_by_id IS NULL AND d.decided_by_id IS NULL AND d.reason IS NULL
+                    AND d.decision_reason='[erased]' AND d.decision='STANDS'
+                    AND o.account_id IS NULL AND o.value=1 AND e.quote IS NULL
+                    AND NOT EXISTS (SELECT FROM reviews.check_person WHERE check_id=d.check_id)
+                    AND NOT EXISTS (SELECT FROM reviews.evidence_person WHERE evidence_id=e.id)
+                FROM reviews.dispute d JOIN reviews.evaluator_output o USING (workspace_id,check_id)
+                    JOIN reviews.evidence e USING (workspace_id,check_id)
+                WHERE d.workspace_id=? AND d.check_id=?
+                """, Boolean.class, workspace, check)).isTrue();
     }
 
     /** What the person decided about a workflow as an administrator. */
@@ -1983,14 +2083,16 @@ final class PersonErasureAllStoresFixture {
         for (var row : seeded) {
             var remaining = read(row);
             if (Set.of(
+                            "agreed_moment",
                             "figma.member_grant",
                             "figma.file_access",
                             "outline.document_user",
+                            "outline.group_membership",
                             "outline.collection_membership",
                             "outline.document_collaborator")
                     .contains(row.table()))
                 assertThat(remaining).as("erased %s", row.table()).isEmpty();
-            if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.document")
+            if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.group", "outline.document")
                     .contains(row.table()))
                 assertThat(remaining).as("kept %s", row.table()).hasSize(1);
             if (row.table().equals("figma.file")) {
@@ -2068,9 +2170,15 @@ final class PersonErasureAllStoresFixture {
                                             .asLong(-1))
                                     .isNotEqualTo(account));
                 }
-                var references = strings(
-                        "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'provider_user'::regclass)",
-                        row.table());
+                // A composite key also names the organization, which stays with the row.
+                var references = strings("""
+                        SELECT a.attname FROM pg_constraint c
+                        CROSS JOIN LATERAL unnest(c.conkey, c.confkey) AS fields(source_column, target_column)
+                        JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=fields.source_column
+                        JOIN pg_attribute person ON person.attrelid=c.confrelid AND person.attnum=fields.target_column
+                        WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass)
+                            AND c.confrelid IN ('account'::regclass,'provider_user'::regclass) AND person.attname='id'
+                        """, row.table());
                 for (String reference : references) {
                     if (row.table().equals("agent_action")
                             && reference.equals("subject_account_id")

@@ -46,7 +46,7 @@ const UP: RestoreBarrierView = {
 	sends: [
 		send(1, "PENDING", "WORK_COMMENT", { operation: "POST" }),
 		send(2, "PENDING", "SLACK_NOTICE"),
-		send(3, "FOUND", "FILE_ISSUE", { workspaceSlug: undefined }),
+		send(3, "FOUND", "SLACK_CONSENT", { workspaceSlug: undefined }),
 		send(4, "REPEATS", "WORK_COMMENT", { operation: "EDIT" }),
 		send(5, "SUPPRESSED", "EMAIL", { workspaceSlug: undefined }),
 		send(6, "LOCATED", "WORK_COMMENT", { operation: "RETRACT" }),
@@ -145,7 +145,7 @@ export const Holding = meta.story({
 		await expect(table).toBeVisible();
 		await expect(canvas.getAllByRole("row")).toHaveLength(8);
 		await expect(canvas.getByRole("cell", { name: "Feedback on the work" })).toBeVisible();
-		const sent = within(table).getByRole("row", { name: /Product feedback issue/u });
+		const sent = within(table).getByRole("row", { name: /Slack channel announcement/u });
 		await expect(
 			within(sent).getByText("It took effect, so Hephaestus will not do it again."),
 		).toBeVisible();

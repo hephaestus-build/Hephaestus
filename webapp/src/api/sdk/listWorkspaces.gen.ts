@@ -11,7 +11,7 @@ import type {
 } from "../types.gen";
 
 /**
- * List all workspaces
+ * List the team workspaces that you can open
  */
 export const listWorkspaces = <ThrowOnError extends boolean = false>(
 	options?: Options<ListWorkspacesData, ThrowOnError>,

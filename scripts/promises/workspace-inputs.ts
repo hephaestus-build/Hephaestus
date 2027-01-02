@@ -344,6 +344,8 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"No test connects a Slack channel yet.": ["channel", "channelId", "nativeIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
+		"PUT /failed-events/{id}/closure id",
+		"DELETE /failed-events/{id}/closure id",
 	],
 	"Every model of the instance here is open to every workspace.": ["instanceModelId"],
 	"No workspace here has a workflow package. PracticeWorkflowRoutesIntegrationTest asks for one of another workspace.":
@@ -373,6 +375,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
 	],
+	"Only an action whose result the provider never told leaves one behind.": ["actionId"],
 	"It needs a provider that refused to give something back.": ["cleanupId"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],

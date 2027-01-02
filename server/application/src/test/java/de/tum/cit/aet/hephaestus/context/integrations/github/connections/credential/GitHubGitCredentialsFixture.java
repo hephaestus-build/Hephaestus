@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.connections.creden
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredCredentials;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialSource;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 
 /** The credentials of GitHub over a test's own installation tokens. */

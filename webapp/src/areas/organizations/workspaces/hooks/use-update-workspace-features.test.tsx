@@ -29,6 +29,7 @@ const workspace: WorkspaceListItem = {
 	id: 1,
 	practicesEnabled: false,
 	onlyOwner: false,
+	role: "MEMBER",
 	linkHosts: [],
 	sites: [],
 	workSources: [],

@@ -1,22 +1,16 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
-	getProductFeedbackSharingOptions,
-	getProductFeedbackSharingQueryKey,
-	updateProductFeedbackSharingMutation,
 	updateResearchConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ProductFeedbackSharingSettingProps } from "@/areas/accounts/account/settings/ProductFeedbackSharingSetting";
 import { useOperatorStatement } from "@/areas/accounts/privacy/hooks/use-operator-statement";
 import { WORDING_VERSION } from "@/areas/accounts/signin/consent-wording-version";
-import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
-import { queryLoadState, readRetry } from "@/lib/panel-state";
+import { queryLoadState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { rememberConsent } from "@/runtime/auth/guard";
 
-const SHARING_SAVE_KEY = ["updateProductFeedbackSharing"];
 export function usePrivacySettings() {
 	const queryClient = useQueryClient();
 	const consentQuery = useQuery(getConsentStatusOptions({}));
@@ -52,43 +46,8 @@ export function usePrivacySettings() {
 			},
 		});
 
-	const sharingQuery = useQuery(getProductFeedbackSharingOptions());
-	const sharingMutation = useMutation({
-		...filedUnder(SHARING_SAVE_KEY, updateProductFeedbackSharingMutation()),
-		onSuccess: (data) => {
-			queryClient.setQueryData(getProductFeedbackSharingQueryKey(), data);
-		},
-		onError: () => {
-			toast.error("We could not save your choice. Try again.");
-		},
-		onSettled: () => {
-			// Also stops a read that started before the save and still carries the old answer.
-			void queryClient.invalidateQueries({ queryKey: getProductFeedbackSharingQueryKey() });
-		},
-	});
-	// Each switch sends both choices, so both stay locked when the reader leaves during a save and returns.
-	const savingSharing = useIsMutating({ mutationKey: SHARING_SAVE_KEY }) > 0;
-	let productFeedbackSharingState: ProductFeedbackSharingSettingProps["state"] = {
-		status: "loading",
-	};
-	if (sharingQuery.isError) {
-		productFeedbackSharingState = {
-			status: "error",
-			error: sharingQuery.error,
-			...readRetry(sharingQuery),
-		};
-	} else if (sharingQuery.data !== undefined) {
-		productFeedbackSharingState = {
-			status: "ready",
-			sharing: sharingQuery.data,
-			pending: savingSharing,
-			onChange: (body) => sharingMutation.mutate({ body }),
-		};
-	}
-
 	return {
 		operatorStatement,
-		productFeedbackSharingState,
 		research: {
 			organization: accountConsent?.researchOrganization ?? "",
 			participateInResearch: accountConsent?.participateInResearch ?? false,

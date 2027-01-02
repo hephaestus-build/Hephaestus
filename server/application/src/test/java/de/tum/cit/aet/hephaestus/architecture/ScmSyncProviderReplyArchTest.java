@@ -19,7 +19,6 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
     private static final Map<String, String> MEANT = Map.of(
             "GitHubAccessReader.java", "response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)",
             "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)",
-            "GitHubProductFeedbackApi.java", "answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY)",
             "GitLabNotesApi.java", "answer.getStatusCode().is2xxSuccessful()");
     private static final Pattern RAW_REPLY =
             Pattern.compile("\\b(?:getStatusCode|getStatusText|statusCode|rawStatusCode)\\b"
@@ -34,7 +33,6 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
                 "context/integrations/github/entities/items",
                 "context/integrations/gitlab/entities/items",
                 "operations/contributors",
-                "operations/integrations/github",
                 "context/integrations/github/queries/contributors",
                 "context/commands/scm",
                 "context/integrations/github/commands",

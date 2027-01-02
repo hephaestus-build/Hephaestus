@@ -8,10 +8,11 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { formatCapUsd, formatCostUsd } from "@/lib/money";
+import { formatCapUsd } from "@/lib/money";
 
 import { BudgetAmountDialog } from "@/areas/ai/budgets/BudgetAmountDialog";
 import { FxSpendLine, type Fx } from "@/areas/ai/budgets/fx";
+import { spendingText } from "./usage-utils";
 
 export interface InstallationBudgetProps {
 	installation: InstallationUsage;
@@ -24,22 +25,6 @@ export interface InstallationBudgetProps {
 	onEdit: (open: boolean) => void;
 	onClear: () => void;
 	onSubmit: (amount: number | null) => void;
-}
-
-function spending(
-	usage: Pick<
-		InstallationBudgetProps["organizations"][number],
-		"confirmedCostUsd" | "unmeasured" | "unknown"
-	>,
-) {
-	const cost = formatCostUsd(usage.confirmedCostUsd);
-	if (usage.unknown === true) {
-		return `${cost} confirmed. Some costs are unknown.`;
-	}
-	if (usage.unmeasured.calls > 0) {
-		return `${cost} confirmed, up to ${formatCostUsd(usage.unmeasured.upperBoundUsd)} more`;
-	}
-	return `${cost} confirmed`;
 }
 
 /** The installation pays for shared models. A workspace can also pay its own provider. */
@@ -75,7 +60,7 @@ export function InstallationBudget({
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<div className="font-medium tabular-nums">
-					{spending(installation)}
+					{spendingText(installation)}
 					<FxSpendLine usd={installation.confirmedCostUsd} fx={fx} />
 				</div>
 				{current && <p>{limit}</p>}
@@ -91,7 +76,7 @@ export function InstallationBudget({
 								<div key={row.organizationId} className="flex flex-wrap justify-between gap-2 py-2">
 									<dt>Organization {row.organizationId}</dt>
 									<dd className="tabular-nums">
-										{spending(row)}
+										{spendingText(row)}
 										<FxSpendLine usd={row.confirmedCostUsd} fx={fx} />
 									</dd>
 								</div>

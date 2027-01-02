@@ -10,7 +10,6 @@ import {
 	type Structure,
 	type StructurePart,
 } from "@/domain/people/structure";
-import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { asDate, formatDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { firstNonBlank } from "@/lib/text";
@@ -23,7 +22,7 @@ export interface ToolStructure {
 }
 interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "hidden" | "links"> {
 	/** Only workspace admins get it. */
-	membership?: { role: WorkspaceRole } | null;
+	membership?: { role: string } | null;
 	member?: Pick<AccountRef, "id">;
 	accounts: readonly Pick<PersonAccount, "key" | "reference" | "automated" | "automatedBy">[];
 }

@@ -7,11 +7,7 @@ import type { DisconnectEffects } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { andList, capitalise } from "@/lib/text";
 
-import {
-	disconnectSettings,
-	type DisconnectTool,
-	type DisconnectWords,
-} from "@/areas/context/connections/lib/settings";
+import type { DisconnectWords } from "@/areas/context/connections/lib/settings";
 
 /** The API types these open enums as strings. Its named values type the records, so each one needs words. */
 type ErasedCategory = (typeof DisconnectEffectsErasedSchema)["examples"][number];
@@ -66,37 +62,41 @@ const AT_PROVIDER: Words<ProviderStep> = {
 function wordsFor(
 	registry: Words<string>,
 	values: readonly string[],
-	tool: DisconnectTool,
+	settings: DisconnectWords,
 	unknown: string,
 ): string[] {
 	const words = values.map(
-		(value) => definitionFor(registry, value, undefined)?.(disconnectSettings(tool)) ?? unknown,
+		(value) => definitionFor(registry, value, undefined)?.(settings) ?? unknown,
 	);
 	return [...new Set(words)];
 }
 
 /** Without a list, or with the step for a person in it, nothing says that the token ends. */
-export function stopsWords(tool: DisconnectTool, effects: DisconnectEffects | undefined): string {
-	const { stops, stopsWithToken = stops } = disconnectSettings(tool);
+export function stopsWords(
+	{ stops, stopsWithToken = stops }: DisconnectWords,
+	effects: DisconnectEffects | undefined,
+): string {
 	return effects === undefined || effects.atProvider.includes("REVOKE_ACCESS_TOKEN")
 		? stops
 		: stopsWithToken;
 }
 
-export function disconnectWords(tool: DisconnectTool, effects: DisconnectEffects) {
-	const kept = andList.format(wordsFor(KEPT, effects.kept, tool, "more than this page can name"));
+export function disconnectWords(settings: DisconnectWords, effects: DisconnectEffects) {
+	const kept = andList.format(
+		wordsFor(KEPT, effects.kept, settings, "more than this page can name"),
+	);
 	return {
 		erased: wordsFor(
 			ERASED,
 			effects.erased,
-			tool,
+			settings,
 			"More data than this page can name. Reload the page to see the full list.",
 		),
 		kept: `${capitalise(kept)}.`,
 		atProvider: wordsFor(
 			AT_PROVIDER,
 			effects.atProvider,
-			tool,
+			settings,
 			"Another step that this page cannot name. Reload the page to see it.",
 		),
 	};

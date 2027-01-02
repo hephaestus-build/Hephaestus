@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;

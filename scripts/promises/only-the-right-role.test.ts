@@ -31,7 +31,6 @@ const MEMBER_MAY = [
 	`POST ${HERE}/my-reviews/{review}/runs/{run}/stop`,
 	`POST ${HERE}/my-reviews/{review}/runs/{run}/targets/{target}/again`,
 	`POST ${HERE}/practices/review-requests`,
-	`POST ${HERE}/product-feedback`,
 	`PUT ${HERE}/conversation/entries/{entryId}/vote`,
 	`PUT ${HERE}/conversation/read`,
 	`PUT ${HERE}/mentor/notes/{id}`,

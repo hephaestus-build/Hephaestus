@@ -7,7 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.platform.web.http.SsrfGuardedResolverGroup;
+import de.tum.cit.aet.hephaestus.platform.security.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;

@@ -15,9 +15,11 @@ const meta = preview.meta({
 		state: {
 			status: "ready",
 			allowed: false,
+			chosen: true,
 			pending: false,
 		},
 		onAllowedChange: fn(),
+		onReset: fn(),
 	},
 });
 
@@ -66,6 +68,22 @@ export const KeepItOff = meta.story({
 	},
 });
 
+/** An organization that chose nothing follows the installation, so there is nothing to reset. */
+export const FollowsTheInstallation = meta.story({
+	args: { state: { status: "ready", allowed: false, chosen: false, pending: false } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/The installation sets this/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /installation’s setting/u })).toBeNull();
+	},
+});
+
+export const Reset = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Use the installation’s setting" }));
+		await expect(args.onReset).toHaveBeenCalledOnce();
+	},
+});
+
 /**
  * While a change is saved, the switch keeps its place and focus but takes no second change, by pointer or by keyboard.
  */
@@ -74,6 +92,7 @@ export const Saving = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			chosen: true,
 			pending: true,
 		},
 	},
@@ -94,6 +113,7 @@ export const TurnOff = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			chosen: true,
 			pending: false,
 		},
 	},
@@ -127,6 +147,7 @@ export const RefreshFailed = meta.story({
 		state: {
 			status: "ready",
 			allowed: true,
+			chosen: true,
 			pending: false,
 			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
 		},

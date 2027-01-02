@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,7 +130,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         var ordered = Instant.now();
         var active = data.activeReview(scenario, person, review, ordered, person);
 
-        lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
+        purgeIdle(lifecycle, scenario.workspace().getWorkspaceSlug());
 
         for (String session : List.of(personal, work))
             verify(runtime, timeout(10_000).atLeastOnce())
@@ -187,7 +188,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     @UnboundEntryPoint
     @Test
     void shouldStartNoPlanAgainWhenATurnEndsAfterThePurge() {
-        lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
+        purgeIdle(lifecycle, scenario.workspace().getWorkspaceSlug());
 
         called(() -> works.invoke(asWork(), "ended", json.readTree("""
                 {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}

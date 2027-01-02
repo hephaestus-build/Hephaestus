@@ -57,18 +57,18 @@ public class JwtSigningKey {
 
     /** The PKCS#8 DER private key. */
     public byte[] privateKey(SystemSecrets secrets) {
-        return secrets.open(sealedPrivateKey, secretBinding());
+        return secrets.open(sealedPrivateKey, secretBinding(kid));
     }
 
     /** Seals {@code privateKeyDer} under the active system key; set the {@code kid} first. */
     public void replacePrivateKey(byte[] privateKeyDer, SystemSecrets secrets) {
-        this.sealedPrivateKey = secrets.seal(privateKeyDer, secretBinding());
+        this.sealedPrivateKey = secrets.seal(privateKeyDer, secretBinding(kid));
     }
 
     /** Seals the private key again under the active system key; false when it already uses that key. */
     public boolean resealWithActiveKey(SystemSecrets secrets) {
         if (secrets.isSealedWithActiveKey(sealedPrivateKey)) return false;
-        this.sealedPrivateKey = secrets.seal(secrets.open(sealedPrivateKey, secretBinding()), secretBinding());
+        this.sealedPrivateKey = secrets.seal(secrets.open(sealedPrivateKey, secretBinding(kid)), secretBinding(kid));
         return true;
     }
 
@@ -77,7 +77,7 @@ public class JwtSigningKey {
         return secrets.describeMismatch(sealedPrivateKey);
     }
 
-    private SecretBinding secretBinding() {
+    static SecretBinding secretBinding(String kid) {
         return SecretBinding.of("jwt_signing_key.private_key_pem", kid);
     }
 }

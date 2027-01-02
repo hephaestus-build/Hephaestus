@@ -27,8 +27,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositorie
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolSyncTargets;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceRepositoryExclusion;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
@@ -98,9 +96,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         provider = provider(workspaceScopeFilter);
-        lenient()
-                .when(workspaceScopeFilter.mayMonitor(any(), anyString(), anyLong()))
-                .thenReturn(true);
+        lenient().when(workspaceScopeFilter.isRepositoryAllowed(anyString())).thenReturn(true);
         lenient()
                 .when(tool.ofConnection(anyLong(), anyLong()))
                 .thenAnswer(call -> List.of(target(call.getArgument(0), call.getArgument(1))));
@@ -122,11 +118,10 @@ class SyncTargetProviderTest extends BaseUnitTest {
                 mock());
     }
 
-    private static WorkspaceScopeFilter syncOnly(
-            Set<String> repositories, List<WorkspaceRepositoryExclusion> exclusions) {
+    private static WorkspaceScopeFilter syncOnly(Set<String> repositories) {
         var properties = new SyncSchedulerProperties(
                 7, "0 0 3 * * *", 15, null, new SyncSchedulerProperties.FilterProperties(repositories));
-        return new WorkspaceScopeFilter(properties, exclusions);
+        return new WorkspaceScopeFilter(properties);
     }
 
     private static Workspace workspace(long id) {
@@ -247,7 +242,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
-        var filter = syncOnly(Set.of("acme/platform/api"), List.of());
+        var filter = syncOnly(Set.of("acme/platform/api"));
         provider = provider(filter);
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
@@ -291,9 +286,6 @@ class SyncTargetProviderTest extends BaseUnitTest {
         when(sources.findActive(9, 3L)).thenReturn(Optional.of(github));
         when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
         when(connectionStatus.hasToken(9, 2L)).thenReturn(true);
-        WorkspaceRepositoryExclusion exclusion = () ->
-                Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", 9L));
-        provider = provider(syncOnly(Set.of(), List.of(exclusion)));
 
         var sessions = provider.getSyncSessions(IntegrationKind.GITLAB);
         assertThat(sessions)
@@ -304,7 +296,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
                 .containsExactly(tuple(1L, "one", 90L), tuple(2L, "two", 91L));
         assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
                 .singleElement()
-                .satisfies(session -> assertThat(session.syncTargets()).isEmpty());
+                .satisfies(session -> assertThat(session.syncTargets()).hasSize(1));
         assertThat(provider.getSyncSession(9L, IntegrationKind.GITLAB)).isEmpty();
         when(connectionStatus.hasToken(9, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
         assertThat(provider.getSyncSessions(IntegrationKind.GITLAB))
@@ -330,7 +322,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
     void shouldSkipAnUnboundSourceWhenAnotherAccountNamesTheWorkspace() {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
         when(sources.findActive(9L, IntegrationKind.GITLAB)).thenReturn(Optional.of(GITLAB));
-        provider = provider(syncOnly(Set.of(), List.of()));
+        provider = provider(syncOnly(Set.of()));
 
         assertThat(provider.getSyncSession(9L, IntegrationKind.GITLAB)).isEmpty();
     }

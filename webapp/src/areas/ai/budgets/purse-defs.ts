@@ -15,7 +15,7 @@ export const PURSE_DEFS = {
 	SHARED: {
 		label: "Shared models",
 		icon: InstanceIcon,
-		description: "Set by an instance admin",
+		description: "Set by an organization admin",
 	},
 	OWN_PROVIDER: {
 		label: "Own provider",

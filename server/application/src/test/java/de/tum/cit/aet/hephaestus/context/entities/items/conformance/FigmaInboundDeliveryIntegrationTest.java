@@ -118,7 +118,13 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var app = registered.get();
         var row = connection(workspace, new FigmaConfig(app.id(), "writer", false, null));
         row.setCredentials(
-                new OAuthToken(app.id(), "access", "refresh", Instant.now().plusSeconds(3600)), credentials);
+                new OAuthToken(
+                        app.id(),
+                        "access",
+                        // One active connection holds a token, and its renewal secret identifies it.
+                        UUID.randomUUID().toString(),
+                        Instant.now().plusSeconds(3600)),
+                credentials);
         lifecycle.bindApp(row);
         return row;
     }

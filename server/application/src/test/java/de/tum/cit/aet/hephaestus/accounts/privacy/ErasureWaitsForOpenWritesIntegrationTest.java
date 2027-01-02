@@ -11,7 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
@@ -77,7 +78,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private ErasedScmPeople erasedPeople;
 
     @Autowired
-    private CommitContributorRepository contributors;
+    private GitActors contributors;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
@@ -145,7 +146,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long commit = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of("id", commit, "repository_id", repository(), "message", "Words of the person"));
         var sync = HeldTransaction.holdIn(
                 transactions,
@@ -158,11 +159,14 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "commit_contributor", 1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE commit_id=?", Long.class, commit))
+        assertComplete(request, "git.actor", 1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND NOT a.erased",
+                        Long.class,
+                        commit))
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT authored_text_erased AND message='' FROM git_commit WHERE id=?", Boolean.class, commit))
+                        "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
                 .isTrue();
     }
 
@@ -202,7 +206,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long commit = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of(
                                 "id",
                                 commit,
@@ -210,16 +214,15 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                                 "%040x".formatted(commit),
                                 "repository_id",
                                 repository,
-                                "author_email",
-                                email,
                                 "message",
                                 "Headline"));
+        new GitActorRows(jdbc).add(commit, "AUTHOR", null, "", email);
         return commit;
     }
 
     private String authorOf(long commit) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT coalesce(author_email, 'none') || ', ' || message FROM git_commit WHERE id=?",
+                "SELECT coalesce(a.email, 'none') || ', ' || c.message FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id JOIN git.actor a ON a.id=ca.actor_id WHERE c.id=? AND ca.role='AUTHOR'",
                 String.class,
                 commit));
     }

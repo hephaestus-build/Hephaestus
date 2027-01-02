@@ -14,4 +14,6 @@ public enum LlmBudgetBlockReason {
     UNPRICED_USAGE_BLOCKED,
     /** Nobody chose the purse's monthly budget yet, and the call is paid. A free model's call is never refused. */
     NOT_CHOSEN,
+    /** The limit of the organization is reached, or its spend cannot be checked. It covers every purse of a workspace. */
+    ORGANIZATION_LIMIT,
 }

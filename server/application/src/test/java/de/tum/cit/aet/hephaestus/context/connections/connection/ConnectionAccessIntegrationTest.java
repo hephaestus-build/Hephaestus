@@ -47,6 +47,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
     private static final String RELEASE = "{\"confirmedGone\": true, \"identityHash\": \"" + "a".repeat(64) + "\"}";
 
+    /** No integration has this kind, so an admin gets a refusal and no app is registered. */
+    private static final String UNSUPPORTED_APP = """
+            {"kind": "NONE", "serverUrl": "https://example.org", "clientId": "client", "clientSecret": "secret"}""";
+
     /** An operation and a body that its validation accepts, because validation answers before authorization. */
     private record Operation(
             HttpMethod method,
@@ -72,12 +76,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/connections/{id}"),
             write(HttpMethod.DELETE, WORKSPACE + "/connections/{id}", null),
             read(WORKSPACE + "/connections/catalog"),
-            read(CONNECTION + "/token"),
+            read(CONNECTION + "/check"),
             read(WORKSPACE + "/connections/setups"),
             write(HttpMethod.POST, WORKSPACE + "/connections/setups/{setupId}/continue", null),
             write(HttpMethod.DELETE, WORKSPACE + "/connections/setups/{setupId}", null),
-            read(WORKSPACE + "/connections/{id}/reviews"),
-            write(HttpMethod.PUT, WORKSPACE + "/connections/{id}/reviews", "{\"enabled\":true}"),
+            write(HttpMethod.PATCH, CONNECTION + "/conversations", "{\"sharedConversations\":true}"),
             new Operation(HttpMethod.GET, CONNECTION + "/figma/check", "?scope=file:abc", null),
             read(CONNECTION + "/figma/selections"),
             write(
@@ -94,13 +97,18 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, CONNECTION + "/sync/jobs", "{\"type\": \"RECONCILIATION\"}"),
             write(HttpMethod.PATCH, CONNECTION + "/sync/jobs/{jobId}", "{\"cancelRequested\": true}"),
             read(CONNECTION + "/provider-resource-cleanup"),
+            read(WORKSPACE + "/notices"),
             read(WORKSPACE + "/integration-apps"),
             write(
                     HttpMethod.POST,
                     WORKSPACE + "/integration-apps",
                     "{\"kind\": \"NONE\", \"serverUrl\": \"https://example.org\", \"clientId\": \"1\", \"clientSecret\": \"1\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/integration-apps/{id}", "{\"version\": 0}"),
+            read(CONNECTION + "/unconfirmed-actions"),
+            write(HttpMethod.POST, CONNECTION + "/unconfirmed-actions/{actionId}/checks", null),
             read(WORKSPACE + "/failed-events"),
+            write(HttpMethod.PUT, WORKSPACE + "/failed-events/{id}/closure", "{\"reason\": \"OUTDATED\"}"),
+            write(HttpMethod.DELETE, WORKSPACE + "/failed-events/{id}/closure", null),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
             write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
             write(HttpMethod.PATCH, WORKSPACE + "/work/gitlab/groups/{id}", "{\"hidden\": true}"),
@@ -138,7 +146,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PATCH, CONNECTION + "/channels/{nativeId}", "{\"consent\": \"paused\"}"),
             new Operation(HttpMethod.DELETE, CONNECTION + "/channels/{nativeId}", "?version=1", null),
             read(CONNECTION + "/channels/{nativeId}/consent-events"),
-            read(CONNECTION + "/opt-outs"));
+            read(CONNECTION + "/opt-outs"),
+            read(WORKSPACE + "/integration-apps"),
+            write(HttpMethod.POST, WORKSPACE + "/integration-apps", UNSUPPORTED_APP),
+            write(HttpMethod.PATCH, WORKSPACE + "/integration-apps/{id}", "{\"version\": 0, \"enabled\": false}"),
+            write(HttpMethod.DELETE, WORKSPACE + "/integration-apps/{id}", null));
 
     private static final List<Operation> INSTANCE_ADMIN = List.of(
             write(HttpMethod.POST, CONNECTION + "/provider-resource-cleanup/{cleanupId}/release", RELEASE),
@@ -187,6 +199,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/slack/threads/{itemId}"),
             read(WORKSPACE + "/work/slack/threads/{itemId}/messages"),
             read(WORKSPACE + "/work/slack/insights"),
+            read(WORKSPACE + "/work/outline/groups"),
+            read(WORKSPACE + "/work/outline/groups/{id}/members"),
+            read(WORKSPACE + "/work/outline/collections/{id}/members"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/outline/memberships", "?person=member.1", null),
             write(HttpMethod.POST, CONNECTION + "/figma/access", null),
             write(HttpMethod.POST, CONNECTION + "/figma/access/return", "{\"state\":\"abc\",\"code\":\"abc\"}"),
             write(HttpMethod.POST, CONNECTION + "/figma/access/files", "{\"fileKey\":\"abc\"}"),
@@ -228,8 +244,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Set<String> PROVIDER = Set.of("GET /oauth/callback/{kind}", "POST /webhooks/{kind}/{*path}");
 
     /** Connections, the sync, and each package of a provider in the modules that use them. */
-    private static final Pattern PACKAGES = Pattern.compile("de\\.tum\\.cit\\.aet\\.hephaestus\\."
-            + "(context\\.(connections|sync)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
+    private static final Pattern PACKAGES = Pattern.compile(
+            "de\\.tum\\.cit\\.aet\\.hephaestus\\."
+                    + "(context\\.(connections|sync|commands\\.action)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
 
     @Autowired
     private WebTestClient webTestClient;
@@ -434,7 +451,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .replace("{workspaceSlug}", slug)
                         .replace("{cleanupId}", UNKNOWN_ID)
                         .replace("/integration-apps/{id}", "/integration-apps/" + UNKNOWN_ID)
+                        .replace("{actionId}", UNKNOWN_ID)
                         .replace("{selection}", UNKNOWN_ID)
+                        .replace("/integration-apps/{id}", "/integration-apps/" + UNKNOWN_ID)
                         .replace("{slackChannelId}", "C012345678")
                         .replaceAll("\\{[^}]*}", "1")
                 + operation.query();

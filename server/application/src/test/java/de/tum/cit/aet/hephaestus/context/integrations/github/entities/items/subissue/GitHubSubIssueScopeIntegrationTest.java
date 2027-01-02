@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -263,7 +264,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 publisher,
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client(pages)));
 
-        service.syncSubIssuesForScope(workspace.getId());
+        // A sync runs in its workspace, and only that workspace records the event.
+        var sync = OrganizationJobs.workspace(workspace.getId());
+        sync.run(() -> service.syncSubIssuesForScope(workspace.getId()));
 
         var canonical = itemSource.pin(item, null).version();
         assertThat(canonical).isNotEqualTo(original);
@@ -278,10 +281,10 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(occasion.getFoundBy()).isEqualTo(FoundBy.SYNC);
         resetSync(workspace);
-        service.syncSubIssuesForScope(workspace.getId());
+        sync.run(() -> service.syncSubIssuesForScope(workspace.getId()));
         pages.put("target", page(path, nativeId + 9, nativeId + 2, 55));
         resetSync(workspace);
-        service.syncSubIssuesForScope(workspace.getId());
+        sync.run(() -> service.syncSubIssuesForScope(workspace.getId()));
         assertThat(summary(parent)).isEqualTo(2);
         String complete = page(path, nativeId + 1, nativeId + 2, 99).strip();
         pages.put(
@@ -289,7 +292,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 complete.substring(0, complete.length() - 1)
                         + ",\"errors\":[{\"message\":\"Parent unavailable\",\"path\":[\"repository\",\"issues\",\"nodes\",0,\"parent\"]}]}");
         assertThat(subIssueClock(workspace)).isNull();
-        service.syncSubIssuesForScope(workspace.getId());
+        sync.run(() -> service.syncSubIssuesForScope(workspace.getId()));
         assertThat(subIssueClock(workspace)).isNull();
 
         assertThat(summary(parent)).isEqualTo(2);

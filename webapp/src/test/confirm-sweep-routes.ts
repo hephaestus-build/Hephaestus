@@ -35,10 +35,6 @@ export const ACCOUNT_ROUTES = {
 		level: 2,
 		mustReach: ["Personal admin protection"],
 	},
-	"/_authenticated/product-feedback": {
-		url: "/product-feedback",
-		heading: "Feedback you sent",
-	},
 	"/_authenticated/figma/access": { url: "/figma/access", heading: "Mentoring" },
 	"/_authenticated/our-work": { url: "/our-work", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
@@ -68,7 +64,7 @@ export const SETTINGS_SECTION_ROUTES = {
 		url: "/settings/notifications",
 		heading: "Settings",
 		level: 2,
-		mustReach: ["Updates on your product feedback", "Connection alerts", "Product feedback inbox"],
+		mustReach: ["Connection alerts"],
 	},
 	ai: {
 		url: "/settings/ai",
@@ -87,7 +83,7 @@ export const INSTANCE_ROUTES = {
 		heading: "Practice catalog",
 		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
 	},
-	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
+	"/_authenticated/admin/ai-budget": { url: "/admin/ai-budget", heading: "Settings" },
 	"/_authenticated/admin/integration-apps": {
 		url: "/admin/integration-apps",
 		heading: "Installation apps",

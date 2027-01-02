@@ -99,7 +99,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         var filter = new FilterProperties(names);
         var properties = new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
-                monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), workspaces, states);
+                monitors, new WorkspaceScopeFilter(properties), mock(), workspaces, states);
     }
 
     private static RepositoryMonitor monitor(long nativeId, @Nullable Instant unavailableSince) {

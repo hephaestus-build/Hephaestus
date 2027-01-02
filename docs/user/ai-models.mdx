@@ -12,7 +12,7 @@ Workspace owners also set up **Member onboarding**.
 
 A workspace can use two kinds of models:
 
-- **Shared models** come from your instance admin, as [Connect an AI provider](/admin/ai-providers) describes. Their spend counts against the shared-model budget that the instance admin sets for your workspace.
+- **Shared models** come from your instance admin, as [Connect an AI provider](/admin/ai-providers) describes. Their spend counts against the shared-model budget that your organization admin sets for your workspace.
 - **Own provider** models run on a provider account that your workspace connects. That account pays for them, and your workspace sets their monthly cap.
 
 The two budgets never add up, and neither one pauses the work of the other.
@@ -139,8 +139,8 @@ Choose again to confirm it.
 The button appears in the current month, when your workspace uses its own provider.
 Your workspace uses its own provider when it has an active model on an active provider, or a call on one this month.
 
-Your instance admin sets the shared-model budget of your workspace, and only they can raise it.
-Until your instance admin chooses it, the shared models do not run, unless they have no metered API cost.
+Your organization admin sets the shared-model budget of your workspace, and only they can raise it.
+Until your organization admin chooses it, the shared models do not run, unless they have no metered API cost.
 A conversation answer then says who chooses the budget or cap.
 The shared-model budget and your provider cap each apply to one UTC calendar month.
 A cap of $0 pauses your own provider at once.
@@ -166,7 +166,7 @@ A tile without an amount shows what was chosen instead:
 
 - **No limit**: a person chose no limit.
 - **No limit (not chosen by a person)**: the limit was empty before an upgrade. Its work continues as before.
-- **Not chosen**: nobody has chosen yet. The tile says who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap.
+- **Not chosen**: nobody has chosen yet. The tile says who chooses: an organization admin for the shared-model budget, a workspace admin for the provider cap.
 
 A tile can show one of these states:
 

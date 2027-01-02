@@ -50,9 +50,6 @@ for (const scenario of [
 		execFileSync(execPath, ["test/smoke.ts", ...args], { cwd });
 	});
 }
-await test("text run", () => {
-	execFileSync(execPath, ["test/text.ts"], { cwd });
-});
 await test("a run that answers criteria", () => {
 	execFileSync(execPath, ["test/criteria.ts"], { cwd });
 });

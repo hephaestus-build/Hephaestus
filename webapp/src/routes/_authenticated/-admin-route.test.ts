@@ -86,6 +86,7 @@ describe("instance-admin route gate", () => {
 		await expect(land("/admin/audit")).resolves.toBe("/admin/audit");
 		await expect(land("/admin/integration-apps")).resolves.toBe("/");
 		await expect(land("/admin/personal-ai")).resolves.toBe("/");
+		await expect(land("/admin/ai-budget")).resolves.toBe("/");
 	});
 	it("admits the organization admin only to organization pages", async () => {
 		server.use(
@@ -96,6 +97,7 @@ describe("instance-admin route gate", () => {
 		await expect(land("/admin/login-providers")).resolves.toBe("/admin/login-providers");
 		await expect(land("/admin/integration-apps")).resolves.toBe("/admin/integration-apps");
 		await expect(land("/admin/personal-ai")).resolves.toBe("/admin/personal-ai");
+		await expect(land("/admin/ai-budget")).resolves.toBe("/admin/ai-budget");
 		await expect(land("/admin/settings")).resolves.toBe("/");
 		await expect(land("/admin/users")).resolves.toBe("/admin/users");
 		await expect(land("/admin/audit")).resolves.toBe("/admin/audit");

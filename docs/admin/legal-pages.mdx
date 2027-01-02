@@ -78,7 +78,6 @@ Last updated: [YYYY-MM-DD]
    Neither acceptance of the terms nor the AI choice supplies a legal basis.
    Art. 6(1)(f) GDPR does not apply to public authorities when they perform their public tasks.
 4. Add the [notice texts for the features you use](#notice-texts-for-optional-features), including the cookie text.
-   If reports go to GitHub, replace the product feedback block with the applicable texts.
 5. Check the notice against [Arts. 13 and 14 GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng).
 6. Give the notice to people whose work you collect, including people who never sign in.
    A link on the sign-in page does not reach them.
@@ -124,11 +123,6 @@ reviews and comments] from [GitHub or GitLab repositories].
 
 On sites you allow, the Chrome extension sends the address of supported work pages to this server.
 [Purpose, basis, recipients, locations, session records and retention]
-
-## Product feedback
-
-Instance admins can read your report with your name and email address.
-[Purpose, basis, recipients, locations, retention and whether reports leave this server]
 
 ## Slack
 
@@ -183,7 +177,7 @@ Security events can include your IP address and browser details.
 
 ## Your choices and rights
 
-[How to control work comments, email and product feedback]
+[How to control work comments and email]
 [How to challenge AI feedback and whether automated decisions affect you]
 [How to withdraw consent and what happens to earlier processing]
 [Access, correction, restriction, objection, erasure and when portability applies]
@@ -326,8 +320,8 @@ A change of `config.researchOrganization` is a new question.
 After a rename, earlier grants authorize nothing, and setup asks the research question again.
 Earlier decisions stay in the record, and terms acceptance stays unchanged.
 
-A wording that adds a research purpose, a recipient, a use of data, or a kind of research needs a new decision.
-A narrower wording can keep a decision that still covers every retained purpose for the same organization.
+A decision counts only for the wording that the participant saw.
+After a release changes the wording, setup asks for the terms and the research question again. Earlier grants then authorize nothing.
 A screen left open across a change cannot record a decision: Hephaestus refuses it with `409`.
 
 ### Withdrawal
@@ -418,101 +412,6 @@ and fix failures of the service, and we do not combine them with other data abou
 Legal basis: [basis for error reports and any legitimate interest].
 [Access to your device: name your ePrivacy basis, for example § 25(2) no. 2 TDDDG.]
 You can object to this processing at any time: [contact].
-```
-
-### Product feedback on GitHub
-
-Product feedback stays on your instance by default.
-When you name a repository under **Product feedback → Destinations** in the instance admin console, product feedback leaves your instance:
-
-- **To your model provider for a draft.** Your instance-level model drafts an issue from each report.
-  Hephaestus removes the email addresses, secrets, and known names that it finds before the text reaches the provider.
-  Each report also carries the page route, which holds no name or ID, and the release. Name both in your privacy notice.
-- **To GitHub, in your private repository.** Reports that stay private become issues there.
-  GitHub stores them under your organization’s agreement with GitHub.
-- **To GitHub, in your public repository, only with the person’s choice.** Anyone can read these issues.
-  Copies outside GitHub can remain after removal.
-
-Redaction lowers the risk, but it cannot remove it.
-A report can still contain personal data that Hephaestus did not find.
-
-Before you name a private repository:
-
-1. Determine a lawful basis for drafts and private issues with your data-protection adviser.
-   Neither self-hosting nor a person’s report supplies one automatically.
-   Art. 6(1)(f) GDPR does not apply to public authorities in the performance of their tasks.
-2. Check GitHub’s role under your organization’s agreement.
-   GitHub’s data protection agreement makes GitHub a processor for some processing and an independent controller for other processing.
-   Name GitHub as a recipient in the notice.
-3. Check your model provider’s agreement under Art. 28 GDPR.
-   Check the location of the processing.
-   Check whether the provider uses inputs for training.
-4. For each transfer outside the EU or EEA, document the Chapter V safeguard for the actual recipient and service.
-5. Add the [drafting and private filing notice](#drafting-and-private-filing-notice) to your privacy notice.
-6. When your notice names a new recipient or purpose, turn on **Ask everyone to choose again** under **Product feedback → Destinations**.
-   It raises the notice version and clears every person's remembered choice, so each next report starts with a clear box.
-
-Before you name a public repository, also:
-
-1. Decide whether consent is the right basis for publication.
-   If your users report to you as students or employees, assess whether their choice is free.
-   The EDPB guidelines on consent (05/2020, § 3.1.1) presume an imbalance for public authorities and employers.
-   Consent is valid only when a private report costs the person nothing.
-   In Hephaestus, a private report reaches the same maintainers.
-2. Add the [public issues notice](#public-issues-notice) to your privacy notice.
-3. Check the composer in a staging instance.
-
-The **Post as a public GitHub issue** box starts clear on the first report.
-A report sent with the box clear stays private unless the person permits publication later.
-The dialog explains the draft, redaction limits and public copies.
-The [user guide](/user/product-feedback#choose-public-or-private) describes the choice and its withdrawal.
-
-Hephaestus records the default choice with the notice version and time.
-A report sent with the box clear records no event.
-The record does not decide the legal basis for you.
-Replace the placeholders in both templates with your deployment’s actual recipients, agreements, legal bases, and retention.
-
-#### Drafting and private filing notice
-
-```md
-## Product feedback
-
-When you send a report, [organization] stores it on [host] to improve Hephaestus.
-Instance admins can read it with your name and email address.
-An AI model from [provider] can draft an issue from your report.
-Hephaestus removes the email addresses, secrets and names it finds before it sends the text.
-It can miss details, so leave out personal information and secrets.
-The report can include the kind of page you used and the app version.
-
-Private reports can go to [private GitHub repository], where [team] can read them.
-The app sends a report number without your account details.
-[Model provider and GitHub roles, locations, transfer safeguards and training terms]
-[Legal basis, retention and how to ask for erasure]
-Issue history and copies outside GitHub can remain after erasure.
-```
-
-#### Public issues notice
-
-```md
-## Public issues from product feedback
-
-Anyone can read issues in [public repository].
-The **Post as a public GitHub issue** box starts clear on your first report.
-Selecting it also selects it for future reports. Clearing it applies to that report only.
-You can change the default under **Settings → Privacy → Public GitHub issues**.
-
-In **Feedback you sent**, **Allow a public issue** lets Hephaestus maintainers publish a private report.
-Turning it on also selects public issues by default for new reports.
-Turning it off affects only that report.
-Publication still requires the privacy and security checks to pass.
-
-Hephaestus mentions your GitHub account only if you choose that option.
-For five minutes after you send a public report, you can select **Keep private**.
-After publication, select **Make private** for each issue you want to move to the private repository.
-Changing your default leaves published issues in place.
-Copies made while an issue was public can remain.
-
-[Legal basis for publication, retention, rights and how to withdraw consent where applicable]
 ```
 
 ### Cookies of the web app

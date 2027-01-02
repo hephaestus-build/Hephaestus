@@ -3,7 +3,6 @@ import {
 	COMMAND_PALETTE_SHORTCUT,
 	isPlainKeyShortcut,
 	type KeyboardShortcut,
-	SEND_SHORTCUT,
 } from "@/app/shell/keyboard-shortcuts";
 
 interface ShortcutSheetEntry {
@@ -33,9 +32,7 @@ export function shortcutSheet(
 			entries.push({ id, label, shortcut });
 		}
 	}
-	const writing: ShortcutSheetEntry[] = [
-		{ id: "send", label: "Send feedback draft", shortcut: SEND_SHORTCUT },
-	];
+	const writing: ShortcutSheetEntry[] = [];
 	if (commands.some((command) => command.id === "ask-hephaestus")) {
 		writing.unshift({
 			id: "send-message",
@@ -45,7 +42,7 @@ export function shortcutSheet(
 	}
 	return [
 		{ heading: "General", entries: general },
-		{ heading: "Writing", entries: writing },
+		...(writing.length > 0 ? [{ heading: "Writing", entries: writing }] : []),
 		{ heading: "Navigation", entries: navigation, characterKeys: true },
 	];
 }

@@ -132,15 +132,6 @@ export const WorkspaceAdmin = meta.story({
 });
 
 /** The dot on the person's row says that something waits in the menu. */
-export const InstanceAdminWithWaitingReports = meta.story({
-	args: { reader: "admin", isAppAdmin: true, waitingReports: 3 },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("button", { name: "Ada Lovelace 3 reports waiting" }),
-		).toBeVisible();
-	},
-});
-
 export const SeveralWorkspacesLongName = meta.story({
 	args: {
 		workspaces: [
@@ -235,7 +226,6 @@ export const Collapsed = meta.story({
 	args: {
 		reader: "admin",
 		isAppAdmin: true,
-		waitingReports: 3,
 		conversationUnread: true,
 		startsFolded: true,
 	},
@@ -293,13 +283,10 @@ export const CollapsedWithFocusOnTheMark = meta.story({
 });
 
 export const AccountMenuOpen = meta.story({
-	args: { reader: "admin", isAppAdmin: true, waitingReports: 3 },
+	args: { reader: "admin", isAppAdmin: true },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(canvas);
-		await expect(
-			menu.getByRole("menuitem", { name: "Instance administration 3 reports waiting" }),
-		).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: /^Send feedback/u })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Instance administration" })).toBeVisible();
 		await expect(menu.queryByRole("menuitem", { name: "Imprint" })).toBeNull();
 	},
 });
@@ -308,6 +295,19 @@ export const HelpOpen = meta.story({
 	args: { reader: "admin" },
 	play: async ({ canvas }) => {
 		const menu = await openHelp(canvas);
+		await expect(menu.getByText("What you post on GitHub is public.")).toBeVisible();
+		for (const [name, path] of [
+			["Report a bug", "issues/new?template=bug.yml"],
+			["Suggest an idea", "discussions/new?category=ideas"],
+		] as const) {
+			const link = menu.getByRole("menuitem", { name: `${name} (opens in a new tab)` });
+			await expect(link).toHaveAttribute(
+				"href",
+				`https://github.com/hephaestus-build/Hephaestus/${path}`,
+			);
+			await expect(link).toHaveAttribute("target", "_blank");
+			await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+		}
 		await expect(menu.getByRole("menuitem", { name: "Privacy" })).toHaveAttribute(
 			"href",
 			"/privacy",
@@ -426,16 +426,6 @@ export const OrganizationAdministration = meta.story({
 		).not.toBeInTheDocument();
 	},
 });
-export const InstanceAdministration = meta.story({
-	args: { reader: "admin", isAppAdmin: true, waitingReports: 3 },
-	parameters: { router: { initialUrl: "/admin/feedback" } },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("link", { name: "Product feedback, 3 reports waiting" }),
-		).toHaveAttribute("aria-current", "page");
-	},
-});
-
 /** Without the organization role, the audit log is a page of the instance: its entry stays current there. */
 export const InstanceAuditLog = meta.story({
 	args: { reader: "admin", isAppAdmin: true },
@@ -453,13 +443,10 @@ export const PhoneClosed = meta.story({
 	args: {
 		reader: "admin",
 		isAppAdmin: true,
-		waitingReports: 3,
 	},
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
-		const button = canvas
-			.getByRole("button", { name: "3 reports waiting, Toggle sidebar" })
-			.getBoundingClientRect();
+		const button = canvas.getByRole("button", { name: "Toggle sidebar" }).getBoundingClientRect();
 		const title = canvas.getByRole("heading", { level: 1 }).getBoundingClientRect();
 		// The button stands on the line of the title, before it.
 		await expect(title.left).toBeGreaterThanOrEqual(button.right);
@@ -474,7 +461,6 @@ export const PhoneOpen = meta.story({
 	args: {
 		reader: "admin",
 		isAppAdmin: true,
-		waitingReports: 3,
 	},
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
@@ -485,7 +471,7 @@ export const PhoneOpen = meta.story({
 });
 
 export const PhoneAccountMenuOpen = meta.story({
-	args: { reader: "admin", isAppAdmin: true, waitingReports: 3, ...STAGING },
+	args: { reader: "admin", isAppAdmin: true, ...STAGING },
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(await openPhoneNavigation(canvas));
@@ -507,7 +493,7 @@ export const PhoneStagingDetails = meta.story({
 });
 
 export const PhoneOpenWithHelp = meta.story({
-	args: { reader: "admin", isAppAdmin: true, waitingReports: 3 },
+	args: { reader: "admin", isAppAdmin: true },
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		const menu = await openHelp(await openPhoneNavigation(canvas));

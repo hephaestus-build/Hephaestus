@@ -277,7 +277,7 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		"docker/postgres/Dockerfile",
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
-		`${java}/accounts/auth/AuthProperties.java`,
+		`${java}/accounts/signin/auth/AuthProperties.java`,
 		`${java}/operations/releases/ReleaseProperties.java`,
 		`${java}/platform/backup/BackupScheduleProperties.java`,
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
@@ -333,11 +333,13 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 	assert.ok(tooling.matches(slack));
 
 	// Only the latest k3s runs the turn drills that call the model through the runtime.
-	const runtimeFiles = files.filter((file) => file.startsWith(`${java}/ai/runtime/`));
-	assert.ok(runtimeFiles.length > 0);
-	for (const file of runtimeFiles) {
-		assert.ok(stage.matches(file) && !narrow.matches(file), file);
-		assert.ok(tooling.matches(file), file);
+	for (const part of ["privacy", "providers", "usage"]) {
+		const runtimeFiles = files.filter((file) => file.startsWith(`${java}/ai/${part}/runtime/`));
+		assert.ok(runtimeFiles.length > 0, part);
+		for (const file of runtimeFiles) {
+			assert.ok(stage.matches(file) && !narrow.matches(file), file);
+			assert.ok(tooling.matches(file), file);
+		}
 	}
 });
 

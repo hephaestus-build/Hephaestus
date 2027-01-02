@@ -12,15 +12,13 @@ export const setup = {
 		replace: "Reconnect Figma with the same account.",
 		webhookAccess: "Give the Figma app permission to read and manage webhooks.",
 	},
-	disconnect: {
-		FIGMA: {
-			name: tool.name,
-			stops: "Hephaestus stops reading files and posting comments in Figma.",
-			again: "Choose the files and folders again when you reconnect.",
-			answerSource: "these files",
-			content: "files and comments in Figma",
-			results: "these designs",
-			quote: "a comment",
-		},
-	},
+	disconnect: () => ({
+		name: tool.name,
+		stops: "Hephaestus stops reading files and posting comments in Figma.",
+		again: "Choose the files and folders again when you reconnect.",
+		answerSource: "these files",
+		content: "files and comments in Figma",
+		results: "these designs",
+		quote: "a comment",
+	}),
 } satisfies Setup;

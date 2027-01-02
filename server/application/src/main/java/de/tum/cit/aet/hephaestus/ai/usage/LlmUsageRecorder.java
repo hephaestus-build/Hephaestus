@@ -58,7 +58,7 @@ public class LlmUsageRecorder {
     /**
      * A model call that its review, session or instance action makes now.
      *
-     * @param workspaceId the workspace, or null for instance report drafts and instance model probes
+     * @param workspaceId the workspace, or null for instance model probes
      * @param sourceAttempt the attempt of the source that makes the call
      * @param session the verified practices of a review session; {@code null} for every other call
      * @param model the upstream model id that the call's configuration froze; {@code null} when none is readable
@@ -77,7 +77,6 @@ public class LlmUsageRecorder {
             @Nullable String model,
             LlmPriceSnapshot price,
             @Nullable BigDecimal costBoundUsd,
-            @Nullable UUID actionId,
             @Nullable Instant settleAfter,
             @Nullable Long appliedInstanceModelId) {
         public OpenCall(
@@ -92,7 +91,6 @@ public class LlmUsageRecorder {
                 @Nullable String model,
                 LlmPriceSnapshot price,
                 @Nullable BigDecimal costBoundUsd,
-                @Nullable UUID actionId,
                 @Nullable Instant settleAfter) {
             this(
                     workspaceId,
@@ -106,7 +104,6 @@ public class LlmUsageRecorder {
                     model,
                     price,
                     costBoundUsd,
-                    actionId,
                     settleAfter,
                     null);
         }
@@ -135,7 +132,6 @@ public class LlmUsageRecorder {
                     model,
                     price,
                     costBoundUsd,
-                    null,
                     null);
         }
     }
@@ -182,6 +178,17 @@ public class LlmUsageRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudget.Choice lockInstallationBudget() {
         return budgetRepository.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+    }
+
+    /** Lock after the installation budget and before the budget of a workspace or of personal use. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudget.Choice lockOrganizationBudget() {
+        return budgetRepository.lockOrganizationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean fitsOrganizationIncrease(LlmBudget.Choice choice, BigDecimal increment, Instant at) {
+        return budgetService.organizationHold(choice, increment, at) == LlmBudgetHold.FITS;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -355,7 +362,7 @@ public class LlmUsageRecorder {
 
     /**
      * Settles the abandoned calls whose deadline passed: capability probes, personal AI calls,
-     * mentor attempts' calls and report drafts. Late measurement stays possible.
+     * mentor attempts' calls. Late measurement stays possible.
      */
     @Transactional
     public void recoverInstanceCalls() {

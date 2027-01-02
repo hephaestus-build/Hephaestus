@@ -48,7 +48,6 @@ class OrganizationPolicyDatabaseTest {
             entry("llm_model_price", "A price belongs to a model."),
             entry("privacy_journal_backup_horizon", "The backup horizon covers all organizations."),
             entry("privacy_journal_prune_floor", "The journal has one retention floor."),
-            entry("product_feedback_destination", "The installation has one destination for product feedback."),
             entry("provenance_signing_key", "The installation signs its exports."),
             entry("provider_resource_operation", "The installation tracks remote resources after a connection ends."),
             entry("restore_barrier", "A restore holds the entire installation."),

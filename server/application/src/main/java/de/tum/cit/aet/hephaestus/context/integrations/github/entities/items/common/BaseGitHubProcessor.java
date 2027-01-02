@@ -56,9 +56,8 @@ public abstract class BaseGitHubProcessor {
     /**
      * Find an existing user or create a new one from the DTO.
      * <p>
-     * Delegates to {@link GitHubUserProcessor#findOrCreate(GitHubUserDTO, Long)} which handles
-     * login conflicts (uk_provider_user_login) gracefully via INSERT ON CONFLICT DO NOTHING
-     * and automatic login conflict resolution.
+     * Delegates to {@link GitHubUserProcessor#findOrCreate(GitHubUserDTO, Long)}. It locks the login, takes the login
+     * from another row that still has it, and then updates or inserts the row of this person.
      *
      * @param dto the GitHub user DTO
      * @param serverId the git provider ID for multi-provider scoping

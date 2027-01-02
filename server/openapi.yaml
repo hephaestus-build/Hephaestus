@@ -22,6 +22,8 @@ tags:
 - description: "The signed-in account: identity, linked accounts, sessions, preferences,\
     \ export and deletion"
   name: Account
+- description: What Hephaestus may do in the tools of a workspace
+  name: Action settings
 - description: Instance administration
   name: Admin
 - description: Instance-admin LLM connection and settings management
@@ -918,7 +920,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AppRegistrations"
-          description: OK
+          description: The providers and the registered apps
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin in the first organization,\
+            \ or needs a recent sign-in"
         "4XX":
           content:
             application/problem+json:
@@ -943,12 +952,31 @@ paths:
               $ref: "#/components/schemas/RegisterApp"
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: OK
+          description: The app is registered
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app cannot have these values. The answer says what to change.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin in the first organization,\
+            \ or needs a recent sign-in"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: An enabled app for this server exists
         "4XX":
           content:
             application/problem+json:
@@ -965,6 +993,53 @@ paths:
       tags:
       - Integration apps
   /admin/instance/integration-apps/{id}:
+    delete:
+      description: Refused while a connection or a sign-in method uses the app.
+      operationId: removeInstanceApp
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The app is removed
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin in the first organization,\
+            \ or needs a recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such app
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A connection or a sign-in method uses the app
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove an app from this instance
+      tags:
+      - Integration apps
     patch:
       operationId: updateInstanceApp
       parameters:
@@ -986,7 +1061,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: OK
+          description: The app is changed
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app cannot have these values. The answer says what to change.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin in the first organization,\
+            \ or needs a recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such app
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The app changed, or another app for this server is enabled"
         "4XX":
           content:
             application/problem+json:
@@ -1011,7 +1111,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AppRegistrations"
-          description: OK
+          description: The providers and the registered apps
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this organization, or needs\
+            \ a recent sign-in"
         "4XX":
           content:
             application/problem+json:
@@ -1036,12 +1143,31 @@ paths:
               $ref: "#/components/schemas/RegisterApp"
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: OK
+          description: The app is registered
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app cannot have these values. The answer says what to change.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this organization, or needs\
+            \ a recent sign-in"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: An enabled app for this server exists
         "4XX":
           content:
             application/problem+json:
@@ -1058,6 +1184,53 @@ paths:
       tags:
       - Integration apps
   /admin/integration-apps/{id}:
+    delete:
+      description: Refused while a connection or a sign-in method uses the app.
+      operationId: removeOrganizationApp
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The app is removed
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this organization, or needs\
+            \ a recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such app
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A connection or a sign-in method uses the app
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove an app from this organization
+      tags:
+      - Integration apps
     patch:
       operationId: updateOrganizationApp
       parameters:
@@ -1079,7 +1252,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: OK
+          description: The app is changed
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app cannot have these values. The answer says what to change.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this organization, or needs\
+            \ a recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such app
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The app changed, or another app for this server is enabled"
         "4XX":
           content:
             application/problem+json:
@@ -2073,7 +2271,7 @@ paths:
   /admin/llm/new-workspace-budget:
     delete:
       description: A workspace created afterwards has no choice for that budget until
-        an instance admin makes one. Existing workspaces keep their own budget.
+        an organization admin makes one. Existing workspaces keep their own budget.
       operationId: adminClearNewWorkspaceLlmBudget
       responses:
         "200":
@@ -2159,6 +2357,119 @@ paths:
           description: A problem. Its type names the kind.
       summary: "Choose the shared-model budget that a new workspace starts with: an\
         \ amount, or no limit"
+      tags:
+      - Admin
+  /admin/llm/organization-budget:
+    delete:
+      description: The limit of the installation and the budgets of the workspaces
+        stay.
+      operationId: resetOrganizationLlmBudget
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationLlmBudget"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove the organization's own AI limit
+      tags:
+      - Admin
+    get:
+      operationId: getOrganizationLlmBudget
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationLlmBudget"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the monthly AI limit of this organization
+      tags:
+      - Admin
+    put:
+      operationId: updateOrganizationLlmBudget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationLlmBudgetRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationLlmBudget"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the monthly AI limit of this organization
+      tags:
+      - Admin
+  /admin/llm/organization-usage:
+    get:
+      operationId: getOrganizationLlmUsageReport
+      parameters:
+      - in: query
+        name: month
+        required: false
+        schema:
+          type: string
+          pattern: "\\d{4}-(0[1-9]|1[0-2])"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationLlmUsageReport"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Monthly AI costs and budgets of the workspaces of this organization
       tags:
       - Admin
   /admin/llm/personal:
@@ -2328,8 +2639,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Monthly costs of shared models by organization and local workspace
-        costs
+      summary: Monthly costs of shared models by organization
       tags:
       - Admin
   /admin/login-providers:
@@ -2643,7 +2953,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Rename, suspend, resume or schedule the erasure of an organization"
+      summary: "Rename, move, suspend, resume or schedule the erasure of an organization"
       tags:
       - Organizations
   /admin/organizations/{id}/first-admin:
@@ -4958,6 +5268,30 @@ paths:
       tags:
       - Instance Settings
   /admin/settings/public-usage:
+    delete:
+      operationId: resetPublicUsagePolicy
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUsagePolicy"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Return the public usage page to the setting of the installation
+      tags:
+      - public-usage-settings
     get:
       operationId: getPublicUsagePolicy
       responses:
@@ -5339,7 +5673,7 @@ paths:
       - Organizations
   /admin/workspaces/{workspaceSlug}/llm/budget:
     put:
-      operationId: adminUpdateWorkspaceLlmBudget
+      operationId: updateWorkspaceSharedLlmBudget
       parameters:
       - in: path
         name: workspaceSlug
@@ -5374,8 +5708,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Choose a workspace's monthly budget on host-funded LLM spend: an amount,\
+      summary: "Choose a workspace's monthly budget for shared models: an amount,\
         \ or no limit"
+      tags:
+      - Admin
+  /admin/workspaces/{workspaceSlug}/llm/usage:
+    get:
+      description: "The report of the workspace itself, for an organization admin\
+        \ who is not a member of it."
+      operationId: getOrganizationWorkspaceLlmUsageReport
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: month
+        required: false
+        schema:
+          type: string
+          pattern: "\\d{4}-(0[1-9]|1[0-2])"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceLlmUsageReport"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Monthly AI costs of one workspace of this organization by use and by
+        day
       tags:
       - Admin
   /auth/client/configuration:
@@ -8638,7 +9012,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List all workspaces
+      summary: List the team workspaces that you can open
       tags:
       - workspace-registry
     post:
@@ -8997,6 +9371,148 @@ paths:
       summary: Fetch a workspace by slug
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/action-settings:
+    get:
+      operationId: listActionSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionSetting"
+          description: "Each action, by tool and name"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the actions that the workspace can switch on or off
+      tags:
+      - Action settings
+  /workspaces/{workspaceSlug}/action-settings/{tool}/{action}:
+    delete:
+      operationId: resetActionSetting
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: tool
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionSetting"
+          description: Each action after the change. Without a choice nothing changes
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Remove the choice, so that the default holds again"
+      tags:
+      - Action settings
+    put:
+      operationId: chooseActionSetting
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: tool
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChooseAction"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionSetting"
+          description: Each action after the change
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This release declares no such action
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Switch an action on or off
+      tags:
+      - Action settings
   /workspaces/{workspaceSlug}/activity:
     get:
       operationId: getHephaestusActivity
@@ -11184,6 +11700,134 @@ paths:
       summary: Continue a started setup
       tags:
       - Connections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/actions:
+    get:
+      operationId: listConnectionActions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConnectionAction"
+          description: Each action that the tool of this connection supports
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this workspace, or the change\
+            \ needs a recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no connection with this ID, or it is not\
+            \ active and cannot change"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List what Hephaestus can do through a connection
+      tags:
+      - Connections
+    put:
+      description: Messages that wait are checked again before they are sent. Hephaestus
+        may still take back its own reactions and comments after the action is no
+        longer allowed.
+      operationId: chooseConnectionActions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChooseConnectionActions"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConnectionAction"
+          description: Each action after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The tool of this connection does not support one of the actions
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this workspace, or the change\
+            \ needs a recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no connection with this ID, or it is not\
+            \ active and cannot change"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose what Hephaestus may do through a connection
+      tags:
+      - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/channels:
     get:
       operationId: listConnectionChannels
@@ -11803,6 +12447,83 @@ paths:
       summary: The immutable history of the consent for one Slack channel
       tags:
       - Slack channels
+  /workspaces/{workspaceSlug}/connections/{connectionId}/check:
+    get:
+      description: "Hephaestus asks the provider now. It only reads, and it sends\
+        \ no message. The answer says whether the provider still accepts the stored\
+        \ access, which needed permissions are missing and whether the connection\
+        \ can write, as far as the provider says so."
+      operationId: checkConnection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCheck"
+          description: What the provider says about the connection
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no active connection with this ID, or the\
+            \ connection has no credential"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The integration is off on this server
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider gave no answer about the connection
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider limits requests; Retry-After says when to try
+            again
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask the provider whether a connection still works
+      tags:
+      - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/collections:
     get:
       operationId: listConnectionCollections
@@ -14326,82 +15047,6 @@ paths:
       tags:
       - Sync
   /workspaces/{workspaceSlug}/connections/{connectionId}/token:
-    get:
-      description: "Hephaestus asks the provider now. The answer says whether the\
-        \ provider still accepts the stored token and which requested permissions\
-        \ it lacks, if the provider names them. If the token can read its own description,\
-        \ the answer also has its name, expiry and last use."
-      operationId: getConnectionTokenState
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConnectionTokenState"
-          description: The state of the stored token
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no active connection with this ID, or the\
-            \ connection has no token"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Hephaestus cannot read the state of a token of this integration
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The provider gave no answer about the token
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The provider limits requests; Retry-After says when to try
-            again
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read the live state of the token of a connection
-      tags:
-      - Connections
     put:
       description: "Hephaestus asks the provider about the new token first. If the\
         \ provider does not confirm it, the stored token stays. The connection and\
@@ -14492,6 +15137,139 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Replace the token of a connection
+      tags:
+      - Connections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions:
+    get:
+      description: "The provider did not answer, so the action may or may not have\
+        \ happened. Hephaestus never sends it again. The list leaves out a message\
+        \ to one person."
+      operationId: listUnconfirmedActions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOUnconfirmedAction"
+          description: "A page of actions, oldest first"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the actions of a connection whose outcome is unknown
+      tags:
+      - Connections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks:
+    post:
+      description: "Hephaestus only reads. It records what the provider proves, and\
+        \ it sends nothing."
+      operationId: checkUnconfirmedAction
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: actionId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnconfirmedActionCheck"
+          description: What the provider says about the action
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection has no action with this ID whose outcome is
+            unknown
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask the provider whether an action happened
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/{id}:
@@ -15426,6 +16204,13 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Whether to list the closed events instead of the open ones
+        in: query
+        name: closed
+        required: false
+        schema:
+          type: boolean
+          default: false
       - in: query
         name: cursor
         required: false
@@ -15478,6 +16263,120 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List this workspace's failed events
+      tags:
+      - failed-event
+  /workspaces/{workspaceSlug}/failed-events/{id}/closure:
+    delete:
+      operationId: reopenFailedEvent
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailedEvent"
+          description: "The failed event, which is open again"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no failed event with this ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Put a closed event back in the list
+      tags:
+      - failed-event
+    put:
+      description: Use it when nobody will replay the event. It leaves the list of
+        open events and no longer counts as a problem. Hephaestus deletes it after
+        the usual time.
+      operationId: closeFailedEvent
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseFailedEvent"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailedEvent"
+          description: The closed event
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no failed event with this ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Close a failed event in this workspace
       tags:
       - failed-event
   /workspaces/{workspaceSlug}/failed-events/{id}/replays:
@@ -16211,19 +17110,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AppRegistrations"
-          description: The workspace apps
+          description: The providers and the registered apps
         "403":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account cannot manage apps in this workspace
+          description: "The account is not an admin of this workspace, or needs a\
+            \ recent sign-in"
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace or app is unavailable to this account
+          description: "The workspace does not exist for this account, or it has no\
+            \ such app"
         "4XX":
           content:
             application/problem+json:
@@ -16263,31 +17164,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: The registered app
+          description: The app is registered
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The app settings are invalid
+          description: The app cannot have these values. The answer says what to change.
         "403":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account cannot manage apps in this workspace
+          description: "The account is not an admin of this workspace, or needs a\
+            \ recent sign-in"
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace or app is unavailable to this account
+          description: "The workspace does not exist for this account, or it has no\
+            \ such app"
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The app changed or another app is active on this server
+          description: An enabled app for this server exists
         "4XX":
           content:
             application/problem+json:
@@ -16310,6 +17213,63 @@ paths:
       tags:
       - Integration apps
   /workspaces/{workspaceSlug}/integration-apps/{id}:
+    delete:
+      description: Refused while a connection or a sign-in method uses the app.
+      operationId: removeWorkspaceApp
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The app is removed
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an admin of this workspace, or needs a\
+            \ recent sign-in"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist for this account, or it has no\
+            \ such app"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A connection or a sign-in method uses the app
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove an app from this workspace
+      tags:
+      - Integration apps
     patch:
       operationId: updateWorkspaceApp
       parameters:
@@ -16340,31 +17300,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: The updated app
+          description: The app is changed
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The app settings are invalid
+          description: The app cannot have these values. The answer says what to change.
         "403":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account cannot manage apps in this workspace
+          description: "The account is not an admin of this workspace, or needs a\
+            \ recent sign-in"
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace or app is unavailable to this account
+          description: "The workspace does not exist for this account, or it has no\
+            \ such app"
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The app changed or another app is active on this server
+          description: "The app changed, or another app for this server is enabled"
         "4XX":
           content:
             application/problem+json:
@@ -16483,6 +17445,12 @@ paths:
         required: true
         schema:
           type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TakeOfferedLearningRequest"
+        required: true
       responses:
         "204":
           description: The workspace has the entry
@@ -16491,7 +17459,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has an entry of its own with this key
+          description: "The workspace has an entry of its own with this key, or the\
+            \ catalog has another text now"
         "4XX":
           content:
             application/problem+json:
@@ -16669,6 +17638,8 @@ paths:
       - learning-entry
   /workspaces/{workspaceSlug}/learning/entries/{key}:
     delete:
+      description: Nothing brings it back. A goal of a member that only names this
+        competency goes with it.
       operationId: deleteLearningEntry
       parameters:
       - description: Workspace slug
@@ -16685,6 +17656,21 @@ paths:
         required: true
         schema:
           type: string
+      - description: The version that was in use. Leave it out if nobody published
+          the entry
+        in: query
+        name: currentVersion
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - description: The revision of the draft. Leave it out if there was none
+        in: query
+        name: draftRevision
+        required: false
+        schema:
+          type: integer
+          format: int32
       responses:
         "204":
           description: The entry is deleted
@@ -16693,7 +17679,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "A criterion, a Check or a Finding names the entry"
+          description: "A criterion, a Check or a Finding names the entry. Or: Somebody\
+            \ changed the entry after the admin opened it"
         "4XX":
           content:
             application/problem+json:
@@ -17166,9 +18153,9 @@ paths:
       summary: "List the published versions, newest first"
       tags:
       - learning-entry
-  /workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use:
-    post:
-      operationId: useLearningVersion
+  /workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}:
+    get:
+      operationId: getLearningVersion
       parameters:
       - description: Workspace slug
         in: path
@@ -17195,8 +18182,66 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LearningEntry"
+                $ref: "#/components/schemas/LearningVersionText"
           description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the words of a published version
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use:
+    post:
+      operationId: useLearningVersion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: integer
+          format: int32
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UseLearningVersionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningEntry"
+          description: The entry as people read it
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Somebody changed the entry after the admin opened it
         "4XX":
           content:
             application/problem+json:
@@ -22515,6 +23560,75 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Say whether an unconfirmed comment is on the work
+      tags:
+      - Feedback plan
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal:
+    put:
+      description: "Hephaestus removes the whole comment, also when it says more than\
+        \ one thing. The removal waits while Hephaestus sends nothing. Nobody can\
+        \ bring the comment back. A repeated request changes nothing, except that\
+        \ it tries a failed removal again."
+      operationId: removeFeedbackComment
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: path
+        name: sendKey
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackPlan"
+          description: The plan after your request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: You are not the author of the work
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such work, or the work has no such comment"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus is changing the comment, or it cannot remove it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Have a comment on your work removed
       tags:
       - Feedback plan
   /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace:
@@ -31209,6 +32323,44 @@ components:
       - BLOCKED
       - DELETING
       - DELETED
+    ActionSetting:
+      type: object
+      description: "One action. A name without <code>byDefault</code> comes from an\
+        \ earlier release, and can only be reset."
+      properties:
+        action:
+          type: string
+          description: Stable name of the action
+          example: REPLY
+        byDefault:
+          type: boolean
+          description: What holds without a choice. Absent when this release does
+            not declare the action
+        chosen:
+          type: boolean
+          description: What the workspace chose. Absent when the default holds
+        description:
+          type: string
+          description: What the action does. Absent when this release does not declare
+            it
+        enabled:
+          type: boolean
+          description: Whether Hephaestus may take the action now
+        nativeName:
+          type: string
+          description: How the tool names the action. Absent when this release does
+            not declare it
+        tool:
+          type: string
+          description: Stable name of the tool
+        toolName:
+          type: string
+          description: Name of the tool for people. Absent when this release does
+            not declare the action
+      required:
+      - action
+      - enabled
+      - tool
     ActiveSync:
       type: object
       description: The sync of a connection that waits or runs
@@ -31356,7 +32508,7 @@ components:
       - status
     AdminLlmUsageReport:
       type: object
-      description: Monthly installation and workspace spending for instance administrators
+      description: Monthly spending on shared models for instance administrators
       properties:
         fx:
           $ref: "#/components/schemas/FxRateInfo"
@@ -31376,17 +32528,10 @@ components:
             \ calls"
           items:
             $ref: "#/components/schemas/OrganizationUsage"
-        workspaces:
-          type: array
-          description: "Workspaces in the acting organization, including those with\
-            \ no charges this month"
-          items:
-            $ref: "#/components/schemas/AdminWorkspaceLlmUsage"
       required:
       - installation
       - month
       - organizations
-      - workspaces
     AdminLlmUsageReportInstallationBudgetChoice:
       type: string
       enum:
@@ -31395,7 +32540,8 @@ components:
       - ADMIN
     AdminWorkspaceLlmUsage:
       type: object
-      description: "One workspace's month of spend, as an instance admin sees it"
+      description: "One workspace's month of spend, as an organization admin sees\
+        \ it"
       properties:
         displayName:
           type: string
@@ -33041,6 +34187,12 @@ components:
       properties:
         action:
           $ref: "#/components/schemas/OrganizationAdminOrganizationAction"
+        host:
+          type: string
+          description: "The new address. Everyone signs in again there, and the passkeys\
+            \ of the old address are removed."
+          maxLength: 253
+          minLength: 0
         name:
           type: string
           maxLength: 255
@@ -33486,6 +34638,25 @@ components:
       - NONE
       - NO_PIPELINE
       - SKIPPED
+    ChooseAction:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    ChooseConnectionActions:
+      type: object
+      properties:
+        allowed:
+          type: array
+          description: Every action that Hephaestus may take. An empty list makes
+            the connection read-only.
+          items:
+            $ref: "#/components/schemas/ConnectionActionType"
+          uniqueItems: true
+      required:
+      - allowed
     CitationCapabilities:
       type: object
       properties:
@@ -33585,6 +34756,14 @@ components:
       - code
       - codeVerifier
       - redirectUri
+    CloseFailedEvent:
+      type: object
+      description: Closes a failed event that nobody will replay.
+      properties:
+        reason:
+          $ref: "#/components/schemas/FailedEventCloseReason"
+      required:
+      - reason
     CloseResearchDisclosure:
       type: object
       properties:
@@ -34046,6 +35225,30 @@ components:
           - SLACK
       required:
       - kind
+    ConnectionAction:
+      type: object
+      properties:
+        action:
+          $ref: "#/components/schemas/ConnectionActionType"
+        allowed:
+          type: boolean
+          description: Whether Hephaestus may take this action. Each new connection
+            starts with none.
+      required:
+      - action
+      - allowed
+    ConnectionActionType:
+      type: string
+      description: Something that Hephaestus can do in a connected tool
+      enum:
+      - COMMENT
+      - REPLY
+      - REACT
+      - EDIT
+      - RESOLVE
+      - REOPEN
+      - DIRECT_MESSAGE
+      - ANNOUNCE
     ConnectionChannel:
       type: object
       description: "A channel that a Slack connection includes, also one that is paused\
@@ -34142,6 +35345,44 @@ components:
             $ref: "#/components/schemas/ConnectionChannel"
       required:
       - channels
+    ConnectionCheck:
+      type: object
+      description: What the provider says now about the access of a connection
+      properties:
+        accepted:
+          type: boolean
+          description: "Whether the provider still accepts the stored access. False\
+            \ means revoked, expired, suspended or rejected."
+        canWrite:
+          type: boolean
+          description: Whether the provider lets this connection write. The check
+            does not write to find out. Absent if the provider does not say.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the token expires. Absent if it has no expiry or the provider
+            does not tell it.
+        last4:
+          type: string
+          description: "Last four characters of the token, as the provider reports\
+            \ them"
+        lastActiveAt:
+          type: string
+          format: date-time
+          description: When the provider last saw the token used
+        missingPermissions:
+          type: array
+          description: "Permissions that Hephaestus needs and the connection does\
+            \ not have, sorted. Empty when it has each one. Absent if the provider\
+            \ does not name them or refuses the access."
+          items:
+            type: string
+        name:
+          type: string
+          description: The token's name at the provider. Absent if the provider does
+            not tell it.
+      required:
+      - accepted
     ConnectionCollection:
       type: object
       description: "A collection that an Outline connection includes, also one that\
@@ -34719,39 +35960,6 @@ components:
       - kind
       - reference
       - resourceCounts
-    ConnectionTokenState:
-      type: object
-      description: Live state of the stored token of a connection
-      properties:
-        accepted:
-          type: boolean
-          description: "Whether the provider still accepts the stored token. False\
-            \ means revoked, expired or rejected."
-        expiresAt:
-          type: string
-          format: date-time
-          description: When the token expires. Absent for a token without an expiry.
-        last4:
-          type: string
-          description: "Last four characters of the token, as the provider reports\
-            \ them"
-        lastActiveAt:
-          type: string
-          format: date-time
-          description: When the provider last saw the token used
-        missingPermissions:
-          type: array
-          description: "Permissions that Hephaestus requests and the token does not\
-            \ have, sorted. Empty when it has each one. Absent if the provider does\
-            \ not name them or refuses the token."
-          items:
-            type: string
-        name:
-          type: string
-          description: The token's name at the provider. Absent if the token cannot
-            read its own description.
-      required:
-      - accepted
     ConsentStatus:
       type: object
       properties:
@@ -36474,6 +37682,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOUnconfirmedAction:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnconfirmedAction"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOWorkItemRow:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -36930,6 +38151,9 @@ components:
         actorId:
           type: integer
           format: int64
+        actorName:
+          type: string
+          description: Name of the instance admin. Absent if the account is deleted.
         endedAt:
           type: string
           format: date-time
@@ -37595,6 +38819,15 @@ components:
       description: "A provider event that failed for good: its provider, why, and\
         \ whether someone replayed it."
       properties:
+        closeReason:
+          $ref: "#/components/schemas/FailedEventCloseReason"
+          description: Why nobody replays the event. Absent while the event is open.
+        closedAt:
+          type: string
+          format: date-time
+        closedBy:
+          type: integer
+          format: int64
         earliestRetryAt:
           type: string
           format: date-time
@@ -37625,6 +38858,14 @@ components:
       - id
       - provider
       - receivedAt
+    FailedEventCloseReason:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - HANDLED
+      - OUTDATED
+      - NOT_NEEDED
     Failure:
       type: object
       properties:
@@ -38238,6 +39479,10 @@ components:
     FeedbackPlanEntry:
       type: object
       properties:
+        commentKey:
+          type: string
+          description: "The key of the comment that says it. Only the author of the\
+            \ work gets it, to ask for the removal of the comment"
         decidedAt:
           type: string
           format: date-time
@@ -38256,6 +39501,11 @@ components:
         reason:
           type: string
           description: "Why Hephaestus did not say it, or did not say it yet"
+        removal:
+          $ref: "#/components/schemas/FeedbackPlanRemoval"
+          description: "What the author of the work can do about the comment, or what\
+            \ became of their request. Absent when there is no comment that Hephaestus\
+            \ can remove"
         sendKey:
           type: string
           description: The key of the comment that Hephaestus sends now or that nobody
@@ -38276,6 +39526,14 @@ components:
       - SAYING
       - SAID
       - CLOSED
+    FeedbackPlanRemoval:
+      type: string
+      enum:
+      - AVAILABLE
+      - ASKED
+      - HELD
+      - FAILED
+      - REMOVED
     FeedbackPreference:
       type: object
       properties:
@@ -41092,6 +42350,8 @@ components:
         connectionCount:
           type: integer
           format: int64
+          description: Active connections that use the app. The app cannot be removed
+            while one does.
         connections:
           type: array
           items:
@@ -41103,6 +42363,10 @@ components:
           format: uuid
         kind:
           type: string
+        linkedAccountCount:
+          type: integer
+          format: int64
+          description: People whose linked account depends on the app.
         nativeAppId:
           type: string
         scopes:
@@ -41111,6 +42375,11 @@ components:
             type: string
         serverUrl:
           type: string
+        signInCount:
+          type: integer
+          format: int64
+          description: Sign-in methods that use the app. The app cannot be removed
+            while one does.
         signingSecretSetAt:
           type: string
           format: date-time
@@ -41125,8 +42394,10 @@ components:
       - enabled
       - id
       - kind
+      - linkedAccountCount
       - scopes
       - serverUrl
+      - signInCount
       - version
     IntegrationCatalogEntry:
       type: object
@@ -41924,7 +43195,8 @@ components:
       - ARCHIVED
     LearningVersion:
       type: object
-      description: "A published version. It stays as it is, also after a newer one."
+      description: "A published version. It stays as it is, also after a newer one.\
+        \ {@link LearningVersionTextDTO LearningVersionTextDTO} has its page."
       properties:
         createdBy:
           anyOf:
@@ -41939,14 +43211,6 @@ components:
         number:
           type: integer
           format: int32
-        page:
-          type:
-          - string
-          - "null"
-        pictures:
-          type: array
-          items:
-            $ref: "#/components/schemas/LearningPicture"
         publishedAt:
           type: string
           format: date-time
@@ -41962,10 +43226,33 @@ components:
       - fromCatalog
       - name
       - number
-      - page
-      - pictures
       - publishedAt
       - sourceCommit
+      - summary
+    LearningVersionText:
+      type: object
+      description: The words of one published version.
+      properties:
+        name:
+          type: string
+        number:
+          type: integer
+          format: int32
+        page:
+          type:
+          - string
+          - "null"
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningPicture"
+        summary:
+          type: string
+      required:
+      - name
+      - number
+      - page
+      - pictures
       - summary
     LineNote:
       type: object
@@ -42677,6 +43964,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LearningRef"
+        currentVersion:
+          type:
+          - "null"
+          - integer
+          format: int32
+          description: The number of the version in use. Null if nobody published
+            the entry
         draft:
           anyOf:
           - $ref: "#/components/schemas/LearningDraftInfo"
@@ -42713,6 +44007,7 @@ components:
       required:
       - color
       - competencies
+      - currentVersion
       - draft
       - icon
       - key
@@ -42931,7 +44226,9 @@ components:
       - PERSON
     MembershipWorkspaceRole:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
       - OWNER
       - ADMIN
       - MEMBER
@@ -43515,6 +44812,10 @@ components:
             \ text to read"
           items:
             $ref: "#/components/schemas/CatalogRef"
+        offeredTag:
+          type: string
+          description: Stands for this text and the texts of its material. Send it
+            when you take the entry
         taken:
           type: boolean
         text:
@@ -43526,6 +44827,7 @@ components:
       - keyInUse
       - kind
       - material
+      - offeredTag
       - taken
       - text
     OffsetPageDTOAdminAccountView:
@@ -44083,6 +45385,7 @@ components:
       type: string
       enum:
       - RENAME
+      - CHANGE_HOST
       - SUSPEND
       - RESUME
       - REQUEST_ERASURE
@@ -44094,6 +45397,71 @@ components:
           type: boolean
       required:
       - granted
+    OrganizationLlmBudget:
+      type: object
+      description: The monthly AI limit of the organization and what counts toward
+        it in the current month
+      properties:
+        confirmedCostUsd:
+          type: number
+          format: decimal
+          description: "Confirmed cost in USD, for shared models and for providers\
+            \ of a workspace."
+        monthlyBudgetUsd:
+          type: number
+          format: decimal
+          description: Limit in USD for all workspaces and personal conversations
+            of the organization. Absent = the organization sets no limit of its own.
+        paused:
+          type: boolean
+          description: Whether the limit pauses paid work now.
+        resetsAt:
+          type: string
+          format: date-time
+          description: "When the next month starts, in UTC."
+        unknown:
+          type: boolean
+          description: True if a call has neither a price nor an upper bound.
+        unmeasured:
+          $ref: "#/components/schemas/LlmUnmeasuredUsage"
+          description: Calls that count at their upper bound.
+      required:
+      - confirmedCostUsd
+      - paused
+      - resetsAt
+      - unknown
+      - unmeasured
+    OrganizationLlmBudgetRequest:
+      type: object
+      properties:
+        monthlyBudgetUsd:
+          type: number
+          format: decimal
+          description: Limit in USD. 0 pauses paid work immediately.
+          minimum: 0.00
+      required:
+      - monthlyBudgetUsd
+    OrganizationLlmUsageReport:
+      type: object
+      description: Monthly AI costs and budgets of the workspaces of one organization
+      properties:
+        fx:
+          $ref: "#/components/schemas/FxRateInfo"
+          description: Display-only conversion when the instance has a display currency.
+            Absent = show USD only. Applies to every USD amount in this response.
+        month:
+          type: string
+          description: "Calendar month (UTC), ISO yyyy-MM"
+          example: 2026-07
+        workspaces:
+          type: array
+          description: "All team workspaces, including those with no charges this\
+            \ month"
+          items:
+            $ref: "#/components/schemas/AdminWorkspaceLlmUsage"
+      required:
+      - month
+      - workspaces
     OrganizationState:
       type: string
       enum:
@@ -48009,13 +49377,18 @@ components:
       - workspaces
     PublicUsagePolicy:
       type: object
-      description: "The instance admin's view of the public usage page: whether it\
-        \ is on."
+      description: The organization admin's view of the public usage page.
       properties:
         allowed:
           type: boolean
+          description: Whether the page is on.
+        chosen:
+          type: boolean
+          description: Whether an organization admin chose this. False = the setting
+            of the installation applies.
       required:
       - allowed
+      - chosen
     PublishLearningDraftRequest:
       type: object
       properties:
@@ -52661,6 +54034,14 @@ components:
       properties:
         content:
           $ref: "#/components/schemas/LearningContent"
+        currentVersion:
+          type:
+          - "null"
+          - integer
+          format: int32
+          description: The version in use that a new draft starts from. Null to save
+            a draft that exists
+          exclusiveMinimum: 0
         expectedRevision:
           type:
           - "null"
@@ -52671,6 +54052,7 @@ components:
           exclusiveMinimum: 0
       required:
       - content
+      - currentVersion
       - expectedRevision
     SaveLearningGoal:
       type: object
@@ -54019,6 +55401,16 @@ components:
       - COLLECTION
       - FILE
       - FOLDER
+    TakeOfferedLearningRequest:
+      type: object
+      properties:
+        offeredTag:
+          type: string
+          description: "the text that the admin read, with the texts of its material"
+          maxLength: 64
+          minLength: 0
+      required:
+      - offeredTag
     Target:
       type: object
       properties:
@@ -54643,6 +56035,45 @@ components:
           - UNAVAILABLE
       required:
       - availability
+    UnconfirmedAction:
+      type: object
+      properties:
+        action:
+          $ref: "#/components/schemas/ConnectionActionType"
+          description: What Hephaestus tried to do. Absent when this server runs without
+            the tool
+        endedAt:
+          type: string
+          format: date-time
+          description: When Hephaestus stopped looking
+        id:
+          type: string
+          format: uuid
+        itemId:
+          type: integer
+          format: int64
+          description: The work item of the action
+        undo:
+          type: boolean
+          description: Whether Hephaestus tried to take the action back
+      required:
+      - endedAt
+      - id
+      - itemId
+      - undo
+    UnconfirmedActionCheck:
+      type: object
+      properties:
+        result:
+          $ref: "#/components/schemas/UnconfirmedActionResult"
+      required:
+      - result
+    UnconfirmedActionResult:
+      type: string
+      enum:
+      - DONE
+      - NOT_DONE
+      - UNKNOWN
     UnverifiableReason:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -55428,6 +56859,16 @@ components:
       - PRICED
       - NO_CHARGE
       - UNPRICED
+    UseLearningVersionRequest:
+      type: object
+      properties:
+        currentVersion:
+          type: integer
+          format: int32
+          description: the version that was in use when the admin chose another one
+          exclusiveMinimum: 0
+      required:
+      - currentVersion
     UsePracticeVersionsRequest:
       type: object
       description: "The versions to use. Either all of them come into use, or none"
@@ -57708,6 +59149,9 @@ components:
         practicesEnabled:
           type: boolean
           description: Whether practice reviews are on
+        role:
+          $ref: "#/components/schemas/MembershipWorkspaceRole"
+          description: Your role as a member of this workspace
         sites:
           type: array
           items:
@@ -57735,6 +59179,7 @@ components:
       - linkHosts
       - onlyOwner
       - practicesEnabled
+      - role
       - sites
       - status
       - workSources
@@ -57979,7 +59424,7 @@ components:
           format: decimal
           description: "Monthly cap in USD on spend the host pays for (shared models);\
             \ null when the budget has no amount, as instanceBudgetChoice says. Set\
-            \ by instance admins only — a workspace admin can see it but not change\
+            \ by organization admins only — a workspace admin can see it but not change\
             \ it."
         instancePaused:
           type: boolean
@@ -58001,6 +59446,11 @@ components:
           type: string
           description: "Calendar month (UTC), ISO yyyy-MM"
           example: 2026-07
+        organizationLimitReached:
+          type: boolean
+          description: "Whether both are paused because of the monthly limit of the\
+            \ organization, which covers all its workspaces. An organization admin\
+            \ can raise it."
         ownProviderBudgetChoice:
           $ref: "#/components/schemas/LlmBudgetChoice"
           description: "What the budget of the workspace's own provider is: a limit,\
@@ -58057,6 +59507,7 @@ components:
       - instanceTotalCostUsd
       - instanceUnmeasured
       - month
+      - organizationLimitReached
       - ownProviderBudgetChoice
       - ownProviderBudgetVerdict
       - ownProviderInUse

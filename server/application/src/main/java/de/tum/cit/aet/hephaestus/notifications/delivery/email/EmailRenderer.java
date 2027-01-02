@@ -39,17 +39,10 @@ public class EmailRenderer {
             variables.put("workspaceAddress", addresses.of(slug));
         }
         String subjectKey = "email." + kind.templateName() + ".subject";
-        if (kind == EmailKind.PRODUCT_FEEDBACK) {
-            subjectKey += "." + model.get("feedbackKind");
-        }
-        if (kind == EmailKind.PRODUCT_FEEDBACK_UPDATE) {
-            subjectKey += "." + model.get("updateKind");
-        }
         if (kind == EmailKind.WORKSPACE_ALERT) {
             subjectKey += "." + model.get("alert");
         }
         Object[] arguments = switch (kind) {
-            case PRODUCT_FEEDBACK_UPDATE -> new Object[] {model.getOrDefault("detail", "")};
             case WORKSPACE_ALERT -> new Object[] {model.get("integration"), model.get("workspaceName")};
             default -> null;
         };

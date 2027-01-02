@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +18,8 @@ export type InstancePublicUsageState =
 	| {
 			status: "ready";
 			allowed: boolean;
+			/** False while the setting of the installation applies. */
+			chosen: boolean;
 			pending: boolean;
 			/** Set when the latest read failed, so `allowed` is the last known setting. */
 			refreshFailure?: RefreshFailure;
@@ -25,10 +28,15 @@ export type InstancePublicUsageState =
 export interface InstancePublicUsageCardProps {
 	state: InstancePublicUsageState;
 	onAllowedChange: (allowed: boolean) => void;
+	onReset: () => void;
 }
 
-/** Whether this server publishes the Statistics page. */
-export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePublicUsageCardProps) {
+/** Whether this organization publishes the Statistics page. */
+export function InstancePublicUsageCard({
+	state,
+	onAllowedChange,
+	onReset,
+}: InstancePublicUsageCardProps) {
 	const id = useId();
 	// Turning the page on publishes the totals to anyone, so it asks first. Turning it off does not.
 	const [confirming, setConfirming] = useState(false);
@@ -79,6 +87,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 									{state.allowed
 										? "Anyone can see the totals without signing in."
 										: "Nobody can see the totals."}
+									{!state.chosen && " The installation sets this."}
 								</FieldDescription>
 							</FieldContent>
 							<Switch
@@ -97,6 +106,17 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 								pending={state.pending}
 							/>
 						</Field>
+						{state.chosen && (
+							<Button
+								className="self-start"
+								size="sm"
+								variant="outline"
+								disabled={state.pending}
+								onClick={onReset}
+							>
+								Use the installation’s setting
+							</Button>
+						)}
 					</div>
 				)}
 			</CardContent>

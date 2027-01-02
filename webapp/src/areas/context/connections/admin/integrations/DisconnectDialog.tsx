@@ -4,13 +4,16 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
 
-import { disconnectSettings, type DisconnectTool } from "@/areas/context/connections/lib/settings";
+import {
+	type DisconnectedConnection,
+	type DisconnectWords,
+	disconnectSettings,
+} from "@/areas/context/connections/lib/settings";
 import { disconnectWords, stopsWords } from "./disconnect-words";
 
-export interface DisconnectDialogProps {
+export interface DisconnectDialogProps extends DisconnectedConnection {
 	/** The connection as the admin saw it when the dialog opened. `null` closes the dialog. */
 	target: DisconnectTarget | null;
-	tool: DisconnectTool;
 	/** The provider ended the connection already, so this only erases the data that still waits for its date. */
 	ended?: boolean;
 	/** What the server says that this disconnect does. Absent when the server gave no list. */
@@ -26,14 +29,16 @@ export interface DisconnectDialogProps {
  */
 export function DisconnectDialog({
 	target,
-	tool,
+	kind,
+	managedAtProvider,
 	ended = false,
 	effects,
 	onConfirm,
 	onClose,
 }: DisconnectDialogProps) {
-	const { name } = disconnectSettings(tool);
-	const before = ended ? "" : `${stopsWords(tool, effects)} `;
+	const settings = disconnectSettings({ kind, managedAtProvider });
+	const { name } = settings;
+	const before = ended ? "" : `${stopsWords(settings, effects)} `;
 	const erases = ended ? "This erases" : "Access ends first, then Hephaestus erases";
 	return (
 		<ConfirmDialog
@@ -47,7 +52,7 @@ export function DisconnectDialog({
 			details={(subject) => (
 				<div className="space-y-3">
 					<ItemReference to={subject.reference} level="placed" interactive={false} />
-					<Effects tool={tool} ended={ended} effects={effects} />
+					<Effects settings={settings} ended={ended} effects={effects} />
 				</div>
 			)}
 			confirmLabel={ended ? `Erase ${name} data` : `Disconnect ${name}`}
@@ -58,16 +63,16 @@ export function DisconnectDialog({
 }
 
 function Effects({
-	tool,
+	settings,
 	ended,
 	effects,
-}: Pick<DisconnectDialogProps, "tool" | "ended" | "effects">) {
-	const { name, again, instead } = disconnectSettings(tool);
+}: Pick<DisconnectDialogProps, "ended" | "effects"> & { settings: DisconnectWords }) {
+	const { name, again, instead } = settings;
 	const otherWay =
 		ended === true
 			? `To keep the data, cancel and connect the same ${name} workspace again.`
 			: instead;
-	const lists = effects && disconnectWords(tool, effects);
+	const lists = effects && disconnectWords(settings, effects);
 	return (
 		<div className="flex flex-col gap-3 text-sm">
 			<DescriptionList variant="stacked">

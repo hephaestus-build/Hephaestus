@@ -1,12 +1,12 @@
 import { cn } from "cn";
 import { use, type MouseEvent, type ReactNode } from "react";
 import type { WorkReply, WorkReviewThread } from "@/api/types.gen";
-import { GitLabCommentsIcon } from "@/components/icons/gitlab-icons";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { ArrivalTarget, ItemArrival } from "@/domain/items/ArrivalTarget";
+import { GitLabCommentsIcon } from "@/integrations/gitlab/foundations/gitlab-icons";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { timeAgo } from "@/lib/dates";

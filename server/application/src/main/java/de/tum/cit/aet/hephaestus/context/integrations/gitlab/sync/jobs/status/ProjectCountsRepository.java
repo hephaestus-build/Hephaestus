@@ -31,7 +31,7 @@ interface ProjectCountsRepository extends Repository<Project, Long> {
                 (SELECT count(*) FROM notes n WHERE n.project_id = p.id AND NOT n.on_diff) AS comments,
                 (SELECT count(*) FROM approvals a WHERE a.project_id = p.id) AS reviews,
                 (SELECT count(*) FROM notes n WHERE n.project_id = p.id AND n.on_diff) AS diff_comments,
-                (SELECT count(*) FROM git_commit c WHERE c.repository_id = p.id) AS commits
+                (SELECT count(*) FROM git.commit c WHERE c.repository_id = p.id) AS commits
             FROM unnest(CAST(:projectIds AS bigint[])) p(id)
             """)
     List<Stored> count(Long[] projectIds);

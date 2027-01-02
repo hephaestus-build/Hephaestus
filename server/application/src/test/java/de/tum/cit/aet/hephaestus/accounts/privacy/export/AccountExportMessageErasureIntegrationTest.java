@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -153,7 +154,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         long otherExport = readyExport(other);
         assertThat(payload(memberExport, member)).contains(SessionStores.UNRELATED);
 
-        lifecycle.purgeWorkspace(deleted.workspace().getWorkspaceSlug());
+        purgeIdle(lifecycle, deleted.workspace().getWorkspaceSlug());
 
         var expired = read(memberExport, member);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
@@ -240,9 +241,12 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
         assertThat(read(published, owner).getStatus()).isEqualTo(AccountExport.Status.READY);
 
+        // Erasure removes the check and its findings together. A NOT_MET check must keep at least one finding.
         assertThat(OrganizationJobs.workspace(check.getWorkspaceId())
                         .call(() -> fixtureRows.update(
-                                "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding)))
+                                "DELETE FROM review_check WHERE workspace_id=? AND id=?",
+                                check.getWorkspaceId(),
+                                check.getId())))
                 .isOne();
         var expired = read(published, owner);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);

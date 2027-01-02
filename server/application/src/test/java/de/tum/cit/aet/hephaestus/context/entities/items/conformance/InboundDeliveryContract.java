@@ -121,13 +121,13 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     private FailedEventReplayService replays;
 
     @Autowired
-    private WebTestClient http;
+    protected WebTestClient http;
 
     @Autowired
     private ApplicationContext context;
 
     @Autowired
-    private SqlRequestTrace trace;
+    protected SqlRequestTrace trace;
 
     @Value("${hephaestus.connections.webhook.max-payload-bytes}")
     private long maxPayloadBytes;
@@ -186,6 +186,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @Nullable
     String bodyNotSignedBecause() {
         return null;
+    }
+
+    /** Whether the tool opens each address below its own. Any other address asks for a sign-in, for every sender. */
+    boolean opensEveryAddressBelow() {
+        return true;
     }
 
     /** The only statements that may run before the check, for a tool whose signing key is in the database. */
@@ -251,7 +256,8 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var refused = new ArrayList<>(List.of(unsigned(signed), forged(signed)));
         if (signed.path().indexOf('/', "/webhooks/".length()) > 0) {
             refused.add(new Delivery(signed.path() + "x", signed.headers(), signed.body()));
-            refused.add(new Delivery(signed.path() + "/x", signed.headers(), signed.body()));
+            if (opensEveryAddressBelow())
+                refused.add(new Delivery(signed.path() + "/x", signed.headers(), signed.body()));
         }
 
         var answers = new HashSet<String>();
@@ -563,7 +569,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         return HttpStatus.valueOf(status.value());
     }
 
-    private String answer(WebTestClient client, Delivery delivery) {
+    protected final String answer(WebTestClient client, Delivery delivery) {
         var answer = client.post()
                 .uri(ApiWebTestClient.root(context, delivery.path()))
                 .headers(values -> delivery.headers().forEach(values::set))

@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.connections.RepositoryConnections;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories.SharedRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -15,6 +18,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -26,6 +31,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -60,6 +67,8 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private long first;
     private long second;
     private long repository;
+    private long provider;
+    private long nativeId;
     private long issue;
     private long repositoryItem;
     private long issueItem;
@@ -78,8 +87,8 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
             SELECT workspace_id,kind,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',server_url,origin
             FROM connection WHERE id=? RETURNING id
             """, first);
-        long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
-        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        provider = Objects.requireNonNull(ensureGitHubProvider().getId());
+        nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         repository = number("""
                 INSERT INTO github.repository(server_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 VALUES (?,?,'work',?,'https://example.test/work',true,false,false,'PRIVATE') RETURNING id
@@ -112,6 +121,10 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(connectionOf(issueItem)).isEqualTo(second);
         assertThat(connectionOf(repositoryItem)).isEqualTo(second);
+        assertThat(Objects.requireNonNull(items.findAll(id, List.of(repositoryItem, issueItem))
+                                .get(issueItem))
+                        .connectionId())
+                .isEqualTo(second);
         assertThat(choose(first)).isEqualTo(shared(first, true));
         assertThat(choose(null)).isEqualTo(shared(first, false));
         assertThat(jdbc.queryForObject(
@@ -132,6 +145,100 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         jdbc.update("UPDATE connection SET state='ACTIVE' WHERE id=?", second);
         assertThat(connectionOf(issueItem)).isEqualTo(second);
+    }
+
+    @Test
+    void aWriteWaitsForTheChoiceAndAPinnedActionRetainsItsOwner(
+            @Autowired MeetingTransactions meetings, @Autowired ObservedItems observed) {
+        var pinned = new Principal(id, first, provider, "github", "", "");
+        var met = meetings.meet(
+                Tx.stopping(() -> choose(second), "INSERT INTO repository_connection"),
+                Tx.running(() -> transactions.execute(
+                        status -> observed.actionTarget(pinned, issueItem).isPresent())));
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isFalse();
+        Boolean valid = transactions.execute(status -> observed.holdForAction(pinned, issueItem));
+        assertThat(valid).isTrue();
+        jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", first);
+        Boolean gone = transactions.execute(status -> observed.holdForAction(pinned, issueItem));
+        assertThat(gone).isFalse();
+    }
+
+    @Test
+    void aWaitingWriteReadsThePauseAfterItHoldsTheRepository(
+            @Autowired MeetingTransactions meetings,
+            @Autowired ObservedItems observed,
+            @Autowired RepositoryConnections settings) {
+        choose(second);
+        var original = new Principal(id, first, provider, "github", "", "");
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> transactions.execute(status -> {
+                            settings.pause(id, provider, nativeId, second);
+                            return true;
+                        }),
+                        "INSERT INTO repository_connection"),
+                Tx.running(() -> transactions.execute(status -> observed.holdForAction(original, issueItem))));
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isFalse();
+        assertThat(connectionOf(issueItem)).isNull();
+        transactions.executeWithoutResult(status -> settings.resume(id, provider, nativeId, second));
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
+    }
+
+    @Test
+    void theFirstImportActivatesAChoiceMadeBeforeSync() {
+        WorkFixtures.withdraw(id, second, repositoryItem);
+        var chosen = choose(second);
+        assertThat(chosen.chosenConnectionId()).isEqualTo(second);
+        assertThat(chosen.actingConnectionId()).isEqualTo(first);
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
+        StoredWorkFixtures.selectPlace(id, second, repository);
+        assertThat(connectionOf(repositoryItem)).isEqualTo(second);
+        assertThat(connectionOf(issueItem)).isNull();
+        WorkFixtures.supply(id, second, new ItemKind(ItemKind.GITHUB_ISSUE), Long.toString(nativeId), repositoryItem);
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
+    }
+
+    @Test
+    void aPauseStopsTheChosenRepositoryUntilResume(@Autowired RepositoryConnections settings) {
+        choose(second);
+        transactions.executeWithoutResult(status -> settings.pause(id, provider, nativeId, second));
+        assertThat(connectionOf(issueItem)).isNull();
+        assertThat(connectionOf(repositoryItem)).isNull();
+        assertThat(repositories.list(id).getFirst().actingConnectionId()).isNull();
+        transactions.executeWithoutResult(status -> settings.resume(id, provider, nativeId, second));
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
+        choose(null);
+        transactions.executeWithoutResult(status -> settings.pause(id, provider, nativeId, first));
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
+        transactions.executeWithoutResult(status -> settings.resume(id, provider, nativeId, first));
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
+        assertThat(number("SELECT count(*) FROM repository_connection WHERE workspace_id=?", id))
+                .isZero();
+    }
+
+    @Test
+    void erasingOneChoiceDoesNotAffectTheSameRepositoryInADifferentWorkspace(
+            @Autowired RepositoryConnections settings) {
+        String slug = "other-" + UUID.randomUUID().toString().substring(0, 8);
+        var other = workspaces.save(Workspace.create(slug, "Other", slug, AccountType.ORG));
+        connectActivitySource(other, ensureGitHubProvider());
+        long connection = number("SELECT id FROM connection WHERE workspace_id=?", other.getId());
+        long root = StoredWorkFixtures.selectPlace(other.getId(), connection, repository)
+                .itemId();
+        choose(second);
+        transactions.executeWithoutResult(status -> settings.pause(other.getId(), provider, nativeId, connection));
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
+        assertThat(items.find(other.getId(), root).orElseThrow().ref().connectionId())
+                .isNull();
+        transactions.executeWithoutResult(status -> settings.erase(id, second));
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
+        assertThat(items.find(other.getId(), root).orElseThrow().ref().connectionId())
+                .isNull();
+        transactions.executeWithoutResult(status -> settings.remove(other.getId(), provider, nativeId, connection));
+        assertThat(items.find(other.getId(), root).orElseThrow().ref().connectionId())
+                .isEqualTo(connection);
     }
 
     @Test
@@ -170,6 +277,18 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long other = workspaces
                 .save(Workspace.create(slug, "Other", slug, AccountType.ORG))
                 .getId();
+        choose(second);
+        String setting = "UPDATE repository_connection SET paused_at=now() WHERE workspace_id=" + id;
+        assertThat(bound(other, setting)).isZero();
+        String choice =
+                "INSERT INTO repository_connection(workspace_id, server_id, native_id, connection_id, chosen) VALUES ("
+                        + other + "," + provider + "," + nativeId + "," + second + ",true)";
+        assertThatThrownBy(() -> bound(other, choice)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> bound(
+                        id,
+                        "INSERT INTO repository_connection(workspace_id, server_id, native_id, connection_id) VALUES ("
+                                + id + "," + provider + "," + nativeId + "," + first + ")"))
+                .isInstanceOf(DataIntegrityViolationException.class);
         String withdraw = "DELETE FROM item_connection WHERE workspace_id=" + id + " AND connection_id=" + second
                 + " AND item_id=" + issueItem;
         assertThat(bound(other, withdraw)).isZero();
@@ -178,7 +297,7 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)"
                         + " SELECT workspace_id," + second + ",id,server_id,source_tool," + repositoryItem
                         + " FROM item WHERE workspace_id=" + id + " AND id=" + issueItem;
-        assertThat(bound(other, restore)).isZero();
+        assertThatThrownBy(() -> bound(other, restore)).isInstanceOf(PermissionDeniedDataAccessException.class);
         assertThat(bound(id, restore)).isOne();
         assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();
     }
@@ -192,7 +311,13 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private SharedRepository shared(long connection, boolean chosen) {
         return new SharedRepository(
-                repository, workspace.getWorkspaceSlug() + "/work", connection, chosen, List.of(first, second));
+                repository,
+                workspace.getWorkspaceSlug() + "/work",
+                provider,
+                nativeId,
+                connection,
+                chosen ? connection : null,
+                List.of(first, second));
     }
 
     private @Nullable Long connectionOf(long itemId) {

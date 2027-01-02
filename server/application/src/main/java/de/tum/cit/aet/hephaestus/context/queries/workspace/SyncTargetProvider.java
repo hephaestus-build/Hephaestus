@@ -551,8 +551,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
         SyncRunFence.requireSource(workspaceId, source.fencingToken());
         return tools.stream()
                 .flatMap(tool -> tool.ofConnection(workspaceId, source.connectionId()).stream())
-                .filter(target ->
-                        workspaceScopeFilter.mayMonitor(source, target.repositoryNameWithOwner(), target.nativeId()))
+                .filter(target -> workspaceScopeFilter.isRepositoryAllowed(target.repositoryNameWithOwner()))
                 .toList();
     }
 

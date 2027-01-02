@@ -68,7 +68,10 @@ export interface WorkspaceOutlineConnectionProps extends Pick<
 	/** Absent until the workspace stores a connection. */
 	history?: ComponentProps<typeof WorkspaceSyncHistory>;
 	/** Absent when the connection cannot be ended here. */
-	disconnect?: Omit<ComponentProps<typeof WorkspaceConnectionDisconnect>, "tool" | "focusAfterId">;
+	disconnect?: Omit<
+		ComponentProps<typeof WorkspaceConnectionDisconnect>,
+		"kind" | "managedAtProvider" | "focusAfterId"
+	>;
 	/** What is left to remove at the provider, as a part that renders nothing when nothing is left. */
 	cleanup?: ReactNode;
 }
@@ -186,7 +189,7 @@ export function WorkspaceOutlineConnection({
 				disconnect && (
 					<WorkspaceConnectionDisconnect
 						{...disconnect}
-						tool="OUTLINE"
+						kind="OUTLINE"
 						focusAfterId={OUTLINE_HEADING_ID}
 					/>
 				)

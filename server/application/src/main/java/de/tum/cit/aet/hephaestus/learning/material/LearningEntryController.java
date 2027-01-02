@@ -6,10 +6,12 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryReques
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionTextDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.PublishLearningDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.SaveLearningDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.SetLearningStateRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.UseLearningVersionRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -18,14 +20,16 @@ import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -48,6 +52,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class LearningEntryController {
     private static final String STALE_DRAFT =
             "Somebody saved, published or discarded the draft. reason, updatedBy and updatedAt say what happened";
+
+    private static final String CHANGED = "Somebody changed the entry after the admin opened it";
 
     private final LearningEntryService entries;
     private final LearningReads reads;
@@ -75,17 +81,32 @@ public class LearningEntryController {
                 .build();
     }
 
-    @RecentSignInExempt(reason = "only an entry that nothing names can go, and a workspace admin can write it again")
+    @RecentSignInExempt(
+            reason = "no Check or Finding loses its text, and the request names what the admin saw."
+                    + " Members lose a goal that only names the competency, and they can choose another one")
     @DeleteMapping("/{key}")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
-    @Operation(operationId = "deleteLearningEntry", summary = "Delete an entry that nothing names")
+    @Operation(
+            operationId = "deleteLearningEntry",
+            summary = "Delete an entry that nothing names",
+            description = "Nothing brings it back. A goal of a member that only names this competency goes with it.")
     @ApiResponse(responseCode = "204", description = "The entry is deleted")
     @ApiResponse(
             responseCode = "409",
-            description = "A criterion, a Check or a Finding names the entry",
+            description = "A criterion, a Check or a Finding names the entry. Or: " + CHANGED,
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String key) {
-        entries.delete(ctx, key);
+    public ResponseEntity<Void> delete(
+            WorkspaceContext ctx,
+            @PathVariable String key,
+            @Parameter(description = "The version that was in use. Leave it out if nobody published the entry")
+                    @RequestParam(required = false)
+                    @Nullable
+                    Integer currentVersion,
+            @Parameter(description = "The revision of the draft. Leave it out if there was none")
+                    @RequestParam(required = false)
+                    @Nullable
+                    Integer draftRevision) {
+        entries.delete(ctx, key, currentVersion, draftRevision);
         return ResponseEntity.noContent().build();
     }
 
@@ -129,7 +150,7 @@ public class LearningEntryController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public LearningDraftDTO saveDraft(
             WorkspaceContext ctx, @PathVariable String key, @RequestBody @Valid SaveLearningDraftRequestDTO request) {
-        return entries.saveDraft(ctx, key, request.expectedRevision(), request.content());
+        return entries.saveDraft(ctx, key, request.expectedRevision(), request.currentVersion(), request.content());
     }
 
     @RecentSignInExempt(reason = "nobody but the admins read a draft, and the words in use stay")
@@ -172,11 +193,26 @@ public class LearningEntryController {
         return entries.versions(ctx, key);
     }
 
+    @GetMapping("/{key}/versions/{number}")
+    @Operation(operationId = "getLearningVersion", summary = "Read the words of a published version")
+    public LearningVersionTextDTO version(WorkspaceContext ctx, @PathVariable String key, @PathVariable int number) {
+        return entries.version(ctx, key, number);
+    }
+
     @PostMapping("/{key}/versions/{number}/use")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
     @Operation(operationId = "useLearningVersion", summary = "Put an older or a newer version in use")
-    public LearningEntryDTO use(WorkspaceContext ctx, @PathVariable String key, @PathVariable int number) {
-        entries.use(ctx, key, number);
+    @ApiResponse(responseCode = "200", description = "The entry as people read it")
+    @ApiResponse(
+            responseCode = "409",
+            description = CHANGED,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public LearningEntryDTO use(
+            WorkspaceContext ctx,
+            @PathVariable String key,
+            @PathVariable int number,
+            @RequestBody @Valid UseLearningVersionRequestDTO request) {
+        entries.use(ctx, key, number, request.currentVersion());
         return reads.entry(ctx, key);
     }
 }

@@ -334,7 +334,7 @@ public record GitHubPullRequestDTO(
 
         // R1: Use messageHeadline (subject) and messageBody directly from GraphQL
         // instead of splitting the full message manually.
-        // Default to empty string if null — git_commit.message is NOT NULL.
+        // Default to empty string if null — git.commit.message is NOT NULL.
         String subject = mc.getMessageHeadline();
         if (subject == null || subject.isBlank()) {
             subject = "";

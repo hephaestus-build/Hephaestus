@@ -5,7 +5,7 @@ The Tanuki, the two full-color logo variants and the interface glyphs come from
 https://www.npmjs.com/package/@gitlab/svgs/v/3.170.0
 Mark.tsx and Brand.tsx wrap the paths from dist/illustrations/gitlab_logo.svg,
 gitlab-lockup.svg and gitlab-lockup-white.svg. The two wordmarks share the same path.
-glyphs.tsx wraps selected paths from dist/sprite_icons. The web app includes the license
+glyphs.tsx and gitlab-icons.tsx wrap selected paths from dist/sprite_icons. The web app includes the license
 in public/THIRD_PARTY_NOTICES/gitlab-svgs-LICENSE.
 
 The color values come from the light and dark tokens in @gitlab/ui 107.0.0.

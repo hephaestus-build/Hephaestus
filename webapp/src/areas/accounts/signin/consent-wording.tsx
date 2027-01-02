@@ -92,7 +92,7 @@ export function ResearchSummary({ organization, id }: { organization: string; id
 			<p>Your data means:</p>
 			<ul className="list-disc space-y-0.5 pl-5">
 				<li>your work in the tools your project connects</li>
-				<li>Hephaestus’s observations and feedback about that work</li>
+				<li>what Hephaestus found when it checked that work, and its feedback</li>
 				<li>your responses to that feedback</li>
 				<li>how you use Hephaestus, including your conversations with Hephaestus</li>
 			</ul>

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceListData;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -57,6 +58,9 @@ public record WorkspaceListItemDTO(
         @NonNull @Schema(description = "Whether practice reviews are on")
         Boolean practicesEnabled,
 
+        @NonNull @Schema(description = "Your role as a member of this workspace")
+        WorkspaceRole role,
+
         @NonNull
         @Schema(
                 description = "Whether you are the workspace's only owner whose account is active, so it has no such"
@@ -80,6 +84,7 @@ public record WorkspaceListItemDTO(
     public static WorkspaceListItemDTO from(
             WorkspaceListData workspace,
             String workspaceAddress,
+            WorkspaceRole role,
             boolean onlyOwner,
             Set<String> linkHosts,
             List<ProviderReference> sites,
@@ -97,6 +102,7 @@ public record WorkspaceListItemDTO(
                 workspace.accountLogin(),
                 workspace.createdAt(),
                 workspace.practicesEnabled(),
+                role,
                 onlyOwner,
                 linkHosts,
                 sites,

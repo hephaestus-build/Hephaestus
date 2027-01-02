@@ -79,10 +79,6 @@ ruleTester.run("provider-vocabulary", providerVocabulary, {
 			code: 'import { GitPullRequestIcon as Change } from "@primer/octicons-react";',
 			errors: [{ messageId: "icon" }],
 		},
-		{
-			code: 'import * as glyphs from "@/components/icons/gitlab-icons";',
-			errors: [{ messageId: "icon" }],
-		},
 		{ code: 'import { SiFigma as Mark } from "react-icons/si";', errors: [{ messageId: "icon" }] },
 		{ code: 'import { GitMergeIcon } from "lucide-react";', errors: [{ messageId: "icon" }] },
 		{ code: "<Icons.GitHubIcon />", errors: [{ messageId: "icon" }] },

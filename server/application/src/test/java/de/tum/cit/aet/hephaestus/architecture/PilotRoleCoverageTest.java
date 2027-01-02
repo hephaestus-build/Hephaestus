@@ -41,6 +41,8 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.account.auth.AccountRoleHoldService",
             "accounts.account.auth.AccountSummaryQueryService",
             "accounts.privacy.adapter.RowSweepAdmission",
+            // Any role that runs Liquibase at startup must check existing keys before repairing the sweep key.
+            "accounts.sessions.jwt.SigningKeyCheck",
             // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider
             // metadata and SourceProviderNamespaces needs registration in the caller's transaction.
             "accounts.identities.AccountProviderRegistry",
@@ -53,14 +55,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.installation.settings.PublicUsagePolicyService",
             "operations.installation.configuration.ConfigurationReadinessEvaluator",
             "operations.releases.RunningRelease",
-            // Product feedback ports for erasure, purge and the workspace and issue adapters.
-            "operations.productfeedback.DestinationSettings",
-            "operations.productfeedback.FeedbackRefs",
-            "operations.productfeedback.FileIssueQueue",
-            "operations.productfeedback.GitHubLogins",
-            "operations.productfeedback.IssueErasure",
-            "operations.productfeedback.ProductFeedbackMeters",
-            "operations.productfeedback.ReportIssues",
             // Connection readers check each person's AI choice before they return work.
             "accounts.privacy.LinkedPersonAiChoices",
             // Configuration changes need an audit actor in each role.

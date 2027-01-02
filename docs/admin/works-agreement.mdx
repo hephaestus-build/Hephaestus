@@ -23,14 +23,14 @@ An agreement can forbid it.
 
 No admin screen shows a person's conversation, and a person cannot share it with an admin in Hephaestus.
 No admin screen shows a person's Practice profile.
-No filter selects practice results by person, and no setting changes this.
+No filter selects Checks by person, and no setting changes this.
 A research dataset holds answers to feedback only for people who allowed research use, and never a **Disagree**.
 
 Some information about a person stays visible to admins. Include it in the agreement:
 
 | What | Who sees it | Limit |
 | --- | --- | --- |
-| Practice results, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The next row covers the feedback written from them. The provider shows who wrote the work. |
+| Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The next row covers the feedback written from them. The provider shows who wrote the work. |
 | Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Names the developer and shows the text, also when Hephaestus did not post it. This includes feedback on a practice page and feedback from personal reviews, but not the Checks behind it. |
 | Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows. |
 | A request for a review, including a board review | Workspace admins and owners | The review details name the requester. |
@@ -39,8 +39,7 @@ Some information about a person stays visible to admins. Include it in the agree
 | Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. |
 | Counts of people | Members and admins | Real counts, also of one person. [Counts of people](./intended-purpose#counts-of-people) says where a floor applies. |
 | Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
-| A research dataset: practice results, answers to feedback except a **Disagree**, and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
-| A product feedback report, with the reporter's name and email address | Instance admins | The text, the page, the workspace and the release. If GitHub filing is on, the report also goes to the AI provider, and a private report goes to a private GitHub repository. A report becomes a public issue only with the person's permission. |
+| A research dataset: Checks, answers to feedback except a **Disagree**, and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
 | [Erasure progress](./person-data-requests) and how many records a person has in each store | The instance admin who prepares an erasure | Counts, also zero, and no content |
 
 A person who operates the server can reach the database, the logs and the backups.

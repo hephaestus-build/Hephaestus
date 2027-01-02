@@ -10,7 +10,7 @@ erDiagram
     direction LR
 
     Item {
-        BIGINT id PK,FK,UK
+        BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(64) kind UK "NOT NULL"
         BIGINT server_id FK,UK
@@ -18,7 +18,6 @@ erDiagram
         TEXT native_id UK
         BIGINT native_number
         BIGINT submission_id UK
-        BIGINT acting_connection_id FK
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ removed_at
     }
@@ -92,9 +91,6 @@ erDiagram
     Workspace["Workspace · Organizations"]
 
     %% Relationships
-    %% One-to-One relationships
-    ItemConnection ||--|| Item : references
-
     %% One-to-Many relationships
     IntegrationServer ||--o{ Item : has
     Workspace ||--o{ Item : has

@@ -46,7 +46,11 @@ import {
 	type Structure,
 	type VisibilityWrite,
 } from "@/domain/people/structure";
-import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import {
+	hasMinimumWorkspaceRole,
+	isWorkspaceRole,
+	type WorkspaceRole,
+} from "@/domain/workspaces/workspace-roles";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
@@ -369,7 +373,8 @@ export function PeopleScreen(props: ScreenProps) {
 		return complete.length === parts.length ? [{ tool, parts: complete }] : [];
 	});
 	const loaded = toolState.status === "ready" && structures.length === connected.length;
-	const adminRole = allowed && hasMinimumWorkspaceRole(role, "ADMIN") ? role : undefined;
+	const adminRole =
+		allowed && isWorkspaceRole(role) && hasMinimumWorkspaceRole(role, "ADMIN") ? role : undefined;
 	const settings = useQuery({
 		...getWorkspaceOptions({ path: { workspaceSlug } }),
 		enabled: adminRole !== undefined,

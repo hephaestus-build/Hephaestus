@@ -64,7 +64,7 @@ describe("passkey sign-in", () => {
 				return HttpResponse.json({ returnTo });
 			}),
 		);
-		const destination = "/?sendFeedback=true#example";
+		const destination = "/?settings=privacy#example";
 		const { router } = renderRouteAtWithRouter(destination);
 		const direct = await screen.findByRole("button", button, ROUTE_RENDER_WAIT);
 		const assigned = captureNavigation();

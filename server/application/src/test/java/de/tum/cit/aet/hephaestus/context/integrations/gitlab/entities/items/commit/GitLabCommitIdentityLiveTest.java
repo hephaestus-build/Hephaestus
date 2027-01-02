@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
@@ -14,10 +15,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionJob;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityResolutionProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitIdentityResolutionJob;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -115,7 +118,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private GitLabUserService gitlabUsers;
 
     @Autowired
-    private CommitIdentityResolutionRepository resolutions;
+    private GitAccountQuestionRepository resolutions;
 
     private final List<Long> workspaceIds = new ArrayList<>();
     private final List<Long> repositoryIds = new ArrayList<>();
@@ -131,7 +134,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             long captured = capture(scope, fixture.commit("rename.txt"));
             long mirrored = Objects.requireNonNull(gitlabUsers.findOrCreateUser(
                             new GitLabUserLookup(
-                                    "gid://gitlab/User/" + fixture.userId(),
+                                    "gid://gitlab/ProviderUser/" + fixture.userId(),
                                     fixture.username(),
                                     "Identity proof",
                                     null,
@@ -147,7 +150,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             assertThat(resolved.getNativeId()).isEqualTo(fixture.userId());
             assertThat(resolved.getLogin()).isEqualTo(fixture.username());
             assertThat(resolved.getId()).isEqualTo(mirrored);
-            assertCorrection(scope, captured, account, "RESOLVED", "resolved");
+            assertCorrection(scope, captured, account, "RESOLVED");
             assertThat(fixture.version()).isNotBlank();
         }
     }
@@ -162,14 +165,13 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             fixture.changeEmail();
             long current = capture(scope, fixture.commit("new-email.txt"));
             seedAndRun(scope);
-            assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, old))
-                    .isNull();
-            assertCorrection(scope, old, null, "NO_ACCOUNT", "no_account");
+            assertThat(new GitActorRows(fixtureRows).account(old, "AUTHOR")).isNull();
+            assertCorrection(scope, old, null, "NO_ACCOUNT");
             long account = author(current);
             ProviderUser resolved = users.findById(account).orElseThrow();
             assertThat(resolved.getNativeId()).isEqualTo(fixture.userId());
             assertThat(resolved.getEmail()).isEqualTo(fixture.email());
-            assertCorrection(scope, current, account, "RESOLVED", "resolved");
+            assertCorrection(scope, current, account, "RESOLVED");
         }
     }
 
@@ -200,7 +202,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             seedAndRun(scope);
             long account = author(captured);
             assertThat(users.findById(account).orElseThrow().getNativeId()).isEqualTo(fixture.userId());
-            assertCorrection(scope, captured, account, "RESOLVED", "resolved");
+            assertCorrection(scope, captured, account, "RESOLVED");
         }
     }
 
@@ -245,22 +247,20 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         String sha = commit.sha();
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha,
-                "Identity proof",
-                null,
-                "https://example.invalid/commit/" + sha,
-                now,
-                now,
+                new CommitObservation(
+                        scope.repositoryId(),
+                        sha,
+                        "Identity proof",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(scope.wrongUserId(), commit.authorEmail()),
+                        new CommitObservation.Actor(null, commit.committerEmail())),
                 0,
                 0,
                 0,
                 now,
-                scope.repositoryId(),
-                scope.wrongUserId(),
-                null,
-                commit.authorEmail(),
-                commit.committerEmail(),
-                null,
+                false,
                 false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, scope.repositoryId())
                 .orElseThrow()
@@ -269,13 +269,14 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
 
     private void seedAndRun(Scope scope) throws Exception {
         fixtureRows.update("""
-                INSERT INTO commit_identity_resolution (repository_id, commit_id, source, state, attempts)
-                SELECT DISTINCT ON (author_email) repository_id, id, 'AUTHOR', 'PENDING', 0
-                FROM git_commit WHERE repository_id = ? AND author_email <> ''
-                ORDER BY author_email, id DESC
+                INSERT INTO git.account_question (repository_id,commit_id,actor_id,state,attempts)
+                SELECT DISTINCT ON (a.email) ca.repository_id, ca.commit_id, a.id, 'PENDING', 0
+                FROM git.actor a JOIN git.commit_actor ca ON ca.actor_id=a.id
+                WHERE ca.repository_id=? AND ca.role='AUTHOR' AND a.email<>''
+                ORDER BY a.email, ca.commit_id DESC
                 """, scope.repositoryId());
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_resolution WHERE repository_id=? AND state='PENDING'",
+                        "SELECT count(*) FROM git.account_question WHERE repository_id=? AND state='PENDING'",
                         Long.class,
                         scope.repositoryId()))
                 .isPositive();
@@ -285,39 +286,36 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         // As on the scheduled path: no ambient transaction or tenant is held by this caller.
         job.run();
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_resolution WHERE repository_id=? AND state='PENDING'",
+                        "SELECT count(*) FROM git.account_question WHERE repository_id=? AND state='PENDING'",
                         Long.class,
                         scope.repositoryId()))
                 .isZero();
     }
 
     private long author(long commitId) {
-        return Objects.requireNonNull(
-                fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commitId));
+        return Objects.requireNonNull(new GitActorRows(fixtureRows).account(commitId, "AUTHOR"));
     }
 
-    private void assertCorrection(Scope scope, long commitId, @Nullable Long account, String state, String outcome) {
+    private void assertCorrection(Scope scope, long commitId, @Nullable Long account, String state) {
         assertThat(fixtureRows.queryForObject(
-                        "SELECT state FROM commit_identity_resolution WHERE repository_id=? AND commit_id=?",
+                        "SELECT state FROM git.account_question WHERE repository_id=? AND commit_id=?",
                         String.class,
                         scope.repositoryId(),
                         commitId))
                 .isEqualTo(state);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_change WHERE target='git_commit.author_id' AND row_id=?"
-                                + " AND old_user_id=? AND new_user_id IS NOT DISTINCT FROM ? AND outcome=?",
-                        Long.class,
-                        commitId,
-                        scope.wrongUserId(),
-                        account,
-                        outcome))
+        assertThat(fixtureRows.queryForObject("""
+                        SELECT count(*) FROM git.commit_actor ca JOIN git.actor_account old ON old.actor_id=ca.actor_id
+                        JOIN git.actor_account current_link ON current_link.actor_id=ca.actor_id AND current_link.until IS NULL
+                        WHERE ca.commit_id=? AND ca.role='AUTHOR' AND old.user_id=? AND old.until=current_link.since
+                          AND current_link.user_id IS NOT DISTINCT FROM ?
+                        """, Long.class, commitId, scope.wrongUserId(), account))
                 .isEqualTo(1L);
     }
 
     @AfterEach
     void removeOnlyThisTestsLocalMirror() {
         for (long id : workspaceIds) {
-            lifecycle.purgeWorkspace(workspaces.findById(id).orElseThrow().getWorkspaceSlug());
+            purgeIdle(lifecycle, workspaces.findById(id).orElseThrow().getWorkspaceSlug());
         }
         for (long id : repositoryIds) projectRows.deleteById(id);
     }

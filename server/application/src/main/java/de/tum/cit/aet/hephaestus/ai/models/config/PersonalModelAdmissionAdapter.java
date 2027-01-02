@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.CommittedConsentQuery;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudget;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetRepository;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService.MonthWindow;
 import de.tum.cit.aet.hephaestus.ai.budgets.config.PersonalAdmissionPolicy;
@@ -166,6 +167,8 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         if (local.getAccount().compareTo(Objects.requireNonNull(caps.account())) >= 0)
             return PersonalReadiness.PERSONAL_LIMIT;
         if (local.getUnknown() || local.getShared().compareTo(Objects.requireNonNull(caps.shared())) >= 0)
+            return PersonalReadiness.ORGANIZATION_LIMIT;
+        if (budgets.organizationBalance(at).filter(LlmBudget.Balance::blocked).isPresent())
             return PersonalReadiness.ORGANIZATION_LIMIT;
         var installation = budgets.installationBalance(at).orElse(null);
         if (installation != null && installation.blocked()) return PersonalReadiness.INSTALLATION_LIMIT;

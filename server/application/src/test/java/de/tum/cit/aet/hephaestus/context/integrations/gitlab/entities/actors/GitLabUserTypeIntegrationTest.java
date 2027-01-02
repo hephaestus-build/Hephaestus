@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -35,7 +36,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
@@ -138,6 +141,35 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
 
         store(canonicalUsers(List.of(node(SERVICE_ACCOUNT, login, !bot))).get(SERVICE_ACCOUNT));
         assertThat(type(SERVICE_ACCOUNT)).isEqualTo(bot ? ProviderUser.Type.USER : ProviderUser.Type.BOT);
+    }
+
+    @Test
+    void shouldRefuseASecondWriterUntilTheFirstReleasesTheLogin() {
+        var first = new GitLabUserLookup(gid(STUDENT), "shared", "First", null, null, null, false);
+        var second = new GitLabUserLookup(gid(SERVICE_ACCOUNT), "SHARED", "Second", null, null, null, false);
+        var other = new TransactionTemplate(Objects.requireNonNull(transactionTemplate.getTransactionManager()));
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(userRepository.tryAcquireLoginLock("shared", serverId)).isTrue();
+            assertThatThrownBy(() -> other.executeWithoutResult(attempt -> store(second)))
+                    .isInstanceOf(CannotAcquireLockException.class);
+            store(first);
+        });
+
+        assertThat(userRepository.findByNativeIdAndServerId(SERVICE_ACCOUNT, serverId))
+                .isEmpty();
+        store(second);
+        assertThat(userRepository
+                        .findByNativeIdAndServerId(SERVICE_ACCOUNT, serverId)
+                        .orElseThrow()
+                        .getLogin())
+                .isEqualTo("SHARED");
+        assertThat(userRepository
+                        .findByNativeIdAndServerId(STUDENT, serverId)
+                        .orElseThrow()
+                        .getLogin())
+                .isNotEqualToIgnoringCase("shared");
     }
 
     @Test

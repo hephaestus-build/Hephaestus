@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserReposit
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmPersonMirrorLookup;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -75,17 +77,14 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 "SELECT repository_id FROM github.pull_request t WHERE t.id=?", Long.class, authoredChange));
         long commit = id();
         jdbc.update("""
-                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
-                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
-                """, commit, repository, "a".repeat(40), other);
+                INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files) VALUES (?,?,?,'Patch',now(),now(),1,0,1)
+                """, commit, repository, "a".repeat(40));
         jdbc.update(
                 "INSERT INTO github.pull_request_commit (pull_request_id,commit_id) VALUES (?,?)",
                 authoredChange,
                 commit);
-        jdbc.update("""
-                INSERT INTO commit_contributor (commit_id,user_id,role,name,email,ordinal)
-                VALUES (?,?,'AUTHOR','  Patch Writer  ','writer@example.org',0)
-                """, commit, other);
+        new GitActorRows(jdbc).add(commit, "AUTHOR", other, "  Patch Writer  ", "writer@example.org");
         transactions.executeWithoutResult(status -> {
             var change = List.of(authoredChange);
             var reviews = people.reviews(people.reviewsOf(change));
@@ -115,7 +114,9 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         var erased = Objects.requireNonNull(transactions.execute(status -> {
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
             var selected = ProviderErasure.select(stores, person);
-            selected.erase("github.pull_request", "work-" + person, "check-" + person);
+            selected.erase(Map.of(
+                    "github.pull_request", "work-" + person,
+                    "github.status_check_rollup_context", "check-" + person));
             return selected;
         }));
         var kept = Objects.requireNonNull(transactions.execute(status -> {
@@ -145,11 +146,17 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT head_ref_name FROM github.pull_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
+        assertThat(jdbc.queryForObject(
+                        "SELECT name FROM github.status_check_rollup_context WHERE pull_request_id = ?",
+                        String.class,
+                        otherChange))
+                .isEqualTo("check-" + other);
     }
 
     /** An answer that read only these facts of the repository did not use the work of the person. */
     @Test
-    void shouldNameTheItemsWithWordsOfThePersonAndTheCodeOnlyAfterACommit(@Autowired RecordedScmWork recorded) {
+    void shouldNameTheItemsWithWordsOfThePersonAndTheCodeOnlyAfterACommit(
+            @Autowired RecordedScmWork recorded, @Autowired TransactionTemplate transactions) {
         long workspace = id();
         jdbc.update("""
                 INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
@@ -163,7 +170,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         long changeItem = item(workspace, "github.pull_request", "pull_request", otherChange);
         long issueItem = item(workspace, "github.issue", "issue", issue);
         var scope = new PersonScope(null, List.of(), List.of(person));
-        assertThat(recorded.showing(workspace, scope)).isEmpty();
+        assertThat(showing(recorded, transactions, workspace, scope)).isEmpty();
         assertThat(recorded.repositoryItem(workspace, changeItem)).contains(repositoryItem);
         assertThat(recorded.repositoryItem(workspace + 1, changeItem)).isEmpty();
 
@@ -174,18 +181,26 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 serverId,
                 issue,
                 person);
-        assertThat(recorded.showing(workspace, scope))
+        assertThat(showing(recorded, transactions, workspace, scope))
                 .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
                 .as("only the issue with their comment")
                 .containsExactly(tuple(issueItem, false));
 
+        long commit = id();
         jdbc.update("""
-                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
-                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
-                """, id(), repository, "b".repeat(40), person);
-        assertThat(recorded.showing(workspace, scope))
+                INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files) VALUES (?,?,?,'Patch',now(),now(),1,0,1)
+                """, commit, repository, "b".repeat(40));
+        new GitActorRows(jdbc).add(commit, "AUTHOR", person, "Writer", "patch@example.org");
+        assertThat(showing(recorded, transactions, workspace, scope))
                 .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
                 .containsExactlyInAnyOrder(tuple(issueItem, false), tuple(repositoryItem, true));
+    }
+
+    /** The caller of the lookup has a transaction. */
+    private static List<RecordedScmWork.Stored> showing(
+            RecordedScmWork recorded, TransactionTemplate transactions, long workspace, PersonScope scope) {
+        return Objects.requireNonNull(transactions.execute(_ -> recorded.showing(workspace, scope)));
     }
 
     private long item(long workspace, String kind, String table, long row) {

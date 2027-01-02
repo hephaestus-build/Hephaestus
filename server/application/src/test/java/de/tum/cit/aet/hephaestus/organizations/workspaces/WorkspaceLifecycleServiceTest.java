@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -87,8 +88,8 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
     void shouldRecordTheWorkspacePurgeOnceWhenThePurgeIsRepeated() {
         var service = service(List.of(), List.of());
 
-        service.purgeWorkspace("purged-workspace");
-        service.purgeWorkspace("purged-workspace");
+        purgeIdle(service, "purged-workspace");
+        purgeIdle(service, "purged-workspace");
 
         var order = inOrder(admission, memberships);
         order.verify(admission).admitWorkspacePurge(7L);
@@ -126,7 +127,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                     switch (check) {
                         case OWNER_REQUEST ->
                             service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), OWNER);
-                        case DIRECT_PURGE -> service.purgeWorkspace("purged-workspace");
+                        case DIRECT_PURGE -> purgeIdle(service, "purged-workspace");
                         case AFTER_PROVIDER_REMOVAL -> service.eraseClosedWorkspace(7L, now);
                     }
                 })

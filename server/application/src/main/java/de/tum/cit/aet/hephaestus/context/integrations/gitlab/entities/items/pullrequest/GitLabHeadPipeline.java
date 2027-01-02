@@ -100,9 +100,7 @@ public record GitLabHeadPipeline(
                         Objects.requireNonNull(sha), word(Objects.requireNonNull(status)), requestedAt)
                 : mergeRequest.observeHeadPipeline(Objects.requireNonNull(head), null, requestedAt);
         var current = details != null && details.sha().equals(head) ? details : null;
-        if (Objects.equals(mergeRequest.getHeadPipeline(), current)) return changed;
-        mergeRequest.setHeadPipeline(current);
-        return true;
+        return mergeRequest.setHeadPipeline(current) || changed;
     }
 
     /** GitLab's word for the status, in lower case. A pipeline that GitLab still cancels reads as canceled. */

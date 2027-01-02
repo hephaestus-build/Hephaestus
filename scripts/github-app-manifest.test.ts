@@ -174,6 +174,24 @@ void test("the manifest grants exactly the required permissions", () => {
 	);
 });
 
+void test("the connection check asks for exactly the required permissions", async () => {
+	const check = await readFile(
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/connection/GitHubConnectionCheck.java",
+		"utf8",
+	);
+	const required = /REQUIRED = Map\.of\((?<entries>[^)]*)\)/u.exec(check)?.groups?.entries ?? "";
+	assert.deepEqual(
+		new Map(
+			[...required.matchAll(/"(?<key>\w+)",\s*"(?<level>\w+)"/gu)].map((entry) => [
+				asString(entry.groups?.key, "permission key"),
+				asString(entry.groups?.level, "permission level"),
+			]),
+		),
+		grants("Required permissions"),
+		"the permission table and GitHubConnectionCheck must name the same grants at the same levels",
+	);
+});
+
 async function sources(pattern: string): Promise<string[]> {
 	const found: string[] = [];
 	for await (const path of glob(pattern)) {

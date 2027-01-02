@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.SigningKeyCheck;
 import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
@@ -27,10 +28,14 @@ import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
 @ConfigurationPropertiesScan
 public class Application {
 
+    public static int migrate(String[] args) {
+        return DatabaseMigration.run(SigningKeyCheck.class, args);
+    }
+
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
         if (DatabaseMigration.requested(args)) {
-            System.exit(DatabaseMigration.run(args));
+            System.exit(migrate(args));
         }
         SpringApplication application = new SpringApplication(Application.class);
         application.setApplicationStartup(new BufferingApplicationStartup(2048));

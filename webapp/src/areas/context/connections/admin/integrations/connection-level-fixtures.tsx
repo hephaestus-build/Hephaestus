@@ -398,10 +398,11 @@ export function levelCleanup(kind: string): ProviderResourceCleanup {
 
 export function disconnectProps(
 	tool: ReturnType<typeof levelTool>,
-	as: WorkspaceConnectionDisconnectProps["tool"],
+	as: keyof typeof DISCONNECT_EFFECTS,
 ): Omit<WorkspaceConnectionDisconnectProps, "focusAfterId"> {
 	return {
-		tool: as,
+		kind: tool.kind,
+		managedAtProvider: as === "GITHUB_APP",
 		target: exampleDisconnectTarget(tool.kind, tool.name),
 		disconnectEffects: DISCONNECT_EFFECTS[as],
 		onDisconnect: fn(),

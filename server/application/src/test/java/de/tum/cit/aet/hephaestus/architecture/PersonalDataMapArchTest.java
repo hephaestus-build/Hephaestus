@@ -125,9 +125,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "connection_webhook",
             "connection_webhook_registration",
             // The queue points at a commit and holds no email and no user.
-            "commit_identity_resolution",
+            "git.account_question",
+            "git.commit_actor",
             // The provider and its ID of a repository. It names no person.
-            "git_repository",
+            "git.repository",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
@@ -200,6 +201,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.issue_type",
             "github.label",
             "github.organization",
+            "git.commit_parent",
+            "github.commit",
             "github.pull_request_commit",
             "github.pull_request_label",
             "github.repository",
@@ -332,6 +335,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "reviews.evidence.is_subject",
                     "whether the quote is the part of the work that the answer is about"),
+            Map.entry(
+                    "git.account_question.actor_id",
+                    "A key of a Git actor. Erasure deletes the question with the address"),
+            Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
+            Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
             Map.entry(
                     "membership.listed_by_connection_ids",
                     "The connections that list the member. The column names no person, and goes with the membership"),
@@ -605,14 +613,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
-            "commit_contributor.email",
-            "The email of the contributor that user_id names. The row goes when that user is erased",
-            "product_feedback_filing.mention_login",
-            "The reporter's own login. The row goes when the reporter's report is erased",
             "auth_event.identity_id",
             "Erasure deletes the identity, and sfk_auth_event_identity sets this column NULL",
-            "product_feedback_filing.publish_requested_by",
-            "A Hephaestus maintainer's GitHub login on another person's report. It goes when that report is erased",
             "workspace.account_login",
             "The namespace of the workspace's repositories. ErasedNamespaces replaces it in a purged workspace, which"
                     + " keeps its row");

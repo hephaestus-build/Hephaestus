@@ -129,8 +129,7 @@ class RecoveryJournal {
             host.bind().run(() -> {
                 var workspaces = Objects.requireNonNull(transactions.execute(status -> {
                     JournalIdSequence.includeRows(jdbc, highest, false);
-                    return jdbc.queryForList(
-                            "SELECT id FROM workspace WHERE organization_id = ?", Long.class, host.id());
+                    return organizations.workspaces();
                 }));
                 for (long workspace : workspaces) {
                     OrganizationJobs.workspace(workspace)

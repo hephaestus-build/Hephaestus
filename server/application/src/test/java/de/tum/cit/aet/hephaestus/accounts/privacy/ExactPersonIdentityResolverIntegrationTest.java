@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
@@ -147,7 +148,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var snapshot = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, transactionManager, snapshot.request().getId());
         Set<String> exportedStores = new TreeSet<>();
         export.path("stores").propertyNames().forEach(exportedStores::add);
@@ -331,28 +332,24 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "INSERT INTO github.requested_reviewer(pull_request_id,user_id) VALUES (?,?)", 995203L, target.getId());
         seed.insert(
-                "git_commit",
+                "git.commit",
                 Map.of(
                         "id",
                         995206L,
                         "repository_id",
                         repositoryId,
                         "sha",
-                        "1234567890123456789012345678901234567890",
-                        "author_id",
-                        other.getId(),
-                        "committer_id",
-                        target.getId()));
+                        "1234567890123456789012345678901234567890"));
         jdbc.update(
                 "INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, committer);
         for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
-            jdbc.update(
-                    "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
-                    995206L,
-                    contributor.getValue().getId(),
-                    contributor.getKey(),
-                    " " + contributor.getKey() + " In Git ",
-                    contributor.getKey() + "@example.com");
+            new GitActorRows(jdbc)
+                    .add(
+                            995206L,
+                            contributor.getKey(),
+                            contributor.getValue().getId(),
+                            " " + contributor.getKey() + " In Git ",
+                            contributor.getKey() + "@example.com");
         seed.insert(
                 "github.comment",
                 Map.of(
@@ -700,8 +697,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     private long person(IdentityProvider provider, String subject, String teamId) {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> users.idOf(identity(provider, subject, teamId), "Ada")));
+        var row = new ProviderUser();
+        row.setServerId(Objects.requireNonNull(provider.getId()));
+        row.setProviderUserKey(subject);
+        row.setProviderTeamId(teamId);
+        return Objects.requireNonNull(users.saveAndFlush(row).getId());
     }
 
     private static PersonIdentity identity(IdentityProvider provider, String subject, @Nullable String teamId) {

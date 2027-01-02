@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -1051,7 +1052,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(deliveries.forAccount(developer).sending()).isTrue();
         assertThat(deliveries.sendingInWorkspace(workspace.getId())).isTrue();
         assertThat(deliveries.sendingInOrganization()).isTrue();
-        assertThatThrownBy(() -> lifecycle.purgeWorkspace(workspace.getWorkspaceSlug()))
+        assertThatThrownBy(() -> purgeIdle(lifecycle, workspace.getWorkspaceSlug()))
                 .isInstanceOf(WorkspacePurgeBlockedException.class)
                 .hasMessageContaining("Slack");
         var sent = confirmed(pending);

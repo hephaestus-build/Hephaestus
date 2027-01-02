@@ -15,7 +15,7 @@ export const listWorkspacesQueryKey = (options?: Options<ListWorkspacesData>) =>
 	createQueryKey("listWorkspaces", options, false, ["workspace-registry"]);
 
 /**
- * List all workspaces
+ * List the team workspaces that you can open
  */
 export const listWorkspacesOptions = (options?: Options<ListWorkspacesData>) =>
 	queryOptions<

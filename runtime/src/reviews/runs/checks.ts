@@ -201,10 +201,11 @@ A quote is an exact, distinctive part of one line of one page, and it occurs onc
 export function form(request: Request) {
 	const { asked, evidence, earlier, doubted, pieces } = request;
 	const subjects = [...new Map(asked.map(({ subject }) => [subject.id, subject])).values()];
+	const numbers = new Map(subjects.map(({ id }, i) => [id, i + 1]));
 	const criteria = [...new Map(asked.map(({ criterion }) => [criterion.key, criterion])).values()];
 	const open = new Map(
 		asked.map((one) => [
-			keyOf(String(subjects.indexOf(one.subject) + 1), one.criterion.key),
+			keyOf(String(numbers.get(one.subject.id)), one.criterion.key),
 			one.criterion,
 		]),
 	);
@@ -274,8 +275,8 @@ export function form(request: Request) {
 		});
 
 	/** A source that was not read to the end proves no absence, and the quotes can still carry the claim. */
-	const complete = (numbers: number[] = []) =>
-		numbers.flatMap((n) => {
+	const complete = (sourceNumbers: number[] = []) =>
+		sourceNumbers.flatMap((n) => {
 			const receipt = shown.complete[n - 1];
 			return receipt?.status === "complete" ? [receipt] : [];
 		});
@@ -289,7 +290,7 @@ export function form(request: Request) {
 		}
 		const {
 			quotes: claims,
-			searched: numbers,
+			searched: searchedNumbers,
 			earlier: seen,
 			repaired,
 			why: explanation,
@@ -298,7 +299,7 @@ export function form(request: Request) {
 		const subject = subjects[rest.subject - 1];
 		const known = seen === undefined ? undefined : earlier[seen - 1];
 		const quotes = cited(claims, field, faults);
-		const searched = complete(numbers);
+		const searched = complete(searchedNumbers);
 		if (!subject || (seen !== undefined && !known)) {
 			faults.push({ field, reason: "INVALID_ANSWER" });
 			return;
@@ -403,7 +404,7 @@ export function form(request: Request) {
 			const own = keyOf(subject.id, criterion.key);
 			if (!answers.values().some((one) => keyOf(one.subject, one.criterion) === own)) {
 				faults.push({
-					field: `subject ${subjects.indexOf(subject) + 1}, ${criterion.key}`,
+					field: `subject ${String(numbers.get(subject.id))}, ${criterion.key}`,
 					reason: "NOT_ANSWERED",
 				});
 			}

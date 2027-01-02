@@ -31,8 +31,8 @@ class ClosedWorkspaceOwnersMeter {
     private final MembershipRepository memberships;
     private final AccountContactQuery contacts;
 
-    /** What the log named last, so that it names a workspace once and not at each measurement. */
-    private final PerOrganization<List<Long>> logged = new PerOrganization<>(List::of);
+    /** A hash of what the log named last, so that it names a workspace once and not at each measurement. */
+    private final PerOrganization<Integer> logged = new PerOrganization<>(List.of()::hashCode);
 
     ClosedWorkspaceOwnersMeter(
             WorkspaceRepository workspaces,
@@ -55,9 +55,9 @@ class ClosedWorkspaceOwnersMeter {
                 .map(ClosedWorkspaces.Undecided::workspaceId)
                 .filter(this::noOwnerReachable)
                 .toList();
-        if (!ids.isEmpty() && !ids.equals(logged.current()))
+        if (!ids.isEmpty() && ids.hashCode() != logged.current())
             log.warn("Closed workspaces have no owner to tell: workspaceIds={}", ids);
-        logged.set(ids);
+        logged.set(ids.hashCode());
         return ids;
     }
 

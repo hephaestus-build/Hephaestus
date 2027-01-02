@@ -16,6 +16,7 @@ public interface ScmMemberRepository extends Repository<ProviderUser, Long> {
         SELECT DISTINCT u.id FROM member_view m
         JOIN person_view p ON p.account_id = m.account_id AND p.provider_team_id = ''
         JOIN provider_user u ON u.server_id = p.server_id AND u.provider_user_key = p.provider_user_key
+            AND u.provider_team_id = p.provider_team_id
         WHERE m.workspace_id = :workspaceId AND m.hidden
         """, nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);

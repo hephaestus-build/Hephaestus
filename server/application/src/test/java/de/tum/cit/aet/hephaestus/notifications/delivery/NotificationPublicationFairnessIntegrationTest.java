@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.notifications.RegistryProbeConfiguration.ProbeL
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,6 +70,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         probe.failing(false);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDrainAnExpiredBatchBeforeDeliveringTheNextPublication() {
         String key = "backlog-" + UUID.randomUUID();
@@ -88,9 +91,9 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     source);
             probe.failing(false);
 
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
             assertThat(probe.delivered()).doesNotContain(key);
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
 
             assertThat(probe.delivered()).containsOnlyOnce(key);
             assertThat(publications(key)).isEmpty();
@@ -103,6 +106,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAdvancePastAStillFailingBatchOnTheNextRetry() {
         String key = "fair-retry-" + UUID.randomUUID();
@@ -121,7 +125,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                         Instant.now().minus(Duration.ofHours(1)).plusSeconds(i),
                         "FAILED"));
             }
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
             for (UUID id : older) {
                 assertThat(jdbc.queryForMap(
                                 "SELECT status, last_resubmission_date FROM event_publication WHERE id = ?", id))
@@ -130,7 +134,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                                 "last_resubmission_date",
                                 value -> assertThat(value).isNotNull());
             }
-            assertThat(publicationRepository.findFailedPublications(FailedCriteria.ALL))
+            assertThat(failed(FailedCriteria.ALL))
                     .extracting(TargetEventPublication::getIdentifier)
                     .as("a publication just retried waits for its backoff")
                     .doesNotContainAnyElementsOf(older)
@@ -138,13 +142,16 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             var criteria = FailedCriteria.ALL
                     .withPublicationsPublishedBefore(Instant.now().minus(Duration.ofMinutes(5)))
                     .withItemsToRead(1);
-            assertThat(publicationRepository.findFailedPublications(criteria))
+            assertThat(failed(criteria))
                     .extracting(TargetEventPublication::getIdentifier)
                     .containsExactly(newest);
 
             probe.failing(false);
-            failedPublications.resubmit(
-                    ResubmissionOptions.defaults().withBatchSize(1).withMaxInFlight(1));
+            fixtureSql
+                    .first()
+                    .bind()
+                    .run(() -> failedPublications.resubmit(
+                            ResubmissionOptions.defaults().withBatchSize(1).withMaxInFlight(1)));
 
             assertThat(probe.delivered()).containsOnlyOnce(key);
             assertThat(publications(key)).isEmpty();
@@ -186,6 +193,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAnExhaustedBatchOutOfTheSelectionSoTheNextPublicationIsDelivered() {
         String key = "after-exhausted-" + UUID.randomUUID();
@@ -211,7 +219,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             }
             probe.failing(false);
 
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
 
             assertThat(probe.delivered()).containsOnlyOnce(key);
             assertThat(publications(key)).isEmpty();
@@ -231,6 +239,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
     }
 
     /** A full batch whose event type an upgrade removed, or whose stored event no longer fits its type (#5227). */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldDeliverTheNextPublicationInOnePassBehindABatchThatThisReleaseCannotRead(boolean typeRemoved) {
@@ -261,7 +270,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             probe.failing(false);
 
             try (var logs = new LogCapture(NotificationPublicationConfiguration.class)) {
-                new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+                job().resubmitFailed();
 
                 assertThat(logs.events("event.publication.unreadable"))
                         .hasSize(unreadable.size())
@@ -282,6 +291,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSpendOneAttemptPerBackoffWhenTwoServersRunTheirPassesBackToBack() {
         String key = "two-servers-" + UUID.randomUUID();
@@ -294,8 +304,8 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     failed);
 
             // One server's pass, then the other's a moment later: both find the publication older than the minimum age.
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
+            job().resubmitFailed();
 
             assertThat(attempts(failed))
                     .as("the second pass waits for the backoff of the first")
@@ -306,18 +316,26 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     "UPDATE event_publication SET last_resubmission_date = ? WHERE id = ?",
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(9))),
                     failed);
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
             assertThat(attempts(failed)).isEqualTo(2);
 
             jdbc.update(
                     "UPDATE event_publication SET last_resubmission_date = ? WHERE id = ?",
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(11))),
                     failed);
-            new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+            job().resubmitFailed();
             assertThat(attempts(failed)).isEqualTo(3);
         } finally {
             jdbc.update("DELETE FROM event_publication WHERE id = ?", failed);
         }
+    }
+
+    private NotificationRedeliveryJob job() {
+        return TwoOrganizations.visitedBy(new NotificationRedeliveryJob(failedPublications), fixtureSql.first());
+    }
+
+    private List<TargetEventPublication> failed(FailedCriteria criteria) {
+        return fixtureSql.first().bind().call(() -> publicationRepository.findFailedPublications(criteria));
     }
 
     private int attempts(UUID publication) {
@@ -331,8 +349,11 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
      */
     private UUID failedPublication(String key) {
         probe.failing(true);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> events.publishEvent(new ProbeEvent(key, false)));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> events.publishEvent(new ProbeEvent(key, false))));
         return (UUID) Objects.requireNonNull(publications(key).getFirst().get("id"));
     }
 

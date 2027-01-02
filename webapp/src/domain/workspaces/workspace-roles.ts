@@ -1,8 +1,7 @@
-import type { WorkspaceMembership } from "@/api/types.gen";
+/** The roles that this app knows. The server can name another one, which `isWorkspaceRole` refuses. */
+export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 
-export type WorkspaceRole = NonNullable<WorkspaceMembership["role"]>;
-
-export const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
+const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
 	OWNER: "Owner",
 	ADMIN: "Admin",
 	MEMBER: "Member",
@@ -14,8 +13,11 @@ const WORKSPACE_ROLE_RANK: Record<WorkspaceRole, number> = {
 	OWNER: 2,
 };
 
-const isWorkspaceRole = (value: string): value is WorkspaceRole =>
+export const isWorkspaceRole = (value: string): value is WorkspaceRole =>
 	Object.hasOwn(WORKSPACE_ROLE_RANK, value);
+
+export const workspaceRoleLabel = (role: string) =>
+	isWorkspaceRole(role) ? WORKSPACE_ROLE_LABELS[role] : "Other role";
 
 /** Gates fail closed: no role and a role only the server knows about both rank as unranked. */
 export function hasMinimumWorkspaceRole(

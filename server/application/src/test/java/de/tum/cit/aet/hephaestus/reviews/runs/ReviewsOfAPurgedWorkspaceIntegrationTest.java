@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -201,7 +202,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
     }
 
     private void purge() {
-        lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
+        purgeIdle(lifecycle, scenario.workspace().getWorkspaceSlug());
     }
 
     private ReviewAdmissionData.Pending running(Scenario of) {

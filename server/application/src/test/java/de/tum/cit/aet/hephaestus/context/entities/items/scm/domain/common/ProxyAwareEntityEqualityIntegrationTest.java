@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
@@ -79,22 +80,20 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
         String sha = "d".repeat(40);
         Instant now = Instant.now();
         commitRepository.upsertCommit(
-                sha,
-                "Proxy equality",
-                null,
-                "https://github.com/owner/proxy-equality/commit/" + sha,
-                now,
-                now,
+                new CommitObservation(
+                        repository.getId(),
+                        sha,
+                        "Proxy equality",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(null, "author@example.com"),
+                        new CommitObservation.Actor(null, "author@example.com")),
                 0,
                 0,
                 0,
                 now,
-                repository.getId(),
-                null,
-                null,
-                "author@example.com",
-                "author@example.com",
-                null,
+                false,
                 false);
         long id = commitRepository
                 .findByShaAndRepositoryId(sha, repository.getId())

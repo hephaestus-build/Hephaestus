@@ -11,7 +11,6 @@ import {
 	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
-import { createInputController } from "@ui-sdk/core/input";
 import {
 	lazy,
 	type ReactNode,
@@ -19,7 +18,6 @@ import {
 	type RefObject,
 	Suspense,
 	useEffect,
-	useEffectEvent,
 	useImperativeHandle,
 	useRef,
 	useState,
@@ -29,10 +27,8 @@ import { AccountRef } from "@/domain/items/AccountRef";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { organizationPage } from "@/app/shell/commands/admin-pages";
-import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
 import {
 	COMMAND_PALETTE_SHORTCUT,
-	FEEDBACK_SHORTCUT,
 	isInModalDialog,
 	useShellShortcut,
 } from "@/app/shell/keyboard-shortcuts";
@@ -61,8 +57,6 @@ import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { useConversationUnread } from "@/areas/mentoring/hooks/use-conversation-unread";
 import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
-import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
-import type { ProductFeedbackComposerView } from "@/areas/operations/productfeedback/ProductFeedbackDialog";
 import { useWorkspaceCreation } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
@@ -91,8 +85,6 @@ const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPa
 const SettingsContainer = lazy(async () => import("./-settings/SettingsContainer"));
 /** The restore notice loads after the page, only for someone who signed in. */
 const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
-/** The feedback composer loads when someone opens it from Help, from Search or with its shortcut. */
-const ProductFeedbackComposer = lazy(async () => import("./-ProductFeedbackComposer"));
 /**
  * The command palette loads when someone points at or focuses its button, or presses the shortcut;
  * only the button loads with every page, and UI SDK Command stays out of the entry chunk. One import
@@ -189,12 +181,11 @@ function AppLayout({
 	mainRef: Ref<HTMLElement>;
 }) {
 	const publicUsagePublished = usePublicUsagePublished();
-	const { isAuthenticated, isAppAdmin } = useAuth();
-	const waitingReports = useWaitingProductFeedback(isAppAdmin);
+	const { isAuthenticated } = useAuth();
 	const conversationUnread = useConversationUnread(usePageConversation());
 	const narrow = useIsMobile();
 	const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
-	const actions = useRef<ShellActions>(null);
+	const actions = useRef<PaletteActions>(null);
 	// On a phone the sidebar closes, so its focus returns to the button that opens it.
 	const searchButton = useRef<HTMLButtonElement>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
@@ -213,11 +204,7 @@ function AppLayout({
 		header = (
 			<PhoneNavigationButton
 				ref={menuButton}
-				waiting={
-					[conversationUnread && "New answer", waitingReports > 0 && reportsWaiting(waitingReports)]
-						.filter(Boolean)
-						.join(", ") || undefined
-				}
+				waiting={conversationUnread ? "New answer" : undefined}
 			/>
 		);
 	}
@@ -237,7 +224,6 @@ function AppLayout({
 							search={search}
 							accountRef={narrow ? undefined : menuButton}
 							actions={actions}
-							waitingReports={waitingReports}
 							conversationUnread={conversationUnread}
 						/>
 					) : undefined
@@ -248,9 +234,7 @@ function AppLayout({
 					) : undefined
 				}
 			>
-				{isAuthenticated && (
-					<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
-				)}
+				{isAuthenticated && <ShellOverlays ref={actions} searchButton={searchButton} />}
 				{/* The settings page is the same dialog on its own. */}
 				{isAuthenticated && !isSettingsRoute(pathname) && (
 					<SettingsOverlay menuButton={menuButton} />
@@ -381,105 +365,6 @@ function RootRoute() {
 	);
 }
 
-/**
- * The page a report is sent from, as its route: `/w/$workspaceSlug/practices`, never `/w/acme/practices`.
- * The route names the screen without the workspace, ids or search that the address carries.
- */
-function routeOf(fullPath: string | undefined): string {
-	if (fullPath === undefined || fullPath === "/") {
-		return "/";
-	}
-	return fullPath.endsWith("/") ? fullPath.slice(0, -1) : fullPath;
-}
-
-/**
- * The dialog's code did not load, often a file replaced by a deploy. `React.lazy` keeps that failure,
- * so the toast offers a page load, not a retry.
- */
-function FeedbackComposerUnavailable() {
-	return null;
-}
-
-function showFeedbackUnavailable() {
-	toast.error("We could not open the feedback form.", {
-		action: { label: "Reload page", onAction: () => window.location.reload() },
-	});
-}
-
-function ProductFeedbackControls({
-	ready,
-	workspaceSlug,
-	returnFocus,
-	ref,
-}: {
-	/** The workspace is known. Until then a link to the form waits, because the form starts again with the workspace. */
-	ready: boolean;
-	workspaceSlug?: string;
-	returnFocus: RefObject<HTMLElement | null>;
-	/** Help and Search run the same action as the keyboard shortcut. */
-	ref: Ref<() => void>;
-}) {
-	const route = useMatches({ select: (matches) => routeOf(matches.at(-1)?.fullPath) });
-	const [feedbackView, setFeedbackView] = useState<ProductFeedbackComposerView>("closed");
-	const [message] = useState(createInputController);
-	// Mounted from the first open on, so a closed composer keeps its draft.
-	const [composerLoaded, setComposerLoaded] = useState(false);
-	const openComposer =
-		feedbackView === "open"
-			? message.focus
-			: () => {
-					setFeedbackView("open");
-					setComposerLoaded(true);
-				};
-	useImperativeHandle(ref, () => openComposer);
-	// An address with `sendFeedback=true` opens the form. The parameter goes away, so a reload does not open it again.
-	const { sendFeedback: asked } = Route.useSearch();
-	const navigate = useNavigate();
-	const answer = useEffectEvent(() => {
-		openComposer();
-		void navigate({
-			to: ".",
-			search: (previous) => ({ ...previous, sendFeedback: undefined }),
-			hash: true,
-			replace: true,
-			resetScroll: false,
-		});
-	});
-	useEffect(() => {
-		if (asked === true && ready) {
-			answer();
-		}
-	}, [asked, ready]);
-	useShellShortcut(FEEDBACK_SHORTCUT, (event) => {
-		if (!isInModalDialog(event)) {
-			openComposer();
-		}
-	});
-	return (
-		composerLoaded && (
-			<CatchBoundary
-				getResetKey={() => 0}
-				onCatch={() => {
-					setFeedbackView("closed");
-					showFeedbackUnavailable();
-				}}
-				errorComponent={FeedbackComposerUnavailable}
-			>
-				<Suspense fallback={null}>
-					<ProductFeedbackComposer
-						view={feedbackView}
-						onViewChange={setFeedbackView}
-						returnFocus={returnFocus}
-						messageController={message}
-						route={route}
-						workspaceSlug={workspaceSlug}
-					/>
-				</Suspense>
-			</CatchBoundary>
-		)
-	);
-}
-
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	validateSearch: (
 		search,
@@ -487,9 +372,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 		login?: boolean;
 		chromeWorkspace?: string;
 		settings?: SettingsView;
-		sendFeedback?: boolean;
 	} => ({
-		sendFeedback: search.sendFeedback === true || undefined,
 		settings: settingsViewOf(search.settings),
 		chromeWorkspace:
 			typeof search.chromeWorkspace === "string" && search.chromeWorkspace.trim().length > 0
@@ -531,13 +414,11 @@ interface PaletteActions {
 function CommandPaletteControls({
 	ref,
 	canAskAboutPage,
-	onSendFeedback,
 	onAskHephaestus,
 }: {
 	/** The sidebar runs the same actions as the keyboard shortcuts. */
 	ref: Ref<PaletteActions>;
 	canAskAboutPage: boolean;
-	onSendFeedback: () => void;
 	/** Puts a question in the conversation's draft and opens it; absent where the palette offers no question. */
 	onAskHephaestus?: (draft: string) => void;
 }) {
@@ -595,7 +476,6 @@ function CommandPaletteControls({
 							canAskAboutPage={canAskAboutPage}
 							open={open}
 							onOpenChange={setOpen}
-							onSendFeedback={onSendFeedback}
 							onShowKeyboardShortcuts={showKeyboardShortcuts}
 							onAskHephaestus={onAskHephaestus}
 						/>
@@ -609,11 +489,7 @@ function CommandPaletteControls({
 				errorComponent={ChunkUnavailable}
 			>
 				<Suspense fallback={null}>
-					<KeyboardShortcutsContainer
-						sheetOpen={sheetOpen}
-						onSheetOpenChange={setSheetOpen}
-						onSendFeedback={onSendFeedback}
-					/>
+					<KeyboardShortcutsContainer sheetOpen={sheetOpen} onSheetOpenChange={setSheetOpen} />
 				</Suspense>
 			</CatchBoundary>
 		</>
@@ -639,31 +515,22 @@ function usePageConversation() {
 		: undefined;
 }
 
-/** What the controls of the shell open over the page. */
-interface ShellActions extends PaletteActions {
-	sendFeedback: () => void;
-}
-
-/** Search, feedback and Ask Hephaestus: everything that the shell opens over the page. */
+/** Search and Ask Hephaestus: everything that the shell opens over the page. */
 function ShellOverlays({
 	ref,
 	searchButton,
-	menuButton,
 }: {
-	ref: Ref<ShellActions>;
+	ref: Ref<PaletteActions>;
 	searchButton: RefObject<HTMLButtonElement | null>;
-	/** The person's row, or the menu button of a phone, whose menu held the control that opened one. */
-	menuButton: RefObject<HTMLButtonElement | null>;
 }) {
 	const { getUserId } = useAuth();
-	const { chromeWorkspaceSlug, isLoading: workspaceLoading } = useActiveWorkspaceSlug();
+	const { chromeWorkspaceSlug } = useActiveWorkspaceSlug();
 	const pageWorkspaceSlug = usePageConversation();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { pathname } = location;
 	const page = pageOf(location);
 	const palette = useRef<PaletteActions>(null);
-	const openFeedback = useRef<() => void>(null);
 	const canAskAboutPage = pageWorkspaceSlug !== undefined;
 	const [request, setRequest] = useState<{ page: string; workspace: string; draft: boolean }>();
 	if (
@@ -672,11 +539,9 @@ function ShellOverlays({
 	) {
 		setRequest(undefined);
 	}
-	const sendFeedback = () => openFeedback.current?.();
 	useImperativeHandle(ref, () => ({
 		openSearch: () => palette.current?.openSearch(),
 		showKeyboardShortcuts: () => palette.current?.showKeyboardShortcuts(),
-		sendFeedback,
 	}));
 	// Opens the conversation with a question in its draft; the developer reads it and sends it. The panel
 	// opens over this page where it shows, and the conversation page opens elsewhere.
@@ -703,16 +568,8 @@ function ShellOverlays({
 				key={getUserId() ?? ""}
 				ref={palette}
 				canAskAboutPage={canAskAboutPage}
-				onSendFeedback={sendFeedback}
 				// The full conversation page already offers a composer.
 				onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
-			/>
-			<ProductFeedbackControls
-				key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
-				ready={!workspaceLoading}
-				workspaceSlug={chromeWorkspaceSlug}
-				returnFocus={menuButton}
-				ref={openFeedback}
 			/>
 			{canAskAboutPage && (
 				<CatchBoundary
@@ -745,14 +602,12 @@ function AppSidebarContainer({
 	search,
 	accountRef,
 	actions,
-	waitingReports,
 	conversationUnread,
 }: {
 	pathname: string;
 	search: ShellSearch;
 	accountRef: Ref<HTMLButtonElement> | undefined;
-	actions: RefObject<ShellActions | null>;
-	waitingReports: number;
+	actions: RefObject<PaletteActions | null>;
 	conversationUnread: boolean;
 }) {
 	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin, hasRole } = useAuth();
@@ -785,7 +640,6 @@ function AppSidebarContainer({
 				organization={organization}
 				isOrganizationAdmin={isOrganizationAdmin}
 				workspaceSlug={chromeWorkspaceSlug}
-				waitingReports={waitingReports}
 			/>
 		);
 	}
@@ -820,13 +674,11 @@ function AppSidebarContainer({
 					avatarUrl={getUserProfilePictureUrl()}
 					workspaceSlug={chromeWorkspaceSlug}
 					isAppAdmin={isAppAdmin}
-					waitingReports={waitingReports}
 					help={{
 						isAdmin: isAppAdmin || workspaceAccess.isAdmin,
 						build: environment.build,
 						onShowKeyboardShortcuts: () => actions.current?.showKeyboardShortcuts(),
 					}}
-					onSendFeedback={() => actions.current?.sendFeedback()}
 					onSignOut={() => {
 						void logout();
 					}}

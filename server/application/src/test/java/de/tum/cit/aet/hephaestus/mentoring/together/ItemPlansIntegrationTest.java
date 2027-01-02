@@ -168,7 +168,10 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ask("inbox:1", connection, 41, asked);
         assertThat(oldestQuestion()).contains(asked);
 
-        fixtureSql.write(jdbc -> jdbc.update("INSERT INTO session(address, workspace_id) VALUES (?, ?)", work, ws));
+        fixtureSql.write(jdbc -> {
+            owners.ofWorkspaceJob(ws);
+            jdbc.update("INSERT INTO session(address, workspace_id) VALUES (?, ?)", work, ws);
+        });
         assertThat(oldestQuestion()).contains(asked);
         waits("gen_random_uuid()", "NULL");
         assertThat(oldestQuestion()).isEmpty();
@@ -184,9 +187,15 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void waits(String id, String until) {
-        fixtureSql.write(jdbc -> jdbc.update(
-                "UPDATE session SET model_wait = " + id + ", model_wait_until = " + until + " WHERE address = ?",
-                work));
+        fixtureSql.write(jdbc -> {
+            owners.ofWorkspaceJob(ws);
+            assertThat(jdbc.update(
+                            "UPDATE session SET model_wait = " + id + ", model_wait_until = " + until
+                                    + " WHERE workspace_id = ? AND address = ?",
+                            ws,
+                            work))
+                    .isOne();
+        });
     }
 
     private Optional<Instant> oldestQuestion() {
@@ -553,6 +562,21 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(requests.readWith(ws, item)).contains(n());
         read(n());
         assertThat(requests.readWith(ws, item)).as("nothing is unread").contains(n());
+    }
+
+    @Test
+    void shouldFreeTheEntryWhenALaterLookProvesThatAnUncertainSendWroteNothing() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+
+        assertThat(wokenBy(() -> sends.failed(ws, item, "w1", "ABSENT"))).containsExactly(work);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held, Entry::reason)
+                .containsExactly(Entry.State.PLANNED, null, "ABSENT");
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
     }
 
     @Test

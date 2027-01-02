@@ -50,7 +50,10 @@ export type LearningEntryLevelProps = EntryEvidenceProps & {
 	nested?: boolean;
 	/** Where the level sits, from the drawer. */
 	path: LevelPath;
-	/** Absent while it loads, and for an address that names nothing in this workspace. */
+	/**
+	 * Absent for an address that names nothing in this workspace. The level shows it only for a read
+	 * that succeeded: an entry of an earlier read is not shown while a read runs or after one failed.
+	 */
 	entry?: LearningEntryView;
 	/** The text of the entry, as Learning shows it. A competency can have none. */
 	page?: ReactNode;
@@ -105,7 +108,7 @@ function MaterialList({
 export function LearningEntryLevel({
 	nested,
 	path,
-	entry,
+	entry: lastRead,
 	page,
 	entryLink,
 	state,
@@ -114,14 +117,13 @@ export function LearningEntryLevel({
 	const questions = useRef<HTMLHeadingElement>(null);
 	const retryRef = useFocusOnLeave(questions);
 	const loading = state.status === "loading";
+	// A failure can be a refusal, and a read that runs can be for another workspace. So the name, the
+	// summary and the counts of an earlier read show only beside a read that succeeded.
+	const entry = state.status === "ready" ? lastRead : undefined;
 	const mark = entry === undefined ? undefined : markOf(entry);
-	// The counts are the reader's own. They show only beside the questions of a read that succeeded,
-	// and never over a failure, a refusal or an address that names nothing. One question is its own
-	// summary, in its row.
+	// The counts are the reader's own. One question is its own summary, in its row.
 	const counted =
-		evidence.scope === "me" && state.status === "ready" && entry !== undefined
-			? distinctQuestions(evidence.questions)
-			: [];
+		evidence.scope === "me" && entry !== undefined ? distinctQuestions(evidence.questions) : [];
 
 	let body: ReactNode;
 	if (loading) {
@@ -136,13 +138,7 @@ export function LearningEntryLevel({
 			</LoadingRegion>
 		);
 	} else if (state.status === "error") {
-		body = (
-			<QueryErrorAlert
-				{...state}
-				title={entry ? `We could not load ${entry.name}` : "We could not load this page"}
-				retryRef={retryRef}
-			/>
-		);
+		body = <QueryErrorAlert {...state} title="We could not load this page" retryRef={retryRef} />;
 	} else if (entry === undefined) {
 		body = (
 			<EmptyState

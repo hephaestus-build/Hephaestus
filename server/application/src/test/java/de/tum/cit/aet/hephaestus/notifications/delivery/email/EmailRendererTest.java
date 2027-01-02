@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.notifications.delivery.reports.ProductFeedbackSubmittedEvent.Kind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -47,15 +45,6 @@ class EmailRendererTest extends BaseUnitTest {
         Map<String, Object> model = new HashMap<>(
                 switch (kind) {
                     case TEST_MESSAGE -> Map.of();
-                    case PRODUCT_FEEDBACK -> Map.of("feedbackKind", "BUG");
-                    case PRODUCT_FEEDBACK_UPDATE ->
-                        Map.of(
-                                "updateKind",
-                                "COMMENTED",
-                                "issueUrl",
-                                "https://github.com/example/feedback/issues/1",
-                                "publicIssue",
-                                true);
                     case ACCOUNT_SECURITY_CHANGED ->
                         Map.of("change", "A sign-in identity is now linked to your account.");
                     case ROLE_CHANGED ->
@@ -102,15 +91,13 @@ class EmailRendererTest extends BaseUnitTest {
             case TEST_MESSAGE -> "";
             case ACCOUNT_SECURITY_CHANGED -> "/settings";
             case ROLE_CHANGED -> "/w/delivery-team/admin/audit";
-            case PRODUCT_FEEDBACK -> "/admin/feedback";
-            case PRODUCT_FEEDBACK_UPDATE -> "/product-feedback";
             case WORKSPACE_ALERT, WORKSPACE_CLOSED -> "/w/delivery-team/admin/settings";
         };
         String actionUrl = EmailTestSupport.WEBAPP_URL + actionPath;
         assertThat(rendered.text()).contains(actionUrl);
         assertThat(rendered.html()).contains("href=\"" + actionUrl + "\"");
         for (var entry : model.entrySet()) {
-            if (Set.of("feedbackKind", "updateKind", "alert").contains(entry.getKey())) continue;
+            if ("alert".equals(entry.getKey())) continue;
             Object value = entry.getValue();
             if (value instanceof Boolean) continue;
             assertThat(rendered.text()).contains(value.toString());
@@ -129,31 +116,6 @@ class EmailRendererTest extends BaseUnitTest {
                 .contains("<title>" + rendered.subject() + "</title>")
                 .contains("role=\"presentation\"")
                 .doesNotContain(" th:", "xmlns:th");
-    }
-
-    @ParameterizedTest
-    @EnumSource(Kind.class)
-    void shouldDescribeTheProductFeedbackKind(Kind kind) {
-        var rendered = renderer.render(
-                EmailKind.PRODUCT_FEEDBACK,
-                Map.of(
-                        "feedbackKind",
-                        kind.name(),
-                        "unsubscribeUrl",
-                        EmailTestSupport.WEBAPP_URL + "/unsubscribe?token=test"));
-        String expected = switch (kind) {
-            case BUG -> "Someone reported a bug";
-            case IDEA -> "Someone suggested an idea";
-            case FEEDBACK -> "Someone shared general feedback";
-        };
-        String expectedSubject = switch (kind) {
-            case BUG -> "New bug report in Hephaestus";
-            case IDEA -> "New idea for Hephaestus";
-            case FEEDBACK -> "New product feedback in Hephaestus";
-        };
-        assertThat(rendered.subject()).isEqualTo(expectedSubject);
-        assertThat(rendered.text()).contains(expected);
-        assertThat(rendered.html()).contains(expected);
     }
 
     @Test

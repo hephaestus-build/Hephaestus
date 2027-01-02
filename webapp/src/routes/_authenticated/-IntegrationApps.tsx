@@ -15,6 +15,9 @@ import {
 	registerInstanceApp,
 	registerOrganizationApp,
 	registerWorkspaceApp,
+	removeInstanceApp,
+	removeOrganizationApp,
+	removeWorkspaceApp,
 	updateInstanceApp,
 	updateOrganizationApp,
 	updateWorkspaceApp,
@@ -54,6 +57,8 @@ export function IntegrationApps(target: Target) {
 	}
 }
 
+const saved = { register: "App registered", update: "App updated", remove: "App removed" };
+
 // Write directly so credentials never enter the mutation cache.
 async function save(target: Target, change: AppChange) {
 	if (change.mode === "register") {
@@ -71,6 +76,23 @@ async function save(target: Target, change: AppChange) {
 			}
 			case "organization": {
 				return registerOrganizationApp({ body, throwOnError: true });
+			}
+		}
+	}
+	if (change.mode === "remove") {
+		const { id } = change;
+		switch (target.scope) {
+			case "workspace": {
+				return removeWorkspaceApp({
+					path: { workspaceSlug: target.workspaceSlug, id },
+					throwOnError: true,
+				});
+			}
+			case "instance": {
+				return removeInstanceApp({ path: { id }, throwOnError: true });
+			}
+			case "organization": {
+				return removeOrganizationApp({ path: { id }, throwOnError: true });
 			}
 		}
 	}
@@ -120,7 +142,7 @@ function Apps<Key extends QueryKey>({
 						}),
 					}),
 			]);
-			toast.success(change.mode === "register" ? "App registered" : "App updated");
+			toast.success(saved[change.mode]);
 			setPending(false);
 			return true;
 		} catch (error_) {

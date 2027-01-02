@@ -63,7 +63,6 @@ const INSTANCE_DESTINATIONS: Destination[] = [
 	["/admin/catalog", "Practice catalog"],
 	["/admin/models", "AI models"],
 	["/admin/usage", "AI models"],
-	["/admin/feedback", "Product feedback"],
 	["/admin/settings", "Settings"],
 	["/admin/provider-resource-cleanup", "Settings"],
 	["/admin/research", "Research"],
@@ -74,6 +73,7 @@ const ORGANIZATION_DESTINATIONS: Destination[] = [
 	["/admin/users", "People"],
 	["/admin/person-data", "People"],
 	["/admin/login-providers", "Settings"],
+	["/admin/ai-budget", "Settings"],
 	["/admin/audit", "Settings"],
 ];
 const WORKSPACE_ENTRIES = [

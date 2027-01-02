@@ -6,9 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -47,8 +46,7 @@ class PublicAddressService implements RestoreHold {
 
     /** The configured public origin as it is stored, or as configured when it cannot be compared. */
     String configuredAddress() {
-        String configured = urls.originUri("").toString();
-        return ScmOrigin.of(configured).orElse(configured);
+        return urls.installationOrigin();
     }
 
     /**

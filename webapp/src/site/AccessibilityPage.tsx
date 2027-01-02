@@ -4,7 +4,6 @@ import { DocLink } from "@/components/patterns/details/DocLink";
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { BUG_REPORT_URL } from "@/lib/source-links";
 
 import { publishedOutline } from "./lib/document-outline";
 import type { LegalContentState } from "./lib/legal";
@@ -59,17 +58,6 @@ export function AccessibilityPage({ reader, state }: AccessibilityPageProps) {
 				</p>
 				<p>
 					<DocLink doc="accessibility">Project accessibility statement</DocLink>
-				</p>
-			</Section>
-			<Section size="lg" title="Report a bug to the project">
-				<p>
-					This GitHub issue will be public. Leave out personal details and private workspace data,
-					including in screenshots.
-				</p>
-				<p>
-					<InlineLink tone="prose" external href={BUG_REPORT_URL}>
-						Open a public issue on GitHub
-					</InlineLink>
 				</p>
 			</Section>
 		</SiteDocument>

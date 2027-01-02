@@ -17,10 +17,12 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
 
     void checkTables(List<ProviderTable> tables) {
         var names = tables.stream().map(ProviderTable::name).toList();
-        var actual = jdbc.queryForList("""
+        // No tool owns reviews. Its module registers its own stores, and ReviewsDataOwnerTest lists them.
+        var actual =
+                jdbc.queryForList("""
             SELECT n.nspname||'.'||c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE c.relkind IN ('r','p') AND NOT c.relispartition AND n.oid IN
-            """ + OwnSchemas.OIDS + " AND n.nspname <> 'public'", String.class);
+            """ + OwnSchemas.OIDS + " AND n.nspname NOT IN ('public', 'reviews')", String.class);
         assertThat(names)
                 .as("Declare each integration table exactly once for export and erasure")
                 .doesNotHaveDuplicates()
@@ -50,7 +52,7 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                 """
                 SELECT a.attname, a.atttypid::regtype::text,
                     a.attidentity<>'' AND EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid
-                        AND k.contype='p' AND k.conkey=ARRAY[a.attnum]),
+                        AND k.contype IN ('p','u') AND k.conkey=ARRAY[a.attnum]),
                     EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid AND k.contype='f'
                         AND a.attnum=ANY(k.conkey)),
                     EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid AND k.contype='f'
@@ -146,11 +148,18 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                         """,
                         (row, number) -> new Policy(
                                 Objects.requireNonNull(row.getString("command")),
-                                row.getString("qual"),
-                                row.getString("check_expression")),
+                                unwrapped(row.getString("qual")),
+                                unwrapped(row.getString("check_expression"))),
                         table))
                 .as("%s owner policy", table)
                 .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    /** A policy can read the workspace once for the statement, in a subquery. It is the same condition. */
+    private static @Nullable String unwrapped(@Nullable String condition) {
+        return condition == null
+                ? null
+                : condition.replace("( SELECT required_workspace() AS required_workspace)", "required_workspace()");
     }
 
     public void checkPolicies(IntegrationTable table, String tool) {

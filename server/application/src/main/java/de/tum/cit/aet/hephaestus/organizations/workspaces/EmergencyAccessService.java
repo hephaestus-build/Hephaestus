@@ -10,11 +10,14 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -44,15 +47,20 @@ public class EmergencyAccessService {
             @NonNull Long id,
             @NonNull Long workspaceId,
             @NonNull Long actorId,
+
+            @Schema(description = "Name of the instance admin. Absent if the account is deleted.") @Nullable
+            String actorName,
+
             @NonNull String reason,
             @NonNull Instant startedAt,
             @NonNull Instant expiresAt,
             @Nullable Instant endedAt) {
-        static EmergencyGrantDTO from(EmergencyAccess grant) {
+        static EmergencyGrantDTO from(EmergencyAccess grant, Map<Long, String> names) {
             return new EmergencyGrantDTO(
                     grant.getId(),
                     grant.getWorkspaceId(),
                     grant.getInstanceAdminId(),
+                    names.get(grant.getInstanceAdminId()),
                     grant.getReason(),
                     grant.getStartedAt(),
                     grant.getExpiresAt(),
@@ -70,10 +78,18 @@ public class EmergencyAccessService {
     }
 
     public List<EmergencyGrantDTO> history(long workspaceId) {
-        return OrganizationJobs.workspace(workspaceId)
-                .call(() -> access.findByWorkspaceIdOrderByStartedAtDesc(workspaceId).stream()
-                        .map(EmergencyGrantDTO::from)
-                        .toList());
+        return OrganizationJobs.workspace(workspaceId).call(() -> {
+            var names = actorNames(workspaceId);
+            return access.findByWorkspaceIdOrderByStartedAtDesc(workspaceId).stream()
+                    .map(grant -> EmergencyGrantDTO.from(grant, names))
+                    .toList();
+        });
+    }
+
+    private Map<Long, String> actorNames(long workspaceId) {
+        return access.actors(workspaceId).stream()
+                .collect(Collectors.toMap(
+                        EmergencyAccessRepository.Actor::getId, EmergencyAccessRepository.Actor::getName));
     }
 
     public EmergencyGrantDTO start(long organization, long workspaceId, String reason) {
@@ -95,7 +111,7 @@ public class EmergencyAccessService {
                 throw new AccessDeniedException("Only a current instance admin can start emergency access.");
             }
             record(grant, true);
-            return EmergencyGrantDTO.from(grant);
+            return EmergencyGrantDTO.from(grant, actorNames(workspaceId));
         });
     }
 
@@ -110,7 +126,7 @@ public class EmergencyAccessService {
                     .orElseThrow(() -> new EntityNotFoundException("Emergency access", grantId));
             grant.end(now);
             record(grant, false);
-            return EmergencyGrantDTO.from(grant);
+            return EmergencyGrantDTO.from(grant, actorNames(workspaceId));
         });
     }
 

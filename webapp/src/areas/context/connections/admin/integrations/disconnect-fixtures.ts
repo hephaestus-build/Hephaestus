@@ -1,5 +1,4 @@
 import type { DisconnectEffects } from "@/api/types.gen";
-import type { DisconnectTool } from "@/areas/context/connections/lib/settings";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 export function exampleDisconnectTarget(provider: string, title: string) {
@@ -23,7 +22,7 @@ const SCM_EFFECTS = {
 };
 
 /** What each tool's adapter declares on the server. */
-export const DISCONNECT_EFFECTS: Readonly<Record<DisconnectTool, DisconnectEffects>> = {
+export const DISCONNECT_EFFECTS = {
 	GITHUB_APP: { ...SCM_EFFECTS, atProvider: [] },
 	GITHUB_TOKEN: { ...SCM_EFFECTS, atProvider: ["REVOKE_ACCESS_TOKEN"] },
 	GITLAB: { ...SCM_EFFECTS, atProvider: ["REVOKE_ACCESS_TOKEN"] },
@@ -73,4 +72,4 @@ export const DISCONNECT_EFFECTS: Readonly<Record<DisconnectTool, DisconnectEffec
 		],
 		atProvider: ["REVOKE_API_KEY"],
 	},
-};
+} satisfies Record<string, DisconnectEffects>;

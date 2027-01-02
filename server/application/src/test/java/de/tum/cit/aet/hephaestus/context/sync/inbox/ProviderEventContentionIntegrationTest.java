@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesF
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
@@ -597,7 +597,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 target.getId(),
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITHUB,
-                value -> value,
                 email -> null,
                 (commit, captured, author, committer) -> monitors.saveAndFlush(connectedRepository(target, copy, 42)),
                 null);
@@ -689,8 +688,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A step that renames a repository loses to another write in one of two ways. The claim of the repository finds the
-     * row taken and does not wait. Or the commit loses a deadlock: the item follows the name only then, and the other
-     * write holds that item and wants the repository. Either way the event returns to its queue without a failure, and
+     * row taken and does not wait. Or the commit loses a deadlock: the step writes the connected repository only then, and
+     * the other write holds that row and wants the repository. Either way the event returns to its queue without a failure, and
      * the next attempt has the whole effect once.
      */
     @UnboundEntryPoint
@@ -698,23 +697,23 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldHandleTheEventOnceWhenItsStepLosesTheRepositoryOrItsCommitADeadlock(boolean atCommit) throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaceWithSource("lost-step-" + unique);
+        var target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("lost-step-" + unique));
         var repository = repository("fixture/" + unique);
         long repositoryId = Objects.requireNonNull(repository.getId());
-        long connection = WorkspaceTestFixtures.sourceId(target.getId());
-        long itemId = WorkFixtures.supply(
-                        target.getId(),
-                        connection,
-                        new ItemKind(ItemKind.GITHUB_REPOSITORY),
-                        Long.toString(repository.getNativeId()),
-                        null)
-                .itemId();
+        long connection = WorkFixtures.active(target.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
+        long connectedId = fixtureSql
+                .first()
+                .bind()
+                .call(() -> monitors.saveAndFlush(connectedRepository(target, connection, "fixture/" + unique, 42)))
+                .getId();
         String subject = "github.fixture." + unique + ".issues";
         var claimed = claimedFirst(target, subject);
         var renamed = new CountDownLatch(1);
         var holder = new CompletableFuture<Integer>();
         var other = CompletableFuture.runAsync(() -> callerTransactions.executeWithoutResult(status -> {
-            if (atCommit) jdbc.queryForObject("SELECT id FROM item WHERE id=? FOR SHARE", Long.class, itemId);
+            if (atCommit)
+                jdbc.queryForObject(
+                        "SELECT id FROM github.connected_repository WHERE id=? FOR SHARE", Long.class, connectedId);
             else
                 jdbc.queryForObject("SELECT id FROM github.repository WHERE id=? FOR UPDATE", Long.class, repositoryId);
             holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
@@ -736,7 +735,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                             "UPDATE github.repository SET name_with_owner=? WHERE id=?",
                             "renamed/" + unique,
                             repositoryId);
-                    monitors.saveAndFlush(connectedRepository(target, unique, 42));
+                    // The commit writes this change.
+                    monitors.findById(connectedId).orElseThrow().setNameWithOwner(unique);
                     if (renamed.getCount() == 0) return;
                     renamed.countDown();
                     // PostgreSQL looks for a deadlock once in each wait, so the wait that starts last finds it. The
@@ -759,7 +759,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("state", "QUEUED")
                     .containsEntry("failures", 0);
             assertThat(copies(target, unique)).isZero();
-            assertThat(titleOf(itemId)).isEqualTo("fixture/" + unique);
+            assertThat(nameOf(repositoryId)).isEqualTo("fixture/" + unique);
 
             jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", claimed.id());
             assertThat(consumer.claimAndHandle()).isTrue();
@@ -768,7 +768,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("state", "DONE")
                     .containsEntry("failures", 0);
             assertThat(copies(target, unique)).isOne();
-            assertThat(titleOf(itemId)).isEqualTo("renamed/" + unique);
+            assertThat(nameOf(repositoryId)).isEqualTo("renamed/" + unique);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
         } finally {
             consumer.close();
@@ -794,8 +794,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         return repositories.saveAndFlush(repository);
     }
 
-    private @Nullable String titleOf(long itemId) {
-        return jdbc.queryForObject("SELECT title FROM item WHERE id=?", String.class, itemId);
+    private @Nullable String nameOf(long repositoryId) {
+        return jdbc.queryForObject(
+                "SELECT name_with_owner FROM github.repository WHERE id=?", String.class, repositoryId);
     }
 
     private long copies(Workspace workspace, String name) {

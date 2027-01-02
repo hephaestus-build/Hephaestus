@@ -86,6 +86,11 @@ public class IntegrationAppService implements AppRegistrations {
         if (store.eraseWorkspace(workspaceId) > 0) entities.clear();
     }
 
+    @Override
+    public void remove(long workspaceId, UUID id) {
+        remove(Scope.workspace(workspaceId), id);
+    }
+
     @Transactional(readOnly = true)
     public AppRegistrationsDTO list(Administration scope) {
         return list(Scope.of(scope));
@@ -97,6 +102,10 @@ public class IntegrationAppService implements AppRegistrations {
 
     public IntegrationAppDTO update(Administration scope, UUID id, UpdateAppDTO request) {
         return update(Scope.of(scope), id, request);
+    }
+
+    public void remove(Administration scope, UUID id) {
+        remove(Scope.of(scope), id);
     }
 
     private AppRegistrationsDTO list(Scope scope) {
@@ -129,7 +138,7 @@ public class IntegrationAppService implements AppRegistrations {
     private IntegrationAppDTO view(Scope scope, Registered row, IntegrationApp app) {
         List<AppConnectionDTO> affected =
                 scope.organization() == null ? List.of() : connections.activeForApp(row.id(), scope.workspace());
-        long count = scope.organization() == null ? connections.instanceAppCount(row.id()) : affected.size();
+        var dependents = store.dependents(row.id());
         return new IntegrationAppDTO(
                 app.getId(),
                 row.kind(),
@@ -140,7 +149,9 @@ public class IntegrationAppService implements AppRegistrations {
                 app.getSigningSecretSetAt(),
                 app.getDisabledAt() == null,
                 app.getVersion(),
-                count,
+                dependents.connections(),
+                dependents.signIns(),
+                dependents.linkedAccounts(),
                 affected,
                 Arrays.stream(app.getScopes().split("[,\\s]+"))
                         .filter(s -> !s.isBlank())
@@ -158,6 +169,13 @@ public class IntegrationAppService implements AppRegistrations {
     private List<Registered> beforeChange(Scope scope) {
         if (!locks.holdForChange(scope.workspace())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return store.registered(scope.organization(), scope.workspace());
+    }
+
+    private static Registered require(List<Registered> rows, UUID id) {
+        return rows.stream()
+                .filter(r -> r.id().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     private static void requireAvailable(List<Registered> rows, String kind, String url) {
@@ -196,9 +214,7 @@ public class IntegrationAppService implements AppRegistrations {
         var app = organization == null
                 ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), request.serverUrl())
                 : IntegrationApp.onServer(
-                        organization,
-                        scope.workspace(),
-                        store.server(scope.workspace(), request.kind(), request.serverUrl()));
+                        organization, scope.workspace(), store.server(request.kind(), request.serverUrl()));
         app.setClientId(credential(request.clientId()));
         app.replaceClientSecret(credential(request.clientSecret()), secrets);
         if (declaration.signingSecret()) {
@@ -215,10 +231,7 @@ public class IntegrationAppService implements AppRegistrations {
 
     private IntegrationAppDTO update(Scope scope, UUID id, UpdateAppDTO request) {
         var rows = beforeChange(scope);
-        var row = rows.stream()
-                .filter(r -> r.id().equals(id))
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var row = require(rows, id);
         var declaration = provider(row.kind());
         var app = load(id);
         if (request.version() != app.getVersion())
@@ -252,14 +265,33 @@ public class IntegrationAppService implements AppRegistrations {
                         : Boolean.TRUE.equals(request.enabled()) ? "enabled" : "disabled");
     }
 
+    private void remove(Scope scope, UUID id) {
+        require(beforeChange(scope), id);
+        store.lockForRemoval(id);
+        var dependents = store.dependents(id);
+        if (dependents.connections() > 0)
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Disconnect the connections that use this app first.");
+        if (dependents.signIns() > 0)
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Delete the sign-in methods that use this app first.");
+        entities.remove(load(id));
+        entities.flush();
+        record(scope, id, "removed");
+    }
+
     private IntegrationAppDTO changed(Scope scope, Registered row, IntegrationApp app, String operation) {
+        record(scope, row.id(), operation);
+        return view(scope, row, app);
+    }
+
+    private void record(Scope scope, UUID id, String operation) {
         if (!audit.event(AuthEvent.EventType.INTEGRATION_APP_CHANGED, AuthEvent.Result.SUCCESS)
                 .actingAccount(CurrentAccount.requireId())
                 .workspace(scope.workspace())
-                .details("{\"appId\":\"" + row.id() + "\",\"operation\":\"" + operation + "\"}")
+                .details("{\"appId\":\"" + id + "\",\"operation\":\"" + operation + "\"}")
                 .recordNowInCurrentTransaction())
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "We could not record the app change. Try again.");
-        return view(scope, row, app);
     }
 }

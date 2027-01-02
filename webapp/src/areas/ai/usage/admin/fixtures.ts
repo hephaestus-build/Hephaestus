@@ -2,6 +2,7 @@ import type {
 	AdminWorkspaceLlmUsage,
 	FxRateInfo,
 	LlmUsageByJobType,
+	OrganizationLlmUsageReport,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
 
@@ -11,10 +12,13 @@ import { addMonths, isCurrentMonthUtc } from "./usage-utils";
 /** The month the story clock falls in, as ISO `yyyy-MM`, so a report reads as "this month". */
 export const STORY_MONTH = new Date(STORY_NOW).toISOString().slice(0, 7);
 
-export function adminUsageReport(month: string, workspaces: AdminWorkspaceLlmUsage[]) {
+export function organizationUsageReport(month: string, workspaces: AdminWorkspaceLlmUsage[]) {
+	return { month, workspaces } satisfies OrganizationLlmUsageReport;
+}
+
+export function adminUsageReport(month: string) {
 	return {
 		month,
-		workspaces,
 		organizations: [],
 		installation: {
 			monthlyBudgetUsd: 25,
@@ -55,6 +59,7 @@ export function usageReport(month: string = STORY_MONTH): WorkspaceLlmUsageRepor
 		ownProviderInUse: false,
 		instancePaused: false,
 		ownProviderPaused: false,
+		organizationLimitReached: false,
 		unpricedEventCount: 0,
 		byJobType: [
 			{
@@ -71,27 +76,15 @@ export function usageReport(month: string = STORY_MONTH): WorkspaceLlmUsageRepor
 			},
 			{
 				jobType: "CONVERSATION_TURN",
-				instanceTotalCostUsd: 3.84,
+				instanceTotalCostUsd: 5.28,
 				ownProviderTotalCostUsd: 0,
 				unpricedEventCount: 0,
 				inputTokens: 402_118,
 				outputTokens: 61_240,
 				cacheReadTokens: 210_400,
 				cacheWriteTokens: 44_020,
-				totalCalls: 128,
-				events: 64,
-			},
-			{
-				jobType: "REPORT_DRAFT",
-				instanceTotalCostUsd: 1.44,
-				ownProviderTotalCostUsd: 0,
-				unpricedEventCount: 0,
-				inputTokens: 150_221,
-				outputTokens: 20_114,
-				cacheReadTokens: 80_010,
-				cacheWriteTokens: 12_450,
-				totalCalls: 54,
-				events: 12,
+				totalCalls: 182,
+				events: 76,
 			},
 		],
 		byDay: [
@@ -128,12 +121,11 @@ export function usageReport(month: string = STORY_MONTH): WorkspaceLlmUsageRepor
 }
 
 const OWN_PROVIDER_COST_BY_JOB_TYPE: Partial<Record<LlmUsageByJobType["jobType"], number>> = {
-	CONVERSATION_TURN: 1.92,
-	REPORT_DRAFT: 0.48,
+	CONVERSATION_TURN: 2.4,
 };
 const OWN_PROVIDER_COST_BY_DAY_INDEX: Partial<Record<number, number>> = { 1: 0.48, 3: 1.92 };
 
-/** The same workspace with a $10 cap on a provider of its own, which conversation answers and report drafts ran on. */
+/** The same workspace with a $10 cap on a provider of its own, which conversation answers ran on. */
 export function withOwnProvider(report: WorkspaceLlmUsageReport): WorkspaceLlmUsageReport {
 	return {
 		...report,

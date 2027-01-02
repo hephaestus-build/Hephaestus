@@ -33,7 +33,6 @@ import { reviewReading } from "@/areas/context/connections/lib/review-reading";
 import {
 	connectionScope,
 	scmSettings,
-	scmDisconnectTool,
 	installationUrl,
 } from "@/areas/context/connections/lib/settings";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
@@ -304,7 +303,6 @@ function useScmDisconnect(
 	entry: IntegrationCatalogEntry | undefined,
 	readAgain: () => Promise<void>,
 ): Omit<WorkspaceConnectionDisconnectProps, "focusAfterId"> | undefined {
-	const tool = entry && scmDisconnectTool(entry);
 	const label = entry?.displayName ?? "connection";
 	const disconnect = useMutation({
 		...disconnectConnectionMutation(),
@@ -319,11 +317,12 @@ function useScmDisconnect(
 		onSettled: readAgain,
 	});
 	const target = entry?.connectionState === "ACTIVE" ? disconnectTargetOf(entry) : undefined;
-	if (tool === undefined || !target || !entry || entry.noActionReason === "NOT_ENABLED") {
+	if (!target || !entry || !scmSettings(entry.kind) || entry.noActionReason === "NOT_ENABLED") {
 		return undefined;
 	}
 	return {
-		tool,
+		kind: entry.kind,
+		managedAtProvider: entry.managedAtProvider,
 		target,
 		disconnectEffects: entry.disconnectEffects,
 		onDisconnect: ({ connectionId: id, etag }) => {

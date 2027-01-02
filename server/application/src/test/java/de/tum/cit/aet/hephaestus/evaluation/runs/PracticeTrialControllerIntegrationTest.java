@@ -551,7 +551,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
      * the work is about and whatever that person chose.
      */
     @Test
-    void shouldLetAnMcpClientReadTheFullResultOfATrial() {
+    void shouldLetAnMcpClientReadTheFullResultOfATrial(@Autowired MonitoredPullRequestData monitored) {
+        // A result shows its details only while the people of its work are known.
+        scenario = monitored.of(scenario);
         long admin = Objects.requireNonNull(scenario.account().getId());
         long person =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());

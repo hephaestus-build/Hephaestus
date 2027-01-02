@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credent
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.http.BlockedAddressException;
+import de.tum.cit.aet.hephaestus.platform.security.http.BlockedAddressException;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;

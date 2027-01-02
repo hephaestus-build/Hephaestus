@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import { useState } from "react";
-import * as shared from "@/components/icons/gitlab-icons";
 import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { Button } from "@/integrations/gitlab/components/Button";
 import { Link } from "@/integrations/gitlab/components/Link";
 import { Mark } from "@/integrations/gitlab/components/Mark";
 import { Search } from "@/integrations/gitlab/components/Search";
+import * as shared from "@/integrations/gitlab/foundations/gitlab-icons";
 import { formatNumber } from "@/lib/numbers";
 import * as glyph from "./glyphs";
 import css from "./Colors.module.css";

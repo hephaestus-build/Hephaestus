@@ -142,6 +142,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 values.put("kind", row.required("kind").asString());
                 if (row.hasNonNull("receipt"))
                     values.put("receipt", row.required("receipt").asString());
+                if (row.required("removed").asBoolean()) values.put("removed", "true");
             }
             return new PersonDataSelection.RowKey(values);
         }
@@ -150,7 +151,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
         @Override
         protected Map<String, String> identity(PersonDataSelection.RowKey row) {
             var identity = new LinkedHashMap<>(row.columns());
-            identity.keySet().removeAll(List.of("only_settled", "state", "kind", "receipt"));
+            identity.keySet().removeAll(List.of("only_settled", "state", "kind", "receipt", "removed"));
             return identity;
         }
 
@@ -162,7 +163,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
             var deliveries = new LinkedHashSet<ExternalDelivery>();
             boolean pending = false;
             for (var row : latest.values()) {
-                if (Boolean.parseBoolean(row.get("only_settled"))) continue;
+                if (Boolean.parseBoolean(row.get("only_settled")) || row.containsKey("removed")) continue;
                 var kind = Intent.Kind.valueOf(Objects.requireNonNull(row.get("kind")));
                 var state = Intent.State.valueOf(Objects.requireNonNull(row.get("state")));
                 if (kind == Intent.Kind.TELL && state == Intent.State.ATTEMPTING) pending = true;

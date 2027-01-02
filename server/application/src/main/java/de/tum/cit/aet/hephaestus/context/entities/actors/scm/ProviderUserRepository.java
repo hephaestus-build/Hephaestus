@@ -2,12 +2,13 @@ package de.tum.cit.aet.hephaestus.context.entities.actors.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,8 +19,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@WorkspaceAgnostic("A provider user belongs to a server and can appear in more than one workspace")
 @Transactional(readOnly = true)
-public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long> {
+public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long>, ProviderPeople {
     interface IdentityProfileView {
         long getId();
 
@@ -102,33 +104,28 @@ public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long
     Optional<ProviderUser> findByServerIdAndProviderUserKeyAndProviderTeamId(
             long serverId, String providerUserKey, String providerTeamId);
 
-    /**
-     * The row of a person whom work names, such as the writer of a message. A person without a row gets one. The name
-     * fills an empty name only, because a sync of the profile knows it better. An erased person gets an empty row.
-     */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    default long idOf(PersonIdentity person, @Nullable String name) {
-        String team = Objects.requireNonNullElse(person.teamId(), "");
-        return findByServerIdAndProviderUserKeyAndProviderTeamId(person.serverId(), person.subject(), team)
-                .filter(stored -> name == null || stored.getName() != null)
+    default long idOf(PersonIdentity person) {
+        return findByServerIdAndProviderUserKeyAndProviderTeamId(
+                        person.serverId(), person.subject(), person.providerTeamId())
                 .map(ProviderUser::getId)
-                .orElseGet(() -> storeName(person.serverId(), person.subject(), team, name));
+                .orElseGet(() -> storeKey(person.serverId(), person.subject(), person.providerTeamId()));
     }
 
-    /** Another writer can store the same person first. The statement then waits for it and returns its row. */
+    /** Another writer can store the same person first. Wait for its row and keep its profile. */
     @Query(value = """
-        INSERT INTO provider_user (server_id, provider_user_key, provider_team_id, name)
-        VALUES (:serverId, :providerUserKey, :providerTeamId, :name)
+        INSERT INTO provider_user (server_id, provider_user_key, provider_team_id)
+        VALUES (:serverId, :providerUserKey, :providerTeamId)
         ON CONFLICT (server_id, provider_user_key, provider_team_id)
-            DO UPDATE SET name = COALESCE(provider_user.name, EXCLUDED.name)
+            DO UPDATE SET server_id = EXCLUDED.server_id
         RETURNING id
         """, nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
-    long storeName(
+    long storeKey(
             @Param("serverId") long serverId,
             @Param("providerUserKey") String providerUserKey,
-            @Param("providerTeamId") String providerTeamId,
-            @Param("name") @Nullable String name);
+            @Param("providerTeamId") String providerTeamId);
 
     /** The human users of the provider with these native ids. */
     @Query("""

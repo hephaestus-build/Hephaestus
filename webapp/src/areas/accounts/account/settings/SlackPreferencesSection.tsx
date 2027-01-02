@@ -255,7 +255,7 @@ function WorkspacePreferenceRow({
 				readOnly={allowRefused}
 				pending={update.pending}
 				data-agent-hidden
-				data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
+				data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the Checks and feedback about you that came from them.`}
 			/>
 
 			{(changed || (unverified && !settling)) && (
@@ -294,7 +294,7 @@ function WorkspacePreferenceRow({
 							{workspace.workspaceName}. It will{" "}
 							<strong>
 								permanently delete the messages already collected from you in this workspace, and
-								the observations and feedback about you that came from them
+								the Checks and feedback about you that came from them
 							</strong>
 							. Your messages in Slack itself are untouched. You cannot undo this.
 						</>

@@ -18,7 +18,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConne
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -187,6 +188,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO github.connected_repository(workspace_id,connection_id,server_id,native_id,name_with_owner,generated_paths)
                 VALUES (?,?,?,?,'before/rename','[]')
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
+        storedIssue(repositories.findById(retired).orElseThrow());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
         long oldItem = importWithEvidence(workspaceId, ended, retired);
         fixtureRows.update(
@@ -519,9 +521,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.existsById(mirror.issueId())).isFalse();
         assertThat(commits.existsById(mirror.commitId())).isFalse();
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_resolution WHERE commit_id = ?",
-                        Long.class,
-                        mirror.commitId()))
+                        "SELECT count(*) FROM git.account_question WHERE commit_id = ?", Long.class, mirror.commitId()))
                 .isZero();
     }
 
@@ -558,9 +558,27 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
 
+        long issue = storedIssue(repository);
+
+        long commit =
+                Objects.requireNonNull(fixtureRows.queryForObject("""
+            INSERT INTO git.commit(repository_id, sha, message, authored_at, committed_at,
+                                   additions, deletions, changed_files)
+            VALUES (?, ?, 'Shared commit', now(), now(), 0, 0, 0) RETURNING id
+            """, Long.class, repository.getId(), "a".repeat(40)));
+        long actor = new GitActorRows(fixtureRows).add(commit, "AUTHOR", null, "", "waiting@example.test");
+        // Its email waits for a connection that can ask about it.
+        fixtureRows.update("""
+            INSERT INTO git.account_question(repository_id, commit_id, actor_id, state, attempts)
+            VALUES (?, ?, ?, 'PENDING', 0)
+            """, repository.getId(), commit, actor);
+        return new Mirror(repository, issue, commit);
+    }
+
+    private long storedIssue(Repository repository) {
         var issue = new Issue();
         issue.setNativeId(randomId());
-        issue.setServerId(Objects.requireNonNull(gitHub.getId()));
+        issue.setServerId(Objects.requireNonNull(repository.getServerId()));
         issue.setRepository(repository);
         issue.setNumber(1);
         issue.setTitle("Shared issue");
@@ -568,20 +586,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/1");
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
-        issue = issues.saveAndFlush(issue);
-
-        long commit =
-                Objects.requireNonNull(fixtureRows.queryForObject("""
-            INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email,
-                                   additions, deletions, changed_files)
-            VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test', 0, 0, 0) RETURNING id
-            """, Long.class, repository.getId(), "a".repeat(40)));
-        // Its email waits for a connection that can ask about it.
-        fixtureRows.update("""
-            INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-            VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
-            """, repository.getId(), commit);
-        return new Mirror(repository, Objects.requireNonNull(issue.getId()), commit);
+        return Objects.requireNonNull(issues.saveAndFlush(issue).getId());
     }
 
     private static long randomId() {

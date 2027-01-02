@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -9,7 +10,10 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -111,6 +115,48 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("number") int number);
 
     record Numbered(long id, int number) {}
+
+    /** One check of a pull request with the commit that it is about. Without a check, that commit has none. */
+    record StoredCheck(
+            long pullRequestId,
+            String sha,
+            boolean complete,
+            Instant observedAt,
+            boolean awaitingApproval,
+            @Nullable StatusCheckRollupContext context) {}
+
+    /** One statement reads the commit and its checks, because a sync can replace both between two statements. */
+    @WorkspaceAgnostic("Reads the rows of indexed items; their repositories are authorized before use")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository$StoredCheck(
+            p.id, p.rollupSha, p.rollupComplete, p.rollupObservedAt, p.rollupAwaitingApproval, c)
+        FROM PullRequest p LEFT JOIN p.rollupContexts c
+        WHERE p.id IN :ids AND p.rollupSha IS NOT NULL
+        ORDER BY p.id, INDEX(c)
+        """)
+    List<StoredCheck> findStoredChecks(@Param("ids") Collection<Long> ids);
+
+    /** The single runs of a commit of each pull request. It can be an earlier commit than the head. */
+    default Map<Long, HeadCheckRuns> findHeadCheckRuns(Collection<Long> ids) {
+        return findStoredChecks(ids).stream()
+                .collect(Collectors.groupingBy(
+                        StoredCheck::pullRequestId, Collectors.collectingAndThen(Collectors.toList(), rows -> {
+                            var of = rows.getFirst();
+                            return PullRequest.headCheckRuns(
+                                    of.sha(),
+                                    of.complete(),
+                                    of.observedAt(),
+                                    of.awaitingApproval(),
+                                    rows.stream()
+                                            .map(StoredCheck::context)
+                                            .filter(Objects::nonNull)
+                                            .toList());
+                        })));
+    }
+
+    default Optional<HeadCheckRuns> findHeadCheckRuns(long id) {
+        return Optional.ofNullable(findHeadCheckRuns(List.of(id)).get(id));
+    }
 
     /** The pull requests with these numbers that GitHub still has. */
     @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")
@@ -471,7 +517,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='github.issue'
             JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
             JOIN github.issue i ON i.server_id=t.server_id AND i.native_id=t.native_number
-            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
+            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,public.acting_connection(s.workspace_id,s.id))
                 AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL
             ORDER BY i.repository_id,i.number
             """, nativeQuery = true)
@@ -505,7 +551,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Transactional
     @Query(value = """
         INSERT INTO github.pull_request_commit (commit_id, pull_request_id)
-        SELECT gc.id, p.id FROM git_commit gc JOIN github.pull_request p ON p.repository_id = gc.repository_id
+        SELECT gc.id, p.id FROM git.commit gc JOIN github.pull_request p ON p.repository_id = gc.repository_id
         WHERE p.id = :pullRequestId AND p.deleted_at IS NULL AND gc.sha IN (:shas)
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)

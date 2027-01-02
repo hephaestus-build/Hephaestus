@@ -62,7 +62,7 @@ export function EmergencyAccessHistory({
 						<ul className="divide-y">
 							{history.grants.map((grant) => (
 								<li key={grant.id} className="grid gap-1 py-3 text-sm">
-									<p className="font-medium">Instance administrator #{grant.actorId}</p>
+									<p className="font-medium">{grant.actorName ?? "Deleted account"}</p>
 									<p className="wrap-anywhere">{grant.reason}</p>
 									<p className="text-muted-foreground">
 										Started {formatDateTime(grant.startedAt)} ·{" "}

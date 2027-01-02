@@ -14,10 +14,12 @@ import {
 	countQuestionStatuses,
 	distinctQuestions,
 	type OwnQuestion,
+	type Reader,
 } from "@/domain/learning/question-status";
 import { QuestionStatusSummary } from "@/domain/learning/QuestionStatusSummary";
 
 export interface DevelopmentAreasProps {
+	reader: Reader;
 	/** Every competency of the workspace, with the reader's own questions. */
 	competencies: readonly CompetencyEvidence<OwnQuestion>[];
 	/** The questions that name no competency, and the link that opens them, without its text. */
@@ -35,6 +37,7 @@ export interface DevelopmentAreasProps {
  * questions and the Checks behind them.
  */
 export function DevelopmentAreas({
+	reader,
 	competencies,
 	other,
 	competencyLink,
@@ -67,12 +70,13 @@ export function DevelopmentAreas({
 				)}
 				{state.status === "ready" && questions.length === 0 && competencies.length > 0 && (
 					<p className="text-sm text-muted-foreground">
-						No review has asked a question about your work yet. After the first review, each
-						competency shows its questions here.
+						No questions to show. A question appears under its competency when a review answers it
+						for your work from the last 90 days.
 					</p>
 				)}
 				<CompetencyList
 					scope="me"
+					reader={reader}
 					competencies={competencies}
 					other={other}
 					competencyLink={competencyLink}

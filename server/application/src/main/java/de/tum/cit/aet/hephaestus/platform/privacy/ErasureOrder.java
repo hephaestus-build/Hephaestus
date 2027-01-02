@@ -30,7 +30,7 @@ final class ErasureOrder {
      * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
      */
     static final List<Owner> REFERENCES =
-            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.INSTANCE, WORKSPACES);
+            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.EVALUATION, WORKSPACES);
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
@@ -82,8 +82,8 @@ final class ErasureOrder {
             // After every step that deletes the person's feedback.
             new Step(MENTORING, "feedback_copy_location"),
             new Step(WORKSPACES, "host_pairing"),
-            new Step(Owner.INSTANCE, "research_disclosure"),
-            new Step(Owner.INSTANCE, "research_disclosure_subject"),
+            new Step(Owner.EVALUATION, "research_disclosure"),
+            new Step(Owner.EVALUATION, "research_disclosure_subject"),
             new Step(AI, "llm_usage_event"),
             new Step(WORK, "activity_automation"),
             new Step(MENTORING, "slack_message"),
@@ -121,20 +121,18 @@ final class ErasureOrder {
             new Step(WORK, "github.repository_access"),
             new Step(WORK, "gitlab.project_access"),
             new Step(WORK, "github.team_member"),
-            new Step(WORK, "git_commit_authored_content"),
-            new Step(WORK, "commit_file_change"),
-            new Step(WORK, "git_repository_history"),
-            new Step(WORK, "commit_identity_change"),
+            new Step(WORK, "git.actor"),
+            new Step(WORK, "git.commit_file"),
+            new Step(WORK, "git.repository_history"),
+            new Step(WORK, "git.actor_account"),
             new Step(CONNECTIONS, "installation_account"),
-            new Step(WORK, "commit_contributor"),
             new Step(WORK, "github.comment"),
             new Step(WORK, "github.review"),
             new Step(WORK, "github.review_comment"),
             new Step(WORK, "github.review_thread"),
             new Step(WORK, "gitlab.note"),
             new Step(WORK, "gitlab.discussion"),
-            new Step(WORK, "git_commit"),
-            new Step(WORK, "git_commit_committer"),
+            new Step(WORK, "git.commit"),
             new Step(WORK, "github.issue"),
             // Before github.pull_request, which names the author of the checks.
             new Step(WORK, "github.status_check_rollup_context"),
@@ -174,7 +172,6 @@ final class ErasureOrder {
             new Step(MENTORING, "session_person"),
             // This place decides no lock order, because each step is a transaction of its own.
             new Step(DELIVERY, "agent_action"),
-            new Step(Owner.INSTANCE, "product_feedback_filing"),
             new Step(CONNECTIONS, "connection_audit"),
             new Step(AI, "instance_llm_settings"),
             new Step(WORK, "item_event"),
@@ -184,10 +181,6 @@ final class ErasureOrder {
             new Step(WORK, "item_event_requester"),
             new Step(DELIVERY, "notification_subscription"),
             new Step(PRACTICES, "practice_version"),
-            new Step(Owner.INSTANCE, "product_feedback"),
-            new Step(Owner.INSTANCE, "product_feedback_consent"),
-            new Step(Owner.INSTANCE, "product_feedback_destination"),
-            new Step(Owner.INSTANCE, "product_feedback_resolver"),
             new Step(WORK, "sync_job"),
             // A publication changes its version before it writes its own row. Keep that lock order.
             new Step(PRACTICES, "practice_version_publication"),
@@ -229,6 +222,7 @@ final class ErasureOrder {
             // After the steps that erase what these events would write.
             new Step(CONNECTIONS, "provider_event"),
             new Step(CONNECTIONS, "provider_event_replay"),
+            new Step(CONNECTIONS, "provider_event_closure"),
             // After every step that erases a source: a session can look at one until then.
             new Step(WORK, "session_look"));
 }

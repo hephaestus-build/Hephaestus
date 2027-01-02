@@ -98,7 +98,7 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                         && account.id().equals(other.getRoot().nativeId()))
                 .toList();
         if (replaced.size() > 1) throw new IllegalStateException("Several installations have the same account");
-        ConnectionRepository.unique(replaced)
+        ConnectionSources.unique(replaced)
                 .ifPresent(other -> connectionLifecycle.replace(
                         other,
                         new Cause(

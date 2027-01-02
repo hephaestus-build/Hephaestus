@@ -12,10 +12,6 @@ import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedA
 import { OperatorStatementSection } from "@/areas/accounts/account/settings/OperatorStatementSection";
 import { PasskeySection } from "@/areas/accounts/account/settings/PasskeySection";
 import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
-import {
-	ProductFeedbackSharingSetting,
-	type ProductFeedbackSharingSettingProps,
-} from "@/areas/accounts/account/settings/ProductFeedbackSharingSetting";
 import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
 import {
 	SettingsDialog,
@@ -48,19 +44,6 @@ import { Stateful } from "./stateful";
 
 /** Every setting that an account can have. */
 export const ALL_SETTINGS = Object.keys(SETTINGS).filter((id): id is SettingId => id in SETTINGS);
-
-const SHARING: ProductFeedbackSharingSettingProps["state"] = {
-	status: "ready",
-	sharing: {
-		filesToGitHub: true,
-		publicRepository: "example/hephaestus",
-		allowPublic: true,
-		mention: false,
-		githubLogin: ada.login,
-	},
-	pending: false,
-	onChange: fn(),
-};
 
 /** Each section as it is once everything has loaded. */
 const PANES = {
@@ -202,8 +185,6 @@ const PANES = {
 	notifications: (
 		<Stateful
 			initial={{
-				productFeedback: false,
-				productFeedbackUpdates: true,
 				workspaceAlerts: true,
 				emailAvailable: true,
 				deliveryConfigured: true,
@@ -211,7 +192,6 @@ const PANES = {
 		>
 			{(preferences, setPreferences) => (
 				<EmailPreferencesSection
-					isAppAdmin={false}
 					state={{
 						status: "ready",
 						preferences,
@@ -242,9 +222,6 @@ const PANES = {
 	),
 	privacy: (
 		<>
-			<SettingsGroup title="What everyone can see">
-				<ProductFeedbackSharingSetting state={SHARING} />
-			</SettingsGroup>
 			<SlackPreferencesSection
 				state={{ status: "ready", pending: false, onReload: fn() }}
 				workspaces={[

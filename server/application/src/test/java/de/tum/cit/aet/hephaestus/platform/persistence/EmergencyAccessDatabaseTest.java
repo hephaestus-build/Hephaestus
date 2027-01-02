@@ -52,7 +52,14 @@ class EmergencyAccessDatabaseTest {
             jdbc.execute("SET hephaestus.organization_id = '3'");
             jdbc.execute("SET hephaestus.owner_workspace = '102'");
             assertThat(jdbc.queryForList(route, Long.class)).isEmpty();
+            String names = "SELECT name FROM emergency_actors(102)";
+            assertThat(jdbc.queryForList(names, String.class)).isEmpty();
             jdbc.execute("SET hephaestus.organization_id = '2'");
+            assertThat(jdbc.queryForList(names, String.class)).containsExactlyInAnyOrder("Sam", "Alex");
+            assertThat(jdbc.queryForList("SELECT name FROM emergency_actors(101)", String.class))
+                    .isEmpty();
+            owner.execute("UPDATE account SET status='DELETING' WHERE id=42");
+            assertThat(jdbc.queryForList(names, String.class)).containsExactly("Sam");
             String audit = """
                     INSERT INTO auth_event(workspace_id,acting_account_id,event_type,result,elevated_via_instance_admin,emergency_access_id)
                     VALUES (102,41,'WORKSPACE_ELEVATION','SUCCESS',true,?)

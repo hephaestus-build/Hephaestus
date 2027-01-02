@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.RepositoryConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
@@ -40,6 +41,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceMirrorSources sources;
     private final RepositoryMonitors monitors;
+    private final RepositoryConnections settings;
     private final UnusedRepositories unusedRepositories;
     private final List<ToolRootErasure> rootErasures;
 
@@ -51,6 +53,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             WorkspaceLocks workspaceLocks,
             WorkspaceMirrorSources sources,
             RepositoryMonitors monitors,
+            RepositoryConnections settings,
             UnusedRepositories unusedRepositories,
             List<ToolRootErasure> rootErasures,
             ApplicationEventPublisher eventPublisher,
@@ -59,6 +62,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         this.workspaceLocks = workspaceLocks;
         this.sources = sources;
         this.monitors = monitors;
+        this.settings = settings;
         this.unusedRepositories = unusedRepositories;
         this.rootErasures = rootErasures;
         this.eventPublisher = eventPublisher;
@@ -131,6 +135,8 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         // Deleting the monitors waits for indexers that hold FOR KEY SHARE. Only then can the
         // listeners see and retire the items and evidence those transactions committed.
         monitors.clear(workspaceId, connectionId);
+        if (connectionId == null) settings.deleteBoundRows(workspaceId);
+        else settings.erase(workspaceId, connectionId);
         eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId, repositoryIds));
 
         int erased = 0;

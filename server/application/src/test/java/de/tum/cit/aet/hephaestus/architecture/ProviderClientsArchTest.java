@@ -67,7 +67,6 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
     /** The other calls of this server, by package and with the reason. None uses the connection of a workspace. */
     private static final Map<String, String> BESIDE = Map.of(
             "ai", "calls AI models with the key of the model, and reads the exchange rates of their prices",
-            "accounts.sessions.config", "builds the HTTP clients for sign-in",
             "context.connections.integrations.calls.client",
                     "reads the public profile of a person without a workspace token",
             "accounts.signin", "signs a person in with the person's own token",
@@ -75,7 +74,7 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
             "platform.runtime", "calls the runtime that runs the job",
             "operations.releases", "asks for the newest release without a token",
             "platform.testmode", "sends to the collector of an evaluation",
-            "platform.web.http", "builds transports, and knows no provider and no token",
+            "platform.security.http", "builds transports, and knows no provider and no token",
             "platform.security", "builds a transport that stays off the internal network, and knows no token");
 
     private static final Pattern CLIENTS = Pattern.compile("(?:"

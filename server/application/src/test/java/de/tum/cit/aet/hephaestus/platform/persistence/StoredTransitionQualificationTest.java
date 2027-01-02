@@ -361,26 +361,6 @@ class StoredTransitionQualificationTest {
                     SELECT state = 'ADMITTED' AND wanted_revision = 2 AND seen = 'UNKNOWN'
                     FROM agent_action WHERE workspace_id = 978001"""),
             new StoredTransition(
-                    "agent_action of a report's issue DONE and wanted -> ADMITTED as its removal", """
-                    INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,attempts,max_attempts,
-                            stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen,readback_ref)
-                        VALUES(gen_random_uuid(),'FILE_ISSUE','file_issue:978071','issue:978071','v0:issue:978071','DONE',
-                            1,5,'COMPLETED',now(),now(),now(),now(),'PRESENT','PRESENT','{}')""", """
-                    UPDATE agent_action SET state='ADMITTED',wanted='GONE',wanted_revision=wanted_revision+1,
-                        lane_key='file_issue:978071:978071',payload='{}',attempts=0,stop_reason=NULL,ended_at=NULL,
-                        expires_at=now() + interval '30 days'
-                    WHERE idempotency_key = 'issue:978071'""", """
-                    SELECT state = 'ADMITTED' AND wanted = 'GONE' AND seen = 'PRESENT'
-                    FROM agent_action WHERE idempotency_key = 'issue:978071'"""),
-            new StoredTransition("the step of an ended removal is announced once", """
-                    INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,attempts,max_attempts,
-                            stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),'FILE_ISSUE','file_issue:978072:978072','issue:978072','v0:issue:978072',
-                            'FAILED',5,5,'ATTEMPTS_EXHAUSTED',now(),now(),now(),now(),'GONE','UNKNOWN')""", """
-                    UPDATE agent_action SET announced_at = now() WHERE idempotency_key = 'issue:978072'""", """
-                    SELECT announced_at IS NOT NULL
-                    FROM agent_action WHERE idempotency_key = 'issue:978072'"""),
-            new StoredTransition(
                     "a review thread stays with its replies when its root comment is deleted",
                     """
                     INSERT INTO integration_server(id,type,server_url) VALUES(997126,'GITHUB','https://github-997126.test');

@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
@@ -879,6 +881,28 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         current.setCredentials(null, credentials);
         connections.saveAndFlush(current);
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
+    }
+
+    @Test
+    void shouldListAndCountNothingAfterTheConnectionEnded() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        var collection = collection(connection);
+        long document = publish(connection, collection, "export", null, collections.databaseNow(), List.of())
+                .itemId();
+        read("/collections", true).expectBody().jsonPath("$.length()").isEqualTo(1);
+        same("", 1);
+
+        var ended = connections.findById(connection.getId()).orElseThrow();
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(ended);
+
+        read("/collections", true).expectBody().jsonPath("$").isEmpty();
+        same("", 0);
+        read("/documents/" + document, true).expectStatus().isNotFound();
+        read("/documents?collection=" + collection.getId(), true).expectStatus().isNotFound();
     }
 
     private void editedBy(Workspace workspace, String subject) {

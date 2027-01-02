@@ -2,7 +2,7 @@ import { useState, useId } from "react";
 import type { ChangeOrganizationRequest, OrganizationView, Target } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -17,6 +17,7 @@ import type { PanelState } from "@/lib/panel-state";
 
 export const changeLabels = {
 	RENAME: "Rename",
+	CHANGE_HOST: "Change address",
 	SUSPEND: "Suspend",
 	RESUME: "Resume",
 	REQUEST_ERASURE: "Schedule erasure",
@@ -26,6 +27,8 @@ export const changeLabels = {
 export type OrganizationChangeKind = ChangeOrganizationRequest["action"] | "EMERGENCY";
 const consequences = {
 	RENAME: "The address stays the same.",
+	CHANGE_HOST:
+		"Everyone is signed out. Passkeys and recovery codes belong to the old address, so they are removed. People sign in with another method at the new address and add a passkey again.",
 	SUSPEND: "Work stops in this organization. You can resume it later.",
 	RESUME: "People can use the organization again.",
 	REQUEST_ERASURE: "After 30 days, erasure is permanent. You can cancel before then.",
@@ -56,15 +59,19 @@ export function OrganizationChange({
 }: OrganizationChangeProps) {
 	const label = useId();
 	const [name, setName] = useState(organization.name);
+	const [host, setHost] = useState(organization.host);
 	const [reason, setReason] = useState("");
 	const [chosen, setChosen] = useState("");
 	const team =
 		teams.status === "ready" ? teams.workspaces.find((w) => String(w.id) === chosen) : undefined;
 	const emergency = action === "EMERGENCY";
 	const rename = action === "RENAME";
+	const move = action === "CHANGE_HOST";
+	const newHost = host.trim().toLowerCase();
 	const blocked =
 		(emergency && (!team || !reason.trim())) ||
-		(rename && (!name.trim() || name.trim() === organization.name));
+		(rename && (!name.trim() || name.trim() === organization.name)) ||
+		(move && (!newHost || newHost === organization.host));
 	return (
 		<form
 			data-agent-hidden
@@ -83,6 +90,7 @@ export function OrganizationChange({
 						version: organization.version,
 						action,
 						...(rename ? { name: name.trim() } : {}),
+						...(move ? { host: newHost } : {}),
 					});
 				}
 			}}
@@ -104,6 +112,22 @@ export function OrganizationChange({
 						value={name}
 						onChange={(event) => setName(event.target.value)}
 					/>
+				</Field>
+			)}
+			{move && (
+				<Field>
+					<FieldLabel>New host name</FieldLabel>
+					<Input
+						autoComplete="off"
+						maxLength={253}
+						required
+						value={host}
+						onChange={(event) => setHost(event.target.value)}
+					/>
+					<FieldDescription>
+						Before you change it, point the domain to this installation and add its callback address
+						at each sign-in method.
+					</FieldDescription>
 				</Field>
 			)}
 			{emergency && (
@@ -156,7 +180,9 @@ export function OrganizationChange({
 					type="submit"
 					disabled={blocked}
 					pending={pending}
-					variant={action === "SUSPEND" || action === "REQUEST_ERASURE" ? "destructive" : "default"}
+					variant={
+						action === "SUSPEND" || action === "REQUEST_ERASURE" || move ? "destructive" : "default"
+					}
 				>
 					{emergency ? "Start emergency access" : changeLabels[action]}
 				</Button>

@@ -242,44 +242,35 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
 
         long getConnectionId();
 
-        boolean getChosen();
+        long getServerId();
+
+        long getNativeId();
+
+        @Nullable
+        Long getChosenConnectionId();
+
+        @Nullable
+        Long getActingConnectionId();
     }
 
-    /** The first row of each project is the connection that reviews and writes there. */
     @NativeQuery("""
             SELECT * FROM (
                 SELECT p.id AS "projectId", p.path_with_namespace AS "path", m.connection_id AS "connectionId",
-                    m.chosen_to_act AS "chosen", count(*) OVER (PARTITION BY p.id) AS connections
+                    m.server_id AS "serverId", m.native_id AS "nativeId", choice.connection_id AS "chosenConnectionId",
+                    actor.connection_id AS "actingConnectionId", count(*) OVER (PARTITION BY p.id) AS connections
                 FROM gitlab.connected_project m
-                JOIN public.active_connection s USING (workspace_id, connection_id, server_id)
-                JOIN gitlab.project p ON p.server_id = m.server_id AND p.native_id = m.native_id
-                WHERE m.workspace_id = :workspaceId
-            ) reached WHERE connections > 1
-            ORDER BY "path", "projectId", "chosen" DESC, "connectionId"
+                JOIN active_connection s USING (workspace_id, connection_id, server_id)
+                JOIN gitlab.project p ON p.server_id=m.server_id AND p.native_id=m.native_id
+                LEFT JOIN repository_connection choice ON choice.workspace_id=m.workspace_id
+                    AND choice.server_id=m.server_id AND choice.native_id=m.native_id AND choice.chosen
+                LEFT JOIN item root ON root.workspace_id=m.workspace_id AND root.server_id=m.server_id
+                    AND root.kind='gitlab.project' AND root.native_number=m.native_id
+                LEFT JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
+                WHERE m.workspace_id=:workspaceId
+            ) reached WHERE connections > 1 OR ("chosenConnectionId" IS NOT NULL AND "actingConnectionId" IS NULL)
+            ORDER BY "path", "projectId", "connectionId"
             """)
     List<ReachRow> findReachedBySeveral(@Param("workspaceId") long workspaceId);
-
-    /** Also clears the choice of a connection that ended. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @NativeQuery("""
-            UPDATE gitlab.connected_project m SET chosen_to_act = false FROM gitlab.project p
-            WHERE m.workspace_id = :workspaceId AND p.id = :projectId
-                AND m.server_id = p.server_id AND m.native_id = p.native_id AND m.chosen_to_act
-            """)
-    int clearChosenToAct(@Param("workspaceId") long workspaceId, @Param("projectId") long projectId);
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @NativeQuery("""
-            UPDATE gitlab.connected_project m SET chosen_to_act = true FROM gitlab.project p
-            WHERE m.workspace_id = :workspaceId AND m.connection_id = :connectionId AND p.id = :projectId
-                AND m.server_id = p.server_id AND m.native_id = p.native_id
-            """)
-    int chooseToAct(
-            @Param("workspaceId") long workspaceId,
-            @Param("projectId") long projectId,
-            @Param("connectionId") long connectionId);
 
     // Lock before dirtying any row. Hibernate flushes in primary key order, which can oppose the native id order of
     // connection changes and reader removal.

@@ -6,7 +6,13 @@ import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 
-import { clearComments, ExampleChecks, noFindings, storyLink } from "./competency-examples";
+import {
+	clearComments,
+	ExampleChecks,
+	noFindings,
+	storyLink,
+	storyReader,
+} from "./competency-examples";
 import { OtherQuestionsLevel } from "./OtherQuestionsLevel";
 
 /** The level has no page of its own, so each story mounts a real drawer over a page. */
@@ -18,6 +24,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
+		reader: storyReader,
 		state: { status: "ready" },
 		path: { behind: [{ label: "Profile", depth: 0 }], onClose: fn() },
 		scope: "me",

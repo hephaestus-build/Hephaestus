@@ -142,6 +142,8 @@ describe("Integration app settings", () => {
 				clientId: "example-client",
 				clientSecretSetAt: "2026-07-07T10:00:00Z",
 				connectionCount: 0,
+				signInCount: 0,
+				linkedAccountCount: 0,
 				connections: [],
 				scopes: ["read"],
 			};

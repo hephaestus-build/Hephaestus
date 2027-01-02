@@ -64,7 +64,7 @@ class GitLabWorkLists {
                             // It was removed since the list was read.
                             var change = found.get(row.sourceId());
                             if (change == null) return null;
-                            var own = facts.work(change);
+                            var own = facts.listed(change);
                             return new GitLabMergeRequestRowDTO(
                                     row.work(),
                                     Long.toString(own.repositoryId()),

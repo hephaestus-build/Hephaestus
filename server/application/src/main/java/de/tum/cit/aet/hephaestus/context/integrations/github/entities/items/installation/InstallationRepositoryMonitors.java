@@ -240,10 +240,6 @@ public class InstallationRepositoryMonitors {
         Set<Long> listedIds = snapshots.stream()
                 .map(InstallationRepositoryListing.InstallationRepository::id)
                 .collect(Collectors.toSet());
-        // Only its ID takes a monitored repository away. One that has nothing but the excluded name keeps its monitor.
-        Set<Long> excludedIds = monitoredIds.stream()
-                .filter(workspaceScopeFilter::excludesGitHubId)
-                .collect(Collectors.toSet());
         Set<String> protectedNames = protectedRepositories == null
                 ? Set.of()
                 : protectedRepositories.stream()
@@ -261,18 +257,16 @@ public class InstallationRepositoryMonitors {
                     String name = monitor.path().toLowerCase(Locale.ENGLISH);
                     Long id = monitor.nativeId();
                     boolean listed = listedIds.contains(id);
-                    return excludedIds.contains(id) || (!listed && !protectedNames.contains(name));
+                    return !listed && !protectedNames.contains(name);
                 })
                 .toList();
-        changes.removeUnlisted(workspace.id(), removals, excludedIds);
+        changes.removeUnlisted(workspace.id(), removals);
 
         // A repository outside the allow-lists gets no monitor and no mirror row. If it has a monitor, it takes its
         // current name, and that name keeps it out of the sync.
         List<InstallationRepositoryListing.InstallationRepository> recorded = snapshots.stream()
                 .filter(snapshot -> monitoredIds.contains(snapshot.id())
-                        ? !excludedIds.contains(snapshot.id())
-                        : workspaceScopeFilter.isRepositoryAllowed(snapshot.nameWithOwner())
-                                && !workspaceScopeFilter.refusesNew(snapshot.nameWithOwner(), snapshot.id()))
+                        || workspaceScopeFilter.isRepositoryAllowed(snapshot.nameWithOwner()))
                 .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
                 .toList();
         if (recorded.size() < snapshots.size()) {

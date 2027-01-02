@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -308,7 +309,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
         assertThat(recorded(deleted)).isEmpty();
         assertThat(recorded(purged)).hasSize(1);
 
-        lifecycle.purgeWorkspace(course.workspace().getWorkspaceSlug());
+        purgeIdle(lifecycle, course.workspace().getWorkspaceSlug());
 
         assertThat(recorded(purged)).isEmpty();
     }

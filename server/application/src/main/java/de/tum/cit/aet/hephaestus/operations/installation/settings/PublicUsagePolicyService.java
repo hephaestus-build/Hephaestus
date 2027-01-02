@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +56,15 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
                 .orElse(configuredDefault);
     }
 
+    @Transactional(readOnly = true)
+    public PublicUsagePolicyDTO policy() {
+        return view(choices.readPublicUsageAllowed());
+    }
+
+    private PublicUsagePolicyDTO view(@Nullable Boolean chosen) {
+        return new PublicUsagePolicyDTO(chosen == null ? configuredDefault : chosen, chosen != null);
+    }
+
     @Override
     public boolean lastKnownAllowed() {
         return OrganizationContext.current().map(lastKnownAllowed::get).orElse(false);
@@ -73,8 +83,9 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         }
     }
 
+    /** @param allowed {@code null} returns to the setting of the installation */
     @Transactional
-    public boolean update(boolean allowed) {
+    public PublicUsagePolicyDTO update(@Nullable Boolean allowed) {
         lockActingAdmin();
         choices.insertIfMissing();
         var row = choices.lockById(OrganizationContext.current().orElseThrow().id())
@@ -85,7 +96,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         if (!audit.adminAction(new AdminAction.PublicUsageChanged(CurrentAccount.requireId(), allowed))) {
             throw new IllegalStateException("The audit event of a public usage change could not be recorded");
         }
-        return allowed;
+        return view(allowed);
     }
 
     /**

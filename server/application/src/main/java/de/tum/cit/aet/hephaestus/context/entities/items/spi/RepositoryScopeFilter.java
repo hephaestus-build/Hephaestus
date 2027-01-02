@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import org.jspecify.annotations.Nullable;
-
 /**
  * Filters which repositories should be processed during sync and webhook handling.
  * <p>
@@ -20,20 +18,17 @@ public interface RepositoryScopeFilter {
      * Check if a repository is allowed for processing.
      * <p>
      * When filtering is active, only repositories explicitly allowed by the configuration
-     * will pass this check. Provider-wide exclusions can still refuse a repository
-     * when allow-list filtering is inactive; callers always make this check.
+     * will pass this check.
      *
      * @param nameWithOwner the repository identifier in "owner/repo" format (e.g., "ls1intum/Hephaestus")
-     * @param nativeId the provider's own ID, or null when the provider did not send it
      * @return true if the repository should be processed, false to skip
      */
-    boolean isRepositoryAllowed(String nameWithOwner, @Nullable Long nativeId);
+    boolean isRepositoryAllowed(String nameWithOwner);
 
     /**
      * Whether configured allow-list filtering is active.
      * <p>
-     * This controls allow-list organization admission. It does not disable
-     * provider-wide exclusions or replace {@link #isRepositoryAllowed}.
+     * This controls allow-list organization admission.
      *
      * @return true when an allow-list limits the repositories
      */

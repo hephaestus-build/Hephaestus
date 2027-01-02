@@ -493,24 +493,6 @@ tests:
         alertname: HephaestusWatchdog
         exp_alerts: []
 
-  - name: a product feedback report waiting over 30 minutes fires, a fresh one does not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_oldest_waiting_seconds{job="hephaestus",instance="server:9090"}'
-        values: "60 60 2000 2000 2000 2000 2000 2000 2000"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusProductFeedbackStuck
-        exp_alerts: []
-      - eval_time: 8m
-        alertname: HephaestusProductFeedbackStuck
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A product feedback report has waited more than 30 minutes to reach GitHub or the admins
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an overdue event publication fires after 15 minutes, a cleared one stays silent
     interval: 1m
     input_series:
@@ -554,26 +536,6 @@ tests:
         alertname: HephaestusEventPublicationsExhausted
         exp_alerts: []
 
-  - name: a stopped product feedback filing fires, successful filings do not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="ok"}'
-        values: "0 1 2 3 4"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="stopped"}'
-        values: "0 0 0 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusProductFeedbackFilingFailing
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusProductFeedbackFilingFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Product feedback stopped filing to GitHub, or GitHub did not confirm an issue; the reports wait in Needs action
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an outbox result that could not be recorded fires
     interval: 1m
     input_series:
@@ -613,93 +575,6 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 30m
         alertname: HephaestusOutboxRecordFailing
-        exp_alerts: []
-
-  - name: a refused product feedback move fires, other steps do not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="ok"}'
-        values: "0 1 2 3 4"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="transition",outcome="refused"}'
-        values: "0 0 0 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusProductFeedbackMoveRefused
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusProductFeedbackMoveRefused
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Product feedback refused a state move; the report keeps its state and can hold back filing
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a private repository left in a workspace fires, other steps do not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="ok"}'
-        values: "0 1 2 3 4"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="not_withdrawn"}'
-        values: "0 0 0 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-            exp_annotations:
-              summary: The product feedback private repository could not be taken out of the workspaces; their members can still see what they hold of it
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a private repository whose name leads to another repository warns and clears
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="not_withdrawn"}'
-        values: "0x90"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="another_repository"}'
-        values: "0 0 0 1x90"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusPrivateRepositoryNameTaken
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusPrivateRepositoryNameTaken
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 80m
-        alertname: HephaestusPrivateRepositoryNameTaken
-        exp_alerts: []
-
-  - name: a private repository failure before the first scrape fires and clears without another failure
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="not_withdrawn"}'
-        values: "_x5 1x90"
-    alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-            exp_annotations:
-              summary: The product feedback private repository could not be taken out of the workspaces; their members can still see what they hold of it
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 70m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
         exp_alerts: []
 
   - name: the first failed event of a provider fires for 6 hours
@@ -1181,7 +1056,7 @@ tests:
               surface: model_call
               cap: installation
             exp_annotations:
-              summary: The installation budget blocked model tests or report drafts for 15 minutes
+              summary: The installation budget blocked model tests for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: personal grants refused as unbounded for 15 minutes fire, other refusals do not
@@ -3204,27 +3079,27 @@ tests:
               summary: An editor host used the grace of its refresh rotation at least 30 times in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: ten busy answers of one mentor authority guard in 15 minutes fire, recoveries, retries and fewer do not
+  - name: ten busy answers of one conversation authority guard in 15 minutes fire, recoveries, retries and fewer do not
     interval: 1m
     input_series:
-      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="account",outcome="busy"}'
+      - series: 'conversation_authority_busy_total{job="hephaestus",instance="server:9090",guard="account",outcome="busy"}'
         values: "0 0 0 0 0 0+1x30"
-      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="recovered"}'
+      - series: 'conversation_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="recovered"}'
         values: "0+50x30"
-      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="retried"}'
+      - series: 'conversation_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="retried"}'
         values: "0+50x30"
     alert_rule_test:
       - eval_time: 10m
-        alertname: HephaestusMentorAuthorityBusy
+        alertname: HephaestusConversationAuthorityBusy
         exp_alerts: []
       - eval_time: 20m
-        alertname: HephaestusMentorAuthorityBusy
+        alertname: HephaestusConversationAuthorityBusy
         exp_alerts:
           - exp_labels:
               severity: warning
               guard: account
             exp_annotations:
-              summary: A writer held one mentor authority guard through every read at least ten times in 15 minutes
+              summary: A write held one row of the conversation access check through every read at least ten times in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: reviews whose first feedback mostly came after 30 minutes fire
