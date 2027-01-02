@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { useAvailableModels } from "@/areas/ai/budgets/hooks/use-available-models";
 import { ModelAssignmentsPage } from "@/areas/ai/models/admin/workspace-llm/ModelAssignmentsPage";
 import { WorkspaceLlmConnectionFormDialog } from "@/areas/ai/models/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
 import { WorkspaceLlmModelFormDialog } from "@/areas/ai/models/admin/workspace-llm/WorkspaceLlmModelFormDialog";
@@ -12,6 +13,8 @@ import {
 import { ModelBudgetNotices } from "@/areas/ai/usage/admin/ModelBudgetNotices";
 import { useModelBudget } from "@/areas/ai/usage/hooks/use-model-budget";
 import { MODEL_PURPOSES } from "@/areas/ai/vocabulary/model-purpose-defs";
+import { useRefreshOnboarding } from "@/areas/organizations/membership/hooks/use-refresh-onboarding";
+import { useModelWorkspace } from "@/areas/organizations/workspaces/hooks/use-model-workspace";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
@@ -33,7 +36,15 @@ function ModelsContainer() {
 	const { workspaceSlug } = Route.useParams();
 	const { purpose: focusPurpose } = Route.useSearch();
 	const setSearch = useSearchState();
-	const { page, providerProps } = useModelAssignments(workspaceSlug);
+	const workspaceQuery = useModelWorkspace(workspaceSlug);
+	const availableModelsQuery = useAvailableModels(workspaceSlug);
+	const refreshOnboarding = useRefreshOnboarding(workspaceSlug);
+	const { page, providerProps } = useModelAssignments({
+		workspaceSlug,
+		workspaceQuery,
+		availableModelsQuery,
+		refreshOnboarding,
+	});
 	const usage = useModelBudget(workspaceSlug);
 	return (
 		<ModelAssignmentsPage

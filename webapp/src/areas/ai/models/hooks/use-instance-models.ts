@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import {
 	adminCompleteLlmModelPriceMutation,
@@ -15,7 +15,6 @@ import {
 	adminListLlmConnectionsQueryKey,
 	adminListLlmModelsOptions,
 	adminListLlmModelsQueryKey,
-	adminListWorkspacesOptions,
 	adminProbeLlmConnectionDraftMutation,
 	adminProbeLlmConnectionMutation,
 	adminProbeLlmModelCapabilitiesMutation,
@@ -26,6 +25,7 @@ import {
 	adminUpdateLlmSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	AdminListWorkspacesResponse,
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
@@ -116,7 +116,9 @@ interface ModelSave {
 const creatingOnConnection = (variables: unknown) =>
 	pathNumber(variables, "id") === undefined ? pathNumber(variables, "connectionId") : undefined;
 
-export function useInstanceModels() {
+export function useInstanceModels(
+	workspacesQuery: UseQueryResult<AdminListWorkspacesResponse, unknown>,
+) {
 	const queryClient = useQueryClient();
 
 	const [selectedConnectionId, setSelectedConnectionId] = useState<number | null>(null);
@@ -164,7 +166,6 @@ export function useInstanceModels() {
 		(m) => m.connectionId === selectedConnection?.id,
 	);
 
-	const workspacesQuery = useQuery(adminListWorkspacesOptions());
 	const workspacesRetry = readRetry(workspacesQuery);
 	const workspaceOptions = (workspacesQuery.data ?? []).map((w) => ({
 		id: w.id,

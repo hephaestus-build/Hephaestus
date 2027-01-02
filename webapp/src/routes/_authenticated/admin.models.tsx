@@ -11,6 +11,7 @@ import { AdminLlmModelFormDialog } from "@/areas/ai/models/admin/instance-llm/Ad
 import { AdminLlmModelsSection } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai/models/admin/instance-llm/InstanceLlmSettingsCard";
 import { useInstanceModels } from "@/areas/ai/models/hooks/use-instance-models";
+import { useModelWorkspaces } from "@/areas/organizations/workspaces/hooks/use-model-workspaces";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { DocLink } from "@/components/patterns/details/DocLink";
@@ -33,7 +34,8 @@ export const Route = createFileRoute("/_authenticated/admin/models")({
 });
 
 function AdminLlmPage() {
-	const page = useInstanceModels();
+	const workspaces = useModelWorkspaces();
+	const page = useInstanceModels(workspaces);
 	return (
 		<PageLayout>
 			<PageHeader

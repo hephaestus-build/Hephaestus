@@ -1,15 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-	getMemberOnboardingOptions,
-	getWorkspaceOptions,
 	listModelAssignmentsOptions,
 	listModelAssignmentsQueryKey,
 	workspaceGetLlmSettingsOptions,
-	workspaceListAvailableLlmModelsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { assignModel, removeModelAssignment } from "@/api/sdk.gen";
-import type { ModelAssignmentRequest } from "@/api/types.gen";
+import type {
+	GetWorkspaceResponse,
+	ModelAssignmentRequest,
+	WorkspaceListAvailableLlmModelsResponse,
+} from "@/api/types.gen";
 import {
 	type ModelAssignmentsPageProps,
 	type BindingTarget,
@@ -71,33 +72,31 @@ function slotRefusalOf(error: unknown): string {
 		: problemDetailOf(error);
 }
 
-export function useModelAssignments(workspaceSlug: string) {
+export function useModelAssignments({
+	workspaceSlug,
+	workspaceQuery,
+	availableModelsQuery,
+	refreshOnboarding,
+}: {
+	workspaceSlug: string;
+	workspaceQuery: UseQueryResult<GetWorkspaceResponse, unknown>;
+	availableModelsQuery: UseQueryResult<WorkspaceListAvailableLlmModelsResponse, unknown>;
+	refreshOnboarding: () => Promise<void>;
+}) {
 	const queryClient = useQueryClient();
 
 	const saveKey = [...MODEL_ASSIGNMENT_WRITE_MUTATION_KEY, workspaceSlug, "save"];
 	const clearKey = [...MODEL_ASSIGNMENT_WRITE_MUTATION_KEY, workspaceSlug, "clear"];
 
 	const bindingsOptions = listModelAssignmentsOptions({ path: { workspaceSlug } });
-	const workspaceOptions = getWorkspaceOptions({ path: { workspaceSlug } });
 	const llmSettingsOptions = workspaceGetLlmSettingsOptions({ path: { workspaceSlug } });
-	const availableModelsOptions = workspaceListAvailableLlmModelsOptions({
-		path: { workspaceSlug },
-	});
 	const bindingsQuery = useQuery(bindingsOptions);
-	const workspaceQuery = useQuery(workspaceOptions);
 	const llmSettingsQuery = useQuery(llmSettingsOptions);
-	const availableModelsQuery = useQuery(availableModelsOptions);
 	useQueryReadRefusal(bindingsOptions.queryKey, bindingsQuery.isError, bindingsQuery.error);
-	useQueryReadRefusal(workspaceOptions.queryKey, workspaceQuery.isError, workspaceQuery.error);
 	useQueryReadRefusal(
 		llmSettingsOptions.queryKey,
 		llmSettingsQuery.isError,
 		llmSettingsQuery.error,
-	);
-	useQueryReadRefusal(
-		availableModelsOptions.queryKey,
-		availableModelsQuery.isError,
-		availableModelsQuery.error,
 	);
 	const pageQueries = [bindingsQuery, workspaceQuery, llmSettingsQuery, availableModelsQuery];
 	const failure = combineReadFailures(pageQueries, isRefusal);
@@ -111,7 +110,7 @@ export function useModelAssignments(workspaceSlug: string) {
 			queryClient.invalidateQueries({
 				queryKey: listModelAssignmentsQueryKey({ path: { workspaceSlug } }),
 			}),
-			queryClient.invalidateQueries(getMemberOnboardingOptions({ path: { workspaceSlug } })),
+			refreshOnboarding(),
 		]);
 
 	const [saveRevisions, setSaveRevisions] = useState<Partial<Record<string, number>>>({});
