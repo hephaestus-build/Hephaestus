@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
@@ -233,6 +234,7 @@ function AdminLoginProvidersPage() {
 			/>
 
 			<LoginProvidersTable
+				SourceLabel={SourceLabel}
 				providers={providers}
 				state={queryLoadState(listQuery)}
 				pending={{ changes: mutatingIds, toggles: togglingIds }}

@@ -12,11 +12,13 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 import { useMemberActions } from "./admin/-use-member-actions";
 
 export default function MemberAccess({
+	visibilityReads,
 	workspaceSlug,
 	accountId,
 	readerRole,
 	hasRoster,
 }: {
+	visibilityReads: ReadonlySet<string>;
 	workspaceSlug: string;
 	accountId: string;
 	readerRole: WorkspaceRole;
@@ -42,7 +44,13 @@ export default function MemberAccess({
 					},
 				]
 			: [];
-	const { controls, dialogs } = useMemberActions({ workspaceSlug, readerRole, members, hasRoster });
+	const { controls, dialogs } = useMemberActions({
+		visibilityReads,
+		workspaceSlug,
+		readerRole,
+		members,
+		hasRoster,
+	});
 	return (
 		<>
 			<WorkspaceMemberAccess member={members[0]} state={queryLoadState(query)} {...controls} />

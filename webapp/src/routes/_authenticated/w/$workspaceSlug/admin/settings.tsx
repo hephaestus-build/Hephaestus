@@ -4,7 +4,9 @@ import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useWorkspaceNotices } from "@/areas/context/connections/hooks/use-workspace-notices";
 import { WorkspaceNotices } from "@/areas/context/connections/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/organizations/workspaces/admin/settings/SuspendedWorkspaceCard";
+import { WorkspaceAutomationAccountsSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceAutomationAccountsSettings";
 import { WorkspaceDangerZoneSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
+import { WorkspaceHiddenPeopleSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceHiddenPeopleSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
 import { WorkspacePasskeyPolicySection } from "@/areas/organizations/workspaces/admin/settings/WorkspacePasskeyPolicySection";
 import {
@@ -165,8 +167,10 @@ function ActiveSettings() {
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
 				boardReviews={boardReviews}
-				hiddenPeople={hiddenPeople}
-				automationAccounts={automationAccounts}
+				hiddenPeople={
+					<WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />
+				}
+				automationAccounts={<WorkspaceAutomationAccountsSettings {...automationAccounts} />}
 				dangerZone={dangerZone}
 			/>
 		);

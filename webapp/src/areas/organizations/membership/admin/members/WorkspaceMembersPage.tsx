@@ -15,6 +15,7 @@ import {
 	type MemberTeam,
 	WorkspaceMembersTable,
 	type WorkspaceMembersTableView,
+	type WorkspaceMembersTableProps,
 } from "@/areas/organizations/membership/admin/members/WorkspaceMembersTable";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -22,7 +23,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 
-interface WorkspaceMembersPageProps {
+interface WorkspaceMembersPageProps extends Pick<WorkspaceMembersTableProps, "identityLabels"> {
 	invitation?: WorkspaceInvitationState;
 	workspaceSlug: string;
 	members: WorkspaceMemberRow[];
@@ -48,6 +49,7 @@ interface WorkspaceMembersPageProps {
 }
 
 export function WorkspaceMembersPage({
+	identityLabels,
 	invitation,
 	workspaceSlug,
 	members,
@@ -102,6 +104,7 @@ export function WorkspaceMembersPage({
 						<QueryErrorAlert title="We could not load teams" {...teamsState} />
 					)}
 					<WorkspaceMembersTable
+						identityLabels={identityLabels}
 						members={members}
 						rowCount={rowCount}
 						teams={teams}

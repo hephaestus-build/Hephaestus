@@ -293,6 +293,7 @@ function Directory({
 						<Suspense key={subject.id} fallback={<Skeleton className="h-16 w-full" />}>
 							{subject.accountId !== undefined && (
 								<MemberAccess
+									visibilityReads={MEMBER_VISIBILITY_READS}
 									workspaceSlug={workspaceSlug}
 									accountId={subject.accountId}
 									readerRole={adminRole}

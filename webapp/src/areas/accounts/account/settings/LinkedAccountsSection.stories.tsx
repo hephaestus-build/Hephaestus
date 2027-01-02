@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { identityLabels } from "@/domain/items/identity-labels";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
@@ -142,6 +143,7 @@ const meta = preview.meta({
 		},
 	},
 	args: {
+		identityLabels,
 		state: { status: "ready" },
 		onLink: fn(),
 		onUnlink: fn(),

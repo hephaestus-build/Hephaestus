@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { fn } from "storybook/test";
+import { identityLabels } from "@/domain/items/identity-labels";
 
 import { searchableSettings } from "@/app/settings/searchable-settings";
 import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
@@ -51,6 +52,7 @@ const PANES = {
 				email="ada@example.org"
 			/>
 			<LinkedAccountsSection
+				identityLabels={identityLabels}
 				state={{ status: "ready" }}
 				identities={[
 					{

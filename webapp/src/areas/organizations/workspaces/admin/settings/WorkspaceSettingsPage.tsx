@@ -24,19 +24,11 @@ import { Switch } from "@/components/ui/switch";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
 import { rendersContent } from "@/lib/react-node";
-import {
-	WorkspaceAutomationAccountsSettings,
-	type WorkspaceAutomationAccountsSettingsProps,
-} from "./WorkspaceAutomationAccountsSettings";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
 	WorkspaceDangerZoneSettings,
 	type WorkspaceDangerZoneSettingsProps,
 } from "./WorkspaceDangerZoneSettings";
-import {
-	WorkspaceHiddenPeopleSettings,
-	type WorkspaceHiddenPeopleSettingsProps,
-} from "./WorkspaceHiddenPeopleSettings";
 
 export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 	return (
@@ -66,8 +58,8 @@ export interface WorkspaceSettingsPageProps {
 		pending: boolean;
 		onChange: (enabled: boolean) => void;
 	}>;
-	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
-	automationAccounts: WorkspaceAutomationAccountsSettingsProps;
+	hiddenPeople: ReactNode;
+	automationAccounts: ReactNode;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
 }
 
@@ -150,13 +142,13 @@ export function WorkspaceSettingsPage({
 			id: "hidden-people",
 			label: "Hidden people",
 			icon: <UserRoundX aria-hidden />,
-			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
+			content: hiddenPeople,
 		},
 		{
 			id: "automation-accounts",
 			label: "Automation accounts",
 			icon: <Bot aria-hidden />,
-			content: <WorkspaceAutomationAccountsSettings {...automationAccounts} />,
+			content: automationAccounts,
 		},
 		{
 			id: "support-resources",

@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { AccountRef } from "@/domain/items/AccountRef";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -55,6 +56,7 @@ const meta = preview.meta({
 	component: AdminWorkspacesTable,
 	parameters: { layout: "padded" },
 	args: {
+		AccountRef,
 		workspaces,
 		state: { status: "ready" },
 		hasSearch: false,

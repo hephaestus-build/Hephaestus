@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { identityLabels } from "@/domain/items/identity-labels";
 import { DialogExample } from "@/stories/DialogExample";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -40,6 +41,7 @@ const meta = preview.meta({
 	),
 	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
+		identityLabels,
 		workspace: { workspaceSlug: "lab", displayName: "Lab" },
 		candidates,
 		state: { status: "ready" },

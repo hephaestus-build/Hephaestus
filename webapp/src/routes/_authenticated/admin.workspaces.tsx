@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, useDeferredValue, useState } from "react";
 import { z } from "zod";
+import { AccountRef } from "@/domain/items/AccountRef";
+import { identityLabels } from "@/domain/items/identity-labels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -110,6 +112,7 @@ function AdminWorkspacesPage() {
 			</div>
 
 			<AdminWorkspacesTable
+				AccountRef={AccountRef}
 				workspaces={workspaces}
 				state={list.state}
 				hasSearch={term.length > 0}
@@ -125,7 +128,7 @@ function AdminWorkspacesPage() {
 				/>
 			)}
 			<LoadOnOpen open={appoint.dialog.workspace !== null}>
-				<AppointOwnerDialog {...appoint.dialog} />
+				<AppointOwnerDialog identityLabels={identityLabels} {...appoint.dialog} />
 			</LoadOnOpen>
 
 			<ConfirmAccessDialog

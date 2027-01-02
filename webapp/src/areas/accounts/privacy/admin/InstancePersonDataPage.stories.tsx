@@ -1,5 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { AccountRef } from "@/domain/items/AccountRef";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { PersonDataRequest } from "@/api/types.gen";
@@ -67,6 +69,8 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["page"],
 	args: {
+		AccountRef,
+		ProviderLink,
 		providers: [
 			{ id: 1, type: "GITLAB", serverUrl: "https://gitlab.example.com" },
 			{ id: 2, type: "SLACK", serverUrl: "https://slack.com" },

@@ -9,6 +9,7 @@ import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataS
 import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
 import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
 import { useDataExport } from "@/areas/accounts/privacy/hooks/use-data-export";
+import { identityLabels } from "@/domain/items/identity-labels";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
 import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -41,7 +42,7 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 				email={userProfile?.email}
 				avatarUrl={getUserProfilePictureUrl()}
 			/>
-			<LinkedAccountsSection {...linkedAccountsProps} />
+			<LinkedAccountsSection identityLabels={identityLabels} {...linkedAccountsProps} />
 			<LeaveWorkspaceSection {...leaveWorkspace} />
 			<SettingsGroup title="Your data">
 				<ExportDataSetting {...dataExport} />

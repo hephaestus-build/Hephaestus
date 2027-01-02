@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { z } from "zod";
+import { identityLabels } from "@/domain/items/identity-labels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
+import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 import { getWorkspaceOptions, listGitHubTeamsOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess, workspaceAdminState } from "@/app/access/use-workspace-access";
@@ -126,7 +128,13 @@ function AdminMembersContainer() {
 
 	const invitation = useWorkspaceInvitation(params.workspaceSlug, hasText(workspaceSlug));
 
-	const { controls, dialogs } = useMemberActions({ workspaceSlug, readerRole, hasRoster, members });
+	const { controls, dialogs } = useMemberActions({
+		visibilityReads: MEMBER_VISIBILITY_READS,
+		workspaceSlug,
+		readerRole,
+		hasRoster,
+		members,
+	});
 	const teams = teamsQuery.isError ? [] : (teamsQuery.data ?? []);
 
 	if (!hasText(workspaceSlug) && !access.isLoading && access.error === undefined) {
@@ -136,6 +144,7 @@ function AdminMembersContainer() {
 	return (
 		<>
 			<WorkspaceMembersPage
+				identityLabels={identityLabels}
 				invitation={invitation}
 				workspaceSlug={params.workspaceSlug}
 				members={members}
