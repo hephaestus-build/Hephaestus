@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -169,22 +170,60 @@ public class ProductItemQuery {
         return resolveUrl(workspaceId, url, sourceKey);
     }
 
-    private Optional<ItemRef> resolveUrl(long workspaceId, String url, @Nullable String sourceKey) {
-        URI link;
+    /**
+     * Refuses an address of a tool that gives no answer now. Only the address and the connections decide, never the
+     * work: a caller that hides work asks this first, so that hidden and unknown work get the same answer.
+     */
+    @Transactional(readOnly = true)
+    public void requireToolAnswers(long workspaceId, String url) {
+        requireToolAnswers(workspaceId, url, null);
+    }
+
+    @Transactional(readOnly = true)
+    public void requireToolAnswers(long workspaceId, String url, @Nullable String sourceKey) {
+        address(url).ifPresent(link -> requireToolAnswers(workspaceId, link, sourceKey));
+    }
+
+    private void requireToolAnswers(long workspaceId, URI link, @Nullable String sourceKey) {
+        if (readers.away(workspaceId, link).entrySet().stream()
+                .anyMatch(source -> named(source.getKey(), sourceKey) && readsWork(source.getValue())))
+            throw new ItemCaptureException(
+                    ItemCaptureCode.SOURCE_NOT_READY, "The tool of this address gives no answer now");
+    }
+
+    private static Optional<URI> address(String url) {
         try {
-            link = new URI(url);
+            return Optional.of(new URI(url))
+                    .filter(link -> "https".equalsIgnoreCase(link.getScheme())
+                            && link.getHost() != null
+                            && link.getRawUserInfo() == null);
         } catch (URISyntaxException malformed) {
             return Optional.empty();
         }
-        if (!"https".equalsIgnoreCase(link.getScheme()) || link.getHost() == null || link.getRawUserInfo() != null)
-            return Optional.empty();
+    }
+
+    private static boolean named(long connection, @Nullable String sourceKey) {
+        return sourceKey == null || sourceKey.equals(Long.toString(connection));
+    }
+
+    private static boolean readsWork(String provider) {
+        return WORK_KINDS.stream().anyMatch(kind -> kind.startsWith(provider + "."));
+    }
+
+    private Optional<ItemRef> resolveUrl(long workspaceId, String url, @Nullable String sourceKey) {
+        var link = address(url).orElse(null);
+        if (link == null) return Optional.empty();
+        var item = stored(workspaceId, link, sourceKey);
+        if (item.isEmpty()) requireToolAnswers(workspaceId, link, sourceKey);
+        return item;
+    }
+
+    private Optional<ItemRef> stored(long workspaceId, URI link, @Nullable String sourceKey) {
         // Each connection that reads the address, in the order of their ids.
         var found = new ArrayList<ItemRef>();
         var active = readers.active(workspaceId);
         for (long connection : active.keySet().stream().sorted().toList()) {
-            if (sourceKey != null && !sourceKey.equals(Long.toString(connection))) continue;
-            String prefix = active.get(connection) + ".";
-            if (WORK_KINDS.stream().noneMatch(kind -> kind.startsWith(prefix))) continue;
+            if (!named(connection, sourceKey) || !readsWork(Objects.requireNonNull(active.get(connection)))) continue;
             try {
                 var reader = readers.bind(workspaceId, connection, 0, ItemReaders.Purpose.WORK);
                 var match = reader.match(link).orElse(null);
@@ -201,23 +240,19 @@ public class ProductItemQuery {
                 // A revoked connection contributes no address.
             }
         }
-        ItemCaptureException notReady = null;
         for (var item : found) {
             try {
                 source(item).pin(item, null);
                 return Optional.of(item);
             } catch (ItemCaptureException unavailable) {
                 switch (unavailable.code()) {
-                    case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD -> {
-                        // Another connection can still read the item.
+                    case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD, SOURCE_NOT_READY -> {
+                        // Another connection can still read the item. An answer of its own would say that it exists.
                     }
-                    case SOURCE_NOT_READY -> notReady = unavailable;
                     default -> throw unavailable;
                 }
             }
         }
-        // A tool that gives no answer now does not say that the work is unknown.
-        if (notReady != null) throw notReady;
         return Optional.empty();
     }
 

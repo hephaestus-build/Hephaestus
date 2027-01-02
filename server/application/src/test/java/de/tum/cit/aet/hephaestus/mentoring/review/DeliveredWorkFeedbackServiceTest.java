@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -44,7 +45,12 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         when(items.atUrl(1, "https://example.test/item")).thenReturn(Optional.of(ref));
         when(references.items(1, List.of(7L))).thenReturn(Map.of(7L, item()));
         when(developer.currentDeveloperId()).thenReturn(Optional.empty());
-        assertThat(service.get(1, "https://example.test/item").feedback()).isEmpty();
+        var dto = service.get(1, "https://example.test/item");
+        assertThat(dto.feedback()).isEmpty();
+        assertThat(dto.item())
+                .as("the answer for work that the person may not open is the answer for unknown work")
+                .isNull();
+        verify(items).requireToolAnswers(1, "https://example.test/item");
         verifyNoInteractions(ledger);
     }
 
