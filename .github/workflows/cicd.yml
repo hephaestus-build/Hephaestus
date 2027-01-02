@@ -640,7 +640,7 @@ jobs:
               - 'server/application/src/main/java/**/github/**'
               # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
               - 'server/application/src/main/java/**/reviews/runs/step/**'
-              - 'server/application/src/main/java/**/ai/{privacy,providers,usage}/runtime/**'
+              - 'server/application/src/main/java/**/ai/*/runtime/**'
               - 'server/application/src/main/java/**/{Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
               # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
               - 'server/application/{project.toml,build.gradle.kts,gradle.lockfile}'
@@ -1037,7 +1037,7 @@ jobs:
               - 'scripts/resolve-release-images.ts'
               - 'scripts/lib/built-images.ts'
               - 'server/application/src/main/java/**/reviews/runs/step/**'
-              - 'server/application/src/main/java/**/ai/{privacy,providers,usage}/runtime/**'
+              - 'server/application/src/main/java/**/ai/*/runtime/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
               - 'server/application/src/main/java/**/mentoring/sessions/**'
