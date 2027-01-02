@@ -144,6 +144,10 @@ public class ItemRelations {
         var root = query.root();
         var before = reader.visibility(root);
         if (before.isEmpty()) return refused();
+        // A stored relation has no version of the whole item. So the item says whether its version is still read.
+        if (root.partType().isEmpty()
+                && root.version().isPresent()
+                && reader.open(root).equals(Gap.UNAVAILABLE)) return Matches.gap(Gap.UNAVAILABLE);
         var sources = new LinkedHashMap<Long, Authorized>();
         sources.put(reader.connectionId(), reader);
         // Native relations require one connection that reads both ends. Mentions can cross tools.

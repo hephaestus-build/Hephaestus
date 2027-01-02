@@ -333,6 +333,13 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(relations.follow(view, parent).items())
                 .extracting(item -> item.address())
                 .containsExactly(pullAddress);
+        var reviewedHead = new ItemParts.Follow(pullAddress.at(HEAD), "reviewOf", true, page);
+        assertThat(relations.follow(view, reviewedHead).items())
+                .as("a pull request is also read at its head commit")
+                .extracting(item -> item.address())
+                .containsExactly(address);
+        var otherHead = new ItemParts.Follow(pullAddress.at("c".repeat(40)), "reviewOf", true, page);
+        assertThat(relations.follow(view, otherHead)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.UNAVAILABLE));
         var link = view.link(address).orElseThrow();
         assertThat(link.getFragment()).startsWith("pullrequestreview-");
         assertThat(view.match(link)).contains(address);
@@ -359,7 +366,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         fixtureRows.update("UPDATE github.review SET is_dismissed=? WHERE id=?", true, decision);
         publishReview(space, decision);
         assertThat(view.open(address)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
-        assertThat(relations.follow(view, parent).items()).isEmpty();
+        assertThat(relations.follow(view, parent)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.UNAVAILABLE));
         var dismissed = view.find(find).items().getFirst();
         assertThat(view.open(dismissed)).isInstanceOf(ItemParts.Content.class);
         assertThat(relations.follow(view, submissions).items())
