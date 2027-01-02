@@ -65,7 +65,7 @@ public enum FeedbackStopReason {
     STEP_LIMIT,
     NOT_COMPOSED,
     /**
-     * Only a staff read or a research dataset reports it, and no row stores it: it stands for
+     * A staff read reports this value for
      * {@link #READ_AS_NOT_SENT_AGAIN}.
      */
     NOT_SENT_AGAIN,

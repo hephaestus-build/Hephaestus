@@ -319,8 +319,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("downloadPracticeFiles", "file-export"),
                         Map.entry("createReviewBatch", "start-work"),
                         Map.entry("createReviewSchedule", "start-work"),
-                        Map.entry("updateReviewSchedule", "start-work"),
-                        Map.entry("releaseResearchDataset", "file-export")));
+                        Map.entry("updateReviewSchedule", "start-work")));
     }
 
     // Spring Security and the MCP transport register these routes outside the generated API.

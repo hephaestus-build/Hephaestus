@@ -143,7 +143,7 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
-     * The reason for a reader who is not an admin of the workspace: a member on their own page, or a research dataset.
+     * The reason for a reader who is not an admin of the workspace: a member on their own page.
      * The missing consent can be another person's. Only an admin reads the stored reason (ADR 0202). Others see
      * a role that no eligible person holds, a reason that other practices have too.
      */

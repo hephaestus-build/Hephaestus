@@ -1,4 +1,4 @@
-/** Evaluation traces, runs, cases and research disclosures. */
+/** Evaluation traces, runs and cases. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Evaluation",
         allowedDependencies = {
@@ -18,7 +18,6 @@
             "learning::practice",
             "learning::spi",
             "learning::version",
-            "mentoring::contract",
             "organizations::authorization",
             "organizations::context",
             "organizations::contract",
@@ -33,7 +32,6 @@
             "platform::tenancy",
             "platform::time",
             "platform::web",
-            "reviews::contract",
             "reviews::review",
             "reviews::run-records",
             "reviews::spi",

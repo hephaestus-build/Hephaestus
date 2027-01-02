@@ -281,19 +281,9 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         String getStatus();
     }
 
-    /** Status per account as last committed, for a cohort read; takes no lock. */
+    /** Reads the last committed status of each account without a lock. */
     @Query(value = "SELECT id AS \"id\", status AS \"status\" FROM account WHERE id IN (:ids)", nativeQuery = true)
     List<AccountStatusRow> findStatuses(@Param("ids") Collection<Long> ids);
-
-    /**
-     * {@link #findStatuses} with every row share-locked in id order, so two cohort locks never wait on
-     * each other in opposite orders. Conflicts with {@link #findByIdForUpdate}, which every consent
-     * write takes first, and with {@link #lockStatusForUpdate}, which account purge takes first.
-     */
-    @Query(
-            value = "SELECT id AS \"id\", status AS \"status\" FROM account WHERE id IN (:ids) ORDER BY id FOR SHARE",
-            nativeQuery = true)
-    List<AccountStatusRow> lockStatusesForShare(@Param("ids") Collection<Long> ids);
 
     /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
     @Query(value = "SELECT status FROM account WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)

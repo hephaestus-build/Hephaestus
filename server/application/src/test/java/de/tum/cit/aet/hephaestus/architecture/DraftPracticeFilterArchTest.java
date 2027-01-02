@@ -69,7 +69,6 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
             Map.entry(
                     "CriterionRepository.java",
                     "publishes the questions of a workflow, and a trial of a draft practice needs its workflow"),
-            Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
             Map.entry(
                     "ReviewPracticeFilterRepository.java",
                     "resolves filters for recorded assignments, including trials whose requester Reviews checks"),

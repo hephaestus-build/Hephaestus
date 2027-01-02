@@ -118,7 +118,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPrefer
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackMessageChanges;
@@ -129,7 +128,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
@@ -149,7 +147,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -284,9 +281,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private SharedEventRecorder events;
-
-    @Autowired
-    private MeterRegistry meters;
 
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -3238,21 +3232,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(member()).isGreaterThan(named);
     }
 
-    /** A research release names the accounts of its subjects, and a new account takes none of their IDs. */
-    @Test
-    void shouldGiveANewAccountAnIdAboveEveryAccountThatAReleaseNames() throws Exception {
-        long named = above(JournalIdSequence.ACCOUNT);
-
-        recover("""
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
-                  "receiptDigest":"%s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
-                  "subjectLinks":[{"accountId":%d,"rowKey":"row-1","grantId":1}]}}]}
-                """.formatted(UUID.randomUUID(), workspace.getId(), "a".repeat(64), named));
-
-        assertThat(member()).isGreaterThan(named);
-    }
-
     /** Each sequence that a fact can name moves past the highest ID that the journal recorded with the fact. */
     @Test
     void shouldGiveEachNewRowAnIdAboveTheMarkThatTheJournalRecorded() throws Exception {
@@ -3353,137 +3332,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .hasStackTraceContaining("MANIFEST_INVALID");
 
         assertThat(membership(member)).extractingByKey("left_at").isNull();
-    }
-
-    /** Row 31, the removal that the research steward owed and recorded after the recovery point. */
-    @Test
-    void shouldOweAndRecordTheRemovalOfAReleasedRowAgain() throws Exception {
-        UUID dataset = disclosure();
-        subject(dataset, ROW_OWED, ownerAccount);
-        subject(dataset, ROW_RECORDED, member());
-        String manifest = """
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"RESEARCH_REMOVAL_OWED","recordedAt":"2026-02-01T00:00:00Z",
-                  "refs":{"datasetId":"%1$s","rowKey":"%2$s","reason":"CONSENT_WITHDRAWN"}},
-                 {"kind":"RESEARCH_REMOVAL_OWED","recordedAt":"2026-02-01T00:00:00Z",
-                  "refs":{"datasetId":"%1$s","rowKey":"%3$s","reason":"ACCOUNT_ERASED"}},
-                 {"kind":"RESEARCH_REMOVAL_RECORDED",
-                  "refs":{"datasetId":"%1$s","rowKeys":["%3$s"],"removedAt":"2026-02-02T00:00:00Z"}}]}
-                """.formatted(dataset, ROW_OWED, ROW_RECORDED);
-
-        recover(manifest);
-
-        assertThat(subjectState(dataset, ROW_OWED))
-                .containsEntry("removal_reason", "CONSENT_WITHDRAWN")
-                .containsEntry("removed_at", null);
-        assertThat(subjectState(dataset, ROW_RECORDED))
-                .containsEntry("removal_reason", "ACCOUNT_ERASED")
-                .containsEntry("account_id", null)
-                .extractingByKey("removed_at")
-                .isNotNull();
-        // The same manifest is safe after a restart.
-        recover(manifest);
-        assertThat(subjectState(dataset, ROW_OWED)).containsEntry("removal_reason", "CONSENT_WITHDRAWN");
-    }
-
-    /** Row 31, the closure of a disclosure whose subject mapping was erased after the recovery point. */
-    @Test
-    void shouldEraseAgainTheSubjectMappingOfAClosedDisclosure() throws Exception {
-        UUID dataset = disclosure();
-        subject(dataset, ROW_OWED, ownerAccount);
-        String manifest = """
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"RESEARCH_MAPPING_ERASED",
-                  "refs":{"datasetId":"%s","closure":"DESTROYED","closedAt":"2026-02-03T00:00:00Z"}}]}
-                """.formatted(dataset);
-
-        recover(manifest);
-
-        assertThat(fixtureRows.queryForMap("SELECT closure FROM research_disclosure WHERE id = ?", dataset))
-                .containsEntry("closure", "DESTROYED");
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM research_disclosure_subject WHERE disclosure_id = ?",
-                        Integer.class,
-                        dataset))
-                .as("the restore's identifying links are gone")
-                .isZero();
-        // The same manifest is safe after a restart.
-        recover(manifest);
-        assertThat(fixtureRows.queryForMap("SELECT closure FROM research_disclosure WHERE id = ?", dataset))
-                .containsEntry("closure", "DESTROYED");
-    }
-
-    @Test
-    void shouldKeepOnlyTheMissingReleaseDaysAcrossRepeatedRecovery() throws Exception {
-        UUID missing = UUID.randomUUID();
-        String manifest = """
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
-                  "receiptDigest":"%s","releasedAt":"2026-01-09T00:00:00Z","useUntil":"%s",
-                  "windowFrom":"2026-01-02T00:00:00Z","windowTo":"2026-01-04T00:00:00Z",
-                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}},
-                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
-                  "receiptDigest":"%s","releasedAt":"2026-01-10T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
-                  "windowFrom":"2026-01-06T00:00:00Z","windowTo":"2026-01-08T00:00:00Z",
-                  "subjectLinks":[{"accountId":2,"rowKey":"row-2","grantId":2}]}}]}
-                """.formatted(
-                        missing,
-                        workspace.getId(),
-                        "a".repeat(64),
-                        Instant.now().plus(30, ChronoUnit.DAYS),
-                        UUID.randomUUID(),
-                        workspace.getId(),
-                        "b".repeat(64));
-
-        long journal = journalMark();
-        recover(manifest);
-        // A restart after the reservation committed but before the journal recorded the replay.
-        restoreJournal(journal);
-        recover(manifest);
-
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT recovered_research_periods FROM workspace WHERE id = ?",
-                        String.class,
-                        workspace.getId()))
-                .isEqualTo("{[2026-01-02,2026-01-04),[2026-01-06,2026-01-08)}");
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT EXISTS(SELECT 1 FROM research_disclosure WHERE id = ?)", Boolean.class, missing))
-                .isFalse();
-    }
-
-    /** Row 32: a release whose disclosure the restore lacks is counted and named, and recovery goes on. */
-    @Test
-    void shouldCompleteWithUnknownReleasesWhenTheRestoreLacksTheDisclosureOfARelease() throws Exception {
-        UUID unknown = UUID.randomUUID();
-        UUID known = disclosure();
-        double before = unknownReleases();
-        String manifest = """
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%1$s","workspaceId":%3$d,
-                  "receiptDigest":"%4$s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
-                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}},
-                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%2$s","workspaceId":%3$d,
-                  "receiptDigest":"%4$s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
-                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}}]}
-                """.formatted(unknown, known, workspace.getId(), "a".repeat(64));
-
-        var events = recovering(manifest);
-
-        assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED_WITH_UNKNOWN_RELEASES");
-        assertThat(completionValue(events, "person_data.recovery.releases.without_disclosure"))
-                .isEqualTo(1);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT recovered_research_periods FROM workspace WHERE id = ?",
-                        String.class,
-                        workspace.getId()))
-                .isEqualTo("{(,2026-01-04)}");
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT EXISTS(SELECT 1 FROM research_disclosure WHERE id = ?)", Boolean.class, unknown))
-                .isFalse();
-        assertThat(unknownReleases() - before).isEqualTo(1.0);
-        assertThat(events.stream().map(ILoggingEvent::getKeyValuePairs).flatMap(List::stream))
-                .anyMatch(pair -> pair.key.equals("research.dataset.id") && unknown.equals(pair.value))
-                .noneMatch(pair -> pair.key.equals("research.dataset.id") && known.equals(pair.value));
     }
 
     @Test
@@ -3655,8 +3503,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private static final String GITLAB_URL = "https://gitlab.example.test";
-    private static final String ROW_OWED = "p_aaaaaaaaaaaaaaaaaaaaaaaaab";
-    private static final String ROW_RECORDED = "p_aaaaaaaaaaaaaaaaaaaaaaaaac";
 
     private long slackMessageBy(String ts, String author, String text) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
@@ -3893,55 +3739,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 fixtureRows.queryForObject("SELECT nextval('" + sequence.sequence() + "')", Long.class));
     }
 
-    /** A released dataset's disclosure, as the restore holds it. */
-    private UUID disclosure() {
-        UUID id = UUID.randomUUID();
-        fixtureRows.update("""
-                INSERT INTO research_disclosure (id, workspace_id, purpose, schema_name, schema_version, window_from,
-                    window_to, cutoff_at, notice_version, research_organization, created_at, content_sha256,
-                    participant_count, check_count, problem_count, feedback_count, feedback_excluded_count, use_until)
-                VALUES (?, ?, 'RESEARCH_PARTICIPATION', 'hephaestus.research-dataset', 1,
-                    TIMESTAMPTZ '2025-12-01T00:00:00Z', TIMESTAMPTZ '2025-12-31T00:00:00Z',
-                    TIMESTAMPTZ '2025-12-31T00:00:00Z', 'v1', 'Research organization', TIMESTAMPTZ '2026-01-01T00:00:00Z',
-                    ?, 0, 0, 0, 0, 0, TIMESTAMPTZ '2026-06-01T00:00:00Z')
-                """, id, workspace.getId(), "b".repeat(64));
-        return id;
-    }
-
-    private void subject(UUID dataset, String rowKey, long account) {
-        fixtureRows.update("""
-                INSERT INTO research_disclosure_subject
-                    (id, workspace_id, disclosure_id, participant_key, account_id, grant_decision_id)
-                VALUES (?, ?, ?, ?, ?, 1)
-                """, UUID.randomUUID(), workspace.getId(), dataset, rowKey, account);
-    }
-
-    private Map<String, @Nullable Object> subjectState(UUID dataset, String rowKey) {
-        return fixtureRows.queryForMap(
-                "SELECT removal_reason, removed_at, account_id FROM research_disclosure_subject"
-                        + " WHERE disclosure_id = ? AND participant_key = ?",
-                dataset,
-                rowKey);
-    }
-
-    private double unknownReleases() {
-        return meters.counter(CoreMetrics.PRIVACY_RECOVERY_RELEASES_WITHOUT_DISCLOSURE)
-                .count();
-    }
-
     /** The log events of one recovery. */
     private List<ILoggingEvent> recovering(String content) throws Exception {
         var logger = (Logger) LoggerFactory.getLogger(PersonDataRecovery.class);
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
         logger.addAppender(appender);
-        var research = (Logger) LoggerFactory.getLogger(RecoveryResearchSteps.class);
-        research.addAppender(appender);
         try {
             recover(content);
         } finally {
             logger.detachAppender(appender);
-            research.detachAppender(appender);
         }
         return List.copyOf(appender.list);
     }
@@ -3995,8 +3802,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredRepositoryRemovals.class),
                                     beans.getBean(RestoredMemberships.class),
                                     beans.getBean(RestoredNamespaceErasures.class)),
-                            new RecoveryResearchSteps(
-                                    beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                             new RecoveryJournal(
                                     beans.getBean(JdbcTemplate.class),
                                     new TransactionTemplate(transactions),

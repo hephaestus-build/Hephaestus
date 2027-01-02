@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RecoveredResearchPeriods;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -27,47 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Workspace is the tenant root - queries manage workspaces themselves")
 @Transactional(readOnly = true)
 public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
-
-    // A replay can repeat after a failed recovery. Union preserves earlier reservations in either replay order.
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query(value = """
-        UPDATE workspace SET recovered_research_periods = recovered_research_periods
-            + datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
-        WHERE id = :workspaceId
-        """, nativeQuery = true)
-    void reserveResearchDays(
-            @Param("workspaceId") long workspaceId,
-            @Param("first") @Nullable LocalDate first,
-            @Param("until") LocalDate until);
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query(value = """
-        UPDATE workspace SET recovered_research_periods = recovered_research_periods
-            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
-        WHERE id = :workspaceId AND recovered_research_periods
-            @> daterange(CAST(:first AS date), CAST(:until AS date), '[)')
-        """, nativeQuery = true)
-    int releaseResearchDays(
-            @Param("workspaceId") long workspaceId,
-            @Param("first") @Nullable LocalDate first,
-            @Param("until") LocalDate until);
-
-    @Query(value = """
-        SELECT w.id, lower(period), upper(period)
-        FROM workspace w, unnest(w.recovered_research_periods) AS period
-        ORDER BY w.id, period
-        """, nativeQuery = true)
-    List<RecoveredResearchPeriods.Period> findRecoveredResearchPeriods();
-
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
-            AND recovered_research_periods
-                && daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
-        """, nativeQuery = true)
-    boolean overlapsRecoveredResearchPeriods(
-            @Param("workspaceId") long workspaceId, @Param("first") LocalDate first, @Param("until") LocalDate until);
 
     @Query("SELECT w.supportResources FROM Workspace w WHERE w.id = :id")
     Optional<String> findSupportResources(@Param("id") long id);

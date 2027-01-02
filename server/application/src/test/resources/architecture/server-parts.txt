@@ -126,11 +126,6 @@ learning.catalog.BundledPracticeCatalogLoader -> learning.version.PracticeDefini
 learning.catalog.BundledPracticeCatalogLoader -> learning.version.PracticeFiles | Learning
 learning.catalog.BundledPracticeCatalogLoader -> learning.version.ShippedWorkflows | Learning
 learning.catalog.BundledPracticeCatalogLoader -> learning.version.dto.PracticeFileProblemDTO | Learning
-learning.catalog.BundledStandards -> learning.contract.BundleMatch | Learning
-learning.catalog.BundledStandards -> learning.version.CatalogPracticeDocument | Learning
-learning.catalog.BundledStandards -> learning.version.FolderWorkflow | Learning
-learning.catalog.BundledStandards -> learning.version.PracticeDefinition | Learning
-learning.catalog.BundledStandards -> learning.version.PracticeReviewDigest | Learning
 learning.catalog.CatalogAdminController -> learning.practice.dto.MovePracticeRequestDTO | Learning
 learning.catalog.CatalogAdminController -> learning.practice.dto.ReorderRequestDTO | Learning
 learning.catalog.CatalogAdminController -> learning.version.PracticeDefinitionOptionsService | Learning
@@ -221,7 +216,6 @@ learning.catalog.PracticesControllerAdvice -> learning.version.PracticeFiles | L
 learning.catalog.PracticesControllerAdvice -> learning.version.PracticeTooLargeException | Learning
 learning.catalog.PracticesControllerAdvice -> learning.version.StalePracticeVersionException | Learning
 learning.catalog.PracticesControllerAdvice -> learning.version.WorkflowFileProblem | Learning
-learning.catalog.ResearchPracticeRepository -> learning.practice.Practice | Learning
 learning.catalog.adoption.CatalogAdoptionController -> learning.practice.CatalogOriginPresenter | Learning
 learning.catalog.adoption.CatalogAdoptionController -> learning.practice.Practice | Learning
 learning.catalog.adoption.CatalogAdoptionController -> learning.practice.dto.PracticeDTO | Learning
@@ -433,9 +427,6 @@ learning.practice.PracticeHoldRepository -> learning.contract.PracticeLocks | Le
 learning.practice.PracticeKindConverter -> learning.spi.PracticeKind | Learning
 learning.practice.PracticeLocksAdapter -> learning.contract.PracticeLocks | Learning
 learning.practice.PracticePublicationSnapshot -> learning.version.Publication | Learning
-learning.practice.PracticeReadService -> learning.catalog.BundledStandards | Learning
-learning.practice.PracticeReadService -> learning.catalog.ResearchPracticeRepository | Learning
-learning.practice.PracticeReadService -> learning.contract.BundleMatch | Learning
 learning.practice.PracticeReadService -> learning.contract.CatalogPractice | Learning
 learning.practice.PracticeReadService -> learning.contract.FeedbackContext | Learning
 learning.practice.PracticeReadService -> learning.contract.FeedbackMode | Learning

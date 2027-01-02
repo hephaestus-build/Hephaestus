@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.releases;
 
-import de.tum.cit.aet.hephaestus.evaluation.studies.spi.StudyRelease;
 import de.tum.cit.aet.hephaestus.operations.health.metrics.OperationsMetrics;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseStatusDTO.RunningReleaseDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -22,7 +21,7 @@ import org.springframework.stereotype.Component;
  * {@code application_build_info}, so a query can tell which release produced a series.
  */
 @Component
-public class RunningRelease implements InfoContributor, MeterBinder, StudyRelease {
+public class RunningRelease implements InfoContributor, MeterBinder {
     /** {@code IMAGE_TAG} as a lock renders it; nine digits per part keeps {@code Version.parse} within int. */
     static final Pattern RELEASE_VERSION =
             Pattern.compile("(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})");
@@ -49,11 +48,6 @@ public class RunningRelease implements InfoContributor, MeterBinder, StudyReleas
 
     public RunningReleaseDTO get() {
         return identity;
-    }
-
-    @Override
-    public StudyRelease.Version studyRelease() {
-        return new StudyRelease.Version(identity.version(), identity.channel().name(), identity.commit());
     }
 
     @Override

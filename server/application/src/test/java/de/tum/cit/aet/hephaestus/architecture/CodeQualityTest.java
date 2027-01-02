@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople;
 import de.tum.cit.aet.hephaestus.context.privacy.connections.ConnectionAuditAccountErasureAdapter;
-import de.tum.cit.aet.hephaestus.evaluation.studies.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import org.junit.jupiter.api.Nested;
@@ -37,7 +36,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
-         * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
+         * absorption, the adapter that unlinks audit records and callers of the copy fence's leased
          * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
          */
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
@@ -51,7 +50,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(ToolPersonRows.class)
                         || javaClass.isAssignableTo(PersonalReviews.class)
                         || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
-                        || javaClass.isEquivalentTo(ResearchDisclosureAccountErasureAdapter.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)
                         || javaClass.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency ->

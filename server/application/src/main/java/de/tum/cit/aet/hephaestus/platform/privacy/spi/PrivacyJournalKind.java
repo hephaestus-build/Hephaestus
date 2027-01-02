@@ -50,11 +50,7 @@ public enum PrivacyJournalKind {
      * A person chose less AI than before, or first chose No AI or In-house, at {@code decidedAt}. A choice that permits
      * more is no privacy fact.
      */
-    AI_CHOICE_NARROWED("accountId", "choice", "decidedAt"),
-    RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
-    RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),
-    RESEARCH_REMOVAL_RECORDED("datasetId", "rowKeys", "removedAt"),
-    RESEARCH_MAPPING_ERASED("datasetId", "closure", "closedAt");
+    AI_CHOICE_NARROWED("accountId", "choice", "decidedAt");
 
     private final String requiredReferences;
 

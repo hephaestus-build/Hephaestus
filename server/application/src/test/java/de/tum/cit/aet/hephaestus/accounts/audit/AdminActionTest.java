@@ -22,12 +22,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -41,7 +39,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import tools.jackson.databind.json.JsonMapper;
 
 class AdminActionTest extends BaseUnitTest {
-    private static final UUID ID = UUID.fromString("12345678-0000-0000-0000-000000000001");
     private static final Instant NOW = Instant.parse("2026-01-02T00:00:00Z");
     private static final JsonMapper JSON = JsonMapper.shared();
 
@@ -166,40 +163,6 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         null,
                         "{'newWorkspaceMonthlyBudgetUsd':null,'newWorkspaceBudgetUnlimited':true}"),
-                new Entry(
-                        new AdminAction.DatasetReleased(42, 7, ID, 1, 20),
-                        "RESEARCH_DATASET_RELEASED",
-                        Write.STAGED,
-                        null,
-                        7L,
-                        "{'disclosureId':'" + ID + "','schemaVersion':1,'minimumParticipants':20}"),
-                new Entry(
-                        new AdminAction.RemovalRecorded(42, 7, ID, null),
-                        "RESEARCH_REMOVAL_RECORDED",
-                        Write.STAGED,
-                        null,
-                        7L,
-                        "{'disclosureId':'" + ID + "','closure':null}"),
-                new Entry(
-                        new AdminAction.ReservedDaysChanged(
-                                42, 7, null, List.of(new AdminAction.Days(null, LocalDate.of(2026, 1, 2)))),
-                        "RESEARCH_RESERVED_DAYS_CHANGED",
-                        Write.STAGED,
-                        null,
-                        7L,
-                        "{'before':null,'after':[{'firstDay':null,'lastDay':'2026-01-02'}]}"),
-                new Entry(
-                        new AdminAction.ReservedDaysChanged(
-                                42,
-                                7,
-                                new AdminAction.Days(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 5)),
-                                List.of(new AdminAction.Days(LocalDate.of(2026, 1, 3), LocalDate.of(2026, 1, 5)))),
-                        "RESEARCH_RESERVED_DAYS_CHANGED",
-                        Write.STAGED,
-                        null,
-                        7L,
-                        "{'before':{'firstDay':'2026-01-01','lastDay':'2026-01-05'},"
-                                + "'after':[{'firstDay':'2026-01-03','lastDay':'2026-01-05'}]}"),
                 new Entry(
                         new AdminAction.MentoringChanged(42, false),
                         "MENTORING_CHANGED",

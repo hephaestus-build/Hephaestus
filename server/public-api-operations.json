@@ -387,13 +387,6 @@
 		]
 	},
 	{
-		"operation": "GET /admin/research-disclosures/reserved-days",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /admin/restore-barrier",
 		"access": "public",
 		"callers": [
@@ -1033,20 +1026,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/research-disclosures/reserved-days",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "POST /admin/research-disclosures/reserved-days/narrowing",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/admin/mentoring-plans",
 		"access": "internal"
 	},
@@ -1529,34 +1508,6 @@
 		"callers": [
 			"webapp",
 			"operator"
-		]
-	},
-	{
-		"operation": "POST /admin/research-disclosures",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "POST /admin/research-disclosures/removal-checks",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "POST /admin/research-disclosures/{datasetId}/closure",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "POST /admin/research-disclosures/{datasetId}/removal-receipts",
-		"access": "public",
-		"callers": [
-			"webapp"
 		]
 	},
 	{

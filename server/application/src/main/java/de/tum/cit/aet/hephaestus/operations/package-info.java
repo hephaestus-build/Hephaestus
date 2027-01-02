@@ -10,7 +10,6 @@
             "context::action",
             "context::contract",
             "context::items",
-            "evaluation::release",
             "organizations::context",
             "organizations::contract",
             "organizations::event",

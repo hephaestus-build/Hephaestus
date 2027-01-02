@@ -146,8 +146,6 @@ problem_absence
 provider_event_step
 provider_resource_operation_owner
 public_usage_policy
-research_disclosure
-research_disclosure_subject
 review
 review_assignment
 review_batch

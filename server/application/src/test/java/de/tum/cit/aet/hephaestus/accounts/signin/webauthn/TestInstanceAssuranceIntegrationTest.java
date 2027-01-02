@@ -134,15 +134,6 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
                         .orElseThrow()
                         .isPasskeyProtectionEnabled())
                 .isTrue();
-        String csrf = csrf();
-        client.post()
-                .uri("/admin/research-disclosures/removal-checks")
-                .header(HttpHeaders.COOKIE, cookie + "=" + oauth + "; __Host-XSRF-TOKEN=" + csrf)
-                .header("X-XSRF-TOKEN", csrf)
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
     }
 
     @Test
@@ -192,20 +183,11 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldKeepInstanceAdministrationAndResearchRestrictedToAdministrators() {
+    void shouldKeepInstanceAdministrationRestrictedToAdministrators() {
         String oauth = token(account(false));
         client.get()
                 .uri("/admin/users")
                 .header(HttpHeaders.COOKIE, cookie + "=" + oauth)
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        String csrf = csrf();
-        client.post()
-                .uri("/admin/research-disclosures/removal-checks")
-                .header(HttpHeaders.COOKIE, cookie + "=" + oauth + "; __Host-XSRF-TOKEN=" + csrf)
-                .header("X-XSRF-TOKEN", csrf)
                 .exchange()
                 .expectStatus()
                 .isForbidden()

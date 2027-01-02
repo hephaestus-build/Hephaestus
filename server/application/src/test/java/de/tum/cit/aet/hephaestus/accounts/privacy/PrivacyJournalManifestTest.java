@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -34,63 +33,6 @@ class PrivacyJournalManifestTest {
         Map<String, Object> refs = Map.of("recordId", UUID.randomUUID());
 
         assertThat(readBack(PrivacyJournalKind.RECORD_DELETED, refs)).isEqualTo(refs);
-    }
-
-    @Test
-    void shouldReadBackAnImmutableReleaseAndItsLaterMappingErasure() {
-        var releasedAt = Instant.parse("2026-11-24T12:00:00Z");
-        var closedAt = releasedAt.plusSeconds(2);
-        var dataset = UUID.randomUUID();
-        Map<String, Object> release = Map.of(
-                "datasetId",
-                dataset,
-                "workspaceId",
-                5L,
-                "receiptDigest",
-                "a".repeat(64),
-                "releasedAt",
-                releasedAt,
-                "useUntil",
-                closedAt.plusSeconds(1),
-                "subjectLinks",
-                List.of(new ResearchSubjectReference(37L, "released-row", 17L)));
-        Map<String, Object> closure = Map.of("datasetId", dataset, "closure", "DESTROYED", "closedAt", closedAt);
-
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, release))
-                .isEqualTo(release);
-        var dated = new HashMap<>(release);
-        dated.put("windowFrom", Instant.parse("2026-11-20T00:00:00Z"));
-        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isInstanceOf(IllegalArgumentException.class);
-        dated.put("windowTo", Instant.parse("2026-11-24T00:00:00Z"));
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isEqualTo(dated);
-        dated.put("windowTo", Instant.parse("2026-11-20T00:00:00Z"));
-        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isInstanceOf(IllegalArgumentException.class);
-        dated.put("windowTo", releasedAt);
-        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_MAPPING_ERASED, closure))
-                .isEqualTo(closure);
-    }
-
-    @Test
-    void shouldDistinguishTheEndOfTodayAndTheUseDeadlineFromAFutureRelease() {
-        var now = Instant.parse("2026-12-19T13:00:00Z");
-        var midnight = Instant.parse("2026-12-20T00:00:00Z");
-        var later = Instant.parse("2026-12-21T00:00:00Z");
-        var kind = PrivacyJournalKind.RESEARCH_DATASET_RELEASED;
-        assertThat(PrivacyJournalReferences.hasFutureEvent(
-                        kind, Map.of("releasedAt", now, "windowTo", midnight, "useUntil", later), now))
-                .isFalse();
-        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("windowTo", later), now))
-                .isTrue();
-        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("releasedAt", midnight), now))
-                .isTrue();
-        assertThat(PrivacyJournalReferences.hasFutureEvent(
-                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED, Map.of("closedAt", later), now))
-                .isTrue();
     }
 
     @Test

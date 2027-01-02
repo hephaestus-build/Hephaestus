@@ -400,9 +400,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                         "session.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
-                        "connection_audit.detail",
-                        "research_disclosure_subject.account_id",
-                        "research_disclosure.created_by_account_id");
+                        "connection_audit.detail");
         assertThat(declared)
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);

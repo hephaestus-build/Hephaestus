@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.learning.catalog.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.PracticeReleaseTargetDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.PreviewPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeChangeRefusedException;
@@ -409,8 +408,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     @WithAdminUser
-    void shouldRequireConfirmationOnlyForAMixedCheckAndMatchOnlyTheShippedFiles(
-            @Autowired FeedbackPractices research, @Autowired WorkflowVersionService packages) {
+    void shouldRequireConfirmationOnlyForAMixedCheck(@Autowired WorkflowVersionService packages) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-mixed", "Release", "mixed-org", AccountType.ORG, owner);
         WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
@@ -423,21 +421,12 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 .findFirst()
                 .orElseThrow();
         var practice = service.getPractice(ctx, source.slug());
-        var original = practice.getCurrentVersion();
         var folder = Objects.requireNonNull(source.effective().workflow());
         var definition = source.effective().definition();
         var files = new HashMap<>(folder.files());
         files.put("lib/local.ts", "export {};\n");
         long local = packages.save(ws, folder.key(), files, null);
         var edited = versions.appendWithWorkflow(practice, definition, new WorkflowPin(local, folder.practice()), null);
-        var matches = research.bundleMatches(
-                ws,
-                Set.of(practice.getId()),
-                Set.of(Objects.requireNonNull(original.getId()), Objects.requireNonNull(edited.getId())));
-        assertThat(matches.versions())
-                .hasSize(2)
-                .allSatisfy(version -> assertThat(matches.sameCriteria(version, source.slug()))
-                        .isEqualTo(Objects.equals(original.getId(), version.id())));
         var target = target(practice);
         var choices = Map.of(PracticeDefinitionField.CRITERIA, PracticeReleaseChoice.OFFERED);
         var changed = DefinitionTestFixtures.withCriteria(definition, "Check the change against the issue.");

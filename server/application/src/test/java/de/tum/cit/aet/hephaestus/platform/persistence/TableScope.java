@@ -216,8 +216,6 @@ enum TableScope {
                         "practice_version_use",
                         "problem",
                         "provider_credential_pause",
-                        "research_disclosure",
-                        "research_disclosure_subject",
                         "restore_target_read",
                         "review_check",
                         "check_mark",

@@ -68,7 +68,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackMessageChanges;
@@ -2583,8 +2582,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredRepositoryRemovals.class),
                                 beans.getBean(RestoredMemberships.class),
                                 beans.getBean(RestoredNamespaceErasures.class)),
-                        new RecoveryResearchSteps(
-                                beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                         new RecoveryJournal(
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),

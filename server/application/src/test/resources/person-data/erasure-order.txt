@@ -1,6 +1,6 @@
 # The order in which a person's erasure runs the stores, with the module that owns each. A step commits before the next one starts.
 # A new store gets its line where its rows must go. Do not move a line without the reason why the later step cannot need the earlier rows.
-REVIEWS workflow_conversation
+EVALUATION workflow_conversation
 REVIEWS evaluation_case
 REVIEWS review_target
 WORK artifact
@@ -34,8 +34,6 @@ MENTORING problem
 MENTORING check_mark
 MENTORING feedback_copy_location
 WORKSPACES host_pairing
-EVALUATION research_disclosure
-EVALUATION research_disclosure_subject
 AI llm_usage_event
 WORK activity_automation
 MENTORING slack_message

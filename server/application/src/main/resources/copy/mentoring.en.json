@@ -102,8 +102,6 @@
   "problem.practice-version-changed": "This practice changed since you opened it. Open it again, then repeat your change.",
   "problem.public-address-not-confirmed": "Hephaestus changed nothing. An instance admin must first confirm the public address of this server.",
   "problem.request-key-reused": "This request already submitted other work. Start a new submission.",
-  "problem.research-too-few-participants": "We could not export this dataset because it has too few participants. Nothing was exported.",
-  "problem.research-window-overlap": "An earlier export of this workspace includes one or more of these days, or they are reserved. Choose other days.",
   "problem.review-batch-conflict": "A review batch is already open. Check its status.",
   "problem.review-schedule-conflict": "This conflicts with the current review schedule. Check the schedule and try again.",
   "problem.session-refused": "The editor sent your Hephaestus sign-in, which editors must not do. Close the editor and open it again.",

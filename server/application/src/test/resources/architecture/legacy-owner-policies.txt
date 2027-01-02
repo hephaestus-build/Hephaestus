@@ -31,8 +31,6 @@ practice_version
 provider_credential_pause
 provider_event
 github.connected_repository
-research_disclosure
-research_disclosure_subject
 restore_target_read
 review_check
 check_mark

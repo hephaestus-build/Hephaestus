@@ -204,45 +204,6 @@ final class PersonErasureAllStoresFixture {
                 CANARY.getBytes(StandardCharsets.UTF_8));
         row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
         singletonAttribution("instance_llm_settings", "updated_by_account_id", account);
-        UUID disclosure = UUID.randomUUID();
-        row(
-                "research_disclosure",
-                "id",
-                disclosure,
-                "workspace_id",
-                workspace,
-                "created_by_account_id",
-                account,
-                "content_sha256",
-                "a".repeat(64),
-                "purpose",
-                "RESEARCH_PARTICIPATION",
-                "schema_name",
-                "hephaestus.research-dataset",
-                "schema_version",
-                1,
-                "created_at",
-                now,
-                "window_from",
-                Timestamp.from(Instant.now().minusSeconds(86400)),
-                "window_to",
-                now,
-                "cutoff_at",
-                now,
-                "use_until",
-                later);
-        row(
-                "research_disclosure_subject",
-                "disclosure_id",
-                disclosure,
-                "workspace_id",
-                workspace,
-                "account_id",
-                account,
-                "grant_decision_id",
-                996010L,
-                "participant_key",
-                "p_" + "a".repeat(26));
         row(
                 "slack.channel",
                 "workspace_id",

@@ -7,5 +7,4 @@ connection_audit
 notification_subscription
 work_copy_generation
 slack.direct_message_grant
-research_disclosure_subject
 membership

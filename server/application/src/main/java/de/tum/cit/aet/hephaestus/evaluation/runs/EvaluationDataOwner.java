@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.evaluation.studies;
+package de.tum.cit.aet.hephaestus.evaluation.runs;
 
-import de.tum.cit.aet.hephaestus.evaluation.studies.adapter.ResearchDisclosurePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -13,14 +12,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class EvaluationDataOwner implements DataOwner {
     private final OwnedStores local;
-    private final ResearchDisclosureAccountErasureAdapter research;
 
-    EvaluationDataOwner(
-            PersonDataRows operations,
-            ResearchDisclosurePersonDataCatalog researchDisclosure,
-            ResearchDisclosureAccountErasureAdapter research) {
-        local = OwnedStores.of(operations, researchDisclosure);
-        this.research = research;
+    EvaluationDataOwner(PersonDataRows operations, CalibrationConversationData conversations) {
+        local = OwnedStores.of(operations, conversations);
     }
 
     @Override
@@ -35,9 +29,7 @@ final class EvaluationDataOwner implements DataOwner {
 
     @Override
     public Result erase(Removal removal) {
-        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
-        research.eraseAccount(account.accountId());
-        return new Done(0);
+        return local.erase(removal);
     }
 
     @Override
@@ -48,7 +40,6 @@ final class EvaluationDataOwner implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (request instanceof Frozen frozen) return local.records(frozen);
-        // Research disclosures belong to access requests.
         return List.of();
     }
 }

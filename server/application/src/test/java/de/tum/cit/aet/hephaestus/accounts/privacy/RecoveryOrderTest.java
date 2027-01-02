@@ -46,10 +46,7 @@ class RecoveryOrderTest {
                         PrivacyJournalKind.REPOSITORY_REMOVED,
                         PrivacyJournalKind.PERSON_ERASED,
                         PrivacyJournalKind.LOGIN_PROVIDER_DELETED,
-                        PrivacyJournalKind.CONSENT_WITHDRAWN,
-                        PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
-                        PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
-                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED)
+                        PrivacyJournalKind.CONSENT_WITHDRAWN)
                 .doesNotHaveDuplicates();
     }
 
