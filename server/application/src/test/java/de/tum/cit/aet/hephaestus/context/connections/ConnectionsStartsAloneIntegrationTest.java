@@ -144,6 +144,7 @@ class ConnectionsStartsAloneIntegrationTest {
             Owner.PRACTICES,
             Owner.WORK,
             Owner.DELIVERY,
+            Owner.NOTIFICATIONS,
             Owner.AI,
             Owner.EVALUATION);
 

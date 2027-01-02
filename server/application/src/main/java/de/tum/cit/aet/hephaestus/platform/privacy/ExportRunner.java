@@ -33,6 +33,7 @@ public class ExportRunner {
             Owner.PRACTICES,
             Owner.WORK,
             Owner.DELIVERY,
+            Owner.NOTIFICATIONS,
             Owner.AI,
             Owner.CONNECTIONS,
             Owner.WORKSPACES,

@@ -22,6 +22,7 @@
             "platform::person-data",
             "platform::ratelimit",
             "platform::runtime",
+            "platform::security",
             "platform::tenancy",
             "platform::web",
         })

@@ -37,6 +37,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
             "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
             "public.lift_restore_barrier()",
+            "public.unsubscribe_email(p_token text)",
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
             "public.record_stop_after_restore()",
             "public.restore_stop_events(p_actor bigint)",

@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionKind;
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,10 +17,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class WorkspaceAlertEmailPreparationTest extends BaseUnitTest {
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
-    private final NotificationSubscriptionService subscriptions = mock(NotificationSubscriptionService.class);
     private final List<Object> published = new ArrayList<>();
     private final WorkspaceAlertEmailPreparation preparation =
-            new WorkspaceAlertEmailPreparation(memberships, subscriptions, published::add);
+            new WorkspaceAlertEmailPreparation(memberships, published::add);
 
     @ParameterizedTest
     @CsvSource({
@@ -38,9 +35,7 @@ class WorkspaceAlertEmailPreparationTest extends BaseUnitTest {
         "WEBHOOK_HTTP_ERROR,0"
     })
     void shouldRequestAnEmailOnlyForAnAnnouncedProblem(ConnectionProblemType problem, int emails) {
-        when(memberships.administratorAccountIds(7L)).thenReturn(List.of(42L));
-        when(subscriptions.isEnabled(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .thenReturn(true);
+        if (emails > 0) when(memberships.administratorAccountIds(7L)).thenReturn(List.of(42L));
 
         preparation.on(new ConnectionProblemChangedEvent(
                 3L, 7L, IntegrationKind.GITLAB, problem, false, 1L, Instant.parse("2026-11-10T14:05:00Z")));

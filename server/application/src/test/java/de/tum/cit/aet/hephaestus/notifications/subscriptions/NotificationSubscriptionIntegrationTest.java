@@ -29,9 +29,6 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     private NotificationSubscriptionService subscriptions;
 
     @Autowired
-    private NotificationSubscriptionRepository repository;
-
-    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -83,10 +80,8 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         assertThat(Objects.requireNonNull(updated.getResponseBody())).doesNotContain(token, "unsubscribe");
         assertThat(mapper.writeValueAsString(export.preferences(first))).doesNotContain(token, "unsubscribe");
         assertThat(updated.getResponseHeaders().getETag()).isNotBlank().isNotEqualTo(etag);
-        assertThat(subscriptions.isEnabled(first, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isTrue();
-        assertThat(subscriptions.isEnabled(second, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isFalse();
+        assertThat(subscriptions.get(first).workspaceAlerts()).isTrue();
+        assertThat(subscriptions.get(second).workspaceAlerts()).isFalse();
         web.get()
                 .uri("/user/notification-preferences")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + second))
@@ -142,7 +137,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(HttpStatus.PRECONDITION_REQUIRED)
                 .expectBody(Void.class);
-        assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
+        assertThat(subscriptions.get(account).etag()).isEqualTo(EntityTagPrecondition.format("-1"));
         web.put()
                 .uri("/user/notification-preferences")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
@@ -163,8 +158,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.PRECONDITION_FAILED)
                 .expectBody(Void.class);
 
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isTrue();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
     }
 
     @ParameterizedTest
@@ -219,8 +213,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody(Void.class);
 
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isFalse();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 
     @Test
@@ -257,8 +250,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody(Void.class);
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isFalse();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 
     @Test
@@ -270,8 +262,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         String path = "/notifications/unsubscribe/" + token;
         web.get().uri(path).exchange().expectStatus().isUnauthorized().expectBody(Void.class);
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isTrue();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
         web.post()
                 .uri(path)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -280,8 +271,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isTrue();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
         for (String candidate : List.of(token, token, UUID.randomUUID().toString(), "invalid")) {
             web.post()
                     .uri("/notifications/unsubscribe/" + candidate)
@@ -294,8 +284,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                     .valueEquals("Cache-Control", "no-store")
                     .expectBody(Void.class);
         }
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isFalse();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 
     @Test
@@ -307,7 +296,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         var preferences = subscriptions.get(account);
         assertThat(preferences.workspaceAlerts()).isTrue();
         assertThat(preferences.emailAvailable()).isFalse();
-        assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
+        assertThat(subscriptions.get(account).etag()).isEqualTo(EntityTagPrecondition.format("-1"));
     }
 
     @Test
@@ -315,10 +304,9 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         long account = account();
         update(account, false);
 
-        subscriptions.prepareWorkspaceAlerts(account);
+        assertThat(subscriptions.prepareWorkspaceAlerts(account)).isFalse();
 
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isFalse();
+        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 
     @ParameterizedTest
@@ -331,7 +319,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(subscriptions.prepareWorkspaceAlerts(account)).isFalse();
 
-        assertThat(repository.findAllByAccountIdOrderByKind(account)).isEmpty();
+        assertThat(subscriptions.get(account).etag()).isEqualTo(EntityTagPrecondition.format("-1"));
     }
 
     @ParameterizedTest
@@ -353,11 +341,14 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 EntityTagPrecondition.parse(subscriptions.get(account).etag()));
         assertThat(subscriptions.unsubscribeToken(account, kind, originalRequest))
                 .isEmpty();
-        assertThat(subscriptions.unsubscribeToken(account, kind, Instant.now())).contains(token);
+        assertThat(subscriptions.unsubscribeToken(account, kind, Instant.now()).orElseThrow())
+                .isNotEqualTo(token);
+        subscriptions.unsubscribe(token);
+        assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
     }
 
     @Test
-    void shouldUnsubscribeIdempotentlyWithoutChangingToken() {
+    void shouldUnsubscribeOnceAndIgnoreAWrongOrUsedToken() {
         long account = account();
         update(account, true);
         String token = subscriptions
@@ -365,14 +356,12 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         subscriptions.unsubscribe("invalid");
         subscriptions.unsubscribe(UUID.randomUUID().toString());
+        assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
         subscriptions.unsubscribe(token);
+        var disabled = subscriptions.get(account);
         subscriptions.unsubscribe(token);
-        assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
-                .isFalse();
-        update(account, true);
-        assertThat(subscriptions.unsubscribeToken(
-                        account, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now()))
-                .contains(token);
+        assertThat(subscriptions.get(account)).isEqualTo(disabled);
+        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 
     @Test
@@ -387,7 +376,8 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         erasure.eraseAccount(first);
         subscriptions.unsubscribe(token);
-        assertThat(repository.findAllByAccountIdOrderByKind(first)).isEmpty();
+        assertThat(subscriptions.get(first).etag()).isEqualTo(EntityTagPrecondition.format("-1"));
+        assertThat(export.preferences(second)).isEqualTo(new Preferences(false));
     }
 
     private void update(long account, boolean alerts) {

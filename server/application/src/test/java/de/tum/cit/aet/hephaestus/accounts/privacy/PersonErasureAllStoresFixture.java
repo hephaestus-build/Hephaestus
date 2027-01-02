@@ -43,6 +43,7 @@ final class PersonErasureAllStoresFixture {
             "run_event",
             "comment_placement",
             "account_export",
+            "notification_subscription",
             "github.repository_access",
             "slack.direct_message_grant",
             "figma.file",
