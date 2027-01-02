@@ -42,7 +42,8 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
     void aFailedCountPreservesTheLastOverdueValue() throws SQLException {
         String type = "OfflineProbe" + UUID.randomUUID().toString().replace("-", "");
         String listener = "de.example." + type + ".on(de.example.ProbeEvent)";
-        try (var registry = new SimpleMeterRegistry()) {
+        var registry = new SimpleMeterRegistry();
+        try {
             OverduePublicationMeter counts;
             try (var connection = Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
                 var isolated = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
@@ -57,6 +58,7 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
                             .value())
                     .isEqualTo(1.0);
         } finally {
+            registry.close();
             jdbc.update("DELETE FROM event_publication WHERE listener_id = ?", listener);
         }
     }
