@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { z } from "zod";
+import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 import { identityLabels } from "@/domain/items/identity-labels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
@@ -138,7 +139,7 @@ function AdminMembersContainer() {
 	const teams = teamsQuery.isError ? [] : (teamsQuery.data ?? []);
 
 	if (!hasText(workspaceSlug) && !access.isLoading && access.error === undefined) {
-		return <NoWorkspaceContainer />;
+		return <NoWorkspaceContainer memberships={membershipSources} />;
 	}
 
 	return (

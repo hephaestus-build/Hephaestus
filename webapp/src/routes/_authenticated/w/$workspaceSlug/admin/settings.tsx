@@ -28,6 +28,7 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { hasText } from "@/lib/text";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
@@ -132,7 +133,7 @@ function ActiveSettings() {
 	const automationAccounts = useAutomationAccounts(workspaceSlug);
 
 	if (!hasText(workspaceSlug) && !isWorkspaceLoading && error === undefined) {
-		return <NoWorkspaceContainer />;
+		return <NoWorkspaceContainer memberships={membershipSources} />;
 	}
 
 	let settings: ReactNode;
