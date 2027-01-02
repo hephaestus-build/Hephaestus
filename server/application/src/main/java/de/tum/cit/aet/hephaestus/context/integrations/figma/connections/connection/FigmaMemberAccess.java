@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;

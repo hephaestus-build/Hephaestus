@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations;
-import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.provider.AppCredentials;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.Optional;
