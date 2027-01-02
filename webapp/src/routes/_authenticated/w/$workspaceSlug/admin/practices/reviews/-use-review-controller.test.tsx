@@ -316,18 +316,14 @@ describe("a loaded review whose next read fails", () => {
 	async function loadedThen(next: () => Response, verify: (read: Loaded) => Promise<void>) {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const review = answer(() => HttpResponse.json(RUNNING));
-		const parts = [
-			["trace", answer(problem(404))],
-			[
-				"calls",
-				answer(() => HttpResponse.json(callJournal(reviewId, [reviewCall("check-practice")]))),
-			],
-		] as const;
+		const trace = answer(problem(404));
+		const calls = answer(() =>
+			HttpResponse.json(callJournal(reviewId, [reviewCall("check-practice")])),
+		);
 		server.use(
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", review.serve),
-			...parts.map(([path, part]) =>
-				http.get(`*/workspaces/demo/practices/reviews/:reviewId/${path}`, part.serve),
-			),
+			http.get("*/workspaces/demo/evaluation/traces/reviews/:reviewId", trace.serve),
+			http.get("*/workspaces/demo/evaluation/traces/reviews/:reviewId/calls", calls.serve),
 		);
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const { result, unmount } = render(client);
@@ -336,9 +332,8 @@ describe("a loaded review whose next read fails", () => {
 			await waitFor(() => expect(callStateOf(result.current)).toBe("SUCCEEDED"));
 			const become = (later: () => Response) => {
 				review.become(later);
-				for (const [, part] of parts) {
-					part.become(later);
-				}
+				trace.become(later);
+				calls.become(later);
 			};
 			become(next);
 			await vi.advanceTimersByTimeAsync(POLL_WITH_RETRIES_MS);
