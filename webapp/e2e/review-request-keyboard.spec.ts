@@ -12,7 +12,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { getResponse, http, HttpResponse } from "msw";
 
-import type { FeedbackPlan, ReviewDetail } from "@/api/types.gen";
+import type { FeedbackPlan, ReviewAnswers, ReviewDetail } from "@/api/types.gen";
 import { reviewDetail, reviewDetailRunning } from "@/areas/reviews/runs/admin/fixtures";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import {
@@ -85,6 +85,10 @@ function reviewServer() {
 			HttpResponse.json({ content: [] }),
 		),
 		http.get(`${ws}/reviews/${reviewDetailRunning.id}`, () => HttpResponse.json(requested())),
+		// This review asked no questions, so its page shows no answers.
+		http.get(`${ws}/reviews/:review/answers`, () =>
+			HttpResponse.json({ criteria: [], findings: [] } satisfies ReviewAnswers),
+		),
 		http.post(`${ws}/reviews/${reviewDetailRunning.id}/cancel`, () => {
 			cancelled = true;
 			return HttpResponse.json(requested(), { status: 202 });
