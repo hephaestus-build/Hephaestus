@@ -1,14 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { type RegisteredRouter, linkOptions, useNavigate } from "@tanstack/react-router";
 
-import {
-	listMyReviewsOptions,
-	getOwnPracticeStandingsOptions,
-	listPracticesOptions,
-	listGitHubRepositoriesOptions,
-	listToolsOptions,
-	listWorkspaceGitLabProjectsOptions,
-} from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 import { CommandPalette } from "@/app/shell/command-palette/CommandPalette";
@@ -18,17 +9,18 @@ import {
 	dataPages,
 	memberSearchPage,
 	type PalettePage,
-	type PlaceDestination,
+	PLACE_GROUPS,
 } from "@/app/shell/command-palette/palette-pages";
 import type { Command } from "@/app/shell/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/app/shell/commands/recent-pages";
 import { isPlainKeyShortcut } from "@/app/shell/keyboard-shortcuts";
 import { useCommands } from "@/app/shell/use-commands";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
-import { toolKey } from "@/areas/context/items/work-address";
+import { usePlaces } from "@/areas/context/items/hooks/use-places";
+import { usePracticeNames } from "@/areas/learning/material/use-practice-names";
+import { useLatestReviews } from "@/areas/reviews/checks/use-latest-reviews";
+import { useOwnPracticeNames } from "@/areas/reviews/checks/use-own-practice-names";
 import { useDetailDestination } from "@/components/patterns/details/detail-destination";
-import { byProvider } from "@/domain/integrations/registry";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
@@ -77,34 +69,16 @@ export default function CommandPaletteContainer({
 	const practicesEnabled = chromeWorkspace?.practicesEnabled === true;
 	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
 
+	const { detailLink } = useDetailDestination(workspaceSlug);
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
-	const path = { path: { workspaceSlug } };
-	const { detailLink } = useDetailDestination(workspaceSlug);
-	const showReviews =
-		open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled;
-	const reviews = useQuery({
-		...listMyReviewsOptions({ ...path, query: { size: 20 } }),
-		enabled: showReviews,
-		gcTime: 0,
-		staleTime: 0,
-		retry: false,
+	const readsAsMember = open && chromeWorkspace !== undefined && role !== undefined;
+	const reviews = useLatestReviews(workspaceSlug, { enabled: readsAsMember && practicesEnabled });
+	const practices = useOwnPracticeNames(workspaceSlug, {
+		enabled: readsAsMember && practicesEnabled,
 	});
-	const practices = useQuery({
-		...getOwnPracticeStandingsOptions(path),
-		enabled: showReviews,
-	});
-	const practiceSettings = useQuery({
-		...listPracticesOptions(path),
-		enabled: open && workspaceAdmin,
-	});
-	const {
-		places,
-		failed: unreadPlaces,
-		loading: placesLoading,
-	} = usePlaces(workspaceSlug, {
-		open: open && chromeWorkspace !== undefined && role !== undefined,
-	});
+	const practiceSettings = usePracticeNames(workspaceSlug, { enabled: open && workspaceAdmin });
+	const places = usePlaces(workspaceSlug, { enabled: readsAsMember });
 	const named =
 		chromeWorkspace === undefined
 			? []
@@ -112,44 +86,39 @@ export default function CommandPaletteContainer({
 					workspaceSlug,
 					isAdmin: workspaceAdmin,
 					practicesEnabled,
-					places,
-					practices: practices.data?.map(({ slug, name }) => ({
+					places: places.places,
+					practices: practices.practices.map(({ slug, name }) => ({
 						name,
 						level: practiceLevel(slug),
 					})),
-					practiceSettings: practiceSettings.data?.map(({ slug, currentVersion }) => ({
-						name: currentVersion.name ?? slug,
+					practiceSettings: practiceSettings.practices.map(({ slug, name }) => ({
+						name,
 						level: practiceFormLevel(slug),
 					})),
 				});
 	const reviewLinks = new Map<string, ReturnType<typeof detailLink>>();
-	if (showReviews && reviews.isSuccess && !reviews.isFetching) {
-		for (const review of reviews.data.content) {
-			if (!isAvailableReference(review.reference)) {
-				continue;
-			}
-			const id = `review:${workspaceSlug}:${review.reviewId}`;
-			const link = linkOptions({
-				to: "/w/$workspaceSlug/reviews/$reviewId",
-				params: { workspaceSlug, reviewId: review.reviewId },
-			});
-			reviewLinks.set(id, detailLink(link));
-			named.push({
-				kind: "data-page",
-				group: "My reviews",
-				id,
-				label: `${refText(review.reference, "named")} · ${formatDateTime(review.createdAt)}`,
-				keywords: ["review", review.reviewId],
-				mark: <ItemReference to={review.reference} level="mark" interactive={false} />,
-				link,
-			});
-		}
+	for (const { reviewId, reference, createdAt } of reviews.reviews) {
+		const id = `review:${workspaceSlug}:${reviewId}`;
+		const link = linkOptions({
+			to: "/w/$workspaceSlug/reviews/$reviewId",
+			params: { workspaceSlug, reviewId },
+		});
+		reviewLinks.set(id, detailLink(link));
+		named.push({
+			kind: "data-page",
+			group: "My reviews",
+			id,
+			label: `${refText(reference, "named")} · ${formatDateTime(createdAt)}`,
+			keywords: ["review", reviewId],
+			mark: <ItemReference to={reference} level="mark" interactive={false} />,
+			link,
+		});
 	}
 	const failed: DataPageGroup[] = [
-		...(reviews.isError ? (["My reviews"] as const) : []),
-		...(practices.isError ? (["Practices"] as const) : []),
-		...unreadPlaces,
-		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
+		...(reviews.failed ? (["My reviews"] as const) : []),
+		...(practices.failed ? (["Practices"] as const) : []),
+		...places.failed.map((filter) => PLACE_GROUPS[filter]),
+		...(practiceSettings.failed ? (["Practice settings"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.
@@ -186,9 +155,9 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={
-				placesLoading || [reviews, practices, practiceSettings].some((query) => query.isLoading)
-			}
+			dataPagesLoading={[reviews, practices, practiceSettings, places].some(
+				({ loading }) => loading,
+			)}
 			dataPagesFailed={failed}
 			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
 			recent={recent}
@@ -197,56 +166,4 @@ export default function CommandPaletteContainer({
 			canAskAboutPage={canAskAboutPage}
 		/>
 	);
-}
-
-/** The repositories and projects that the reader can see, of the tools that the workspace shows them. */
-function usePlaces(workspaceSlug: string, { open }: { open: boolean }) {
-	const path = { path: { workspaceSlug } };
-	// The palette is outside the workspace layout, so it reads the tools that the reader can see itself.
-	const tools = useQuery({
-		...listToolsOptions(path),
-		enabled: open,
-		gcTime: 0,
-	});
-	// The key of the tool that offers each filter of Work, for the tools in this list only.
-	const filterTools = new Map(
-		(tools.data ?? []).flatMap(({ key }) =>
-			(byProvider.get(key)?.workFilters ?? []).map((filter) => [filter, toolKey(key)] as const),
-		),
-	);
-	const repositories = useQuery({
-		...listGitHubRepositoriesOptions(path),
-		enabled: open && filterTools.has("repository"),
-	});
-	const projects = useQuery({
-		...listWorkspaceGitLabProjectsOptions(path),
-		enabled: open && filterTools.has("project"),
-	});
-	const places: PlaceDestination[] = [];
-	const repositoryTool = filterTools.get("repository");
-	if (repositoryTool !== undefined) {
-		for (const { id, name, url } of repositories.data ?? []) {
-			places.push({
-				id,
-				name: url === undefined ? name : new URL(url).pathname.slice(1),
-				tool: repositoryTool,
-				filter: "repository",
-			});
-		}
-	}
-	const projectTool = filterTools.get("project");
-	if (projectTool !== undefined) {
-		for (const { id, path: name } of projects.data ?? []) {
-			places.push({ id, name, tool: projectTool, filter: "project" });
-		}
-	}
-	const failed: DataPageGroup[] = [
-		...(repositories.isError ? (["Repositories"] as const) : []),
-		...(projects.isError ? (["Projects"] as const) : []),
-	];
-	return {
-		places,
-		failed,
-		loading: [tools, repositories, projects].some((query) => query.isLoading),
-	};
 }

@@ -1,6 +1,7 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import type { Command } from "@/app/shell/commands/command-list";
+import type { Place } from "@/areas/context/items/hooks/use-places";
 import {
 	type DetailStackEntry,
 	detailSearch,
@@ -47,17 +48,6 @@ interface PracticeDestination {
 	level: DetailStackEntry;
 }
 
-/** A repository or a project whose work the reader can see. */
-export interface PlaceDestination {
-	id: string;
-	/** Its full path, because two can have one name. */
-	name: string;
-	/** The tool's key in the address of Work. */
-	tool: string;
-	/** The filter of Work that narrows to it, by the tool's own noun. */
-	filter: "repository" | "project";
-}
-
 export interface DataPageInputs {
 	workspaceSlug: string;
 	/** At least an admin of the workspace. */
@@ -67,13 +57,13 @@ export interface DataPageInputs {
 	practices?: readonly PracticeDestination[];
 	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
 	practiceSettings?: readonly PracticeDestination[];
-	places?: readonly PlaceDestination[];
+	places?: readonly Place[];
 }
 
-const PLACE_GROUPS = {
+export const PLACE_GROUPS = {
 	repository: "Repositories",
 	project: "Projects",
-} satisfies Record<PlaceDestination["filter"], (typeof DATA_PAGE_GROUPS)[number]>;
+} satisfies Record<Place["filter"], (typeof DATA_PAGE_GROUPS)[number]>;
 
 /**
  * The pages that the workspace's data names, for one person. Like the command list, it offers what
