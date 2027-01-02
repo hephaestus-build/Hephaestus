@@ -22,13 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldBindTheOwnerBeforeCallingAnIntegration() {
-        noOwnerBinding(BASE_PACKAGE + ".context.entities.items.integrations..").check(classes);
+        noOwnerBinding(
+                        BASE_PACKAGE + ".context.entities.items.integrations..",
+                        BASE_PACKAGE + ".context.integrations.git..")
+                .check(classes);
     }
 
-    private static ArchRule noOwnerBinding(String packages) {
+    private static ArchRule noOwnerBinding(String... packages) {
         return noClasses()
                 .that()
-                .resideInAPackage(packages)
+                .resideInAnyPackage(packages)
                 .should()
                 .dependOnClassesThat(belongToAnyOf(OwnerScope.class))
                 .because("the caller binds the workspace before an integration runs");
