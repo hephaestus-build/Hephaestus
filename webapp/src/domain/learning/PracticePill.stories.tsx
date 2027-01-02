@@ -4,11 +4,10 @@ import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectTouchTarget } from "@/test/controls";
 
-import { getGroupVisual, groupMark } from "./group-visuals";
 import { PracticePill, PracticeTextPill, PracticeTitle } from "./PracticePill";
 
-/** A group as the pill shows it: its icon in its color. */
-const CYAN = groupMark(getGroupVisual("MessageSquareReply", "cyan"));
+/** The color of a group, as the surface that knows the group gives it. */
+const CYAN = "text-group-cyan-foreground";
 
 const meta = preview.meta({
 	component: PracticePill,
@@ -71,14 +70,13 @@ export const LongestName = meta.story({
  * The icon is a mark; the name alone opens the practice.
  */
 export const InItsGroup = meta.story({
-	args: { group: CYAN },
-	argTypes: { group: { control: false } },
+	args: { ink: CYAN },
 	play: async ({ args, canvas, canvasElement }) => {
 		const pill = canvasElement.querySelector("[data-practice-pill]");
 		await expect(getComputedStyle(pill ?? canvasElement).backgroundColor).not.toBe(
 			"rgba(0, 0, 0, 0)",
 		);
-		await expect(pill?.querySelector("svg")).not.toBeNull();
+		await expect(pill?.querySelector("svg")).toHaveClass("text-group-cyan-foreground");
 		await userEvent.click(canvas.getByRole("button", { name: "Explain significant decisions" }));
 		await expect(args.onOpen).toHaveBeenCalledOnce();
 		await expect(canvas.getAllByRole("button")).toHaveLength(1);
@@ -88,8 +86,7 @@ export const InItsGroup = meta.story({
 /** The longest name beside its group's icon: the icon keeps its size and the name truncates. */
 export const LongestNameInItsGroup = meta.story({
 	...LongestName.input,
-	args: { ...LongestName.input.args, group: CYAN },
-	argTypes: { group: { control: false } },
+	args: { ...LongestName.input.args, ink: CYAN },
 	play: async ({ canvas, canvasElement }) => {
 		const name = canvas.getByText(/Explain significant decisions where/u);
 		await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
@@ -129,13 +126,12 @@ export const InRunningText = meta.story({
 export const AsHeading = meta.story({
 	args: {
 		name: "Explain significant decisions where the reasoning cannot be recovered from the diff alone",
-		group: CYAN,
+		ink: CYAN,
 	},
-	argTypes: { group: { control: false } },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<h2 className="line-clamp-3 text-2xl type-display break-words">
-			<PracticeTitle name={args.name} group={args.group} />
+			<PracticeTitle name={args.name} ink={args.ink} />
 		</h2>
 	),
 	play: async ({ args, canvas }) => {

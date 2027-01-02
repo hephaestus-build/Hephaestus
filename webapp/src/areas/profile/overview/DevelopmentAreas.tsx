@@ -7,9 +7,9 @@ import { countOf } from "@/lib/text";
 
 import {
 	type CompetencyEvidence,
-	CompetencyList,
-	type OpenRow,
-} from "@/domain/learning/CompetencyList";
+	CompetencyEvidenceList,
+} from "@/domain/learning/CompetencyEvidence";
+import type { OpenRow } from "@/domain/learning/CompetencyList";
 import {
 	countQuestionStatuses,
 	distinctQuestions,
@@ -74,7 +74,7 @@ export function DevelopmentAreas({
 						for your work from the last 90 days.
 					</p>
 				)}
-				<CompetencyList
+				<CompetencyEvidenceList
 					scope="me"
 					reader={reader}
 					competencies={competencies}

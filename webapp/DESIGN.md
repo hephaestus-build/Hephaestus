@@ -936,7 +936,7 @@ A screen that shows the work of everyone shows counts of Checks and never a stat
 The data has two shapes for that: `OwnQuestion` with a status, and `CountedQuestion` with a count of Checks and no field for a status.
 Make a `CountedQuestion` with `countedQuestion`, at the boundary where the data arrives. It copies the key, the question and the count, and nothing else.
 
-`CompetencyList`, `QuestionList` and `LearningEntryLevel` take `scope` with the shape that belongs to it.
+`CompetencyEvidenceList`, `QuestionList` and `EntryEvidence` take `scope` with the shape that belongs to it.
 The scope decides what a part shows. Do not decide from the presence of a field.
 A part for everyone reads only the fields of its shape, because an object can carry a field that its type hides.
 Do not add an optional personal field to the shape of everyone.
@@ -957,6 +957,7 @@ A question without a clear change shows no change. Do not write "no change" in i
 ### An outcome, an activity and a resource
 
 One level shows each entry of Learning: `LearningEntryLevel`.
+The level and `CompetencyList` know nothing of Reviews. `entryEvidenceParts` and `CompetencyEvidenceList` give them the counts, the questions and the Findings.
 A screen names an entry by its type, such as "Competency" or "Practice". Take the name and the icon from `learning-entry.ts`. Do not write "learning entry".
 
 - An outcome starts with its questions. Then "Try this" offers activities and resources, in the order of the workspace.

@@ -4,7 +4,6 @@ import { HIT_AREA_24 } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 
 import { PracticeIcon } from "@/components/icons/concept-icons";
-import type { GroupMark } from "./group-visuals";
 
 /** The practice icon's ink where the surface does not know the group: neutral, not a group's color. */
 const NO_GROUP_INK = "text-muted-foreground";
@@ -14,11 +13,11 @@ export interface PracticePillProps {
 	/** Opens the practice's level; without it the name is a word. */
 	onOpen?: () => void;
 	/**
-	 * The practice's group, whose color the practice icon before the name takes. Left out where the
-	 * surface does not know the group: the icon then stays, in the muted ink, so every practice
-	 * carries the same level mark.
+	 * The text color of the practice icon before the name: the color of the group that the practice is
+	 * in. Left out where the surface does not know the group: the icon then stays, in the muted ink, so
+	 * every practice carries the same level mark.
 	 */
-	group?: GroupMark;
+	ink?: string;
 	className?: string;
 }
 
@@ -31,7 +30,7 @@ export interface PracticePillProps {
  * The icon takes the color of the group where the group is known, and the muted ink where it is not.
  * With `onOpen`, the name opens the practice and a keyboard reaches it. A long name is cut with an ellipsis.
  */
-export function PracticePill({ name, onOpen, group, className }: PracticePillProps) {
+export function PracticePill({ name, onOpen, ink, className }: PracticePillProps) {
 	return (
 		<Badge
 			variant="secondary"
@@ -39,7 +38,7 @@ export function PracticePill({ name, onOpen, group, className }: PracticePillPro
 			data-practice-pill=""
 			className={cn("max-w-full min-w-0 whitespace-nowrap", className)}
 		>
-			<PracticeIcon aria-hidden className={group?.ink ?? NO_GROUP_INK} />
+			<PracticeIcon aria-hidden className={ink ?? NO_GROUP_INK} />
 			<InlineLink
 				onClick={onOpen}
 				className={cn("inline-flex max-w-full min-w-0", onOpen && HIT_AREA_24)}
@@ -56,7 +55,7 @@ export function PracticePill({ name, onOpen, group, className }: PracticePillPro
  * level mark. A button when there is somewhere to open it, so the name is the control and a
  * keyboard reaches it.
  */
-export function PracticeTextPill({ name, onOpen, className }: Omit<PracticePillProps, "group">) {
+export function PracticeTextPill({ name, onOpen, className }: Omit<PracticePillProps, "ink">) {
 	return (
 		<Badge
 			variant="secondary"
@@ -75,12 +74,12 @@ export function PracticeTextPill({ name, onOpen, className }: Omit<PracticePillP
  * long name wraps inside the header's three-line limit. The full name is its `title`, as the limit
  * can cut it short.
  */
-export function PracticeTitle({ name, group }: Pick<PracticePillProps, "name" | "group">) {
+export function PracticeTitle({ name, ink }: Pick<PracticePillProps, "name" | "ink">) {
 	return (
 		<span title={name}>
 			<PracticeIcon
 				aria-hidden
-				className={cn("mr-2 inline-block size-6 align-[-0.2em]", group?.ink ?? NO_GROUP_INK)}
+				className={cn("mr-2 inline-block size-6 align-[-0.2em]", ink ?? NO_GROUP_INK)}
 			/>
 			{name}
 		</span>

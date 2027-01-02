@@ -120,7 +120,7 @@ function GroupPractices({
 	const rows: ComparisonRow[] = (group?.practices ?? []).map((practice) => ({
 		key: practice.practiceSlug,
 		name: practice.practiceName,
-		subject: <PracticePill name={practice.practiceName} group={rowMark} />,
+		subject: <PracticePill name={practice.practiceName} ink={rowMark?.ink} />,
 		yourStanding: practice.yourStanding ?? undefined,
 		yourBasis: practice.yourBasis ?? undefined,
 		split: practice.split,

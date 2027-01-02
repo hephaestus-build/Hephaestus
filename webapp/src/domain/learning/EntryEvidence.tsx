@@ -1,13 +1,20 @@
 import { ArrowRightIcon } from "lucide-react";
-import { Fragment, type ReactNode, type Ref } from "react";
+import { Fragment, type ReactElement, type ReactNode, type Ref } from "react";
 
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { formatNumber } from "@/lib/numbers";
 import { countOf } from "@/lib/text";
 
-import { readerKey, type ScopedEvidence } from "./question-status";
+import { OutcomeEvidenceList } from "./CompetencyEvidence";
+import {
+	countQuestionStatuses,
+	distinctQuestions,
+	readerKey,
+	type ScopedEvidence,
+} from "./question-status";
 import { QuestionList } from "./QuestionList";
+import { QuestionStatusSummary } from "./QuestionStatusSummary";
 
 export type EntryEvidenceProps = ScopedEvidence & {
 	/** The Checks of one question, by its key. They mount when the reader unfolds it. */
@@ -77,4 +84,38 @@ export function EntryEvidence(
 			</Section>
 		</Fragment>
 	);
+}
+
+/** What Reviews say about one entry of Learning, in the parts that the level of the entry places. */
+export function entryEvidenceParts(
+	evidence: EntryEvidenceProps,
+	entryLink: (key: string) => ReactElement,
+) {
+	// The counts are the reader's own. One question is its own summary, in its row.
+	const counted = evidence.scope === "me" ? distinctQuestions(evidence.questions) : [];
+	const place = "w-full sm:w-auto";
+	return {
+		outcomes:
+			evidence.outcomes !== undefined && evidence.outcomes.length > 0 ? (
+				<OutcomeEvidenceList evidence={evidence} entryLink={entryLink} />
+			) : undefined,
+		evidence: {
+			found: evidence.questions.length > 0 || evidence.findings.count > 0,
+			counts:
+				counted.length > 1 ? (
+					<QuestionStatusSummary
+						label={countOf(counted.length, "question", "questions")}
+						counts={countQuestionStatuses(counted)}
+						className={place}
+					/>
+				) : undefined,
+			loadingCounts:
+				evidence.scope === "me" ? (
+					<QuestionStatusSummary label="" counts={{}} loading className={place} />
+				) : undefined,
+			body: (headingRef?: Ref<HTMLHeadingElement>) => (
+				<EntryEvidence {...evidence} questionsRef={headingRef} />
+			),
+		},
+	};
 }

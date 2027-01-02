@@ -8,10 +8,10 @@ import {
 	competenciesOfEveryone,
 	forEveryone,
 	packagingQuestions,
-	storyLink,
 } from "./competency-examples";
-import { CompetencyList } from "./CompetencyList";
+import { CompetencyEvidenceList } from "./CompetencyEvidence";
 import { EntryEvidence } from "./EntryEvidence";
+import { storyLink } from "./learning-examples";
 import type { Reader } from "./question-status";
 import { QuestionList } from "./QuestionList";
 
@@ -100,17 +100,22 @@ describe("a part with both views belongs to one scope, workspace and account", (
 	it("mounts the list of competencies again for the view of everyone, and not for the same reader", () => {
 		const shared = { entryLink: storyLink, state: { status: "ready" as const } };
 		const { rerender } = render(
-			<CompetencyList scope="me" reader={ada} competencies={competencies} {...shared} />,
+			<CompetencyEvidenceList scope="me" reader={ada} competencies={competencies} {...shared} />,
 		);
 		const first = list();
 
 		rerender(
-			<CompetencyList scope="me" reader={{ ...ada }} competencies={competencies} {...shared} />,
+			<CompetencyEvidenceList
+				scope="me"
+				reader={{ ...ada }}
+				competencies={competencies}
+				{...shared}
+			/>,
 		);
 		expect(list()).toBe(first);
 
 		rerender(
-			<CompetencyList
+			<CompetencyEvidenceList
 				scope="everyone"
 				reader={ada}
 				competencies={competenciesOfEveryone}

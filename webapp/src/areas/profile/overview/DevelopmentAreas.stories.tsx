@@ -4,10 +4,10 @@ import preview from "#.storybook/preview";
 import {
 	clearComments,
 	competencies,
-	storyLink,
 	storyReader,
 	withoutQuestions,
 } from "@/domain/learning/competency-examples";
+import { storyLink } from "@/domain/learning/learning-examples";
 import { Stateful } from "@/stories/stateful";
 
 import { DevelopmentAreas } from "./DevelopmentAreas";

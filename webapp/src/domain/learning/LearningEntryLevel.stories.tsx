@@ -1,36 +1,36 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { Section } from "@/components/patterns/page/Section";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
+import { CompetencyMark, OutcomeList } from "./CompetencyList";
 import {
-	ExampleChecks,
-	exampleFindings,
-	forEveryone,
-	noFindings,
-	oneConcern,
+	exampleCompetencies,
 	packaging,
-	packagingQuestions,
-	competencies,
-	competenciesOfEveryone,
 	scopeOneConcern,
 	scopeTheChange,
 	splitAPullRequest,
 	storyLink,
-	storyReader,
-} from "./competency-examples";
-import { LearningEntryLevel, type LearningEntryView } from "./LearningEntryLevel";
+} from "./learning-examples";
+import { LearningEntryLevel, type LearningEntryLevelProps } from "./LearningEntryLevel";
 
-const ownLink = {
-	entry: scopeTheChange,
-	feedback: { open: 1, link: storyLink("from-hephaestus") },
+/** Stands for what Reviews say. Reviews own these parts, and a route gives the real ones. */
+const evidence: LearningEntryLevelProps["evidence"] = {
+	found: true,
+	counts: <span className="text-xs text-muted-foreground">5 questions</span>,
+	loadingCounts: <span className="text-xs text-muted-foreground">Counting</span>,
+	body: (headingRef) => (
+		<Section title="Questions" headingRef={headingRef}>
+			<p className="text-sm">What Reviews say stands here.</p>
+		</Section>
+	),
 };
-// A type that names one field hides the link to the cards that the object still carries.
-const hidesTheLink: { entry: LearningEntryView } = ownLink;
+const nothingFound = { ...evidence, found: false, counts: undefined };
 
 /** The level has no page of its own, so each story mounts a real drawer over a page. */
 const meta = preview.meta({
@@ -42,21 +42,22 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		reader: storyReader,
 		state: { status: "ready" },
 		path: { behind: [{ label: "Profile", depth: 0 }], onClose: fn() },
-		scope: "me",
 		entry: packaging,
-		questions: packagingQuestions,
-		outcomes: competencies[0]?.outcomes,
-		renderChecks: (key) => <ExampleChecks questionKey={key} />,
-		findings: exampleFindings,
+		mark: <CompetencyMark icon={null} color="blue" className="size-6 shrink-0" />,
+		outcomes: (
+			<OutcomeList outcomes={exampleCompetencies[0]?.outcomes ?? []} entryLink={storyLink} />
+		),
+		evidence,
 		entryLink: storyLink,
 	},
 	argTypes: {
 		state: { control: false },
 		path: { control: false },
-		renderChecks: { control: false },
+		mark: { control: false },
+		outcomes: { control: false },
+		evidence: { control: false },
 		entryLink: { control: false },
 	},
 	render: (args) => (
@@ -67,26 +68,21 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 });
 
-/** A competency for the reader: its learning outcomes, the questions, the Findings, and what to try. */
+/** A competency for the reader: its learning outcomes, what Reviews say, and what to try. */
 export const Competency = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: packaging.name })).toBeVisible();
 		await expect(panel.getByText("Competency")).toBeVisible();
-		// The ring counts the questions. The competency itself has no status.
 		await expect(panel.getByText("5 questions")).toBeVisible();
-		const [all] = panel.getAllByRole("list", { name: "Questions by status" });
-		await expect(
-			within(all ?? document.body)
-				.getAllByRole("listitem")
-				.map((item) => item.textContent),
-		).toStrictEqual(["1Needs attention", "1Mixed", "2Going well", "1Not enough yet"]);
 		await expect(
 			within(panel.getByRole("list", { name: "Learning outcomes" })).getByRole("link", {
 				name: /^I can explain what changed/u,
 			}),
 		).toHaveAttribute("href", "#explain-the-change");
-		await expect(panel.getByRole("heading", { name: "Findings (2)" })).toBeVisible();
+		await expect(panel.getByRole("heading", { name: "Questions" })).toAppearBefore(
+			panel.getByRole("heading", { name: "Try this" }),
+		);
 		const toTry = within(panel.getByRole("list", { name: "Try this" }));
 		await expect(toTry.getByRole("link", { name: /^Split your next pull/u })).toHaveAttribute(
 			"href",
@@ -98,21 +94,12 @@ export const Competency = meta.story({
 	},
 });
 
-/** A question unfolds to its Checks inside the level. The level does not change. */
-export const QuestionUnfolded = meta.story({
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: /keep to one concern/u }));
-		await expect(await panel.findByRole("list", { name: "Checks: one-concern" })).toBeVisible();
-	},
-});
-
 /**
  * A learning outcome: the competency it is part of, its own questions, and what to try. Nothing
  * says that the reader reached it.
  */
 export const LearningOutcome = meta.story({
-	args: { entry: scopeOneConcern, questions: [oneConcern], outcomes: undefined },
+	args: { entry: scopeOneConcern, mark: undefined, outcomes: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Learning outcome")).toBeVisible();
@@ -130,9 +117,9 @@ export const LearningOutcome = meta.story({
 export const Activity = meta.story({
 	args: {
 		entry: splitAPullRequest,
-		questions: [],
+		mark: undefined,
 		outcomes: undefined,
-		findings: noFindings,
+		evidence: nothingFound,
 		page: (
 			<p className="max-w-2xl text-sm">
 				Open your last large pull request and write down each thing that it does. Move everything
@@ -151,11 +138,11 @@ export const Activity = meta.story({
 	},
 });
 
-/** A resource: what it helps with, what reviews asked about it, and its text. */
+/** A resource: what it helps with, what Reviews say, and its text. */
 export const Practice = meta.story({
 	args: {
 		entry: scopeTheChange,
-		questions: [oneConcern],
+		mark: undefined,
 		outcomes: undefined,
 		page: (
 			<p className="max-w-2xl text-sm">
@@ -174,8 +161,6 @@ export const Practice = meta.story({
 		);
 		await expect(panel.getByRole("heading", { name: "About" })).toBeVisible();
 		await expect(panel.queryByRole("heading", { name: "Try this" })).toBeNull();
-		// One question is its own summary: no ring repeats its row.
-		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
 	},
 });
 
@@ -198,7 +183,8 @@ export const HelpsWithManyCompetencies = meta.story({
 				"Handing work over",
 			].map((name) => ({ key: name, kind: "OUTCOME", type: "COMPETENCY", name })),
 		},
-		questions: [oneConcern],
+		mark: undefined,
+		outcomes: undefined,
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -209,86 +195,15 @@ export const HelpsWithManyCompetencies = meta.story({
 	},
 });
 
-/** On the Profile, one line leads to the reader's open feedback cards about it. */
-export const WithAnOpenFeedbackCard = meta.story({
-	args: {
-		entry: scopeTheChange,
-		questions: [oneConcern],
-		feedback: { open: 1, link: storyLink("from-hephaestus") },
-	},
+/** A competency without a learning outcome and without anything to try. The level says what is missing. */
+export const NothingToTryYet = meta.story({
+	args: { entry: { ...packaging, helpedBy: [] }, outcomes: undefined, evidence: nothingFound },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("link", { name: "1 open feedback card" })).toHaveAttribute(
-			"href",
-			"#from-hephaestus",
-		);
-	},
-});
-
-/** Everyone in the workspace: counts of Checks, no ring and never a status. */
-export const Everyone = meta.story({
-	args: {
-		scope: "everyone",
-		questions: forEveryone(packagingQuestions),
-		outcomes: competenciesOfEveryone[0]?.outcomes,
-		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(
-			within(panel.getByRole("button", { name: /keep to one concern/u })).getByText("72 Checks"),
-		).toBeVisible();
-		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
-		await expect(panel.queryByText("Going well")).toBeNull();
-	},
-});
-
-/**
- * Data of everyone that carries a link to feedback cards against its type. The scope decides, so
- * the level of everyone shows no such link.
- */
-export const EveryoneIgnoresFeedbackInTheData = meta.story({
-	args: {
-		...hidesTheLink,
-		scope: "everyone",
-		questions: forEveryone([oneConcern]),
-		outcomes: undefined,
-	},
-	play: async ({ args }) => {
-		await expect(args).toHaveProperty("feedback.open", 1);
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("72 Checks")).toBeVisible();
-		await expect(panel.queryByRole("link", { name: /feedback card/u })).toBeNull();
-	},
-});
-
-/** A question that comes twice counts once in the heading of the counts, as in the counts. */
-export const AQuestionGivenTwice = meta.story({
-	args: { questions: [...packagingQuestions, oneConcern] },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("5 questions")).toBeVisible();
-		await expect(panel.getAllByRole("button", { name: /keep to one concern/u })).toHaveLength(1);
-	},
-});
-
-/** A competency that no review has asked about yet, such as one that people assess themselves. */
-export const NoEvidenceYet = meta.story({
-	args: {
-		entry: { ...packaging, name: "Inviting different views", helpedBy: [] },
-		questions: [],
-		outcomes: undefined,
-		findings: noFindings,
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(
-			panel.getByText("A question shows here after a review asks it about your work."),
-		).toBeVisible();
-		await expect(panel.getByText("No Findings yet.")).toBeVisible();
 		await expect(panel.getByText("No activities or resources yet.")).toBeVisible();
-		// Nothing to count, so no ring.
-		await expect(panel.queryByText("0 questions")).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "Learning outcomes" })).toBeNull();
+		await expect(panel.getByRole("heading", { name: "Questions" })).toBeVisible();
+		await expect(panel.queryByText("5 questions")).toBeNull();
 	},
 });
 
@@ -302,7 +217,7 @@ export const Archived = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { entry: undefined, questions: [], state: { status: "loading" } },
+	args: { entry: undefined, state: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await waitFor(async () =>
@@ -318,7 +233,6 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		entry: undefined,
-		questions: [],
 		state: { status: "error", pending: false, error: null, onRetry: fn() },
 	},
 	play: async ({ args: { state } }) => {
@@ -340,15 +254,14 @@ export const ARefusedReadShowsNothingOfTheEntry = meta.story({
 		entry: { ...packaging, archived: true },
 		state: { status: "error", pending: false, error: { status: 403 }, onRetry: fn() },
 	},
-	play: async ({ args }) => {
-		await expect(args.questions).toHaveLength(5);
+	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("You do not have access to this page")).toBeVisible();
 		await expect(panel.queryByText(new RegExp(packaging.name, "u"))).toBeNull();
 		await expect(panel.queryByText(packaging.summary)).toBeNull();
 		await expect(panel.queryByText(/archived/iu)).toBeNull();
 		await expect(panel.queryByText("5 questions")).toBeNull();
-		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "Questions" })).toBeNull();
 	},
 });
 
@@ -362,6 +275,8 @@ export const ARunningReadShowsNothingOfTheEntry = meta.story({
 		);
 		await expect(panel.queryByText(packaging.summary)).toBeNull();
 		await expect(panel.queryByText(new RegExp(packaging.name, "u"))).toBeNull();
+		await expect(panel.queryByText("5 questions")).toBeNull();
+		await expect(panel.getByText("Counting")).toBeVisible();
 	},
 });
 
@@ -400,17 +315,17 @@ export const FocusAfterRetry = meta.story({
 	},
 });
 
-/** An address that names nothing in this workspace. It shows no counts, also when the page holds questions. */
+/** An address that names nothing in this workspace. It shows no counts, also when the caller holds some. */
 export const Missing = meta.story({
-	args: { entry: undefined, findings: noFindings },
+	args: { entry: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(screen.getByText("We could not find this")).toBeVisible();
-		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
+		await expect(panel.queryByText("5 questions")).toBeNull();
 	},
 });
 
-/** A summary of many lines scrolls with the questions, so the last question stays in reach. */
+/** A summary of many lines scrolls with the rest, so what follows it stays in reach. */
 export const LongSummaryOnAPhone = meta.story({
 	args: {
 		entry: {
@@ -424,7 +339,7 @@ export const LongSummaryOnAPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const drawer = await settledDrawerPanel();
-		const last = within(drawer).getByRole("button", { name: /each commit subject/u });
+		const last = within(drawer).getByRole("link", { name: /^A large change in four parts/u });
 		last.scrollIntoView({ block: "center" });
 		const { top, bottom } = last.getBoundingClientRect();
 		await expect(top).toBeGreaterThanOrEqual(0);

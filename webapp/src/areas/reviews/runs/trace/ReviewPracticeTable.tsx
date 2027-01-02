@@ -341,7 +341,7 @@ function CheckRow({
 					{/* The group heads the rows above; the row names the practice with its group's icon. */}
 					<PracticePill
 						name={result.practiceName}
-						group={practiceGroup}
+						ink={practiceGroup?.ink}
 						onOpen={
 							onOpenPractice === undefined ? undefined : () => onOpenPractice(result.practiceSlug)
 						}

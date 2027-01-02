@@ -1,4 +1,5 @@
-import { competencies, splitRef, storyLink } from "@/domain/learning/competency-examples";
+import { competencies } from "@/domain/learning/competency-examples";
+import { splitRef, storyLink } from "@/domain/learning/learning-examples";
 
 import type { FocusChoice, FocusItem, FocusOutcome, InFocusProps } from "./InFocus";
 

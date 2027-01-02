@@ -131,7 +131,7 @@ function Segment({
 		<PracticePill
 			name={segment.name}
 			onOpen={onOpenPractice && (() => onOpenPractice(segment.slug))}
-			group={practiceGroup}
+			ink={practiceGroup.ink}
 			// A pill is taller than the line: a little margin keeps pills on wrapped lines apart.
 			className="my-0.5 align-middle"
 		/>

@@ -1,8 +1,6 @@
 import { ArchiveIcon, ClockIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, type Ref, useRef } from "react";
 
-import { cn } from "cn";
-
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
@@ -21,23 +19,15 @@ import {
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getGroupVisual, groupInk } from "@/domain/learning/group-visuals";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 import { countOf } from "@/lib/text";
 
-import { OutcomeList } from "./CompetencyList";
-import { EntryEvidence, type EntryEvidenceProps } from "./EntryEvidence";
 import { entryIcon, entryLabel, type EntryRef } from "./learning-entry";
-import { countQuestionStatuses, distinctQuestions } from "./question-status";
-import { QuestionStatusSummary } from "./QuestionStatusSummary";
 
 /** An outcome, an activity or a resource of Learning, as its level shows it. */
 export interface LearningEntryView extends EntryRef {
 	summary: string;
-	/** Only a competency has them. */
-	icon: string | null;
-	color: string | null;
 	/** An archived one still opens, because earlier Checks and Findings name it. */
 	archived: boolean;
 	/** How a person notices that an activity worked. */
@@ -53,7 +43,19 @@ export interface LearningEntryView extends EntryRef {
 	helpedBy: readonly EntryRef[];
 }
 
-export type LearningEntryLevelProps = EntryEvidenceProps & {
+/** What Reviews say about the entry, in parts. The level decides where each one stands. */
+interface EntryEvidenceParts {
+	/** Whether a review asked about the entry or a Finding names it. */
+	found: boolean;
+	/** The counts of its questions, in the header. */
+	counts?: ReactElement;
+	/** The place of the counts while the level loads. */
+	loadingCounts?: ReactElement;
+	/** The questions and the Findings. The first heading takes the ref. */
+	body: (headingRef?: Ref<HTMLHeadingElement>) => ReactElement;
+}
+
+export interface LearningEntryLevelProps {
 	nested?: boolean;
 	/** Where the level sits, from the drawer. */
 	path: LevelPath;
@@ -67,17 +69,14 @@ export type LearningEntryLevelProps = EntryEvidenceProps & {
 	 * have none.
 	 */
 	page?: ReactNode;
+	/** The mark of a competency in its own color, for the header. Another entry has the icon of its sort. */
+	mark?: ReactElement;
+	/** The list of the learning outcomes of a competency, if it has any. */
+	outcomes?: ReactElement;
+	evidence?: EntryEvidenceParts;
 	/** The link that opens another entry in this drawer, without its text. */
 	entryLink: (key: string) => ReactElement;
 	state: LoadState;
-};
-
-function markOf(entry: LearningEntryView) {
-	if (entry.type === "COMPETENCY") {
-		const { Icon, pill } = getGroupVisual(entry.icon, entry.color);
-		return { Icon, ink: groupInk(pill) };
-	}
-	return { Icon: entryIcon(entry), ink: "text-muted-foreground" };
 }
 
 function EntryList({
@@ -132,27 +131,31 @@ function HelpsWith({
 	);
 }
 
-interface BodyProps extends Pick<LearningEntryLevelProps, "page" | "entryLink"> {
+interface BodyProps extends Pick<
+	LearningEntryLevelProps,
+	"page" | "entryLink" | "outcomes" | "evidence"
+> {
 	entry: LearningEntryView;
-	evidence: EntryEvidenceProps;
 	/** The first heading of the body, as a place for focus after a failed read loads. */
 	headingRef: Ref<HTMLHeadingElement>;
 }
 
-/** Reviews can ask about an activity or a resource, and mostly do not. Then nothing is missing. */
-const hasEvidence = ({ questions, findings }: EntryEvidenceProps) =>
-	questions.length > 0 || findings.count > 0;
-
-function OutcomeBody({ entry: { helpedBy }, page, entryLink, evidence, headingRef }: BodyProps) {
-	const hasOutcomes = evidence.outcomes !== undefined && evidence.outcomes.length > 0;
+function OutcomeBody({
+	entry: { helpedBy },
+	page,
+	entryLink,
+	outcomes,
+	evidence,
+	headingRef,
+}: BodyProps) {
 	return (
 		<>
-			{hasOutcomes && (
+			{outcomes !== undefined && (
 				<Section title="Learning outcomes" headingRef={headingRef}>
-					<OutcomeList evidence={evidence} entryLink={entryLink} />
+					{outcomes}
 				</Section>
 			)}
-			<EntryEvidence {...evidence} questionsRef={hasOutcomes ? undefined : headingRef} />
+			{evidence?.body(outcomes === undefined ? headingRef : undefined)}
 			<Section title="Try this">
 				{helpedBy.length === 0 ? (
 					<p className="text-sm text-muted-foreground">No activities or resources yet.</p>
@@ -189,16 +192,17 @@ function ActivityBody({
 					<EntryList aria-label="What helps" entries={helpedBy} entryLink={entryLink} />
 				</Section>
 			)}
-			{hasEvidence(evidence) && <EntryEvidence {...evidence} />}
+			{/* Reviews mostly ask nothing about an activity. Then nothing is missing. */}
+			{evidence?.found === true && evidence.body()}
 		</>
 	);
 }
 
 function ResourceBody({ page, evidence, headingRef }: BodyProps) {
-	const asked = hasEvidence(evidence);
+	const asked = evidence?.found === true;
 	return (
 		<>
-			{asked && <EntryEvidence {...evidence} questionsRef={headingRef} />}
+			{asked && evidence.body(headingRef)}
 			{page !== undefined && (
 				<Section title="About" headingRef={asked ? undefined : headingRef}>
 					{page}
@@ -226,8 +230,10 @@ export function LearningEntryLevel({
 	entry: lastRead,
 	page,
 	entryLink,
+	mark,
+	outcomes,
+	evidence,
 	state,
-	...evidence
 }: LearningEntryLevelProps) {
 	const firstHeading = useRef<HTMLHeadingElement>(null);
 	const retryRef = useFocusOnLeave(firstHeading);
@@ -235,10 +241,7 @@ export function LearningEntryLevel({
 	// A failure can be a refusal, and a read that runs can be for another workspace. So the name, the
 	// summary and the counts of an earlier read show only beside a read that succeeded.
 	const entry = state.status === "ready" ? lastRead : undefined;
-	const mark = entry === undefined ? undefined : markOf(entry);
-	// The counts are the reader's own. One question is its own summary, in its row.
-	const counted =
-		evidence.scope === "me" && entry !== undefined ? distinctQuestions(evidence.questions) : [];
+	const Icon = entry && entryIcon(entry);
 
 	let body: ReactNode;
 	if (loading) {
@@ -270,6 +273,7 @@ export function LearningEntryLevel({
 					entry={entry}
 					page={page}
 					entryLink={entryLink}
+					outcomes={outcomes}
 					evidence={evidence}
 					headingRef={firstHeading}
 				/>
@@ -286,9 +290,7 @@ export function LearningEntryLevel({
 				loading={loading}
 				title={entry?.name}
 				mark={
-					mark === undefined ? undefined : (
-						<mark.Icon aria-hidden className={cn("size-6 shrink-0", mark.ink)} />
-					)
+					Icon && (mark ?? <Icon aria-hidden className="size-6 shrink-0 text-muted-foreground" />)
 				}
 				chips={
 					entry !== undefined &&
@@ -309,16 +311,7 @@ export function LearningEntryLevel({
 						</span>
 					)
 				}
-				aside={
-					(evidence.scope === "me" && loading) || counted.length > 1 ? (
-						<QuestionStatusSummary
-							label={countOf(counted.length, "question", "questions")}
-							counts={countQuestionStatuses(counted)}
-							loading={loading}
-							className="w-full sm:w-auto"
-						/>
-					) : undefined
-				}
+				aside={loading ? evidence?.loadingCounts : entry && evidence?.counts}
 			/>
 			<DrawerBody className="flex flex-col gap-6 pt-2">
 				{/* A summary has no limit of length. Here it scrolls, and the header stays short on a phone. */}

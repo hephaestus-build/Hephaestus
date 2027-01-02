@@ -3,12 +3,8 @@ import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
-import {
-	competencies,
-	storyLink,
-	storyReader,
-	withoutQuestions,
-} from "@/domain/learning/competency-examples";
+import { competencies, storyReader, withoutQuestions } from "@/domain/learning/competency-examples";
+import { storyLink } from "@/domain/learning/learning-examples";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";

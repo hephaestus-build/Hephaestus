@@ -18,63 +18,43 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupVisual, groupInk } from "@/domain/learning/group-visuals";
 import type { LoadState } from "@/lib/panel-state";
-import { countOf } from "@/lib/text";
 
 import { entryIcon } from "./learning-entry";
-import {
-	type CountedQuestion,
-	countQuestionStatuses,
-	distinctQuestions,
-	type OutcomeEvidence,
-	type OwnQuestion,
-	type Reader,
-	readerKey,
-	type ScopedEvidence,
-} from "./question-status";
-import { QuestionStatusCountList } from "./QuestionStatusCountList";
-import { QuestionStatusRing } from "./QuestionStatusRing";
 
-/** A competency with the questions that say something about it, also those of its learning outcomes. */
-export interface CompetencyEvidence<Question> extends OutcomeEvidence<Question> {
+interface ListedOutcome {
+	key: string;
+	name: string;
+	/** What stands at the end of its row, such as counts. */
+	evidence?: ReactNode;
+}
+
+interface ListedCompetency extends ListedOutcome {
 	summary: string;
 	icon: string | null;
 	color: string | null;
 	/** What exactly someone learns in it. A learning outcome can stand under two competencies. */
-	outcomes: readonly OutcomeEvidence<Question>[];
+	outcomes: readonly ListedOutcome[];
 }
 
-interface ScopedCompetencies<Scope, Question> {
-	scope: Scope;
+export interface CompetencyListProps {
 	/** In the order of the workspace. */
-	competencies: readonly CompetencyEvidence<Question>[];
-	/**
-	 * The questions that name no competency, and the link that opens them, without its text. They
-	 * get a row of their own at the end.
-	 */
-	other?: { questions: readonly Question[]; link: ReactElement };
-}
-
-/**
- * The data has one of two shapes. `me` is the reader's own work, with a status on each question.
- * `everyone` has counts of Checks and no field for a status.
- */
-export type CompetencyListProps = (
-	| ScopedCompetencies<"me", OwnQuestion>
-	| ScopedCompetencies<"everyone", CountedQuestion>
-) & {
-	reader: Reader;
+	competencies: readonly ListedCompetency[];
+	/** A row after the competencies, for what belongs to none of them. */
+	other?: { name: string; summary: string; evidence?: ReactNode; link: ReactElement };
 	/** The link that opens a competency or a learning outcome, without its text. */
 	entryLink: (key: string) => ReactElement;
 	/** What is open over the page. Its row stays marked. */
 	open?: OpenRow;
+	/** What the reader can expect here before the workspace has competencies. */
+	emptyText: string;
 	state: LoadState;
 	/** A `useFocusOnLeave` ref for Retry, so that focus has a place after the list loads. */
 	retryRef?: Ref<HTMLButtonElement>;
-};
+}
 
 /**
- * What is open over the page: a competency, one of its learning outcomes, or the questions that name
- * no competency.
+ * What is open over the page: a competency, one of its learning outcomes, or the row after
+ * the competencies.
  */
 export type OpenRow = { competency: string; outcome?: string } | "other";
 
@@ -89,51 +69,20 @@ function currentRow(open?: OpenRow) {
 	return open === "other" ? OTHER_ROW : rowOf(open.competency, open.outcome);
 }
 
-const EMPTY = {
-	me: "A workspace admin adds competencies on Learning. After reviews of your work, each one shows the questions that it was asked.",
-	everyone:
-		"A workspace admin adds competencies on Learning. After reviews in this workspace, each one shows the questions that were asked.",
-};
-
-/** What a row shows for its questions. Only the row of a competency has room for the ring. */
-type EvidenceOf<Question> = (
-	questions: readonly Question[],
-	options?: { ring: boolean },
-) => ReactElement;
-
-const ownStatuses: EvidenceOf<OwnQuestion> = (questions, options) => {
-	const counts = countQuestionStatuses(questions);
-	return (
-		<>
-			<QuestionStatusCountList
-				counts={counts}
-				size="sm"
-				aria-label="Questions by status"
-				className="sm:justify-end"
-			/>
-			{options?.ring === true && (
-				<QuestionStatusRing counts={counts} size="sm" className="max-sm:hidden" />
-			)}
-		</>
-	);
-};
-
-const checkCounts: EvidenceOf<CountedQuestion> = (questions) => {
-	const distinct = distinctQuestions(questions);
-	const checks = distinct.reduce((sum, question) => sum + question.checks, 0);
-	return (
-		<span className="text-xs text-muted-foreground">
-			{countOf(checks, "Check", "Checks")} on {countOf(distinct.length, "question", "questions")}
-		</span>
-	);
-};
-
-const NO_QUESTIONS = <span className="text-xs text-muted-foreground">No questions yet</span>;
+/** The icon of a competency in its own color. */
+export function CompetencyMark({
+	icon,
+	color,
+	className,
+}: Pick<ListedCompetency, "icon" | "color"> & { className?: string }) {
+	const { Icon, pill } = getGroupVisual(icon, color);
+	return <Icon aria-hidden className={cn(groupInk(pill), className)} />;
+}
 
 const OutcomeIcon = entryIcon({ kind: "OUTCOME", type: "LEARNING_OUTCOME" });
 
 /** The inside of a row for a learning outcome. */
-function OutcomeRow({ name, evidence }: { name: string; evidence: ReactNode }) {
+function OutcomeRow({ name, evidence }: Pick<ListedOutcome, "name" | "evidence">) {
 	return (
 		<>
 			<ItemMedia variant="icon">
@@ -148,33 +97,20 @@ function OutcomeRow({ name, evidence }: { name: string; evidence: ReactNode }) {
 	);
 }
 
-function outcomeItems<Question>(
-	outcomes: readonly OutcomeEvidence<Question>[],
-	entryLink: CompetencyListProps["entryLink"],
-	evidenceOf: EvidenceOf<Question>,
-) {
-	return outcomes.map(({ key, name, questions }) => (
-		<li key={key}>
-			<Item render={entryLink(key)} variant="row" size="sm">
-				<OutcomeRow
-					name={name}
-					evidence={questions.length === 0 ? NO_QUESTIONS : evidenceOf(questions)}
-				/>
-			</Item>
-		</li>
-	));
-}
-
 /** The learning outcomes of one competency, in its level. Each one opens its own level. */
 export function OutcomeList({
-	evidence,
+	outcomes,
 	entryLink,
-}: { evidence: ScopedEvidence } & Pick<CompetencyListProps, "entryLink">) {
+}: { outcomes: readonly ListedOutcome[] } & Pick<CompetencyListProps, "entryLink">) {
 	return (
 		<ItemGroup variant="outline" render={<ul aria-label="Learning outcomes" />}>
-			{evidence.scope === "me"
-				? outcomeItems(evidence.outcomes ?? [], entryLink, ownStatuses)
-				: outcomeItems(evidence.outcomes ?? [], entryLink, checkCounts)}
+			{outcomes.map(({ key, name, evidence }) => (
+				<li key={key}>
+					<Item render={entryLink(key)} variant="row" size="sm">
+						<OutcomeRow name={name} evidence={evidence} />
+					</Item>
+				</li>
+			))}
 		</ItemGroup>
 	);
 }
@@ -195,7 +131,6 @@ function Row({
 	name: string;
 	summary: string;
 	mark: ReactElement;
-	/** What Reviews say about the row, at its end. */
 	evidence: ReactNode;
 	link: ReactElement;
 	/** The learning outcomes of a competency, under its row. */
@@ -221,80 +156,22 @@ function Row({
 	);
 }
 
-function rowsOf<Question>(
-	{ competencies, other }: Pick<ScopedCompetencies<unknown, Question>, "competencies" | "other">,
-	entryLink: CompetencyListProps["entryLink"],
-	evidenceOf: EvidenceOf<Question>,
-) {
-	const evidence = (questions: readonly Question[]) =>
-		questions.length === 0 ? NO_QUESTIONS : evidenceOf(questions, { ring: true });
-	return (
-		<>
-			{competencies.map(({ key, name, summary, icon, color, questions, outcomes }) => {
-				const { Icon, pill } = getGroupVisual(icon, color);
-				return (
-					<Row
-						key={key}
-						itemId={rowOf(key)}
-						name={name}
-						summary={summary}
-						mark={<Icon aria-hidden className={groupInk(pill)} />}
-						evidence={evidence(questions)}
-						link={entryLink(key)}
-					>
-						{outcomes.length > 0 && (
-							<ul
-								aria-label={`Learning outcomes of ${name}`}
-								className="flex flex-col ps-8 pe-1 pb-2 max-sm:ps-4"
-							>
-								{outcomes.map((outcome) => (
-									<CurrentListItem
-										key={outcome.key}
-										itemId={rowOf(key, outcome.key)}
-										className="group/outcome"
-									>
-										<Item render={entryLink(outcome.key)} size="sm" className="relative">
-											<span
-												aria-hidden
-												className={cn(OPEN_BAR, "group-data-current/outcome:bg-brand")}
-											/>
-											{/* Without a question the row stays quiet: the counts stand where there are some. */}
-											<OutcomeRow
-												name={outcome.name}
-												evidence={outcome.questions.length > 0 && evidenceOf(outcome.questions)}
-											/>
-										</Item>
-									</CurrentListItem>
-								))}
-							</ul>
-						)}
-					</Row>
-				);
-			})}
-			{other !== undefined && (
-				<Row
-					itemId={OTHER_ROW}
-					name="Other questions"
-					summary="Questions that name no competency."
-					mark={<CircleDashedIcon aria-hidden />}
-					evidence={evidence(other.questions)}
-					link={other.link}
-				/>
-			)}
-		</>
-	);
-}
-
 const LOADING_ROWS = ["first", "second", "third", "fourth"];
 
 /**
- * Every competency of the workspace as one row, with what Reviews say about its questions: the
- * reader's own statuses, or counts where the page shows everyone. Its learning outcomes stand under it.
- * A row opens the competency or the learning outcome. Neither has a status of its own, and no mark
- * says that somebody reached one.
+ * Every competency of the workspace as one row, with its learning outcomes under it. A row opens
+ * the competency or the learning outcome. The list has no status of its own: each row shows what the
+ * caller gives it, such as the counts of Reviews.
  */
-export function CompetencyList(props: CompetencyListProps) {
-	const { scope, reader, competencies, entryLink, other, open, state, retryRef } = props;
+export function CompetencyList({
+	competencies,
+	other,
+	entryLink,
+	open,
+	emptyText,
+	state,
+	retryRef,
+}: CompetencyListProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -328,19 +205,59 @@ export function CompetencyList(props: CompetencyListProps) {
 			<EmptyState
 				icon={<GraduationCapIcon />}
 				title="No competencies yet"
-				description={EMPTY[scope]}
+				description={emptyText}
 			/>
 		);
 	}
 	return (
 		<CurrentList
-			key={readerKey(scope, reader)}
 			currentId={currentRow(open)}
 			render={<ItemGroup variant="outline" render={<ul aria-label="Competencies" />} />}
 		>
-			{props.scope === "me"
-				? rowsOf(props, entryLink, ownStatuses)
-				: rowsOf(props, entryLink, checkCounts)}
+			{competencies.map(({ key, name, summary, icon, color, evidence, outcomes }) => (
+				<Row
+					key={key}
+					itemId={rowOf(key)}
+					name={name}
+					summary={summary}
+					mark={<CompetencyMark icon={icon} color={color} />}
+					evidence={evidence}
+					link={entryLink(key)}
+				>
+					{outcomes.length > 0 && (
+						<ul
+							aria-label={`Learning outcomes of ${name}`}
+							className="flex flex-col ps-8 pe-1 pb-2 max-sm:ps-4"
+						>
+							{outcomes.map((outcome) => (
+								<CurrentListItem
+									key={outcome.key}
+									itemId={rowOf(key, outcome.key)}
+									className="group/outcome"
+								>
+									<Item render={entryLink(outcome.key)} size="sm" className="relative">
+										<span
+											aria-hidden
+											className={cn(OPEN_BAR, "group-data-current/outcome:bg-brand")}
+										/>
+										<OutcomeRow name={outcome.name} evidence={outcome.evidence} />
+									</Item>
+								</CurrentListItem>
+							))}
+						</ul>
+					)}
+				</Row>
+			))}
+			{other !== undefined && (
+				<Row
+					itemId={OTHER_ROW}
+					name={other.name}
+					summary={other.summary}
+					mark={<CircleDashedIcon aria-hidden />}
+					evidence={other.evidence}
+					link={other.link}
+				/>
+			)}
 		</CurrentList>
 	);
 }

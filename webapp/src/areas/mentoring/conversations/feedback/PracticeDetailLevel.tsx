@@ -24,7 +24,7 @@ import {
 	PracticeFeedbackCardSkeleton,
 	type WorkCheck,
 } from "@/domain/feedback/PracticeFeedbackCard";
-import { getGroupVisual, groupMark } from "@/domain/learning/group-visuals";
+import { getGroupVisual, groupInk } from "@/domain/learning/group-visuals";
 import { PracticeTitle } from "@/domain/learning/PracticePill";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { LoadState } from "@/lib/panel-state";
@@ -271,9 +271,7 @@ export function PracticeDetailLevel({
 				title={
 					<PracticeTitle
 						name={practice?.name ?? described?.name ?? "Practice"}
-						group={
-							group === undefined ? undefined : groupMark(getGroupVisual(group.icon, group.color))
-						}
+						ink={group && groupInk(getGroupVisual(group.icon, group.color).pill)}
 					/>
 				}
 				chips={chips}

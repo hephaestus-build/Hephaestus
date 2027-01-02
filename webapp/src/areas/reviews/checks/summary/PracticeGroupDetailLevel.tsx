@@ -228,11 +228,11 @@ export function PracticeGroupDetailLevel({
 							// The label on the first line of the row, beside the name and level with
 							// the standing, so the two columns open on the same fact.
 							<span className="flex flex-wrap items-center gap-2">
-								<PracticePill name={practice.name} group={rowMark} />
+								<PracticePill name={practice.name} ink={rowMark?.ink} />
 								{label}
 							</span>
 						) : (
-							<PracticePill name={practice.name} group={rowMark} />
+							<PracticePill name={practice.name} ink={rowMark?.ink} />
 						)
 					}
 					sentences={sentences}
