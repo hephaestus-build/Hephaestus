@@ -360,7 +360,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 contributor,
                 "body",
                 WORDS);
-        long commit = seedCommit(id, contributor);
+        long commit = seedCommit(id, Objects.requireNonNull(provider.getId()), contributor);
         insert("github.commit", Map.of("commit_id", commit, "repository_id", id, "metadata_state", "COMPLETED"));
 
         long organization = row("github.organization", provider, "login", "acme");
@@ -486,11 +486,11 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 contributor,
                 "body",
                 WORDS);
-        seedCommit(id, contributor);
+        seedCommit(id, Objects.requireNonNull(provider.getId()), contributor);
         return request;
     }
 
-    private long seedCommit(long repository, long author) {
+    private long seedCommit(long repository, long server, long author) {
         long commit = nextId++;
         insert(
                 "git.commit",
@@ -507,7 +507,17 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         long actor = nextId++;
         insert(
                 "git.actor",
-                Map.of("id", actor, "repository_id", repository, "name", WORDS, "email", "author@example.test"));
+                Map.of(
+                        "id",
+                        actor,
+                        "repository_id",
+                        repository,
+                        "server_id",
+                        server,
+                        "name",
+                        WORDS,
+                        "email",
+                        "author@example.test"));
         insert(
                 "git.commit_actor",
                 Map.of(
@@ -523,7 +533,17 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         0));
         insert(
                 "git.actor_account",
-                Map.of("actor_id", actor, "user_id", author, "source", "HOST", "since", Timestamp.from(Instant.now())));
+                Map.of(
+                        "actor_id",
+                        actor,
+                        "server_id",
+                        server,
+                        "user_id",
+                        author,
+                        "source",
+                        "HOST",
+                        "since",
+                        Timestamp.from(Instant.now())));
         insert(
                 "git.account_question",
                 Map.of(

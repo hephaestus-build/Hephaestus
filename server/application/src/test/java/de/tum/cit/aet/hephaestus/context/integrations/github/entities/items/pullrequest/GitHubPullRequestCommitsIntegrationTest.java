@@ -642,11 +642,12 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         lists(pullRequest, commit("a"));
         storeAsAClone(commit("a"));
         storeAsAClone(commit("b"));
-        jdbc.update(
-                "INSERT INTO git.actor_account(actor_id,user_id,source,since) SELECT ca.actor_id,?,'HOST',now() FROM git.commit_actor ca JOIN git.commit c ON c.id=ca.commit_id WHERE ca.role='AUTHOR' AND c.repository_id=? AND c.sha=?",
-                other.getId(),
-                repository.getId(),
-                sha("a"));
+        jdbc.update("""
+                INSERT INTO git.actor_account(actor_id,server_id,user_id,source,since)
+                SELECT ca.actor_id,a.server_id,?,'HOST',now()
+                FROM git.commit_actor ca JOIN git.commit c ON c.id=ca.commit_id JOIN git.actor a ON a.id=ca.actor_id
+                WHERE ca.role='AUTHOR' AND c.repository_id=? AND c.sha=?
+                """, other.getId(), repository.getId(), sha("a"));
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
 
         service.readCommits(workspaceId, repository, null);

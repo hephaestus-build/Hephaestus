@@ -80,10 +80,10 @@ public class GitActors {
                                 .query(Boolean.class)
                                 .single());
         if (erased) {
-            long id = jdbc.sql("INSERT INTO git.actor(repository_id, erased) VALUES (?, true) RETURNING id")
-                    .param(repository)
-                    .query(Long.class)
-                    .single();
+            long id = jdbc.sql("""
+                    INSERT INTO git.actor(repository_id, server_id, erased)
+                    SELECT id, server_id, true FROM git.repository WHERE id=? RETURNING id
+                    """).param(repository).query(Long.class).single();
             return new Stored(id, true);
         }
         // A provider can name an erased co-author without identifying the trailer. A later fetch cannot
@@ -102,10 +102,11 @@ public class GitActors {
         }
         long id =
                 jdbc.sql("""
-            INSERT INTO git.actor AS existing(repository_id, name, email) VALUES (?, ?, ?)
+            INSERT INTO git.actor AS existing(repository_id, server_id, name, email)
+            SELECT id, server_id, ?, ? FROM git.repository WHERE id=?
             ON CONFLICT (repository_id, email, name) WHERE email <> '' DO UPDATE SET name = existing.name
             RETURNING id
-            """).params(repository, name, email).query(Long.class).single();
+            """).params(name, email, repository).query(Long.class).single();
         if (user != null) {
             accounts.link(repository, id, user, host);
         }

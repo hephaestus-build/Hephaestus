@@ -395,8 +395,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         actors.link(commit(sha()), "AUTHOR", user);
         long sharedCommit = commit(sha());
         jdbc.update("""
-                INSERT INTO git.actor(repository_id,name,email) VALUES (?,'',?)
-                """, repository.getId(), shared);
+                INSERT INTO git.actor(repository_id,server_id,name,email)
+                SELECT id, server_id, '', ? FROM git.repository WHERE id=?
+                """, shared, repository.getId());
         jdbc.update("""
                 UPDATE git.commit_actor SET actor_id=(SELECT id FROM git.actor WHERE repository_id=? AND email=?)
                 WHERE commit_id=? AND role='AUTHOR'

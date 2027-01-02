@@ -31,6 +31,12 @@ public class GitActorAccount {
     @Column(name = "actor_id", nullable = false)
     private Long actorId;
 
+    @Column(
+            name = "server_id",
+            nullable = false,
+            comment = "Copied from the repository only so both foreign keys require the same server.")
+    private Long serverId;
+
     @Column(name = "user_id")
     private @Nullable Long userId;
 
