@@ -375,9 +375,9 @@ void test("one call asks every question about the whole item, and takes each ans
 	const keys = criteria.map(({ key }) => key);
 	const { check, asked } = world(
 		() => ({
-			answers: keys.map((question) => ({
+			answers: keys.map((key) => ({
 				subject: 1,
-				question,
+				question: key,
 				applies: true,
 				missing: "The linked issue.",
 			})),

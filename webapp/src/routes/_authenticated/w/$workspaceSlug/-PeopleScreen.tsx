@@ -374,9 +374,7 @@ export function PeopleScreen(props: ScreenProps) {
 	});
 	const loaded = toolState.status === "ready" && structures.length === connected.length;
 	const adminRole =
-		allowed && isWorkspaceRole(role) && hasMinimumWorkspaceRole(role, "ADMIN")
-			? role
-			: undefined;
+		allowed && isWorkspaceRole(role) && hasMinimumWorkspaceRole(role, "ADMIN") ? role : undefined;
 	const settings = useQuery({
 		...getWorkspaceOptions({ path: { workspaceSlug } }),
 		enabled: adminRole !== undefined,

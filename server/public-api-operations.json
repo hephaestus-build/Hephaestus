@@ -778,6 +778,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/learning/material",
 		"access": "internal"
 	},

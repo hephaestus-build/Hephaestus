@@ -36,7 +36,9 @@ for (const [caller, type, from, to] of [
 }
 
 function wasListed(name: string, key: string, version: ReadonlyMap<string, Entry>) {
-	if (version.has(key)) return true;
+	if (version.has(key)) {
+		return true;
+	}
 	const previous = name === "server-parts.txt" ? gitMoves.get(key) : undefined;
 	return previous !== undefined && version.has(previous);
 }

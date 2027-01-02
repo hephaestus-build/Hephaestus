@@ -275,8 +275,8 @@ export function form(request: Request) {
 		});
 
 	/** A source that was not read to the end proves no absence, and the quotes can still carry the claim. */
-	const complete = (numbers: number[] = []) =>
-		numbers.flatMap((n) => {
+	const complete = (sourceNumbers: number[] = []) =>
+		sourceNumbers.flatMap((n) => {
 			const receipt = shown.complete[n - 1];
 			return receipt?.status === "complete" ? [receipt] : [];
 		});
@@ -290,7 +290,7 @@ export function form(request: Request) {
 		}
 		const {
 			quotes: claims,
-			searched: numbers,
+			searched: searchedNumbers,
 			earlier: seen,
 			repaired,
 			why: explanation,
@@ -299,7 +299,7 @@ export function form(request: Request) {
 		const subject = subjects[rest.subject - 1];
 		const known = seen === undefined ? undefined : earlier[seen - 1];
 		const quotes = cited(claims, field, faults);
-		const searched = complete(numbers);
+		const searched = complete(searchedNumbers);
 		if (!subject || (seen !== undefined && !known)) {
 			faults.push({ field, reason: "INVALID_ANSWER" });
 			return;
