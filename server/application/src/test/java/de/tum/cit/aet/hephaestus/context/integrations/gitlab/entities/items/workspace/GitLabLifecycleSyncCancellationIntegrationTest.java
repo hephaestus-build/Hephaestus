@@ -633,7 +633,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(progress.retryPage(b, SyncCursorKind.ISSUE, run, 1)).containsExactly(3);
         connectedProjects.delete(monitor(first));
         assertThat(progress.waitingItems(id)).isOne();
-        assertThat(lifecycle.purgeAgain(id)).isTrue();
+        assertThat(OrganizationJobs.workspace(id).call(() -> lifecycle.purgeAgain(id)))
+                .isTrue();
         assertThat(progress.waitingItems(id)).isZero();
     }
 

@@ -2339,7 +2339,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         runSync();
         assertThat(mirroredRows()).hasSize(2);
 
-        assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
+        assertThat(OrganizationJobs.workspace(workspaceId).call(() -> lifecycle.purgeAgain(workspaceId)))
+                .isTrue();
 
         assertThat(mirroredRows()).isEmpty();
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
@@ -2355,7 +2356,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
 
         assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId, Instant.now()))
                 .isTrue();
-        assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
+        assertThat(OrganizationJobs.workspace(workspaceId).call(() -> lifecycle.purgeAgain(workspaceId)))
+                .isTrue();
 
         assertThat(mirroredRows()).isEmpty();
         assertThat(storedConnection(connectionId).getState()).isEqualTo(ConnectionState.DISCONNECTED);

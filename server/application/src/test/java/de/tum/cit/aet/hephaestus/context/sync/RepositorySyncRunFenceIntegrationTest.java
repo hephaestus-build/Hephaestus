@@ -153,7 +153,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var source = connections.saveAndFlush(connection).fencingToken();
         targets.updateScopeSyncTimestamp(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now());
         assertThat(states.times(id, source).issueTypes()).isNotNull();
-        assertThat(lifecycle.purgeAgain(id)).isTrue();
+        assertThat(OrganizationJobs.workspace(id).call(() -> lifecycle.purgeAgain(id)))
+                .isTrue();
 
         targets.updateScopeSyncTimestamp(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now());
 
