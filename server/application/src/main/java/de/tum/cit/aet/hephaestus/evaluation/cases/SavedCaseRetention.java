@@ -59,6 +59,7 @@ public class SavedCaseRetention implements CaseRetention {
                     });
                     for (var id : ids) {
                         try {
+                            if (transactions.writeOfWorkspace(owner.workspaceId(), () -> expire(owner, id))) deleted++;
                         } catch (RuntimeException failure) {
                             report(owner, failure);
                             complete = false;
