@@ -307,15 +307,24 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         String refused = sha();
         long storedId = commit(stored);
         long refusedId = commit(refused);
-        answer(stored, commitData(stored));
-        // PostgreSQL stores no NUL character: the metadata update of this commit fails.
+        // A missing committer would keep the stored text without attempting to write the headline.
+        var committer = Map.of("name", "Test Committer", "email", "committer@example.com");
+        var complete = new HashMap<>(commitData(stored));
+        complete.put("committer", committer);
+        answer(stored, complete);
+        // PostgreSQL rejects the NUL character in the second headline.
         var unstorable = new HashMap<>(commitData(refused));
+        unstorable.put("committer", committer);
         unstorable.put("messageHeadline", "invalid\u0000subject");
         answer(refused, unstorable);
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
         assertThat(authors(storedId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT message FROM git.commit WHERE id = ?", String.class, storedId))
+                .isEqualTo("feat: add feature");
+        assertThat(jdbc.queryForObject("SELECT message FROM git.commit WHERE id = ?", String.class, refusedId))
+                .isEqualTo("Work");
         assertThat(state(refusedId)).isEqualTo("FAILED");
         assertThat(authors(refusedId))
                 .as("the author row rolled back with the failed metadata update")
