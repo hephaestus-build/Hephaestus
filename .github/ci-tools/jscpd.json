@@ -2,38 +2,38 @@
 	"githubRelease": "kucherenko/jscpd",
 	"assets": {
 		"darwin-arm64": {
-			"version": "v5.4.3",
-			"sha256": "e119c4c5388118ad348a799c478589f7ad0fa707c0b7c819d6febc94f6f98522",
+			"version": "v5.5.0",
+			"sha256": "73cebcc317fcfad3735dd669f032da35b93a2b965bf6d6775592a39fde0d8753",
 			"name": "jscpd-darwin-arm64.tar.gz",
 			"member": "jscpd"
 		},
 		"darwin-x64": {
-			"version": "v5.4.3",
-			"sha256": "7e5b81a0b30f1d261bf9cd8d8e72be43f0ce55a54a9374f1111123bb29362362",
+			"version": "v5.5.0",
+			"sha256": "a59d122eb64e89fbbf415e51136584056031af4c98315ada121ad9444fe7401f",
 			"name": "jscpd-darwin-x64.tar.gz",
 			"member": "jscpd"
 		},
 		"linux-arm64": {
-			"version": "v5.4.3",
-			"sha256": "221a62a254ab4cc42f26e076943ca79ecd311ae41646a76a08e4b790ed8c5fbe",
+			"version": "v5.5.0",
+			"sha256": "1cf258d02a9a15f8602af087fe1ec8a5ae5cd1bd76f60ef7c1c48b4325369bfc",
 			"name": "jscpd-linux-arm64-gnu.tar.gz",
 			"member": "jscpd"
 		},
 		"linux-x64": {
-			"version": "v5.4.3",
-			"sha256": "a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c",
+			"version": "v5.5.0",
+			"sha256": "3ba60fd25d4aef361fbce189d57f1f08cf072ea99e4643fb4e53f06c3f01e28a",
 			"name": "jscpd-linux-x64-gnu.tar.gz",
 			"member": "jscpd"
 		},
 		"win32-arm64": {
-			"version": "v5.4.3",
-			"sha256": "ac398ff10ddee4c6f0e57dd82db32ab17a82a397238ea8fd56cbd419b8edb63b",
+			"version": "v5.5.0",
+			"sha256": "b6fd7bf804aa91d2ca80133c3bca7e0ac4cd9ba691ce7ab3905862d16c2ee9b4",
 			"name": "jscpd-windows-arm64-msvc.tar.gz",
 			"member": "jscpd.exe"
 		},
 		"win32-x64": {
-			"version": "v5.4.3",
-			"sha256": "1e9416d179c54cbaf1f8854c764b2bc774a1a15850043160b7e58e63948ffb9d",
+			"version": "v5.5.0",
+			"sha256": "87e8a33b4a85d15e72996e7ed45c7828d48242579dd9168042d02ce814790dbb",
 			"name": "jscpd-windows-x64-msvc.tar.gz",
 			"member": "jscpd.exe"
 		}

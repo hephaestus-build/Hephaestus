@@ -113,7 +113,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload test results
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with:
           name: "Test Results - Server ${{ env.TEST_TIER }}"
           path: "server/application/build/test-results/*/TEST-*.xml"
@@ -181,7 +181,7 @@ jobs:
         with:
           images: |
             bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
-            axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
+            axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
@@ -206,7 +206,7 @@ jobs:
         run: node scripts/integration-test-durations.ts summary "$SHARD" server/application/build/test-results/integrationTest
       - name: Upload test results
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with:
           name: "Test Results - Integration (${{ (env.INTEGRATION_SHARD == 'review' || env.INTEGRATION_SHARD == 'affected') && env.INTEGRATION_SHARD || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})"
           path: "server/application/build/test-results/integrationTest/**/TEST-*.xml"

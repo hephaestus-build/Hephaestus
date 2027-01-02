@@ -2,13 +2,13 @@
 	"githubRelease": "buildpacks/pack",
 	"assets": {
 		"linux-x64": {
-			"version": "v0.40.11",
-			"sha256": "280a53ff6526f1aa26cc903b5c5aab515afef25e3d7abac977fe193331d3b301",
+			"version": "v0.41.0",
+			"sha256": "bfe7d0d2db7516eb1dd3d17a001746cd11e5ac2263f097ca43987fe32f69ed30",
 			"name": "pack-v{version}-linux.tgz"
 		},
 		"linux-arm64": {
-			"version": "v0.40.11",
-			"sha256": "3f8ccaacd512a203849944b3591f19f3ec5994188203386cb0f7abfb5fa93c56",
+			"version": "v0.41.0",
+			"sha256": "a8748679a55805b80571da062e4743aec09b4ddcc91239be39298a8062d25fe4",
 			"name": "pack-v{version}-linux-arm64.tgz"
 		}
 	}

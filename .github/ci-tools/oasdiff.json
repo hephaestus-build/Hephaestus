@@ -2,33 +2,33 @@
 	"githubRelease": "oasdiff/oasdiff",
 	"assets": {
 		"linux-x64": {
-			"version": "v1.34.1",
-			"sha256": "75775f65b0adebd26a8e013af51a799342dfdc6262d89efa9e3b7bdf89657d90",
+			"version": "v1.46.0",
+			"sha256": "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9",
 			"name": "oasdiff_{version}_linux_amd64.tar.gz"
 		},
 		"linux-arm64": {
-			"version": "v1.34.1",
-			"sha256": "e8f99bbf102a4b7f235104da72d0b9d67702e78622d1d4d37169e698ee90a249",
+			"version": "v1.46.0",
+			"sha256": "10b4eaab5e1f43021a9963b9087710b0603c430cb14b24c5897568cffce275a9",
 			"name": "oasdiff_{version}_linux_arm64.tar.gz"
 		},
 		"win32-x64": {
-			"version": "v1.34.1",
-			"sha256": "15e6f32ece94244534a61ce4fb1d60912e51e67e363a05bb6561d89b28df73bb",
+			"version": "v1.46.0",
+			"sha256": "972b2ebd524e16100839f1e476f4844df4fa2e3ed88ccbabc3e5406eb48a5474",
 			"name": "oasdiff_{version}_windows_amd64.tar.gz"
 		},
 		"win32-arm64": {
-			"version": "v1.34.1",
-			"sha256": "4794300521a2ff76d14205f5141884e6f6052212484caf1d3655c149b314492c",
+			"version": "v1.46.0",
+			"sha256": "0822efec1fb459aef147a976988e7b8c51d680c74af722416115b5ad229af6cd",
 			"name": "oasdiff_{version}_windows_arm64.tar.gz"
 		},
 		"darwin-x64": {
-			"version": "v1.34.1",
-			"sha256": "64948ba30c5555d3d15b95a7f3eda22fa83c15cf37fd4dad1720c0deb0a07cb5",
+			"version": "v1.46.0",
+			"sha256": "a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec",
 			"name": "oasdiff_{version}_darwin_all.tar.gz"
 		},
 		"darwin-arm64": {
-			"version": "v1.34.1",
-			"sha256": "64948ba30c5555d3d15b95a7f3eda22fa83c15cf37fd4dad1720c0deb0a07cb5",
+			"version": "v1.46.0",
+			"sha256": "a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec",
 			"name": "oasdiff_{version}_darwin_all.tar.gz"
 		}
 	}

@@ -36,7 +36,7 @@ class EmailSmtpIntegrationTest {
         var registry = new SimpleMeterRegistry();
         var mapper = JsonMapper.builder().build();
         try (var mailpit = new GenericContainer<>(
-                        "axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365")
+                        "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721")
                 .withExposedPorts(1025, 8025)
                 .waitingFor(Wait.forHttp("/readyz").forPort(8025))) {
             mailpit.start();

@@ -235,7 +235,7 @@ jobs:
       # default branch has one. `setup-caches` still validates the wrapper wherever Gradle actually
       # runs. A job of its own would pay a runner's setup for a five-second check.
       - name: Validate the Gradle wrapper
-        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # The version this ref carries, which the release evidence preflight needs to resolve the
       # namespace and signing identity a release of it would use.
@@ -1423,7 +1423,7 @@ jobs:
         run: node scripts/check-scorecard-image.ts
 
       # Without file arguments Actionlint reads every workflow, so an empty list must skip it.
-      - uses: reviewdog/action-actionlint@ae857e78c1b42b3d0a49637181b09d3d56d402b4 # v1.84.1
+      - uses: reviewdog/action-actionlint@d45c560fb3782db3d1dfa463ee1922f9ece3efa5 # v1.85.3
         if: steps.native.outputs.compatible != ''
         env:
           SHELLCHECK_OPTS: --severity=warning
@@ -1437,12 +1437,12 @@ jobs:
       # code-scanning results. Without SARIF, Zizmor's own exit code fails the step on a finding.
       - id: zizmor
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: zizmorcore/zizmor-action@70fb788f84895a7701f5643d103d587e460b5c99 # v0.6.3
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: ${{ github.event_name != 'merge_group' }}
           min-confidence: medium
           # renovate: datasource=github-releases depName=zizmorcore/zizmor
-          version: 1.29.0
+          version: 1.34.0
 
       # SARIF mode keeps Zizmor's exit code 0 on a finding, so this step is the gate there.
       - name: Enforce Zizmor findings
@@ -2617,7 +2617,7 @@ jobs:
             core.notice(`#${number} is still queued, so a regroup ended this run; no comment.`);
 
       - if: steps.pull-request.outputs.number != ''
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           header: merge-queue-failure
           number_force: ${{ steps.pull-request.outputs.number }}

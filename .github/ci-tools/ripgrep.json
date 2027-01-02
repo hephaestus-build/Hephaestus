@@ -3,8 +3,8 @@
 	"githubRelease": "BurntSushi/ripgrep",
 	"assets": {
 		"linux-x64": {
-			"version": "15.1.0",
-			"sha256": "1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599",
+			"version": "16.0.0",
+			"sha256": "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0",
 			"name": "ripgrep-{version}-x86_64-unknown-linux-musl.tar.gz",
 			"member": "ripgrep-{version}-x86_64-unknown-linux-musl/rg"
 		}
