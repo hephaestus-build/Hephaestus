@@ -364,7 +364,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         var before = own.call(() -> rows.findById(id)).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
 
-        another.fromFirstHost().run(() -> {
+        own.run(() -> another.fromFirstHost().run(() -> {
             ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
             dispatcher.reconcile();
             assertThat(rows.findById(id).orElseThrow().getAttemptEpoch())
@@ -375,15 +375,15 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
             assertThat(rows.hasOwner(id))
                     .as("the owner blocks the release as an orphan, also where its row is hidden")
                     .isTrue();
-        });
+        }));
         assertThat(own.call(() -> rows.existsById(id))).isTrue();
 
         own.run(() ->
                 transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id))));
-        another.fromFirstHost().run(() -> {
+        own.run(() -> another.fromFirstHost().run(() -> {
             assertThat(listed()).contains(id);
             assertThat(rows.hasOwner(id)).isFalse();
-        });
+        }));
     }
 
     private List<UUID> listed() {
