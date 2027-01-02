@@ -268,7 +268,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
 
     private static final String REPLY = "66666666-6666-4666-8666-666666666666";
     private static final ItemParts.Address OPENED =
-            new ItemParts.Address("outline.document", "17", "comments", Optional.of(REPLY), Optional.empty());
+            ItemParts.Address.item("outline.document", "17").part(PartType.COMMENT, REPLY);
     private final ConnectionClients clients = mock(ConnectionClients.class);
     private final ItemReaders readers = mock(ItemReaders.class);
     private final PartReads<?> shared = mock();
@@ -293,8 +293,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         lenient()
                 .when(readers.shared(1, 5, "outline.document", "17"))
                 .thenReturn(new ItemReaders.Destination(
-                        shared,
-                        new ItemParts.Address("outline.document", "17", "body", Optional.empty(), Optional.of("3"))));
+                        shared, ItemParts.Address.item("outline.document", "17").at("3")));
         lenient().when(shared.open(OPENED)).thenReturn(opened(Optional.empty()));
         return stored;
     }
@@ -304,7 +303,8 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                 new ItemContent(
                         "17",
                         "discussion",
-                        List.of(new ItemContent.Part(REPLY, ItemContent.Kind.TEXT, "Since March.", List.of()))),
+                        List.of(new ItemContent.Part(
+                                PartType.COMMENT, REPLY, "discussion", ItemContent.Format.TEXT, "Since March."))),
                 Set.of(),
                 gap);
     }
