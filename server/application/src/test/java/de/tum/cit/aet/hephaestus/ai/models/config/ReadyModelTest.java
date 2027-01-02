@@ -35,7 +35,8 @@ class ReadyModelTest extends BaseUnitTest {
                         mock(MemberAiPreferences.class),
                         resolver,
                         mock(WorkspaceQueries.class),
-                        mock(Removals.class)),
+                        mock(Removals.class),
+                        () -> true),
                 resolver);
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.budgets;
 
-import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionService;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
@@ -23,7 +22,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
@@ -85,9 +83,7 @@ public class LlmModelToolChoiceTests {
      * After a new key on an instance connection: tests its models again on a thread of its own, one at a time, so the
      * save does not wait for every provider answer.
      */
-    @EventListener
-    public void retestInstanceConnection(LlmConnectionService.KeyReplaced change) {
-        long connectionId = change.connectionId();
+    public void retestInstanceConnection(long connectionId) {
         List<Long> ids = instanceModels.idsOnConnection(connectionId);
         var _ = Thread.ofVirtual()
                 .name("model-tool-choice-connection")

@@ -57,7 +57,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // Admin surfaces and the services behind them are server-only: a context without the server role does
             // not load accounts.auth, so an admin controller mapped there is a route with no authentication layer under
             // it.
-            Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmConnectionAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.budgets.LlmConnectionAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.budgets.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmModelService", RuntimeRole.SERVER_PROPERTY),

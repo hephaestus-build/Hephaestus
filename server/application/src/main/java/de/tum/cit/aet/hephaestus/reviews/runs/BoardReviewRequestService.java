@@ -61,6 +61,7 @@ public class BoardReviewRequestService {
     /** The practices for a captured board that Hephaestus reviews now, in the workspace's order. */
     @Transactional(readOnly = true)
     public List<Choice> choices(long workspaceId) {
+        if (!sharedWorkAi.permitsSharedWork(workspaceId)) return List.of();
         return selectable(workspaceId).stream()
                 .map(practice -> new Choice(
                         practice.id(),

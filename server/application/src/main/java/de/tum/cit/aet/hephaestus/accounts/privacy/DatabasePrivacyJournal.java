@@ -63,10 +63,13 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
         var requestScope = ErasureJournal.ERASURE_REQUEST;
         @Nullable UUID erasureRequestId = requestScope.isBound() ? requestScope.get() : null;
+        // The marks let a recovery move each ID sequence past the rows that existed when this fact was written, also
+        // past the rows that no fact names.
+        Map<String, Long> idMarks = JournalIdSequence.marks(jdbc);
         List<Instant> inserted = jdbc.query(
                 """
-                INSERT INTO privacy_journal(entry_id, kind, refs, erasure_request_id, requires_shipping)
-                VALUES (?, ?, CAST(? AS jsonb), ?, ?)
+                INSERT INTO privacy_journal(entry_id, kind, refs, id_marks, erasure_request_id, requires_shipping)
+                VALUES (?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?)
                 ON CONFLICT (entry_id) DO NOTHING
                 RETURNING recorded_at
                 """,
@@ -74,6 +77,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                 entryId,
                 kind.name(),
                 recoveryReferences,
+                mapper.writeValueAsString(idMarks),
                 erasureRequestId,
                 shipping.enabled());
         // A fact that recovery replayed keeps its entry ID as a shipped journal row. A writer that records the same
@@ -81,9 +85,6 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         if (inserted.isEmpty()) return;
         Instant recordedAt = inserted.getFirst();
         long organizationId = OrganizationJobs.requireCurrent().id();
-        // The marks let a recovery move each ID sequence past the rows that existed when this fact was written, also
-        // past the rows that no fact names.
-        Map<String, Long> idMarks = JournalIdSequence.marks(jdbc);
         // The recording time orders a kind's facts in a recovery without the journal bucket. The event never carries
         // references: some name a person, and a log line would keep them after the erasure.
         TransactionCallbacks.afterCommit(() -> log.atInfo()

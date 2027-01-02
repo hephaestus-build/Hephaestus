@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.OrganizationReviews;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @NamedInterface(name = "review", propagate = false)
 @Transactional(readOnly = true)
-public class ReviewPermission implements SendPermission {
+public class ReviewPermission implements SendPermission, OrganizationReviews {
     private final ReviewSwitchRepository switches;
 
+    @Override
     public boolean enabled() {
         return switches.read().enabled();
     }

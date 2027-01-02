@@ -1,10 +1,19 @@
-package de.tum.cit.aet.hephaestus.ai.models;
+package de.tum.cit.aet.hephaestus.ai.budgets;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.ai.models.CreateLlmConnectionRequestDTO;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionDTO;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionProbeService;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionService;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelLimitDiscovery;
+import de.tum.cit.aet.hephaestus.ai.models.LlmProbeResultDTO;
+import de.tum.cit.aet.hephaestus.ai.models.ProbeLlmConnectionRequestDTO;
+import de.tum.cit.aet.hephaestus.ai.models.UpdateLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
@@ -52,6 +61,7 @@ public class LlmConnectionAdminController {
     private final LlmConnectionProbeService probeService;
     private final LlmModelLimitDiscovery limitDiscovery;
     private final SystemSecrets secrets;
+    private final LlmModelToolChoiceTests toolChoiceTests;
 
     @GetMapping
     @Operation(summary = "List LLM connections", operationId = "adminListLlmConnections")
@@ -92,6 +102,8 @@ public class LlmConnectionAdminController {
     public ResponseEntity<LlmConnectionDTO> update(
             @PathVariable Long id, @Valid @RequestBody UpdateLlmConnectionRequestDTO request) {
         LlmConnection saved = connectionService.update(id, request);
+        // Tested again with the new key; each model keeps its result until this test finishes.
+        if (request.replacesApiKey()) toolChoiceTests.retestInstanceConnection(id);
         return ResponseEntity.ok(LlmConnectionDTO.from(saved, secrets));
     }
 

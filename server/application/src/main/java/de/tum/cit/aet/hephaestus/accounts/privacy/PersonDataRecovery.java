@@ -149,7 +149,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             UUID entryId,
             PrivacyJournalKind kind,
             Map<String, Object> refs,
-            @Nullable Instant recordedAt) {}
+            @Nullable Instant recordedAt,
+            @Nullable Map<String, Long> idMarks) {}
 
     @Override
     @SuppressWarnings("PMD.PreserveStackTrace") // Parser errors can quote identities from the private manifest.

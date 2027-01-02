@@ -23,11 +23,10 @@ public class BoardReviewGate {
 
     /** The reasons of the workspace come before the member's own. */
     public void require(long workspaceId, long accountId) {
-        if (!sharedWorkAi.permitsSharedWork(workspaceId)
-                || workspaces
-                        .findById(workspaceId)
-                        .filter(sharedWorkAi::takesBoardReviews)
-                        .isEmpty()) throw new CaptureRefusedException(BOARD_REVIEWS_OFF);
+        if (workspaces
+                .findById(workspaceId)
+                .filter(sharedWorkAi::takesBoardReviews)
+                .isEmpty()) throw new CaptureRefusedException(BOARD_REVIEWS_OFF);
         switch (choices.forReview(workspaceId, accountId)) {
             case PERMITTED -> {}
             case NOT_CHOSEN -> throw new CaptureRefusedException(NO_AI_CHOICE);

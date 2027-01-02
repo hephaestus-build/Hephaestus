@@ -3239,7 +3239,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Map<String, Long> marks = new TreeMap<>();
         for (var sequence : JournalIdSequence.values()) marks.put(sequence.mark(), above(sequence));
 
-        recover(markedFact(member(), marks));
+        long subject = member();
+        recover(markedFact(subject, marks));
+        assertThat(fixtureRows.queryForObject(
+                        """
+                SELECT count(*) FROM privacy_journal
+                WHERE kind='MEMBERSHIP_ENDED' AND refs->>'accountId'=? AND id_marks=CAST(? AS jsonb)
+                """, Long.class, Long.toString(subject), mapper.writeValueAsString(marks)))
+                .isOne();
 
         for (var sequence : JournalIdSequence.values()) {
             assertThat(nextId(sequence))

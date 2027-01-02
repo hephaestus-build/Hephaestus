@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostSessionClient;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
@@ -733,6 +734,36 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo("review.refused.board-reviews-off");
         assertThat(reviews()).isEmpty();
         assertThat(rows.versions(workspace())).isEqualTo(1);
+    }
+
+    @Test
+    void shouldOfferBoardReviewsAndReviewModelsOnlyWhileTheOrganizationAllowsReviews(
+            @Autowired WorkspaceAiAvailability availability) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        try {
+            for (boolean enabled : List.of(false, true)) {
+                owner.update("""
+                        INSERT INTO review_organization (organization_id, enabled, off_count, off_at)
+                        SELECT id, ?, 1, clock_timestamp() FROM organization WHERE first_organization
+                        ON CONFLICT (organization_id) DO UPDATE SET enabled = EXCLUDED.enabled
+                        """, enabled);
+
+                assertThat(read(asker, "/host/workspaces", JsonNode.class)
+                                .get(0)
+                                .required("boardReviews")
+                                .asBoolean())
+                        .isEqualTo(enabled);
+                assertThat(read(asker, path("/practices"), JsonNode.class).size())
+                        .isEqualTo(enabled ? 1 : 0);
+                assertThat(availability.options(workspace()))
+                        .extracting(WorkspaceAiAvailability.Option::practiceReviewsReady)
+                        .containsExactly(false, enabled);
+                if (!enabled) assertTakesNoBoard(ProblemType.BOARD_REVIEWS_OFF, "does not take board reviews");
+            }
+        } finally {
+            owner.update("DELETE FROM review_organization WHERE organization_id IN"
+                    + " (SELECT id FROM organization WHERE first_organization)");
+        }
     }
 
     /** The list of workspaces says {@code boardReviews: false} for the same switches. */

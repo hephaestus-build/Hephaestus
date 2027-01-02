@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.budgets.config;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmConnectionAdminController;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmModelAdminController;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageAdminController;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageController;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceLlmConnectionController;
 import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceLlmModelController;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsController;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolAdminController;
-import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionAdminController;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionInUseException;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionSlugConflictException;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelInUseException;

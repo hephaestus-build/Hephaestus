@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.OrganizationReviews;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
@@ -41,6 +42,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     private final LlmModelResolver models;
     private final WorkspaceQueries workspaces;
     private final Removals removals;
+    private final OrganizationReviews reviews;
 
     @Transactional(readOnly = true)
     public Optional<WorkspaceModelAssignment> binding(
@@ -257,11 +259,10 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         // Onboarding is a team workspace's page: one assignment runs its reviews, and In-house accepts only an In-house
         // one. The named models are those that answer the person's own questions.
-        Optional<DataHandlingTier> reviewTier =
-                Boolean.TRUE.equals(workspace.features().practicesEnabled())
-                        ? routePeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, Collections.singletonList(null))
-                                .map(WorkspaceModelAssignment::getDataHandlingTier)
-                        : Optional.empty();
+        Optional<DataHandlingTier> reviewTier = workspace.features().practicesEnabled() && reviews.enabled()
+                ? routePeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, Collections.singletonList(null))
+                        .map(WorkspaceModelAssignment::getDataHandlingTier)
+                : Optional.empty();
         var conversationRows = bindings.findByWorkspaceIdAndPurpose(workspaceId, ModelPurpose.CONVERSATION);
         var choices = List.of(AiChoice.IN_HOUSE_ONLY, AiChoice.CLOUD);
         var options = new ArrayList<Option>();
