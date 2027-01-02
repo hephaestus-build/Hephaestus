@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { memberLabels } from "@/domain/items/identity-labels";
+import { memberLabels } from "@/domain/items/member-labels";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";

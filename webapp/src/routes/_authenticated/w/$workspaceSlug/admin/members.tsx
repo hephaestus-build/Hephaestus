@@ -3,7 +3,7 @@ import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router
 import type { ComponentProps } from "react";
 import { z } from "zod";
 import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
-import { memberLabels } from "@/domain/items/identity-labels";
+import { memberLabels } from "@/domain/items/member-labels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
