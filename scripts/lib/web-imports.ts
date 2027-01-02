@@ -103,13 +103,14 @@ export function requests(parsed: ReturnType<typeof parseSync>, sourceText: strin
 	function add(name: string, eager: boolean, binding?: string | null) {
 		const entry = result.get(name) ?? { eager: false, names: new Set<string>() };
 		entry.eager ||= eager;
-		if (binding != null) {
-			entry.names.add(binding);
-		}
+		// A named import cannot narrow a second import of the whole module.
+		entry.names.add(binding ?? "*");
 		result.set(name, entry);
 	}
 	for (const { moduleRequest, entries } of parsed.module.staticImports) {
-		add(moduleRequest.value, entries.length === 0);
+		if (entries.length === 0) {
+			add(moduleRequest.value, true);
+		}
 		for (const { importName, isType } of entries) {
 			add(
 				moduleRequest.value,
@@ -175,9 +176,15 @@ export function operationIds(to: string, names: ReadonlySet<string>) {
 	if (match.groups?.id !== undefined) {
 		return [match.groups.id];
 	}
-	return [...names].map((name) =>
-		to.startsWith("api/@tanstack/")
-			? name.replace(/(?:InfiniteQueryKey|InfiniteOptions|Options|Mutation|QueryKey)$/u, "")
-			: name,
+	if (to === "api/sdk.gen.ts") {
+		return [...names];
+	}
+	// The query generator exports a parameter merger alongside the operation wrappers.
+	const wrappers = [...names].filter((name) => name !== "createInfiniteParams");
+	if (names.size > 0 && wrappers.length === 0) {
+		return;
+	}
+	return wrappers.map((name) =>
+		name.replace(/(?:InfiniteQueryKey|InfiniteOptions|Options|Mutation|QueryKey)$/u, ""),
 	);
 }

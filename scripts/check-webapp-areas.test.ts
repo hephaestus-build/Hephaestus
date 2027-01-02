@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { measure } from "./check-webapp-areas.ts";
+import { operationIds } from "./lib/web-imports.ts";
 
 import { moduleGraph } from "./lib/module-graph.ts";
 import { upwardImport } from "./web-modules.ts";
@@ -512,6 +513,42 @@ void test("tool declarations govern lazy imports, discovery and choices by sets"
 			);
 		}
 	}
+});
+
+void test("the pagination helper does not grant access to other SDK exports", () => {
+	const queries = "api/@tanstack/react-query.gen.ts";
+	const source = "@/api/@tanstack/react-query.gen";
+	const helper = `import { createInfiniteParams as page } from "${source}";`;
+	assert.deepEqual(violations({ [choice]: helper, [queries]: "" }), []);
+	assert.deepEqual(
+		operationIds(
+			queries,
+			new Set([
+				"createInfiniteParams",
+				"listConversationEntriesInfiniteOptions",
+				"getConversationThreadInfiniteQueryKey",
+			]),
+		),
+		["listConversationEntries", "getConversationThread"],
+	);
+	for (const request of [
+		`import { createInfiniteParams, unknownInfiniteOptions } from "${source}";`,
+		`import { unknownOptions as createInfiniteParams } from "${source}";`,
+		`import { createInfiniteParamsOptions } from "${source}";`,
+		`${helper} import * as queries from "${source}";`,
+		`${helper} export * from "${source}";`,
+		`${helper} import("${source}");`,
+		`${helper} import "${source}";`,
+	]) {
+		assert.deepEqual(violations({ [choice]: request, [queries]: "" }), [
+			`${choice} imports ${queries}`,
+		]);
+	}
+	const sdk = "api/sdk.gen.ts";
+	assert.deepEqual(
+		violations({ [choice]: 'import { createInfiniteParams } from "@/api/sdk.gen";', [sdk]: "" }),
+		[`${choice} imports ${sdk}`],
+	);
 });
 
 void test("a shared export needs a production caller in another part and cannot publish internals", () => {
