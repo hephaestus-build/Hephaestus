@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.learning.version.PublishedCriteria;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import java.nio.charset.StandardCharsets;
@@ -61,6 +63,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -131,7 +134,14 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void publish() {
-        scenario = data.scenario();
+        enter(data.scenario());
+        text.put(FIRST, "Fix this.");
+        text.put(SECOND, "Return early.");
+    }
+
+    /** Publishes the Workflow in this workspace. What follows happens there. */
+    private void enter(Scenario next) {
+        scenario = next;
         workspace = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
         workflow = published.publish(
@@ -141,8 +151,22 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 CRITERIA.replace("the-practice", scenario.practice().getSlug()));
         ada = person("ada");
         ben = person("ben");
-        text.put(FIRST, "Fix this.");
-        text.put(SECOND, "Return early.");
+    }
+
+    /** How many rows each table of Reviews has for a workspace, past the row rule. */
+    private static Map<String, Long> rowsOf(long workspace) {
+        var all = PostgreSQLTestContainer.ownerJdbc();
+        var rows = new TreeMap<String, Long>();
+        for (var table : all.queryForList("""
+                SELECT c.table_name FROM information_schema.columns c
+                JOIN pg_tables t ON t.schemaname=c.table_schema AND t.tablename=c.table_name
+                WHERE c.table_schema='reviews' AND c.column_name='workspace_id'
+                """, String.class))
+            rows.put(
+                    table,
+                    all.queryForObject(
+                            "SELECT count(*) FROM reviews." + table + " WHERE workspace_id=?", Long.class, workspace));
+        return rows;
     }
 
     private long person(String name) {
@@ -544,7 +568,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 other.item().getId()));
 
         long elsewhere = data.scenario().workspace().getId();
-        transaction(() -> checks.erase(elsewhere, List.of(gone)));
+        transactions.executeWithoutResult(_ -> checks.erase(elsewhere, List.of(gone)));
         scenario = erased;
         assertThat(stored()).hasSize(1);
 
@@ -591,6 +615,55 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 FROM reviews.dispute WHERE id=?
                 """, String.class, dispute)))
                 .containsExactly("0 CORRECTED - [erased]");
+    }
+
+    @Test
+    void shouldEraseTheSameWorkInEachWorkspaceThatATransactionNames() {
+        var erased = new ArrayList<Scenario>();
+        for (int i = 0; i < 2; i++) {
+            admit(review(0), answer("unclear", ada));
+            erased.add(scenario);
+            enter(data.inAnotherWorkspace(scenario));
+        }
+        admit(review(0), answer("unclear", ada));
+        var before = rowsOf(workspace);
+        assertThat(before).containsEntry("review_check", 1L).containsEntry("finding", 1L);
+
+        transactions.executeWithoutResult(_ -> {
+            for (var one : erased)
+                assertThat(checks.erase(
+                                one.workspace().getId(), List.of(one.item().getId())))
+                        .isPositive();
+        });
+
+        assertThat(erased)
+                .allSatisfy(one -> assertThat(rowsOf(one.workspace().getId()))
+                        .containsEntry("review_check", 0L)
+                        .containsEntry("finding", 0L));
+        assertThat(rowsOf(workspace)).isEqualTo(before);
+    }
+
+    @Test
+    void shouldPurgeTheReviewsAndCriteriaOfOneWorkspaceOnly(@Autowired WorkspaceLifecycleService workspaces) {
+        ended();
+        dispute(inForce().id(), "ANSWER");
+        var purged = scenario;
+        enter(data.inAnotherWorkspace(scenario));
+        ended();
+        var before = rowsOf(workspace);
+        assertThat(before).containsEntry("criterion", 1L).containsEntry("finding", 1L);
+
+        workspaces.purgeWorkspace(purged.workspace().getWorkspaceSlug());
+
+        assertThat(rowsOf(purged.workspace().getId()).values()).containsOnly(0L);
+        assertThat(rowsOf(workspace)).isEqualTo(before);
+    }
+
+    /** A complete Review with one answer and its Finding. */
+    private void ended() {
+        var review = review(0);
+        admit(review, answer("unclear", ada));
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", review.getId());
     }
 
     @Test

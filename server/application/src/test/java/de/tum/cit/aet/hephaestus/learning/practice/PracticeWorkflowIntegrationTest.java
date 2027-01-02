@@ -272,7 +272,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     owners.ofWorkspaceJob(own);
                     purge.deleteWorkspaceData(other);
                 }))
-                .hasStackTraceContaining("another workspace is bound");
+                .hasStackTraceContaining("Cannot switch workspaces");
         assertThat(workflows.files(other, foreign)).isNotEmpty();
     }
 
