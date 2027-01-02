@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.history;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFilterParams;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Positive;
 import java.time.Instant;

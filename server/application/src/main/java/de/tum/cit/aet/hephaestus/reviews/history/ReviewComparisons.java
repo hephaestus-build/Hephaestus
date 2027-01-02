@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.history;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerEnd;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.FindingState;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonRepository.Answ
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonRepository.Finding;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonRepository.Question;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonRepository.Subject;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;

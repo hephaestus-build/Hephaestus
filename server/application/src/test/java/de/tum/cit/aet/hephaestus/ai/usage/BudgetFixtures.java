@@ -18,7 +18,7 @@ public final class BudgetFixtures {
                 """, limit);
     }
 
-    static void choose(JdbcTemplate jdbc, long workspace, String purse, @Nullable BigDecimal limit) {
+    public static void choose(JdbcTemplate jdbc, long workspace, String purse, @Nullable BigDecimal limit) {
         WorkspaceTestFixtures.inWorkspace(
                 jdbc, workspace, bound -> bound.update("""
                 INSERT INTO llm_budget(id, workspace_id, purse, monthly_usd, origin, version)
@@ -28,7 +28,7 @@ public final class BudgetFixtures {
                 """, workspace, purse, limit, limit == null ? "ADMIN" : null));
     }
 
-    static @Nullable BigDecimal limit(JdbcTemplate jdbc, long workspace, String purse) {
+    public static @Nullable BigDecimal limit(JdbcTemplate jdbc, long workspace, String purse) {
         return jdbc.queryForObject(
                 "SELECT monthly_usd FROM public.llm_workspace_budgets(?, NULL) WHERE purse = ?",
                 BigDecimal.class,
@@ -36,7 +36,7 @@ public final class BudgetFixtures {
                 purse);
     }
 
-    static @Nullable LlmBudgetOrigin origin(JdbcTemplate jdbc, long workspace, String purse) {
+    public static @Nullable LlmBudgetOrigin origin(JdbcTemplate jdbc, long workspace, String purse) {
         String origin = jdbc.queryForObject(
                 "SELECT origin FROM public.llm_workspace_budgets(?, NULL) WHERE purse = ?",
                 String.class,

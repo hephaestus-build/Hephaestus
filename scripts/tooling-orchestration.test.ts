@@ -204,14 +204,13 @@ await describe("E2E model connection", async () => {
 		baseUrl: "https://models.example/v1",
 		key: "rotated-key",
 		model: "model",
-		protocol: "openai-responses",
 		authMode: "BEARER",
 	};
 	const stored = {
 		id: 7,
 		slug: "e2e-live-llm",
 		baseUrl: route.baseUrl,
-		apiProtocol: route.protocol,
+		apiProtocol: "openai-completions",
 		authMode: route.authMode,
 	};
 
@@ -236,7 +235,6 @@ await describe("E2E model connection", async () => {
 			baseUrl: "https://models.example/v1",
 			key: "key",
 			model: "model",
-			protocol: "openai-responses",
 			authMode: "BEARER",
 		});
 	});
@@ -260,11 +258,7 @@ await describe("E2E model connection", async () => {
 	});
 
 	await test("refuses a connection whose route changed instead of calling the old provider", async () => {
-		for (const changed of [
-			{ baseUrl: "https://other.example/v1" },
-			{ apiProtocol: "openai-completions" },
-			{ authMode: "API_KEY" },
-		]) {
+		for (const changed of [{ baseUrl: "https://other.example/v1" }, { authMode: "API_KEY" }]) {
 			const { api, writes } = fakeApi([{ ...stored, ...changed }]);
 			await assert.rejects(
 				provisionLlmConnection(
@@ -273,7 +267,7 @@ await describe("E2E model connection", async () => {
 					{ slug: "e2e-live-llm", displayName: "E2E" },
 					route,
 				),
-				/different base URL, protocol or auth mode/u,
+				/different base URL or auth mode/u,
 			);
 			assert.deepEqual(writes, []);
 		}
@@ -292,7 +286,7 @@ await describe("E2E model connection", async () => {
 		);
 		assert.match(
 			writes[0] ?? "",
-			/^POST \/admin\/llm\/connections \{.*"apiProtocol":"openai-responses"/u,
+			/^POST \/admin\/llm\/connections \{.*"apiProtocol":"openai-completions"/u,
 		);
 		assert.equal(writes[1], 'PATCH /admin/llm/connections/9 {"apiKey":"rotated-key"}');
 	});

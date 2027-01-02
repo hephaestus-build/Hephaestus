@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -246,12 +247,14 @@ class SessionCallsTest {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         var picture = json.createObjectNode();
         picture.putObject("item");
+        var words = Map.of(7L, List.of(new FeedbackPreferenceOnItem(null, "Short")));
+        when(profile.preferencesOn(11, 5)).thenReturn(words);
         when(together.call(eq(11L), eq("shared:5"), eq("look"), any(), any(), isNull()))
                 .thenReturn(picture);
         var own = call("look");
         own.withObject("request").putObject("matter").put("kind", "item").put("id", "5");
         work.invoke(WORK, "together", own);
-        verify(profile, never()).addPreferences(anyLong(), anyLong(), any(), any());
+        verify(profile, never()).addPreferences(anyLong(), any(), any(), any());
 
         var route = mock(ModelRoute.class);
         when(route.tier()).thenReturn(DataHandlingTier.IN_HOUSE);
@@ -259,10 +262,18 @@ class SessionCallsTest {
         var other = call("look");
         other.withObject("request").putObject("matter").put("kind", "item").put("id", "6");
         work.invoke(WORK, "together", other);
-        verify(profile, never()).addPreferences(anyLong(), anyLong(), any(), any());
+        verify(profile, never()).addPreferences(anyLong(), any(), any(), any());
 
         work.invoke(WORK, "together", own);
-        verify(profile).addPreferences(11, 5, DataHandlingTier.IN_HOUSE, picture);
+        verify(profile).addPreferences(11, words, DataHandlingTier.IN_HOUSE, picture);
+        verify(profile, never()).preferencesOn(11, 6);
+
+        // The access ends while the preferences are read.
+        when(members.mayServeHeld(any()))
+                .thenReturn(
+                        new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)),
+                        new ServingAnswer.Ended(ServingAnswer.EndReason.WORKSPACE_GONE));
+        assertThatThrownBy(() -> work.invoke(WORK, "together", own)).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest

@@ -72,7 +72,7 @@ erDiagram
 | **Workflow** | A versioned method that examines work against criteria. | workflow |
 | **Candidate**           | The proposed Check that a review or a workflow program gives before server admission. | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become a Check.                                                                                  | Check admission                                    |
-| **Left-out words**      | Words that a capture leaves out because their author refuses AI processing. The source is partial with `WORDS_LEFT_OUT`.                                      | `LeftOutWords`                                      |
+| **Left-out words**      | Words that a capture leaves out because their author refuses AI processing. A marker keeps the place of the message and names nobody.                                      | `LeftOutWords`                                      |
 | **Evidence** | A citation or a record of a search that supports a Check or a Finding. | evidence |
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
 | **Review person** | A person and role that the review includes. The server freezes this list when it plans the review. | review_person |
@@ -80,7 +80,6 @@ erDiagram
 | **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | review_occasion.reason QUIET_WINDOW, review_occasion.retry_at |
 | **Finding** | See [Checks and Findings](./practice-feedback-language.mdx#checks). | finding |
 | **Problem key**         | What finds a problem again in the next review. It is the key that the workflow gives, or a hash of the source and quote of its first citation. It is unique for one item, practice and subject. | problem.key |
-| **Repeat**              | A text of the review on the work that cites a problem that another note already cites. That note is an earlier comment at a place in the same draft. It can also be a note of an earlier review on the work that Hephaestus did not close, that cites the same problem. The mirror of the provider does not hold that note's thread as resolved. `check_package` lists it and does not refuse the draft. | check_package `repeats` |
 | **Readiness edge**      | The moment the server decides which workflows review an item. It comes when the quiet window closes, or at once for an occasion that never joins a window. A milestone runs each workflow that it starts. Any other occasion leaves out a workflow that a later review already answered. | review_occasion.reason, review_workflow.reason |
 | **Milestone**           | An occasion that is the first or a renewed moment for feedback. Its readiness edge runs each workflow that it starts, also one with an answer. The type of the event decides it: an item that is opened, published or ready for review. | OccasionKind.MILESTONE |
 | **Read receipt** | Evidence of one operation on a part of an item. A receipt identifies the question and the version that the provider returned. A receipt for a list also identifies its members and whether the list was complete. | `StoredReceipts` |
@@ -157,17 +156,6 @@ A second criterion can refer to the same practice and ask whether the test fails
 
 The review records what it examined.
 A decision about whether to send feedback cannot change the answer to a Check.
-
-## Assessment records
-
-An assessment record is a [Check](./practice-feedback-language.mdx#checks), a private check outcome, or a self-report.
-The conversation agent reads assessment records through `AssessmentPort`.
-The port omits Checks when it cannot establish who can read them.
-The conversation context reports a capture failure as **Could not check**.
-
-A **private check outcome** records what a requested check found for its requester on one version of the work.
-A **self-report** records what a person says about their own work. It is marked as such and never counts in a total.
-These two record kinds are planned.
 
 ## Admission reasons
 
@@ -325,7 +313,6 @@ The catalog grants no access to the underlying decision.
 | **Readiness**                  | Whether the captured sources meet the practice's declared requirements.                                   | review_practice                |
 | **Evidence of a read** | The answer and the receipt for an operation on the work. A saved Case can retain that evidence for later Runs. | `StoredReceipts` |
 | **Review call** | One call to a model in a run of a review. The [call journal](./practice-script-runner.mdx) records the call and its state. | `llm_usage_event`, `ReviewCallDTO` |
-| **Call key** | The identity of a call within one review. The host can use it to find a prior answer. | `call_key` |
 | **Stopped practice run** | The run ended before it could return a Check. Its reason describes the review process. | `Failure` |
 | **No sandbox room**            | History only: the stop reason of a review that an earlier version ended for lack of sandbox room. No code gives it now, and old reviews keep it. It describes capacity, never the work. "Hephaestus had no room to run this review in time." | NO_SANDBOX_ROOM |
 | **Provider unavailable** | The stop reason of a review whose model provider answered none of its calls, or limited their rate, for too long. The outage window from the review's submission sets that bound. Admitted Checks stay, and the review closes as Partial. A mentor request ends with the same reason when the provider failed the last call of its last claim. It describes the provider, not the work. | PROVIDER_UNAVAILABLE |

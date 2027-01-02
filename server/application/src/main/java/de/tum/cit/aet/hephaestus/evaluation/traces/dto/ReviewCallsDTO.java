@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.traces.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContentState;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;

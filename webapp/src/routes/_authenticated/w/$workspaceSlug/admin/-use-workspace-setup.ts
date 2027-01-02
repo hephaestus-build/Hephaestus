@@ -1,10 +1,8 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { ListModelAssignmentsResponse, Workspace } from "@/api/types.gen";
-import { useSourceSetup } from "@/areas/context/connections/hooks/use-source-setup";
-import { finishedItemReviews } from "@/areas/reviews/runs/review-history-cache";
-import { reviewModelServes } from "@/domain/reviews/review-readiness";
 import { combineReadFailures, confirmedData } from "@/lib/panel-state";
+import { useSourceSetup } from "@/modules/context/queries/setup/use-source-setup";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
@@ -14,6 +12,8 @@ import {
 } from "@/modules/organizations/workspaces/setup/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/modules/organizations/workspaces/setup/WorkspaceSetupSummary";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
+import { finishedItemReviews } from "@/modules/reviews/history/review-history-cache";
+import { reviewModelServes } from "@/modules/reviews/triggers/review-readiness";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {

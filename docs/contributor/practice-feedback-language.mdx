@@ -338,7 +338,7 @@ A private conversation with Hephaestus stays private.
 | **Delivery** | What reached the person and where. A receipt identifies the answer or the comment. |  |
 | **Copy** | A comment on the whole item, a comment at a place, or a conversation answer. | placement |
 | **Response** | The developer’s answer to feedback about a Finding. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong. It can carry a note. |  |
+| **Disagreement** | A response that says the feedback is wrong. It opens a **Dispute** and can carry a note. |  |
 | **Dispute** | What a member says against one answer or one Finding of a review, with a reason. A workspace admin decides it: Corrected, Stands, Question was unclear, or, for a Finding, Withdrawn. Until then, the member can take it back. Everyone who can read the review sees the dispute, its author and its reason. | contestation, appeal |
 
 ### Destinations
@@ -362,6 +362,7 @@ A disagreement alone does not change a Check.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
 Closing the card does not change the criterion status. Only the developer's own number of open cards leaves the card out.
 
+A disagreement with feedback about one Finding is a dispute of that Finding.
 A disagreement with recurring feedback is a dispute of each answer that it rests on.
 Everyone who can read the review sees it.
 

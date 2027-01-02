@@ -46,10 +46,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.emergency_actors(p_workspace bigint)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
+            "public.erase_personal_space_audit(p_workspace bigint)",
             "public.forget_passkeys(p_organization bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.matching_items(ws bigint, source bigint, terms text)",
-            "public.feedback_preferences_on_item(ws bigint, p_item bigint)",
             "public.evaluation_owners()",
             "public.evaluation_case_reviews(cases uuid[])",
             "public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
@@ -172,9 +172,10 @@ class DefinerFunctionAllowlistDatabaseTest {
         try (var connection = connect(database)) {
             var functions = jdbc(connection).queryForList("""
                     SELECT n.nspname || '.' || p.proname AS name, p.prosrc AS body,
-                           p.prorettype = 'trigger'::regtype AS is_trigger
+                           p.prorettype = 'trigger'::regtype AS is_trigger, p.prosecdef AS definer
                     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-                    WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                    WHERE (p.prosecdef OR (starts_with(p.proname, 'erasure_') AND 'target'=ANY(p.proargnames)))
+                      AND n.nspname NOT IN ('pg_catalog', 'information_schema')
                       AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
                                       AND d.objid = p.oid AND d.deptype = 'e')
                     """);
@@ -190,7 +191,30 @@ class DefinerFunctionAllowlistDatabaseTest {
                         .replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "")
                         .replaceAll("\\s+", " ");
                 var guard = assertThat(body).as("organization guard in %s", name);
+                if (Boolean.FALSE.equals(row.get("definer"))) {
+                    guard.doesNotContain("current_organization()", "target is null or");
+                    if (name.equals("public.erasure_organizations_remove"))
+                        guard.contains("delete from public.organization where id=target");
+                    else guard.containsPattern("organization_id *= *target\\b");
+                    return;
+                }
                 switch (name) {
+                    case "public.person_row_sweep" ->
+                        guard.contains(
+                                "target := public.current_organization(); perform public.erasure_organizations_lock_workspace(target, subject_id)",
+                                "target := public.current_organization(); changed := public.erasure_accounts_expire_exports(target, cutoff)",
+                                "target := public.current_organization(); spaces := public.erasure_organizations_workspaces(target)",
+                                "target := public.current_organization(); perform public.erasure_accounts_lock_pair(target, subject_id, other_id)",
+                                "if pg_catalog.pg_trigger_depth() = 0 then raise exception");
+                    case "public.finish_organization_erasure" ->
+                        guard.contains(
+                                        "target bigint := public.current_organization()",
+                                        "if not public.erasure_organizations_lock_due(target) then return false",
+                                        "if not public.erasure_accounts_ready(target) then return false",
+                                        "spaces := public.erasure_organizations_workspaces(target)",
+                                        "people := public.erasure_accounts_people(target)",
+                                        "servers := public.erasure_accounts_servers(target)")
+                                .doesNotContain("target :=");
                     // An email link has no session. Only the matching token can disable the subscription.
                     case "public.unsubscribe_email" ->
                         guard.startsWith(" update public.notification_subscription set enabled = false,")

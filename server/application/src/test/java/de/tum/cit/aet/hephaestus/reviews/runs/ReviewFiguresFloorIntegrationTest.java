@@ -5,9 +5,9 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

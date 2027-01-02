@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
@@ -21,8 +22,8 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -52,7 +53,7 @@ class RuntimeStartsTest {
         var json = JsonMapper.builder().build();
         var starts = new RuntimeStarts(
                 runs,
-                mock(ReviewRepository.class),
+                mock(Workspaces.class),
                 authority,
                 tx,
                 mock(ReviewStart.class),
@@ -100,7 +101,7 @@ class RuntimeStartsTest {
         when(restore.reviewStartTime()).thenReturn(Optional.of(Instant.EPOCH));
         var starts = new RuntimeStarts(
                 runs,
-                mock(ReviewRepository.class),
+                mock(Workspaces.class),
                 authority,
                 tx,
                 mock(ReviewStart.class),
@@ -171,7 +172,7 @@ class RuntimeStartsTest {
         var permission = ReviewSwitchFixtures.on();
         var starts = new RuntimeStarts(
                 runs,
-                mock(ReviewRepository.class),
+                mock(Workspaces.class),
                 authority,
                 tx,
                 mock(ReviewStart.class),
@@ -229,15 +230,64 @@ class RuntimeStartsTest {
     }
 
     @Test
+    void shouldLeaveTheRunInTheQueueWhileTheSourceReadsItsReadersAgain() {
+        var runs = mock(ReviewRunRepository.class);
+        var authority = mock(RunAuthority.class);
+        var tx = mock(ReviewRequestTransactions.class);
+        var evidence = mock(PinnedEvidence.class);
+        var outcomes = mock(RunOutcomes.class);
+        var json = JsonMapper.builder().build();
+        var starts = new RuntimeStarts(
+                runs,
+                mock(ReviewRepository.class),
+                authority,
+                tx,
+                mock(ReviewStart.class),
+                evidence,
+                mock(RuntimeClient.class),
+                outcomes,
+                ReviewSwitchFixtures.on(),
+                mock(RestoreHold.class),
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
+        var review = Review.builder()
+                .workspaceId(7)
+                .id(UUID.randomUUID())
+                .itemId(22)
+                .itemVersion("abc")
+                .audience(ReviewAudience.OPERATIONAL)
+                .status(ReviewStatus.QUEUED)
+                .build();
+        var run =
+                new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
+        var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
+        when(tx.maintenanceBarrierLifted()).thenReturn(true);
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(runs.rotate(eq(7L), eq(run.getRunId()), any())).thenReturn(1);
+        when(authority.held(eq(7L), eq(run.getRunId()), any()))
+                .thenAnswer(
+                        i -> i.<Function<RunAuthority.Locked, ?>>getArgument(2).apply(held));
+        when(evidence.pin(any(), eq(review.getId()), eq(22L), eq("abc"))).thenThrow(new SecurityException());
+        when(evidence.confirmsReaders(any(), eq(22L), eq("abc"))).thenReturn(true, false);
+
+        assertThatThrownBy(() -> starts.start(7, run.getRunId())).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(outcomes);
+
+        starts.start(7, run.getRunId());
+        verify(outcomes).fail(7, run.getRunId(), "WITHHELD");
+    }
+
+    @Test
     void shouldLeaveTheQueueAloneDuringARestoreHoldAndReadItAfterTheRelease() {
-        var reviews = mock(ReviewRepository.class);
+        var workspaces = mock(Workspaces.class);
         var runs = mock(ReviewRunRepository.class);
         var tx = mock(ReviewRequestTransactions.class);
         var outcomes = mock(RunOutcomes.class);
         var restore = mock(RestoreHold.class);
         var starts = new RuntimeStarts(
                 runs,
-                reviews,
+                workspaces,
                 mock(RunAuthority.class),
                 tx,
                 mock(ReviewStart.class),
@@ -248,16 +298,22 @@ class RuntimeStartsTest {
                 restore,
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
-        when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
-        when(tx.writeOfWorkspace(eq(7L), any()))
-                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(workspaces.idsOfOrganization()).thenReturn(List.of(5L, 7L));
+        when(tx.writeOfWorkspace(anyLong(), any())).thenAnswer(i -> {
+            long workspace = i.getArgument(0);
+            assertThat(OrganizationJobs.currentWorkspace()).contains(workspace);
+            return i.<Supplier<?>>getArgument(1).get();
+        });
+        when(runs.pending(eq(5L), any())).thenThrow(new IllegalStateException("Workspace unavailable"));
         when(restore.isUp()).thenReturn(true, false);
 
         starts.dispatch();
-        verifyNoInteractions(reviews, runs, outcomes);
+        verifyNoInteractions(workspaces, runs, outcomes);
 
         starts.dispatch();
+        verify(runs).pending(eq(5L), any());
         verify(runs).pending(eq(7L), any());
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
     }
 
     @Test
@@ -267,10 +323,10 @@ class RuntimeStartsTest {
         var authority = mock(RunAuthority.class);
         var tx = mock(ReviewRequestTransactions.class);
         var outcomes = mock(RunOutcomes.class);
-        var reviews = mock(ReviewRepository.class);
+        var workspaces = mock(Workspaces.class);
         var starts = new RuntimeStarts(
                 runs,
-                reviews,
+                workspaces,
                 authority,
                 tx,
                 mock(ReviewStart.class),
@@ -288,7 +344,7 @@ class RuntimeStartsTest {
         when(authority.held(eq(7L), eq(run), any())).thenThrow(new IllegalStateException("unavailable"));
 
         var next = UUID.randomUUID();
-        when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
+        when(workspaces.idsOfOrganization()).thenReturn(List.of(7L));
         when(runs.pending(eq(7L), any())).thenReturn(List.of(run, next));
         when(outcomes.fail(7, run, RunOutcomes.START_UNCONFIRMED)).thenReturn(true);
         try (var logged = new LogCapture(RuntimeStarts.class)) {
@@ -312,7 +368,7 @@ class RuntimeStartsTest {
         var outcomes = mock(RunOutcomes.class);
         var starts = new RuntimeStarts(
                 runs,
-                mock(ReviewRepository.class),
+                mock(Workspaces.class),
                 authority,
                 tx,
                 mock(ReviewStart.class),

@@ -43,7 +43,7 @@ class LlmModelResolverTest extends BaseUnitTest {
         connection.setId(10L);
         connection.setSlug("primary");
         connection.setEnabled(true);
-        connection.setApiProtocol(LlmApiProtocol.OPENAI_RESPONSES);
+        connection.setApiProtocol(LlmApiProtocol.OPENAI_COMPLETIONS);
         connection.setBaseUrl("https://api.example.test/v1");
         connection.setAuthMode(LlmAuthMode.BEARER);
         connection.replaceApiKey("secret", SECRETS);
@@ -100,11 +100,11 @@ class LlmModelResolverTest extends BaseUnitTest {
     void shouldResolveEveryCredentialFieldForAProbe() {
         var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, null);
 
-        LlmModelResolver.ProxyCredential credential = resolver.resolveProbeCredential(ref);
+        LlmModelResolver.ProviderCredential credential = resolver.resolveProbeCredential(ref);
 
         assertThat(credential).isNotNull();
         assertThat(credential.baseUrl()).isEqualTo("https://api.example.test/v1");
-        assertThat(credential.apiProtocol()).isEqualTo("openai-responses");
+        assertThat(credential.apiProtocol()).isEqualTo("openai-completions");
         assertThat(credential.authMode()).isEqualTo(LlmAuthMode.BEARER);
         // The model's upstream id, not the catalog's own — the provider has never heard of our ids.
         assertThat(credential.upstreamModelId()).isEqualTo("gpt-test");
@@ -120,7 +120,7 @@ class LlmModelResolverTest extends BaseUnitTest {
         connection.replaceApiKey("   ", SECRETS);
         var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, null);
 
-        LlmModelResolver.ProxyCredential credential = resolver.resolveProbeCredential(ref);
+        LlmModelResolver.ProviderCredential credential = resolver.resolveProbeCredential(ref);
 
         assertThat(credential).isNotNull();
         assertThat(credential.apiKey()).isNull();

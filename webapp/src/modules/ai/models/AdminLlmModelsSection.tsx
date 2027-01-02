@@ -22,11 +22,10 @@ import { priceFieldsOf, priceLabel } from "@/modules/ai/models/llm-pricing";
 import { LlmModelToolChoiceStatus } from "@/modules/ai/models/LlmModelToolChoiceStatus";
 import { ModelReadinessStatus } from "@/modules/ai/models/ModelReadinessStatus";
 
-import { LlmConnectionApi } from "@/modules/ai/providers/LlmConnectionApi";
 import type { WorkspaceOption } from "./workspace-options";
 
 export interface AdminLlmModelsSectionProps {
-	connection: Pick<LlmConnection, "displayName" | "apiProtocol">;
+	connection: Pick<LlmConnection, "displayName">;
 	workspaceOptions: WorkspaceOption[];
 	models: LlmModel[];
 	/** The models have not been read yet; the table keeps its header and holds placeholder rows. */
@@ -98,9 +97,6 @@ export function AdminLlmModelsSection({
 					{/* `CardTitle` is a `<div>` and the caption a `<caption>`, so neither contributes to the
 					    outline and an `h3` here would skip a level (WCAG SC 1.3.1) — despite the `text-sm`. */}
 					<h2 className="text-sm font-medium wrap-anywhere">{heading}</h2>
-					<p className="text-sm text-muted-foreground">
-						<LlmConnectionApi connection={connection} />
-					</p>
 				</div>
 				<Button size="sm" variant="outline" disabled={addDisabled} onClick={onAdd}>
 					<Plus className="size-4" aria-hidden />
@@ -176,10 +172,7 @@ export function AdminLlmModelsSection({
 									<TableCell>
 										<div className="flex flex-col items-start gap-1">
 											<ModelReadinessStatus readiness={model.readiness} />
-											<LlmModelToolChoiceStatus
-												apiProtocol={connection.apiProtocol}
-												forcedToolChoice={model.forcedToolChoice}
-											/>
+											<LlmModelToolChoiceStatus forcedToolChoice={model.forcedToolChoice} />
 										</div>
 									</TableCell>
 									<TableCell className="text-end">

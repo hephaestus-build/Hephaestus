@@ -100,7 +100,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(binding));
         when(modelRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(instanceModel(binding)));
         ResolvedLlmModel resolved = new ResolvedLlmModel(
-                "https://api.example/v1", "openai-responses", "gpt-authoritative", null, null, null, false);
+                "https://api.example/v1", "openai-completions", "gpt-authoritative", null, null, null, false, null);
         when(resolver.resolve(binding)).thenReturn(resolved);
         when(resolver.connectionRef(binding))
                 .thenReturn(new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, 30L));
@@ -136,7 +136,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(workspaceModel(binding)));
         when(resolver.resolve(binding))
                 .thenReturn(new ResolvedLlmModel(
-                        "https://byo.example/v1", "openai-responses", "byo-model", null, null, null, false));
+                        "https://byo.example/v1", "openai-completions", "byo-model", null, null, null, false, null));
         when(resolver.connectionRef(binding))
                 .thenReturn(new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 11L, 21L, 30L));
         when(workspaceModelRepository.findByIdAndWorkspaceId(21L, 30L))
@@ -168,7 +168,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(workspaceModel(binding)));
         when(resolver.resolve(binding))
                 .thenReturn(new ResolvedLlmModel(
-                        "https://byo.example/v1", "openai-responses", "byo-model", null, null, null, false));
+                        "https://byo.example/v1", "openai-completions", "byo-model", null, null, null, false, null));
         when(resolver.connectionRef(binding))
                 .thenReturn(new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 11L, 21L, 30L));
         when(workspaceModelRepository.findByIdAndWorkspaceId(21L, 30L))
@@ -211,7 +211,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
         when(modelRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(instanceModel(binding)));
         when(resolver.resolve(binding))
                 .thenReturn(new ResolvedLlmModel(
-                        "https://api.example/v1", "openai-responses", "gpt-5-mini", null, null, null, false));
+                        "https://api.example/v1", "openai-completions", "gpt-5-mini", null, null, null, false, null));
         when(resolver.connectionRef(binding))
                 .thenReturn(new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, 30L));
         LlmModelPrice price = new LlmModelPrice();
@@ -239,7 +239,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(workspaceModel(binding)));
         when(resolver.resolve(binding))
                 .thenReturn(new ResolvedLlmModel(
-                        "https://byo.example/v1", "openai-completions", "byo-chat", null, null, null, false));
+                        "https://byo.example/v1", "openai-completions", "byo-chat", null, null, null, false, null));
         when(resolver.connectionRef(binding))
                 .thenReturn(new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 11L, 21L, 30L));
         when(workspaceModelRepository.findByIdAndWorkspaceId(21L, 30L))

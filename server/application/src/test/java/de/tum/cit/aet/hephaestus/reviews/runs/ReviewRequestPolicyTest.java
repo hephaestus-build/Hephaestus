@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.requests.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.time.Clock;

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { STORY_PRACTICES } from "@/areas/reviews/runs/admin/story-scope-fixtures";
+import { STORY_PRACTICES } from "@/modules/reviews/history/lists/story-scope-fixtures";
 
 import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
@@ -9,8 +9,8 @@ import { StatefulPatch } from "@/stories/stateful";
 
 import { FeedbackFilters, type FeedbackFiltersProps } from "./FeedbackFilters";
 
-import { clearedFeedbackFilter } from "@/areas/reviews/runs/admin/feedback-filter";
-import { clearedScope } from "@/areas/reviews/runs/admin/review-scope";
+import { clearedFeedbackFilter } from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
+import { clearedScope } from "@/modules/reviews/history/review-scope";
 import type { FeedbackSearch } from "./feedback-search";
 
 const UNFILTERED = {

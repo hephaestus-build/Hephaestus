@@ -878,7 +878,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     /** A failed attempt of an event type that no handler reads; the first of its event is the original. */
     private static String unhandled(long id, String guid, int minutesAgo) {
         boolean redelivery = id != 66 && id != 72;
-        return attempt(id, guid, minutesAgo, 503, redelivery).replace("pull_request", "projects_v2_item");
+        return attempt(id, guid, minutesAgo, 503, redelivery).replace("pull_request", "sponsorship");
     }
 
     private static String attemptAt(long id, Instant at, boolean redelivery, int statusCode) {

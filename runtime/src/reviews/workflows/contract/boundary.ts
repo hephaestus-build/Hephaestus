@@ -355,11 +355,31 @@ export interface Java extends WorkCalls {
 	>;
 	trial: Pair<{ owner: Session; trial: Trial }, { review: string; run: string }>;
 	reserve: Pair<
-		Attempt & { version?: string; role: string; maxInput: number },
-		| { state: "granted"; lease: string; expires: string; binding: Ref; maxOutput: number }
+		// `maxInput` bounds the text. Java adds what the images can cost with the model of the call.
+		Attempt & { version?: string; role: string; maxInput: number; images?: number },
+		| {
+				state: "granted";
+				lease: string;
+				expires: string;
+				maxOutput: number;
+				answerTool: boolean;
+				imageTokens?: number;
+		  }
 		| { state: "waiting"; retryAt: string }
 	>;
-	dispatch: Pair<Attempt & { lease: string }, { state: "send" | "reconcile" }>;
+	// Only `send` carries the address and the key of the provider, once. Nothing may store or log it.
+	dispatch: Pair<
+		Attempt & { lease: string },
+		| {
+				state: "send";
+				url: string;
+				model: string;
+				key?: { header: "authorization" | "api-key"; value: string };
+		  }
+		| { state: "reconcile" }
+	>;
+	// What one image can cost with the model that a run has now. Absent when it cannot read images.
+	imageTokens: Pair<{ owner: Owner }, { imageTokens?: number }>;
 	settle: Pair<
 		Attempt & { lease: string } & (
 				| { end: "usable"; usage: Usage; response: Ref }
@@ -392,6 +412,7 @@ export interface Refusal {
 		| "trial"
 		| "unknown"
 		| "unbound"
+		| "tooLarge"
 		| "outOfOrder";
 }
 export type Wire = Runtime & Java;

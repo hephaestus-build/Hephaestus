@@ -7,9 +7,9 @@ export const workflows = [
 			[
 				"Understand practice feedback",
 				[
-					["Practices", "mentoring-conversations-feedback-practiceprofilepage--default"],
-					["Evidence", "mentoring-conversations-feedback-practicedetaillevel--selected-check"],
-					["Discuss a reply", "mentoring-conversations-conversationtimeline--reply-in-thread"],
+					["Profile", "profile-insights-profilepage--default"],
+					["Review", "reviews-history-myreviewspage--completed"],
+					["Discuss a reply", "mentoring-sessions-conversationtimeline--reply-in-thread"],
 				],
 			],
 			[
@@ -28,40 +28,25 @@ export const workflows = [
 			[
 				"Set up practice reviews",
 				[
-					[
-						"Choose practices",
-						"learning-catalog-adoption-admin-workspacepracticecatalog--populated",
-					],
+					["Take an entry from the catalog", "learning-entry-takefromcatalogpage--default"],
 					["Assign a model", "ai-models-assignments-modelassignmentspage--default"],
-					[
-						"Review settings",
-						"learning-catalog-adoption-admin-review-reviewsettingspage--automated-review",
-					],
+					["Review settings", "reviews-triggers-reviewsettingspage--automated-review"],
 				],
 			],
 			[
 				"Investigate a failed review",
 				[
-					["Reviews", "reviews-runs-admin-reviewspage--status-filter"],
-					["Failure details", "reviews-runs-admin-reviewlevel--failed-in-preparation"],
-					["Run history", "reviews-runs-admin-reviewlevel--many-runs"],
+					["Reviews", "reviews-history-lists-reviewspage--status-filter"],
+					["Failure details", "reviews-history-detail-reviewlevel--failed-in-preparation"],
+					["Run history", "reviews-history-detail-reviewlevel--many-runs"],
 				],
 			],
 			[
 				"Check a sync",
 				[
-					[
-						"Stale data",
-						"context-connections-admin-integrations-workspaceconnectionlist--errored-and-stale",
-					],
-					[
-						"Job progress",
-						"context-connections-admin-integrations-workspacesyncjobstable--expand-progress-detail",
-					],
-					[
-						"Refresh failure",
-						"context-connections-admin-integrations-workspacesyncjobstable--refresh-failed",
-					],
+					["Stale data", "context-connections-workspaceconnectionlist--errored-and-stale"],
+					["Job progress", "context-connections-workspacesyncjobstable--expand-progress-detail"],
+					["Refresh failure", "context-connections-workspacesyncjobstable--refresh-failed"],
 				],
 			],
 		],
@@ -113,7 +98,7 @@ export const recipes = [
 			{ label: "Confirm dialog", href: patternDocs("forms", "ConfirmDialog") },
 			{
 				label: "Active sessions",
-				href: "./?path=/docs/areas-accounts-signin-sessionssection--docs",
+				href: "./?path=/docs/modules-accounts-signin-sessionssection--docs",
 			},
 		],
 	},
@@ -124,8 +109,8 @@ export const recipes = [
 			{ label: "Button", href: primitiveDocs(primitiveFile("Button")) },
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
-				label: "Practice checks",
-				href: "./?path=/docs/areas-reviews-checks-summary-practicechecks--docs",
+				label: "Reviews",
+				href: "./?path=/docs/modules-reviews-history-lists-reviewspage--docs",
 			},
 		],
 	},
@@ -138,7 +123,7 @@ export const recipes = [
 			{ label: "Time zone select", href: patternDocs("forms", "TimeZoneSelect") },
 			{
 				label: "Time zone setting",
-				href: "./?path=/docs/areas-accounts-account-timezonesetting--docs",
+				href: "./?path=/docs/modules-accounts-account-timezonesetting--docs",
 			},
 		],
 	},
@@ -151,7 +136,7 @@ export const recipes = [
 			{ label: "TanStack table", href: patternDocs("results", "DataTableHeader") },
 			{
 				label: "Workspace members",
-				href: "./?path=/docs/areas-organizations-membership-workspacememberstable--docs",
+				href: "./?path=/docs/modules-organizations-membership-workspacememberstable--docs",
 			},
 		],
 	},
@@ -163,7 +148,7 @@ export const recipes = [
 			{ label: "Status badge", href: patternDocs("status", "StatusBadge") },
 			{
 				label: "Instance release",
-				href: "./?path=/docs/areas-operations-releases-instancereleasecard--docs",
+				href: "./?path=/docs/modules-operations-releases-instancereleasecard--docs",
 			},
 		],
 	},
@@ -175,8 +160,8 @@ export const recipes = [
 			{ label: "Empty", href: primitiveDocs(primitiveFile("Empty")) },
 			{ label: "Empty state", href: patternDocs("status", "EmptyState") },
 			{
-				label: "Practices",
-				href: "./?path=/docs/areas-mentoring-conversations-feedback-practiceprofilepage--docs",
+				label: "My reviews",
+				href: "./?path=/docs/modules-reviews-history-myreviewspage--docs",
 			},
 		],
 	},
@@ -188,7 +173,7 @@ export const recipes = [
 			{ label: "Query error", href: patternDocs("status", "QueryErrorAlert") },
 			{
 				label: "Work",
-				href: "./?path=/docs/areas-context-items-workpage--docs",
+				href: "./?path=/docs/modules-context-queries-work-workpage--docs",
 			},
 		],
 	},
@@ -200,8 +185,8 @@ export const recipes = [
 			{ label: "Inline Link", href: primitiveDocs(primitiveFile("Inline Link")) },
 			{ label: "Documentation link", href: patternDocs("details", "DocLink") },
 			{
-				label: "Practice editor",
-				href: "./?path=/docs/areas-learning-material-admin-practicedefinitionform--docs",
+				label: "Model assignments",
+				href: "./?path=/docs/modules-ai-models-assignments-modelassignmentspage--docs",
 			},
 		],
 	},
@@ -213,8 +198,8 @@ export const recipes = [
 			{ label: "Drawer", href: primitiveDocs(primitiveFile("Drawer")) },
 			{ label: "Detail drawers", href: patternDocs("details", "DetailDrawerStack") },
 			{
-				label: "Practice group",
-				href: "./?path=/docs/areas-mentoring-conversations-feedback-practicegroupdetaildrawer--docs",
+				label: "Review details",
+				href: "./?path=/docs/modules-reviews-history-detail-reviewlevel--docs",
 			},
 		],
 	},

@@ -196,7 +196,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             connection.setId(5L);
             connection.setSlug("openai-prod");
             connection.setDisplayName("Old name");
-            connection.setApiProtocol(LlmApiProtocol.OPENAI_RESPONSES);
+            connection.setApiProtocol(LlmApiProtocol.OPENAI_COMPLETIONS);
             connection.replaceApiKey("sk-stored", secrets);
             connection.setEnabled(true);
             when(connectionRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(connection));

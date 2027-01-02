@@ -18,8 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -43,31 +41,20 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         return new LlmProbeTarget("https://model.invalid/v1", LlmAuthMode.BEARER, "test-key", protocol);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = LlmApiProtocol.class,
-            names = {"ANTHROPIC_MESSAGES", "OPENAI_RESPONSES", "OPENAI_COMPLETIONS"})
-    void shouldEstablishForcedToolChoiceFromActualToolCallsForOpaqueAliases(LlmApiProtocol protocol) {
+    @Test
+    void shouldEstablishForcedToolChoiceFromActualToolCallsForOpaqueAliases() {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
-        String answer = switch (protocol) {
-            case ANTHROPIC_MESSAGES -> "{\"content\":[{\"type\":\"tool_use\",\"name\":\"probe\"}]}";
-            case OPENAI_RESPONSES -> "{\"output\":[{\"type\":\"function_call\",\"name\":\"probe\"}]}";
-            default -> "{\"choices\":[{\"message\":{\"tool_calls\":[{\"function\":{\"name\":\"probe\"}}]}}]}";
-        };
-        answers.add(new LlmModelProbeGateway.Answer(200, answer));
+        answers.add(new LlmModelProbeGateway.Answer(
+                200, "{\"choices\":[{\"message\":{\"tool_calls\":[{\"function\":{\"name\":\"probe\"}}]}}]}"));
 
-        var result = probe.probe(MODEL, target(protocol), "review-alias");
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "review-alias");
         assertThat(result.forcedToolChoice()).isTrue();
         assertThat(result.error()).isNull();
         assertThat(requests).hasSize(2);
         assertThat(requests.get(1).path("model").asString()).isEqualTo("review-alias");
-        String limit = switch (protocol) {
-            case ANTHROPIC_MESSAGES -> "max_tokens";
-            case OPENAI_RESPONSES -> "max_output_tokens";
-            default -> "max_completion_tokens";
-        };
-        assertThat(requests.get(1).path(limit).asInt()).isEqualTo(LlmModelProbeGateway.MAX_OUTPUT_TOKENS);
+        assertThat(requests.get(1).path("max_completion_tokens").asInt())
+                .isEqualTo(LlmModelProbeGateway.MAX_OUTPUT_TOKENS);
     }
 
     @Test
@@ -75,7 +62,7 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
         answers.add(new LlmModelProbeGateway.Answer(400, "{}"));
-        var result = probe.probe(MODEL, target(LlmApiProtocol.ANTHROPIC_MESSAGES), "alias");
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(result.forcedToolChoice()).isFalse();
         assertThat(result.error()).isNull();
     }
@@ -84,7 +71,7 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
     void shouldLeaveCapabilityUnknownAndNameAnAuthErrorWhenTheCredentialFails() {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(401, "{\"error\":\"bad key sk-secret\"}"));
-        var result = probe.probe(MODEL, target(LlmApiProtocol.ANTHROPIC_MESSAGES), "alias");
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(result.forcedToolChoice()).isNull();
         assertThat(result.error()).isEqualTo(ToolChoiceTestError.AUTH);
         assertThat(requests).hasSize(1);
@@ -95,12 +82,12 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
         answers.add(new LlmModelProbeGateway.Answer(503, "{}"));
-        var failed = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_RESPONSES), "alias");
+        var failed = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(failed.forcedToolChoice()).isNull();
         assertThat(failed.error()).isEqualTo(ToolChoiceTestError.PROVIDER_ERROR);
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
-        var ignored = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_RESPONSES), "alias");
+        var ignored = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(ignored.forcedToolChoice()).isNull();
         assertThat(ignored.error()).isEqualTo(ToolChoiceTestError.NO_CALL);
     }

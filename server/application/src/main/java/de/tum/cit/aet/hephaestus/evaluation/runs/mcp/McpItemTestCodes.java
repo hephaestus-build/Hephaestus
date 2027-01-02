@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;

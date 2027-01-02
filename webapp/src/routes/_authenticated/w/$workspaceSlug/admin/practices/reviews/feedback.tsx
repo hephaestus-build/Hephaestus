@@ -7,13 +7,13 @@ import {
 	feedbackSearchSchema,
 } from "@/app/reviews/feedback-search";
 import { FeedbackListPage } from "@/app/reviews/FeedbackListPage";
-import { reviewFeedbackPages } from "@/areas/mentoring/conversations/feedback/review-feedback-cache";
-import { FEEDBACK_PAGE_SIZE } from "@/areas/reviews/runs/admin/feedback-filter";
-import { practiceFacet } from "@/areas/reviews/runs/admin/practice-facet";
-import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
+import { FEEDBACK_PAGE_SIZE } from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
+import { reviewFeedbackPages } from "@/modules/mentoring/conversations/feedback/review-feedback-cache";
+import { practiceFacet } from "@/modules/reviews/history/practice-facet";
+import { practiceReviewsHead } from "@/modules/reviews/history/review-levels";
 import {
 	pagedListState,
 	useEarlierRows,

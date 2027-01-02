@@ -104,52 +104,14 @@ learning/PictureRules.java	learning	Learning entry point
 profile/ProfileChanges.java	profile	Profile entry point
 profile/ProfileDTO.java	profile	Profile entry point
 profile/Profiles.java	profile profile/preferences profile/reflections profile/privacy	Profile entry point
-areas/accounts/account	accounts	Web area
-areas/accounts/signin	accounts	Web area
-areas/accounts/privacy	accounts	Web area
-areas/ai/models	ai	Web area
-areas/ai/budgets	ai	Web area
-areas/ai/usage	ai	Web area
 domain/accounts	accounts	Shared web code
 domain/ai	ai	Shared web code
-areas/context/items	context	Web area
-areas/context/people	context	Web area
-areas/context/connections	context	Web area
 domain/integrations	context	Shared web code
 domain/items	context	Shared web code
 domain/people	context	Shared web code
 domain/evidence	context	Shared web code
-areas/evaluation/traces	evaluation	Web area
-areas/evaluation/cases	evaluation	Web area
-areas/evaluation/runs	evaluation	Web area
-areas/evaluation/studies	evaluation	Web area
-areas/learning/competencies	learning	Web area
-areas/learning/material	learning	Web area
-areas/learning/catalog	learning	Web area
 domain/learning	learning	Shared web code
-areas/mentoring/conversations	mentoring	Web area
 domain/feedback	mentoring	Shared web code
-areas/notifications/subscriptions	notifications	Web area
-areas/notifications/delivery	notifications	Web area
-areas/operations/installation	operations	Web area
-areas/operations/releases	operations	Web area
-areas/operations/health	operations	Web area
-areas/operations/recovery	operations	Web area
-areas/organizations/organization	organizations	Web area
-areas/organizations/workspaces	organizations	Web area
-areas/organizations/membership	organizations	Web area
 domain/workspaces	organizations	Shared web code
-areas/platform/navigation	platform	Web area
 domain/navigation	platform	Shared web code
-areas/plans/goals	plans	Web area
-areas/plans/programs	plans	Web area
-areas/plans/steps	plans	Web area
-areas/profile/overview	profile	Web area
-areas/profile/reflections	profile	Web area
-areas/profile/preferences	profile	Web area
-areas/reviews/runs	reviews	Web area
-areas/reviews/checks	reviews	Web area
-areas/reviews/findings	reviews	Web area
-areas/reviews/disputes	reviews	Web area
-areas/reviews/workflows	reviews	Web area
 domain/reviews	reviews	Shared web code

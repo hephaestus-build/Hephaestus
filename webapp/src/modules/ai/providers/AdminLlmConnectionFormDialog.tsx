@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { hasText } from "@/lib/text";
 import type { LlmConnectionFormField } from "@/modules/ai/providers/llm-connection-validation";
-import type { LlmApiProtocol, LlmAuthMode } from "@/modules/ai/providers/llm-provider-type";
+import { LLM_API_PROTOCOL, type LlmAuthMode } from "@/modules/ai/providers/llm-provider-type";
 
 import {
 	connectionCreateBodyOf,
@@ -44,7 +44,7 @@ export interface AdminLlmConnectionFormDialogProps {
 	onUpdate: (id: number, body: UpdateLlmConnectionRequest) => void;
 	onProbe: (
 		request: {
-			apiProtocol: LlmApiProtocol;
+			apiProtocol: typeof LLM_API_PROTOCOL;
 			baseUrl: string;
 			apiKey?: string;
 			authMode?: LlmAuthMode;
@@ -83,7 +83,6 @@ export function AdminLlmConnectionFormDialog({
 function probeInputsDiffer(a: LlmConnectionFieldsValue, b: LlmConnectionFieldsValue): boolean {
 	return (
 		a.baseUrl !== b.baseUrl ||
-		a.apiProtocol !== b.apiProtocol ||
 		a.authMode !== b.authMode ||
 		a.apiKey !== b.apiKey ||
 		a.clearApiKey !== b.clearApiKey
@@ -125,7 +124,6 @@ function AdminLlmConnectionFormDialogContent({
 		};
 	}, []);
 
-	const { apiProtocol } = fields;
 	const clearProbe = () => {
 		probeGeneration.current += 1;
 		setProbe({ status: "idle" });
@@ -166,7 +164,7 @@ function AdminLlmConnectionFormDialogContent({
 		}
 		onProbe(
 			{
-				apiProtocol,
+				apiProtocol: LLM_API_PROTOCOL,
 				baseUrl: fields.baseUrl.trim(),
 				apiKey: fields.apiKey.trim() || undefined,
 				authMode: fields.authMode,

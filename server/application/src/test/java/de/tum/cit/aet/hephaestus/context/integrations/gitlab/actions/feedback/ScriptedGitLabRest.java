@@ -1,13 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -25,7 +20,7 @@ import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
-/** GitLab's REST discussions API as scripted answers, recording each request with the body actually written. */
+/** GitLab's REST discussions API as scripted answers to the body actually written. */
 final class ScriptedGitLabRest implements ExchangeFunction {
 
     static final JsonMapper JSON = new JsonMapper();
@@ -41,64 +36,10 @@ final class ScriptedGitLabRest implements ExchangeFunction {
         }
     }
 
-    private final Queue<Function<Call, Mono<ClientResponse>>> answers = new ConcurrentLinkedQueue<>();
-    private final List<Call> calls = new CopyOnWriteArrayList<>();
-    private final Function<Call, Mono<ClientResponse>> otherwise;
+    private final Function<Call, Mono<ClientResponse>> answers;
 
-    ScriptedGitLabRest() {
-        this(call -> Mono.error(
-                new IllegalStateException("Unscripted GitLab REST call " + call.method() + " " + call.path())));
-    }
-
-    // A stateful fake answers whatever was not scripted one call at a time.
-    ScriptedGitLabRest(Function<Call, Mono<ClientResponse>> otherwise) {
-        this.otherwise = otherwise;
-    }
-
-    List<Call> calls() {
-        return List.copyOf(calls);
-    }
-
-    void answer(Function<Call, Mono<ClientResponse>> answer) {
-        answers.add(answer);
-    }
-
-    void answer(int status, Object body) {
-        answer(call -> respond(status, body));
-    }
-
-    void fail(RuntimeException failure) {
-        answer(call -> Mono.error(failure));
-    }
-
-    // GitLab creates the thread that was asked for: the first note repeats the body and position, by this author.
-    void createAsAsked(long noteId, String type, long authorId) {
-        answer(call -> respond(201, created(call, noteId, type, authorId, position -> position)));
-    }
-
-    static Map<String, Object> created(
-            Call call,
-            long noteId,
-            String type,
-            long authorId,
-            Function<@Nullable Map<String, Object>, @Nullable Map<String, Object>> position) {
-        Map<String, Object> request = call.json();
-        @SuppressWarnings("unchecked")
-        Map<String, Object> asked = (Map<String, Object>) request.get("position");
-        Map<String, Object> note = new LinkedHashMap<>();
-        note.put("id", noteId);
-        note.put("type", type);
-        note.put("body", request.get("body"));
-        note.put("system", false);
-        note.put("author", Map.of("id", authorId, "username", "bot"));
-        note.put("position", position.apply(asked == null ? null : new LinkedHashMap<>(asked)));
-        note.put("resolvable", true);
-        note.put("resolved", false);
-        Map<String, Object> discussion = new LinkedHashMap<>();
-        discussion.put("id", "6a9c1750b37d513a43987b574953fceb50b03ce7");
-        discussion.put("individual_note", false);
-        discussion.put("notes", new ArrayList<>(List.of(note)));
-        return discussion;
+    ScriptedGitLabRest(Function<Call, Mono<ClientResponse>> answers) {
+        this.answers = answers;
     }
 
     static Mono<ClientResponse> respond(int status, Object body) {
@@ -135,8 +76,6 @@ final class ScriptedGitLabRest implements ExchangeFunction {
                 request.url().getRawPath(),
                 body == null ? "" : body,
                 request.headers().getFirst(HttpHeaders.AUTHORIZATION));
-        calls.add(call);
-        var answer = answers.poll();
-        return (answer == null ? otherwise : answer).apply(call);
+        return answers.apply(call);
     }
 }

@@ -188,14 +188,15 @@ For example, if you cannot open issues in a GitLab project, you can still read a
 
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 
-### Investigate a response to feedback
+### Investigate a dispute
 
-1. Call `list_reviews` with `signal` set to `DISAGREE`. To check a specific practice or question version, add `practiceSlug` or `criterionVersionId`.
-2. Pass `feedbackId` to `get_review_feedback`. Read the answer, and read in `finding` what the review concluded and which questions it answered.
+1. Call `list_reviews` with `signal` set to `DISPUTED`. To check a specific practice or question version, add `practiceSlug` or `criterionVersionId`.
+   It finds each question whose answer, or a finding that explains the answer, has an open dispute. After an admin decides about the dispute, the search does not show it.
+2. If the result has a `feedbackId`, the person who got the feedback disputes it. Pass the `feedbackId` to `get_review_feedback`. Read the answer, and read in `finding` what the review concluded and which questions it answered.
    An answer applies to the feedback as a whole. It need not refer to each question.
-3. Pass the `reviewId` of the feedback to `get_review_answers`. Find the question and read the quotes in its evidence.
+3. Pass the `reviewId` of the result to `get_review_answers`. Find the question and read the quotes in its evidence.
 
-Use `UNHELPFUL` to find negative ratings, `DISPUTED` for answers with an open dispute, or `NO_CHECK` for questions that the review did not check.
+Use `UNHELPFUL` to find negative ratings, or `NO_CHECK` for questions that the review did not check.
 A correction that still applies does not count as a missing answer.
 Use `ATTEMPT` to include each question in the review. With `reviewId` or `criterionVersionId`, the default signal is `ATTEMPT`. Each item and question count as one attempt in a review.
 Signal searches exclude trials, personal reviews and board reviews. They include repository work only while the client’s admin can read it.

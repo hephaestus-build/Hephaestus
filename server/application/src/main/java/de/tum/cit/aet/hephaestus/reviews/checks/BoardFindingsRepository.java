@@ -265,22 +265,20 @@ public class BoardFindingsRepository implements BoardFindings {
                 .query((row, _) -> UUID.fromString(row.getString(1)))
                 .list();
         versions.holdAll(workspaceId, boards);
-        jdbc.sql("""
-                SELECT f.id FROM reviews.finding f WHERE f.workspace_id=:workspace AND f.id IN (
+        var boardItems = jdbc.sql("""
+                SELECT f.item_id FROM reviews.finding f WHERE f.workspace_id=:workspace AND f.id IN (
                   SELECT v.finding_id FROM reviews.finding_version v WHERE v.workspace_id=:workspace AND v.id IN (:versions))
                 ORDER BY f.id FOR UPDATE
                 """)
                 .param("workspace", workspaceId)
                 .param("versions", wanted)
-                .query(UUID.class)
+                .query(Long.class)
                 .list();
         // A lock that waited does not show what the other transaction wrote. So this is a second statement.
-        return jdbc.sql(STANDING)
-                        .param("workspace", workspaceId)
-                        .param("versions", wanted)
-                        .query((row, _) -> row.getObject(1, UUID.class))
-                        .list()
-                        .size()
+        return boardItems.stream()
+                        .distinct()
+                        .mapToInt(item -> standing(workspaceId, item, wanted).size())
+                        .sum()
                 == wanted.size();
     }
 }

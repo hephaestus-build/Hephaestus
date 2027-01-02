@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import { ConnectionReviews } from "@/areas/context/connections/admin/integrations/ConnectionReviews";
-import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
-import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
-import { useLastChangeReview } from "@/areas/reviews/runs/use-last-change-review";
+import { ConnectionReviews } from "@/modules/context/connections/ConnectionReviews";
+import { workspaceSetup } from "@/modules/context/queries/setup/setup-cache";
+import { syncPollInterval } from "@/modules/context/sync/sync-poll";
 import { useUpdateWorkspaceFeatures } from "@/modules/organizations/workspaces/use-update-workspace-features";
+import { useLastChangeReview } from "@/modules/reviews/history/use-last-change-review";
 
 import { ConversationSetup } from "./-ConversationSetup";
 

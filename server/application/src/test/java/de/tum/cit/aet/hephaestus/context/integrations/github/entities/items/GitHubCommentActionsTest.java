@@ -47,6 +47,7 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
     private final GitHubRequests requests = new GitHubRequests();
     private final List<String> writes = new ArrayList<>();
     private final List<String> guards = new ArrayList<>();
+    private final List<Map<?, ?>> sent = new ArrayList<>();
     private final Map<String, ActionDispatcher.Recorded> receipts = new HashMap<>();
     private final ActionDispatcher dispatcher =
             new ActionDispatcher(new GitHubActions(subjects).actions(), key -> Optional.ofNullable(receipts.get(key)));
@@ -88,6 +89,7 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
             reactions.add(new Message(21, new Author(5), null, emoji, null, Instant.EPOCH, null));
             return ResponseEntity.ok(reactions.getLast());
         }
+        sent.add(call.getArgument(4, Map.class));
         String text = (String) call.getArgument(4, Map.class).get("body");
         var result = new Message(8, new Author(5), text, null, 7L, Instant.EPOCH, null);
         if (HttpMethod.PATCH.equals(method)) messages.removeLast();
@@ -178,6 +180,20 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
         var target = dispatcher.declaration(name).target(input, current);
         return new UnconfirmedAction<>(principal(), name, key, "marker-" + key, target);
+    }
+
+    /** GitHub moves the comment with the code, or calls it outdated, only when it knows the commit that was read. */
+    @Test
+    void pinsALineToTheCommitThatWasReadAndFindsTheCommentAgain() {
+        var address = new ActionInput.Address("4", Optional.empty());
+        var input = new ActionInput.Comment(address, Optional.of("limit.ts#L12"), "Explain the limit.");
+        var comment = action("comment", "one", input);
+        assertThat(dispatcher.find(comment, client)).isNotInstanceOf(UnconfirmedAction.Resolution.Confirmed.class);
+        var posted = (ActionHandler.Performed) dispatcher.perform(comment, client, guards::add);
+        assertThat(sent.getFirst())
+                .containsAllEntriesOf(Map.of("commit_id", "head", "path", "limit.ts", "line", 12, "side", "RIGHT"));
+        assertThat(dispatcher.find(comment, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(posted));
+        assertThat(writes).containsExactly("POST /repos/org/repo/pulls/12/comments");
     }
 
     @Test

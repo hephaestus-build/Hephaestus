@@ -77,12 +77,12 @@ await test("the private runtime separates the executor, model bindings and evide
 	assert.ok(Number(get(podSpec(runtime), "terminationGracePeriodSeconds")) > stop);
 	assert.equal(get(podSpec(runtime), "automountServiceAccountToken"), false);
 	assert.deepEqual(secretKeysOf(executor), []);
-	assert.ok(secretKeysOf(engine).includes("HEPHAESTUS_RUNTIME_MODEL_BINDINGS"));
+	// The engine gets the key of a provider only from the server, for one call.
+	assert.ok(!secretKeysOf(engine).some((key) => key.includes("MODEL")));
 	assert.ok(!secretKeysOf(engine).some((key) => key.startsWith("HEPHAESTUS_EVIDENCE")));
 	const server = workload(resources, "server");
 	assert.equal(envValue(server, "HEPHAESTUS_RUNTIME_URL"), `http://${nameOf(runtime)}:8787`);
 	assert.ok(secretKeysOf(container(server)).includes("HEPHAESTUS_EVIDENCE_SECRET_KEY"));
-	assert.ok(!secretKeysOf(container(server)).includes("HEPHAESTUS_RUNTIME_MODEL_BINDINGS"));
 	const policy = resources.find(
 		(r) => kindOf(r) === "NetworkPolicy" && componentOf(r) === "runtime",
 	);

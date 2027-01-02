@@ -1,17 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import type { RunEvent } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
+import { readCoverage } from "@/modules/evaluation/traces/run-evidence";
+import type { RunFeed } from "@/modules/evaluation/traces/run-trace";
+import { RunEvidence } from "@/modules/evaluation/traces/RunEvidence";
+import { RunStep, useStepRecords } from "@/modules/evaluation/traces/RunStep";
 import type {
 	Check,
 	LiveReviewAddress,
 	Selection,
-} from "@/areas/reviews/runs/live-review/live-review";
-import type { RunFeed } from "@/areas/reviews/runs/live-review/run-trace";
-import { useRunEvidence, useRunStep } from "@/areas/reviews/runs/use-run-step";
-import { RunEvidence } from "@/areas/reviews/workflows/admin/RunEvidence";
-import { RunStep, useStepRecords } from "@/areas/reviews/workflows/admin/RunStep";
-import { findStep, stepName, workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
-import { InlineLink } from "@/components/ui/inline-link";
-import { readCoverage } from "@/domain/reviews/run-evidence";
+} from "@/modules/reviews/runs/shared/live-review";
+import { useRunEvidence, useRunStep } from "@/modules/reviews/runs/use-run-step";
+import {
+	findStep,
+	stepName,
+	workflowGraph,
+} from "@/modules/reviews/workflows/shared/workflow-graph";
 
 type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
 

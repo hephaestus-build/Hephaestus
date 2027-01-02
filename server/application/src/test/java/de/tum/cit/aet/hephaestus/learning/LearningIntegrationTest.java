@@ -110,8 +110,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The criteria of the shipped Workflows name practices, so they go before the entries. */
     @Autowired
-    @Qualifier("practiceWorkspacePurgeContributor")
-    WorkspacePurgeContributor criteriaPurge;
+    @Qualifier("workflowWorkspacePurgeContributor")
+    WorkspacePurgeContributor workflowPurge;
 
     @Autowired
     @Qualifier("learningWorkspacePurgeContributor")
@@ -826,7 +826,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(status -> {
             long id = Objects.requireNonNull(purged.getId());
             admission.admitWorkspacePurge(id);
-            criteriaPurge.deleteWorkspaceData(id);
+            workflowPurge.deleteWorkspaceData(id);
             purge.deleteWorkspaceData(id);
         });
 

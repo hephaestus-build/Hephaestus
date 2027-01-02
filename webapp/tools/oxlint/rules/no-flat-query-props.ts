@@ -29,14 +29,13 @@ export const noFlatQueryProps = defineRule({
 		},
 	},
 	create(context) {
-		const file = /(?:^|\/)src\/(?:components\/|(?=(?:areas|modules)\/))(?<file>.+)$/u.exec(
+		const file = /(?:^|\/)src\/(?:components\/|(?=modules\/))(?<file>.+)$/u.exec(
 			context.filename.replaceAll("\\", "/"),
 		)?.groups?.file;
 		if (
 			file === undefined ||
 			file.startsWith("ui/") ||
-			// The hooks and helpers of an area or a module are no more components than `src/lib` is.
-			/^areas\/(?:[^/]+\/){1,2}(?:hooks|lib)\//u.test(file) ||
+			// The hooks of a module are no more components than `src/lib` is.
 			/^modules\/(?:.+\/)?use-[^/]+\.tsx?$/u.test(file) ||
 			/\.(?:test|stories)\.tsx?$/u.test(file)
 		) {

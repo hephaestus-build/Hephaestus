@@ -384,6 +384,36 @@ class TableUsesTest {
     }
 
     @Test
+    void shouldCheckEachPrivateErasureStepAtItsOwner() {
+        var bodies = new HashMap<>(Map.of(
+                TableUses.SHARED_ERASURE,
+                "PERFORM public.erasure_mentoring_feedback(ids)",
+                TableUses.ORGANIZATION_ERASURE,
+                "PERFORM public.erasure_accounts_people(ids)",
+                "erasure_mentoring_feedback",
+                "DELETE FROM board_feedback",
+                "erasure_accounts_people",
+                "DELETE FROM account"));
+        var result = TableUses.erasure(bodies, MODULES, SCHEMA);
+        assertThat(result.violations()).isEmpty();
+        assertThat(result.organizationWrites()).containsExactly("account");
+        assertThat(result.steps()).containsExactlyInAnyOrder("erasure_accounts_people", "erasure_mentoring_feedback");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM board_feedback USING public.account");
+        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+                .containsExactly("erasure_mentoring_feedback -> account");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM public.account");
+        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+                .containsExactly("erasure_mentoring_feedback -> account");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM answer; PERFORM public.erasure_accounts_people(ids)");
+        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+                .containsExactly("erasure_mentoring_feedback");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM answer; EXECUTE command");
+        bodies.put("another_caller", "PERFORM public.erasure_accounts_people(ids)");
+        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+                .containsExactlyInAnyOrder("another_caller", "erasure_mentoring_feedback");
+    }
+
+    @Test
     void shouldCallAContractOfALowerModuleOnlyFromAbove() {
         var bodies = Map.of(
                 "raise",

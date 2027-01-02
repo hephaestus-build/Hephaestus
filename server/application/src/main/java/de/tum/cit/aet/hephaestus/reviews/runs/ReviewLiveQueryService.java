@@ -4,12 +4,17 @@ import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewWorkflowNames;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLivePracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeStage;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -150,7 +155,7 @@ public class ReviewLiveQueryService {
                     return new ReviewLivePracticeDTO(
                             version.key(),
                             version.name(),
-                            ReviewPracticeSummaries.stage(row, count),
+                            ReviewPracticeStage.of(row.getStatus(), count),
                             row.shownReason(refusals.get(row.getPracticeId())),
                             Math.toIntExact(listed),
                             Math.toIntExact(listed - pending));

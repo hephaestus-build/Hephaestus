@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.checks.AnswerText;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks.Correction;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.checks.FindingNewsRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
@@ -42,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.News;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords.Words;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWriters;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingsDecided;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Ended;
@@ -92,6 +96,8 @@ import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonDTO;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonDTO.AnswerChange;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonDTO.FindingChange;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ReviewPeoplePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
@@ -99,9 +105,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmission;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.ActivityAnswerAssertions;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionProblems;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -140,6 +143,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -951,6 +955,38 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("0 CORRECTED - [erased]");
     }
 
+    /** A comment about this Finding can show the words of a colleague whom it does not tell. */
+    @Test
+    void shouldNameEverybodyWhoseWordsATextAboutAFindingCanShow(@Autowired FindingWriters writers) {
+        long cem = person("cem");
+        admit(review(0), answer("unclear", List.of(quote(FIRST, ben)), cem));
+        transaction(() -> jdbc.update("""
+                INSERT INTO reviews.evidence_person(workspace_id,evidence_id,account_id)
+                SELECT workspace_id,id,? FROM reviews.evidence WHERE workspace_id=? AND check_id IS NOT NULL
+                """, account, workspace));
+
+        // Ada wrote the quote of the Finding and Ben the quote of the answer. The answer is about Cem, who wrote none.
+        assertThat(transaction(() -> writers.of(workspace, findingVersions())))
+                .isEqualTo(new Writers(
+                        Set.of(SourceDependencies.writer(identity(ada)), SourceDependencies.writer(identity(ben))),
+                        Set.of(account)));
+    }
+
+    @Test
+    void shouldNameNoWriterToAnotherWorkspaceOrWithoutAFinding(@Autowired FindingWriters writers) {
+        admit(review(0), answer("unclear", ada));
+        long elsewhere = data.scenario().workspace().getId();
+
+        var nobody = new Writers(Set.of(), Set.of());
+        assertThat(transaction(() -> writers.of(workspace, findingVersions()))).isNotEqualTo(nobody);
+        assertThat(transaction(() -> writers.of(elsewhere, findingVersions()))).isEqualTo(nobody);
+        assertThat(transaction(() -> writers.of(workspace, List.of()))).isEqualTo(nobody);
+    }
+
+    private List<UUID> findingVersions() {
+        return jdbc.queryForList("SELECT id FROM reviews.finding_version WHERE workspace_id=?", UUID.class, workspace);
+    }
+
     /** The sentence is too short for a search of its words, so only its writers find it. */
     @Test
     void shouldEraseTheSentenceThatAnAnswerIsMeasuredAgainstWithEachOfItsWriters(
@@ -1307,7 +1343,9 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowTheAnswersToWhoCanOpenTheWorkAndLetAnAdminCorrectOne(
-            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+            @Autowired MonitoredPullRequestData monitored,
+            @Autowired WebTestClient http,
+            @Autowired ReviewPeoplePersonDataCatalog catalog) {
         long elsewhere = data.onOtherWork(scenario).item().getId();
         scenario = monitored.of(scenario);
         var review = transaction(() -> review(1));
@@ -1333,7 +1371,8 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         var said = answer("unclear", List.of(quote(FIRST, ada), closed, searched(elsewhere, "hidden phrase")), ada);
         var first = said.answers().getFirst();
         admit(review, said);
-        String member = "mock-jwt-member-" + data.member(workspace).getId();
+        long author = Objects.requireNonNull(data.member(workspace).getId());
+        String member = "mock-jwt-member-" + author;
         String admin = ReviewIntegrationData.memberToken(scenario);
         String reviews = reviews();
         String answers = reviews + review.getId() + "/answers";
@@ -1430,6 +1469,65 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(one ->
                         assertThat(one.findings()).extracting(FindingNews::news).containsExactly(News.WITHDRAWN));
+
+        assertThat(erase(catalog, "dispute_created_actor", new PersonScope(author, List.of(), List.of())))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("reason").asString()).isEqualTo("It names the line.");
+                    assertThat(row.has("decision_reason")).isFalse();
+                });
+        var afterErasure = onlyDispute(http, admin, review.getId() + "/answers");
+        assertThat(afterErasure.author()).isNull();
+        assertThat(afterErasure.reason()).isNull();
+        assertThat(afterErasure.decisionReason()).isEqualTo("The line is the thing to change.");
+        assertThat(erase(catalog, "dispute_decided_actor", new PersonScope(account, List.of(), List.of())))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("decision_reason").asString()).isEqualTo(afterErasure.decisionReason());
+                    assertThat(row.has("reason")).isFalse();
+                });
+        assertThat(onlyDispute(http, admin, review.getId() + "/answers").decisionReason())
+                .isEqualTo("[erased]");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveADisputeOpenWhenTheDecisionIsForTheOtherKindOfTarget(
+            boolean finding, @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        admit(review(1), answer("unclear", ada));
+        openToMembers();
+        var check = inForce().id();
+        var id = finding ? disputeFinding(explaining(check)) : dispute(check, "ANSWER");
+        String path = reviews() + "disputes/" + id;
+        String admin = ReviewIntegrationData.memberToken(scenario);
+        String decision = """
+                {"decision":"%s","reason":"The example does not apply."}""";
+
+        send(http, HttpMethod.PATCH, admin, path, decision.formatted(finding ? "CRITERION_UNCLEAR" : "WITHDRAWN"))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        send(http, HttpMethod.PATCH, admin, path, decision.formatted(finding ? "WITHDRAWN" : "CRITERION_UNCLEAR"))
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseADecisionForTheOtherKindOfTargetInTheDatabase(boolean finding) {
+        admit(review(1), answer("unclear", ada));
+        var check = inForce().id();
+        var id = finding ? disputeFinding(explaining(check)) : dispute(check, "ANSWER");
+        String decision = finding ? "CRITERION_UNCLEAR" : "WITHDRAWN";
+
+        assertThatExceptionOfType(DataIntegrityViolationException.class)
+                .isThrownBy(() -> transaction(() -> jdbc.update("""
+                        UPDATE reviews.dispute SET decision=?,decision_reason='The example does not apply.',
+                            decided_by_id=?,decided_at=now() WHERE workspace_id=? AND id=?
+                        """, decision, account, workspace, id)))
+                .withMessageContaining("ck_dispute_decision");
     }
 
     @Test
@@ -1468,6 +1566,14 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
+        // A person who can no longer read the work can still take back their own words.
+        closeToMembers();
+        get(http, author, reviews() + path).expectStatus().isNotFound().expectBody(Void.class);
+        send(http, HttpMethod.PATCH, admin, dispute, """
+                {"decision":"STANDS","reason":"The example still applies."}""")
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         http.delete()
                 .uri(dispute)
                 .headers(h -> h.setBearerAuth(author))
@@ -1475,6 +1581,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
+        openToMembers();
         assertThat(read(http, other, path, ReviewAnswersDTO.class)
                         .criteria()
                         .getFirst()

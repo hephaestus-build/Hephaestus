@@ -1,21 +1,21 @@
 import { getRouteApi } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 
-import { periodFromSearch, periodSearch } from "@/areas/context/items/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
-import { RepositoryFilterContainer } from "@/areas/context/items/github/RepositoryFilterContainer";
-import { TeamFilterContainer } from "@/areas/context/items/github/TeamFilterContainer";
-import { GroupFilterContainer } from "@/areas/context/items/gitlab/GroupFilterContainer";
-import { ProjectFilterContainer } from "@/areas/context/items/gitlab/ProjectFilterContainer";
-import { useImportRefresh } from "@/areas/context/items/hooks/use-import-refresh";
-import type { ToolFilterProps } from "@/areas/context/items/tool-filter";
-import type { WorkFrameOf } from "@/areas/context/items/tool-work";
-import { toolKey } from "@/areas/context/items/work-address";
-import { toolFilters, toolSearch } from "@/areas/context/items/work-pages";
-import { WorkPage, type WorkPageProps } from "@/areas/context/items/WorkPage";
 import type { WorkFilter } from "@/domain/integrations/contract/define-integration";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useSearchState } from "@/lib/search-params";
+import { useWorkspaceTools } from "@/modules/context/connections/workspace-tools";
+import { RepositoryFilterContainer } from "@/modules/context/integrations/github/work/RepositoryFilterContainer";
+import { TeamFilterContainer } from "@/modules/context/integrations/github/work/TeamFilterContainer";
+import { GroupFilterContainer } from "@/modules/context/integrations/gitlab/work/GroupFilterContainer";
+import { ProjectFilterContainer } from "@/modules/context/integrations/gitlab/work/ProjectFilterContainer";
+import { periodFromSearch, periodSearch } from "@/modules/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/modules/context/queries/activity/activity-search";
+import type { ToolFilterProps } from "@/modules/context/queries/work/tool-filter";
+import type { WorkFrameOf } from "@/modules/context/queries/work/tool-work";
+import { useImportRefresh } from "@/modules/context/queries/work/use-import-refresh";
+import { toolKey } from "@/modules/context/queries/work/work-address";
+import { toolFilters, toolSearch } from "@/modules/context/queries/work/work-pages";
+import { WorkPage, type WorkPageProps } from "@/modules/context/queries/work/WorkPage";
 
 import { useImportingTools } from "./-use-importing-tools";
 import { WorkPersonFilter } from "./-WorkPersonFilter";

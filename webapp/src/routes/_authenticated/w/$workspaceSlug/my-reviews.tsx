@@ -4,10 +4,6 @@ import { z } from "zod";
 
 import type { FollowedItemTrace } from "@/api/types.gen";
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
-import { useOwnItemTrace } from "@/areas/evaluation/traces/use-own-item-trace";
-import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
-import { MyReviewsPage } from "@/areas/reviews/runs/mine/MyReviewsPage";
-import { useMyReviews, useMyReviewsOnSettle } from "@/areas/reviews/runs/use-my-reviews";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
@@ -17,7 +13,11 @@ import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchPatch } from "@/lib/search-params";
+import { useOwnItemTrace } from "@/modules/evaluation/traces/use-own-item-trace";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
+import { MyReviewsPage } from "@/modules/reviews/history/MyReviewsPage";
+import { useMyReviews, useMyReviewsOnSettle } from "@/modules/reviews/history/use-my-reviews";
+import { reviewRefetchInterval } from "@/modules/reviews/review/shared/review-refetch-interval";
 
 const searchSchema = z.object({
 	after: z.string().max(128).optional().catch(undefined),

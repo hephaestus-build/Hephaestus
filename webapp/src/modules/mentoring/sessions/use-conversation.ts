@@ -1,0 +1,447 @@
+import {
+	useInfiniteQuery,
+	useMutation,
+	useMutationState,
+	useQuery,
+	useQueryClient,
+	type UseInfiniteQueryResult,
+} from "@tanstack/react-query";
+import { toast } from "@/lib/toast";
+import type { MessageVote } from "@/modules/mentoring/sessions/MessageActions";
+
+import { useEffect } from "react";
+import {
+	markConversationReadMutation,
+	submitConversationTurnMutation,
+	updateConversationTurnStatusMutation,
+} from "@/api/@tanstack/react-query.gen";
+import {
+	clearConversationVote,
+	deleteConversation,
+	deleteConversationEntry,
+	setConversationVote,
+} from "@/api/sdk.gen";
+import type {
+	ConversationEntry,
+	ConversationSubject,
+	ConversationTurnRequest,
+} from "@/api/types.gen";
+import { usePageVisible } from "@/lib/hooks/use-page-visible";
+import type {
+	EarlierMessages,
+	ConversationThreadState,
+	ConversationTimelineState,
+	TimelineActions,
+} from "@/modules/mentoring/sessions/timeline-state";
+import {
+	roomQuery,
+	applyRead,
+	applySubmission,
+	applyTurn,
+	applyVote,
+	entriesOf,
+	forgetConversation,
+	forgetSends,
+	isHiddenSend,
+	conversationOptions,
+	conversationEntriesOptions,
+	conversationThreadOptions,
+	observeScopeEpoch,
+	patchShownEntry,
+	rereadConversation,
+	scopeEpochOf,
+	submitKey,
+	voteKey,
+} from "./conversation-cache";
+import { hasUnreadAnswer, readKey, usePendingRead } from "./use-conversation-unread";
+
+import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import {
+	type PendingMessage,
+	turnRequestOf,
+	type VoteCast,
+	voteCastOf,
+} from "./conversation-entry";
+
+/** Attempts after the first for a read marker the server did not take. */
+const READ_RETRIES = 3;
+
+const NOT_SENT = "Hephaestus did not get this message.";
+
+function earlierOf<TData, TError>(
+	query: Pick<
+		UseInfiniteQueryResult<TData, TError>,
+		"fetchNextPage" | "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"
+	>,
+): EarlierMessages {
+	const load = () => {
+		void query.fetchNextPage();
+	};
+	// Loading first: a query that holds pages stays in error while Retry fetches the older page
+	// again, so the error flag alone would still offer Retry while the page loads.
+	if (query.isFetchingNextPage) {
+		return { status: "loading" };
+	}
+	if (query.isFetchNextPageError) {
+		return { status: "error", onRetry: load };
+	}
+	return query.hasNextPage ? { status: "available", onLoad: load } : { status: "none" };
+}
+
+/**
+ * The messages the developer sent in this scope that the server has not stored yet, read from the
+ * mutation cache. The panel and the full page show the same sends until a stored copy with the
+ * request ID appears in the timeline.
+ */
+function usePendingMessages(
+	workspaceSlug: string,
+	parentEntryId: string | undefined,
+	stored: ConversationEntry[],
+	room?: string,
+): PendingMessage[] {
+	const queryClient = useQueryClient();
+	const sends = useMutationState({
+		filters: { mutationKey: submitKey(workspaceSlug, room), exact: true },
+		select: (send) => ({
+			// Whether the page still shows a send changes without a write to the mutation cache, so it is read at render.
+			send,
+			request: turnRequestOf(send.state.variables),
+			status: send.state.status,
+			error: send.state.error,
+			submittedAt: send.state.submittedAt,
+		}),
+	});
+	const storedRequests = new Set(stored.map(({ requestId }) => requestId));
+	const latest = new Map<string, PendingMessage>();
+	const storedSends = new Set<string>();
+	for (const { send, request, status, error, submittedAt } of sends) {
+		if (request === undefined || request.parentEntryId !== parentEntryId || isHiddenSend(send)) {
+			continue;
+		}
+		const { requestId, text } = request;
+		if (status === "idle" || storedRequests.has(requestId)) {
+			if (storedRequests.has(requestId)) {
+				storedSends.add(requestId);
+			}
+			latest.delete(requestId);
+			continue;
+		}
+		const base = { requestId, text, parentEntryId, createdAt: new Date(submittedAt) };
+		latest.set(
+			requestId,
+			status === "error"
+				? { ...base, status: "failed", reason: problemDetailOf(error, NOT_SENT) }
+				: { ...base, status: "sending" },
+		);
+	}
+	// The server stored these sends, whether their requests have ended or not. They are forgotten, not
+	// only hidden: a delete that takes a stored copy off the screen must not bring its words back as
+	// sending or unsent. Forgetting at first sight also covers a delete whose new scope reaches the
+	// pages before its own response, and a delete made elsewhere.
+	useEffect(() => {
+		if (storedSends.size > 0) {
+			forgetSends(
+				queryClient,
+				workspaceSlug,
+				(requestId) => requestId !== undefined && storedSends.has(requestId),
+			);
+		}
+	});
+	return [...latest.values()];
+}
+
+/**
+ * The messages, each with the vote the developer cast last while that vote is on its way. The pages hold
+ * only what the server said, so its answers and live events about earlier votes change nothing on
+ * screen, and a refused vote drops by itself.
+ */
+function useShownVotes(workspaceSlug: string, stored: ConversationEntry[]): ConversationEntry[] {
+	const casts = useMutationState({
+		filters: { mutationKey: voteKey(workspaceSlug), status: "pending" },
+		select: ({ state }) => voteCastOf(state.variables),
+	});
+	// In the order they were cast, so the last one on a message stays in the map.
+	const votes = new Map(casts.map((cast) => [cast?.entryId, cast?.vote]));
+	return stored.map((entry) =>
+		votes.has(entry.id) ? { ...entry, vote: votes.get(entry.id) ?? undefined } : entry,
+	);
+}
+
+/** The developer's top-level messages, newest page first read, older pages above it on demand. */
+export function useConversationTimeline(
+	workspaceSlug: string,
+	room?: string,
+): ConversationTimelineState {
+	const conversation = useQuery(conversationOptions(workspaceSlug, room));
+	const pages = useInfiniteQuery(conversationEntriesOptions(workspaceSlug, room));
+	const entries = useShownVotes(workspaceSlug, entriesOf(pages.data?.pages ?? []));
+	const turns = (conversation.data?.activeTurns ?? []).filter(
+		(turn) => turn.parentEntryId === undefined,
+	);
+	const pending = usePendingMessages(workspaceSlug, undefined, entries, room);
+
+	// Only a first read that failed replaces the timeline: a failed older page or a failed refetch
+	// keeps the messages already shown.
+	if (
+		(pages.isError && pages.data === undefined) ||
+		(conversation.isError && conversation.data === undefined)
+	) {
+		return {
+			status: "error",
+			onRetry: () => {
+				void pages.refetch();
+				void conversation.refetch();
+			},
+		};
+	}
+	if (pages.data === undefined || conversation.data === undefined) {
+		return { status: "loading" };
+	}
+	return { status: "ready", entries, pending, turns, earlier: earlierOf(pages) };
+}
+
+/** One thread: the message it replies to and its replies. */
+export function useConversationThread(
+	workspaceSlug: string,
+	parentEntryId: string,
+	room?: string,
+): ConversationThreadState {
+	const conversation = useQuery(conversationOptions(workspaceSlug, room));
+	const pages = useInfiniteQuery(conversationThreadOptions(workspaceSlug, parentEntryId));
+	const entries = useShownVotes(workspaceSlug, entriesOf(pages.data?.pages ?? []));
+	const turns = (conversation.data?.activeTurns ?? []).filter(
+		(turn) => turn.parentEntryId === parentEntryId,
+	);
+	const pending = usePendingMessages(workspaceSlug, parentEntryId, entries, room);
+
+	const parent = pages.data?.pages[0]?.parent;
+	// Retries only the reads that failed: the thread, the conversation's state, or both.
+	const retry = () => {
+		if (pages.isError) {
+			void pages.refetch();
+		}
+		if (conversation.isError) {
+			void conversation.refetch();
+		}
+	};
+	// The server has no such thread any more, as after the developer deleted the conversation: the
+	// pages read before must not stay on screen.
+	if (pages.isError && problemStatusOf(pages.error) === 404) {
+		return { status: "missing" };
+	}
+	if (pages.isError && parent === undefined) {
+		return { status: "error", onRetry: retry };
+	}
+	if (conversation.isError && conversation.data === undefined) {
+		return { status: "error", onRetry: retry };
+	}
+	// A deleted parent still leads its thread, as "This message was deleted.": deleting it removes
+	// only its words, so the replies stay readable and each keeps its own Delete.
+	if (parent === undefined || conversation.data === undefined) {
+		return { status: "loading" };
+	}
+	return {
+		status: "ready",
+		parent,
+		timeline: { status: "ready", entries, pending, turns, earlier: earlierOf(pages) },
+	};
+}
+
+interface SendOptions {
+	parentEntryId?: string;
+	/** The work that the question is about, and the part of it. */
+	about?: ConversationSubject;
+}
+
+export type ConversationActions = TimelineActions & {
+	/** Sends a question. */
+	send: (text: string, options?: SendOptions) => void;
+};
+
+function reportFailure(fallback: string) {
+	return (error: unknown) => {
+		toast.error(problemDetailOf(error, fallback));
+	};
+}
+
+function useVote(workspaceSlug: string, room?: string) {
+	const queryClient = useQueryClient();
+	const mutationKey = voteKey(workspaceSlug);
+	const { mutate } = useMutation({
+		mutationKey,
+		// The server keeps the vote that reaches it last, so votes leave in the order they were cast.
+		scope: { id: mutationKey.join("/") },
+		mutationFn: async ({ entryId, vote }: VoteCast) => {
+			const path = { workspaceSlug, entryId };
+			const { data } =
+				vote === null
+					? await clearConversationVote({ path, throwOnError: true })
+					: await setConversationVote({ path, body: { vote }, throwOnError: true });
+			return data;
+		},
+		// The vote stays pending, and so on screen, until the pages hold it.
+		onSuccess: (voted) => applyVote(queryClient, workspaceSlug, voted, room),
+		onError: reportFailure("We could not save your vote. Try again."),
+	});
+	return (entry: ConversationEntry, vote: MessageVote | null) => {
+		mutate({ entryId: entry.id, vote });
+	};
+}
+
+/** Every write the developer can make to their conversation. */
+export function useConversationActions(workspaceSlug: string, room?: string): ConversationActions {
+	const queryClient = useQueryClient();
+	const forgetSend = (requestId: string) => {
+		forgetSends(queryClient, workspaceSlug, (sent) => sent === requestId);
+	};
+	const submit = useMutation({
+		...submitConversationTurnMutation(),
+		mutationKey: submitKey(workspaceSlug, room),
+		// A message the server did not store, unreachable or refused, stays on screen with Retry until
+		// the developer deletes it or the page reloads.
+		gcTime: Infinity,
+		onSuccess: (submission) => applySubmission(queryClient, workspaceSlug, submission, room),
+	});
+	const stop = useMutation({
+		...updateConversationTurnStatusMutation(),
+		onSuccess: (turn) => {
+			applyTurn(queryClient, workspaceSlug, turn, room);
+		},
+		onError: reportFailure("We could not stop the answer. Try again."),
+	});
+	const remove = useMutation({
+		mutationFn: async (entry: ConversationEntry) => {
+			const { response } = await deleteConversationEntry({
+				path: { workspaceSlug, entryId: entry.id },
+				throwOnError: true,
+			});
+			return scopeEpochOf(response);
+		},
+		onSuccess: (epoch, entry) => {
+			observeScopeEpoch(queryClient, workspaceSlug, epoch);
+			patchShownEntry(
+				queryClient,
+				workspaceSlug,
+				entry,
+				(shown) => ({
+					...shown,
+					deleted: true,
+					text: "",
+				}),
+				room,
+			);
+			void rereadConversation(queryClient, workspaceSlug);
+		},
+		onError: reportFailure("We could not delete your message. Try again."),
+	});
+	const vote = useVote(workspaceSlug, room);
+
+	const submitRequest = (body: ConversationTurnRequest) => {
+		submit.mutate({ path: { workspaceSlug }, ...roomQuery(room), body });
+	};
+
+	const send = (text: string, options: SendOptions = {}) => {
+		submitRequest({ requestId: crypto.randomUUID(), text, ...options });
+	};
+
+	return {
+		send,
+		ask: {
+			onTryAgain: (question) => {
+				const { about } = question;
+				send(question.text, {
+					parentEntryId: question.parentEntryId,
+					about: about && { itemId: about.itemId, part: about.part, revision: about.revision },
+				});
+			},
+			onRetrySend: (requestId) => {
+				const request = queryClient
+					.getMutationCache()
+					.findAll({ mutationKey: submitKey(workspaceSlug, room), exact: true })
+					.map(({ state }) => turnRequestOf(state.variables))
+					.find((candidate) => candidate?.requestId === requestId);
+				if (request !== undefined) {
+					submitRequest(request);
+				}
+			},
+		},
+		onDiscardSend: forgetSend,
+		onStop: (turnId) => {
+			stop.mutate({ path: { workspaceSlug, turnId }, body: { status: "STOPPED" } });
+		},
+		onVote: vote,
+		onDelete: (entry) => remove.mutate(entry),
+	};
+}
+
+/**
+ * Deletes the developer's whole conversation. Everything the pages held leaves the cache and is read
+ * again, and every send made before it is forgotten, so no deleted words stay on screen.
+ * `onDeleted` runs while the caller is still mounted.
+ */
+export function useDeleteConversation(
+	workspaceSlug: string,
+	onDeleted: () => void,
+	room?: string,
+): {
+	status: "idle" | "pending" | "error";
+	onDelete: () => void;
+} {
+	const queryClient = useQueryClient();
+	const remove = useMutation({
+		mutationFn: async () => {
+			const { response } = await deleteConversation({
+				...roomQuery(room),
+				path: { workspaceSlug },
+				throwOnError: true,
+			});
+			return scopeEpochOf(response);
+		},
+		onSuccess: (epoch) => {
+			observeScopeEpoch(queryClient, workspaceSlug, epoch);
+			void forgetConversation(queryClient, workspaceSlug);
+		},
+	});
+	let status: "idle" | "pending" | "error" = "idle";
+	if (remove.isPending) {
+		status = "pending";
+	} else if (remove.isError) {
+		status = "error";
+	}
+	return { status, onDelete: () => remove.mutate(undefined, { onSuccess: onDeleted }) };
+}
+
+/**
+ * Marks the conversation read up to its newest answer while a view of it is open and the page is
+ * visible, and again for each answer that lands then. A view in a background tab marks nothing, so
+ * an answer that lands there stays unread on every device until the page shows. The server keeps the
+ * later of two times, so a late request never lowers it, and every device reads the same marker.
+ */
+export function useMarkConversationRead(workspaceSlug: string, room?: string) {
+	const queryClient = useQueryClient();
+	const visible = usePageVisible();
+	const conversation = useQuery(conversationOptions(workspaceSlug, room)).data;
+	const pendingRead = usePendingRead(workspaceSlug, room);
+	const mark = useMutation({
+		...markConversationReadMutation(),
+		mutationKey: readKey(workspaceSlug, room),
+		// The dot clears at once; a request that fails is sent again a few times, each wait longer
+		// (TanStack Query's default backoff).
+		retry: READ_RETRIES,
+		onSuccess: ({ lastReadAt, position }) => {
+			if (lastReadAt !== undefined) {
+				applyRead(queryClient, workspaceSlug, lastReadAt, position, room);
+			}
+		},
+	});
+	const answeredAt = conversation?.lastAnswerAt;
+	const unread = hasUnreadAnswer(conversation, pendingRead);
+	const { mutate, isError, variables } = mark;
+	// A read that failed every attempt is not sent again for the same answer; the next answer tries.
+	const failed = isError && variables.body.at.getTime() === answeredAt?.getTime();
+	useEffect(() => {
+		if (visible && unread && answeredAt !== undefined && !failed) {
+			mutate({ ...roomQuery(room), path: { workspaceSlug }, body: { at: answeredAt } });
+		}
+	}, [visible, unread, answeredAt, failed, workspaceSlug, mutate, room]);
+}

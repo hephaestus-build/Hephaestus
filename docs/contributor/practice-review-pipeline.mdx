@@ -146,6 +146,11 @@ An occasion of the version that still waits starts a review that ends later, so 
 The end of each review of an item takes the item lock.
 So exactly one end sees that no other review of the version is open.
 
+A workflow can read the issue that a pull request closes.
+An edit of the title or the text of that issue gives each open pull request that closes it an occasion (`hephaestus.closed_issue_edited`).
+The occasion starts only the workflows that have `{ relation: "closes" }` in `reads`. No setting turns this on.
+A later edit of the issue gives the next occasion, also if the pull request keeps its version.
+
 The occasion starts no workflow itself and joins the quiet window, so its readiness edge runs only the carried workflows.
 An occasion is unique per item, name and version, so a version gets one follow-up.
 A workflow that does not fit again stays carried until a real event.
@@ -401,6 +406,8 @@ The erasure then ends the review.
 
 Before a run starts and at each of its requests, `RunAuthority` checks the current choice of the people of the review.
 If a choice refuses the run, the open targets close with `WITHHELD`.
+Outline withdraws its lists of readers at each access event, and then reads them again.
+The run waits for that read, for about 15 minutes at most.
 
 Before each call to the AI, a review checks the AI choice of the people who wrote the work and the comments that it reads.
 The receipt of the capture lists these people as its `writers`.
@@ -934,9 +941,10 @@ An incorrect mark prevents the Check from supporting new feedback.
 An accepted mark removes a Check from open problem lists without changing its outcome.
 An admin can remove either mark.
 
-A disagreement records the author's response to a Finding.
+A disagreement opens a dispute about the Finding (`FindingDisputes`).
+Everyone who can read the review can read it, and a workspace admin decides it.
 It closes the card on that person's practice page. It does not change the Check.
-The person can remove their response.
+The person can take the dispute back until an admin decides it.
 Removing a response does not restore a comment that the person asked Hephaestus to remove.
 
 ## Trials
@@ -945,7 +953,7 @@ Removing a response does not restore a comment that the person asked Hephaestus 
 
 A trial checks one practice on one item.
 A trial cannot review captured work, such as a board.
-`PracticeTrialService` requests it for a workspace admin.
+A workspace admin asks for it in Calibration. `CalibrationTrials` starts it on a saved Case.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
 A review keeps its kind after insertion.
 

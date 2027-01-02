@@ -1,11 +1,10 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { fn } from "storybook/test";
-import { linkedAccountLabels } from "@/domain/items/identity-labels";
+import { linkedAccountLabels } from "@/modules/accounts/privacy/identity-labels";
 
 import { searchableSettings } from "@/app/settings/searchable-settings";
 import { SettingsDialog, type SettingsDialogProps } from "@/app/settings/SettingsDialog";
-import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import {
 	FIRST_SETTINGS_SECTION,
@@ -26,6 +25,7 @@ import { LinkedAccountsSection } from "@/modules/accounts/privacy/LinkedAccounts
 import { ResearchSetting } from "@/modules/accounts/privacy/ResearchSetting";
 import { PasskeySection } from "@/modules/accounts/signin/PasskeySection";
 import { SessionsSection } from "@/modules/accounts/signin/SessionsSection";
+import { SlackPreferencesSection } from "@/modules/context/integrations/slack/preferences/SlackPreferencesSection";
 import { EmailPreferencesSection } from "@/modules/notifications/subscriptions/EmailPreferencesSection";
 import { AiChoiceSection } from "@/modules/organizations/membership/AiChoiceSection";
 import { LeaveWorkspaceSection } from "@/modules/organizations/workspaces/LeaveWorkspaceSection";
@@ -35,8 +35,8 @@ import {
 	SettingsTargetContext,
 } from "@/modules/platform/navigation/shared/SettingsGroup";
 
+import { ada } from "@/app/activity-example";
 import { storySessions } from "@/modules/accounts/signin/sessions-examples";
-import { ada } from "@/stories/activity-story-data";
 import { Stateful } from "@/stories/stateful";
 
 /** Each section as it is once everything has loaded. */

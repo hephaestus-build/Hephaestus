@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;

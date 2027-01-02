@@ -7,7 +7,7 @@ import { pending } from "@/test/async";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
-import { setupLinks } from "@/domain/items/setup-links";
+import { setupLinks } from "@/modules/organizations/membership/setup-links";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled, expectUnavailable } from "@/test/controls";

@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.reviews.requests.job.BoardReviewChoicesAdapter;
-import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings.RequesterAiRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Collections;
 import java.util.List;

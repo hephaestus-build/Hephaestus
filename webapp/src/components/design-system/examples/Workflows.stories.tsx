@@ -23,7 +23,7 @@ function Guide() {
 				<TabsList aria-label="Browse workflows" variant="line">
 					<TabsTrigger value="tasks">Tasks</TabsTrigger>
 					<TabsTrigger value="reuse">Reuse</TabsTrigger>
-					<TabsTrigger value="areas">Areas</TabsTrigger>
+					<TabsTrigger value="modules">Areas</TabsTrigger>
 				</TabsList>
 				<TabsContent value="tasks">
 					<p className="mb-6 text-muted-foreground">
@@ -63,7 +63,7 @@ function Guide() {
 															<InlineLink
 																target="_top"
 																tone="prose"
-																href={`./?path=/story/areas-${id}`}
+																href={`./?path=/story/modules-${id}`}
 															>
 																{name}
 															</InlineLink>
@@ -108,7 +108,7 @@ function Guide() {
 						))}
 					</div>
 				</TabsContent>
-				<TabsContent value="areas">
+				<TabsContent value="modules">
 					<p className="mb-4 text-muted-foreground">
 						Product groups pages and their parts by area. Filter by the page or drawer-level tag to
 						compare them across areas.
@@ -126,7 +126,7 @@ function Guide() {
 										<InlineLink
 											tone="prose"
 											target="_top"
-											href={`./?path=/docs/areas-${id}-${example.toLowerCase()}--docs`}
+											href={`./?path=/docs/modules-${id}-${example.toLowerCase()}--docs`}
 										>
 											{link}
 										</InlineLink>
@@ -165,7 +165,7 @@ export const Narrow = meta.story({
 		await expectNoPageOverflow();
 		await expect(canvas.getByRole("link", { name: "Practices" })).toHaveAttribute(
 			"href",
-			"./?path=/docs/areas-mentoring-conversations-feedback-practiceprofilepage--docs",
+			"./?path=/docs/modules-mentoring-conversations-feedback-practiceprofilepage--docs",
 		);
 	},
 });

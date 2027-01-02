@@ -437,7 +437,7 @@ readinessProbe:
 {{- end -}}
 {{- end -}}
 
-{{/* Model calls go out from the server: the connection test and the LLM proxy. */}}
+{{/* Model calls go out from the server: the connection test. It also checks each address before a model call. */}}
 {{- define "hephaestus.env.modelEgress" -}}
 - name: HEPHAESTUS_LLM_EGRESS_PRIVATE_HOSTS
   value: {{ join "," .Values.config.llmPrivateHosts | quote }}

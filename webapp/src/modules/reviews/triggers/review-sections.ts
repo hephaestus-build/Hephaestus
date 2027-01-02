@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
 	REVIEW_SECTION_IDS,
 	type ReviewSectionId,
-} from "@/domain/navigation/review-settings-address";
+} from "@/modules/reviews/requests/review-settings-address";
 
 export const REVIEW_SECTIONS = [
 	{

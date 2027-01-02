@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.host.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.BoardFeedbackReads.Written;
 import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.BoardReviewReads.BoardReview;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackReads.Written;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;

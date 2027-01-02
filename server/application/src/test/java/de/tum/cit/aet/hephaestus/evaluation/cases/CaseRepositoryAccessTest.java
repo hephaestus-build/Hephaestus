@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.util.EnumSet;

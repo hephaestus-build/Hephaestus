@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;

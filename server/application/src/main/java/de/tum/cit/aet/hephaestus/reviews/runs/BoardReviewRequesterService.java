@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

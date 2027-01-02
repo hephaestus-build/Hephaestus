@@ -25,18 +25,6 @@ import { engineWithProvider } from "./lib/replay-engine.ts";
 import { standInBucket } from "./lib/stand-in-bucket.ts";
 
 const RUNTIME = path.join(import.meta.dirname, "../runtime");
-/** `webapp/e2e/seed.sql` offers this model to people who chose In-house only. */
-const SEEDED = { id: 3, name: "in-house-model" };
-/** `scripts/promises/reviewed-workspace.ts` adds a model with this name for each workspace, and the server gives the IDs. */
-const ADDED = "stand-in";
-const LAST_ID = 1000;
-const bindings = Object.fromEntries(
-	Array.from({ length: LAST_ID }, (_, index) => index + 1).map((id) => [
-		`instance:${id}`,
-		{ model: id === SEEDED.id ? SEEDED.name : ADDED, url: "https://provider/v1/chat/completions" },
-	]),
-);
-
 /** The question that gets an answer, and the start of that answer: `webapp/e2e/conversation.spec.ts`. */
 const ANSWERED = "How do I keep my pull requests small?";
 const ANSWER =
@@ -63,7 +51,7 @@ function completion(question: string): string {
 	const chunk = {
 		id: "stand-in",
 		created: 1,
-		model: ADDED,
+		model: "stand-in",
 		object: "chat.completion.chunk",
 		choices: [
 			{
@@ -162,7 +150,6 @@ async function serve(): Promise<void> {
 			stdio: ["ignore", "inherit", "inherit"],
 			env: {
 				HEPHAESTUS_RUNTIME_TOKEN: token,
-				MODEL_BINDINGS: JSON.stringify(bindings),
 			},
 		},
 	);

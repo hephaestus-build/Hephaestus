@@ -127,21 +127,17 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
-import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.testconfig.StoredCheckFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -208,9 +204,6 @@ import tools.jackson.databind.ObjectMapper;
  * trigger or foreign key runs while it writes.
  */
 class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    PublishedCriteria publishedCriteria;
-
     @Autowired
     private VerifiedAccountAbsorption absorption;
 
@@ -306,15 +299,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private IdentityRepository identities;
 
     @Autowired
-    private ReviewRepository reviews;
-
-    @Autowired
-    private ReviewPracticeRepository assignments;
-
-    @Autowired
-    private ReviewItemRepository reviewItems;
-
-    @Autowired
     private ItemIndexService items;
 
     @Autowired
@@ -322,9 +306,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private FeedbackResponseRepository responses;
-
-    @Autowired
-    private StoredChecks stored;
 
     @Autowired
     @FixtureSql.Rows
@@ -1518,16 +1499,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long stayingWaiting = waitingSlackEventBy("T-restore", "U-staying");
         long otherTeam = waitingSlackEventBy("T-other", "U-opted-out");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
-        var conversation = SlackThreadTestSupport.seedThreadCheck(
-                reviews,
-                assignments,
-                reviewItems,
-                fixtureRows,
-                stored,
-                workspace.getId(),
-                SlackThreadTestSupport.newPractice(publishedCriteria, workspace, "restore-practice"),
-                thread,
-                linked);
+        var conversation =
+                new StoredCheckFixtures(beans, fixtureRows, workspace, "restore-practice").onThread(thread, linked);
         String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
@@ -1602,16 +1575,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         fixtureRows.update("UPDATE identity SET disabled_at = now() WHERE provider_user_key = 'U-disconnected'"
                 + " AND provider_team_id = 'T-restore'");
         long thread = slackThread("1700000303." + System.nanoTime() % 1_000_000, linked);
-        var conversation = SlackThreadTestSupport.seedThreadCheck(
-                reviews,
-                assignments,
-                reviewItems,
-                fixtureRows,
-                stored,
-                workspace.getId(),
-                SlackThreadTestSupport.newPractice(publishedCriteria, workspace, "restore-off"),
-                thread,
-                linked);
+        var conversation =
+                new StoredCheckFixtures(beans, fixtureRows, workspace, "restore-off").onThread(thread, linked);
         String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",

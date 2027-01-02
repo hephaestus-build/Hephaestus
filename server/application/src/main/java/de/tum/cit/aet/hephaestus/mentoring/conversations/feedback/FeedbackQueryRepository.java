@@ -44,9 +44,14 @@ class FeedbackQueryRepository {
             AND (q->>'partlyDelivered' IS NULL OR q->>'partlyDelivered'='false')
             AND (q->>'from' IS NULL OR f.delivered_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.delivered_at<CAST(q->>'to' AS timestamptz))
-            AND (q->>'practiceIds' IS NULL OR EXISTS (SELECT 1 FROM reviews.finding_basis b
+            AND (q->>'practiceIds' IS NULL OR EXISTS (
+              SELECT b.learning_entry_id FROM reviews.finding_basis b
               WHERE b.workspace_id=:ws AND b.finding_version_id=f.id
-                AND q->'practiceIds' @> to_jsonb(b.learning_entry_id)))
+                AND q->'practiceIds' @> to_jsonb(b.learning_entry_id)
+              UNION ALL
+              SELECT l.learning_entry_id FROM reviews.finding_learning l
+              WHERE l.workspace_id=:ws AND l.finding_version_id=f.id
+                AND q->'practiceIds' @> to_jsonb(l.learning_entry_id)))
         )
         """;
 

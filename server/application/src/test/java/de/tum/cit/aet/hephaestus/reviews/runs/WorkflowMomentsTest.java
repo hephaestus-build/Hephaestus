@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

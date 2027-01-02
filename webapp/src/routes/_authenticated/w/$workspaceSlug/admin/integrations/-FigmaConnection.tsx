@@ -1,25 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
-import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
-import {
-	FIGMA_HEADING_ID,
-	type WorkspaceFigmaAccessProps,
-} from "@/areas/context/connections/admin/integrations/WorkspaceFigmaAccess";
-import {
-	FIGMA_INCLUDE_ID,
-	WorkspaceFigmaConnection,
-} from "@/areas/context/connections/admin/integrations/WorkspaceFigmaConnection";
-import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
-import {
-	startConnection,
-	endConnection,
-} from "@/areas/context/connections/hooks/connection-changes-cache";
-import { useFigmaFiles } from "@/areas/context/connections/hooks/use-figma-files";
-import { disconnectTargetOf } from "@/areas/context/connections/lib/disconnect-target";
-import {
-	selectedConnection,
-	syncStopped as stopsSync,
-} from "@/areas/context/connections/lib/live-connection";
 import { toolSource } from "@/domain/integrations/tools";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -27,6 +7,26 @@ import {
 	credentialConfirmation,
 	useCredentialDraft,
 } from "@/modules/accounts/signin/credential-confirmation";
+import { connectionCatalog } from "@/modules/context/connections/connection-cache";
+import {
+	startConnection,
+	endConnection,
+} from "@/modules/context/connections/connection-changes-cache";
+import { connectionName } from "@/modules/context/connections/connection-name";
+import { disconnectTargetOf } from "@/modules/context/connections/disconnect-target";
+import {
+	selectedConnection,
+	syncStopped as stopsSync,
+} from "@/modules/context/connections/live-connection";
+import { useFigmaFiles } from "@/modules/context/integrations/figma/connections/use-figma-files";
+import {
+	FIGMA_HEADING_ID,
+	type WorkspaceFigmaAccessProps,
+} from "@/modules/context/integrations/figma/connections/WorkspaceFigmaAccess";
+import {
+	FIGMA_INCLUDE_ID,
+	WorkspaceFigmaConnection,
+} from "@/modules/context/integrations/figma/connections/WorkspaceFigmaConnection";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import {

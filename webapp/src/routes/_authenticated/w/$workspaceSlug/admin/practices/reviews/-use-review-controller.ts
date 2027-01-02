@@ -1,14 +1,14 @@
 import type { ReviewDetail, ReviewCalls } from "@/api/types.gen";
-import { useReviewTrace } from "@/areas/evaluation/traces/use-review-trace";
-import type { ReviewActionsProps } from "@/areas/reviews/runs/admin/ReviewActions";
-import { useReviewRecord } from "@/areas/reviews/runs/use-review-record";
-import { useWorkFeedback } from "@/areas/reviews/runs/use-work-feedback";
 import {
 	combineReadFailures,
 	keepsLastRead,
 	lastReadState,
 	type PanelState,
 } from "@/lib/panel-state";
+import { useReviewTrace } from "@/modules/evaluation/traces/use-review-trace";
+import { useWorkFeedback } from "@/modules/mentoring/conversations/feedback/delivery/use-work-feedback";
+import { useReviewRecord } from "@/modules/reviews/history/use-review-record";
+import type { ReviewActionsProps } from "@/modules/reviews/review/ReviewActions";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface ReviewController {

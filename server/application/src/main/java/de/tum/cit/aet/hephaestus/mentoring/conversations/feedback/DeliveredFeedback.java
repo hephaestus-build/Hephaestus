@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingOrigins.Origin;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Comparator;

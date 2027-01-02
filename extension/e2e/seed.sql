@@ -303,8 +303,8 @@ BEGIN
       ON CONFLICT DO NOTHING;
       INSERT INTO reviews.check_person(workspace_id, check_id, account_id) VALUES (20, this_check, reader)
       ON CONFLICT DO NOTHING;
-      INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote)
-      VALUES (this_check, 20, this_check, 0, 'LOCATION', target.item_id, version, 'title', target.title)
+      INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote, quoted)
+      VALUES (this_check, 20, this_check, 0, 'LOCATION', target.item_id, version, 'title', target.title, true)
       ON CONFLICT DO NOTHING;
 
       INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status)

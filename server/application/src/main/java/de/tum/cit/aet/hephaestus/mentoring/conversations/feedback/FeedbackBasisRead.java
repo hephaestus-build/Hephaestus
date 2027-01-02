@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFi
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingPracticeDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.StaffFindings;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.StaffFindings.Said;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.QuotesInText;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

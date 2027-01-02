@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

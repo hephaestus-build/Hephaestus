@@ -13,10 +13,10 @@ import type {
 	WorkspaceMembership,
 	WorkspaceReviewScope,
 } from "@/api/types.gen";
-import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceSetup } from "@/modules/context/queries/setup/setup-cache";
 import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import {
 	adaAccount,

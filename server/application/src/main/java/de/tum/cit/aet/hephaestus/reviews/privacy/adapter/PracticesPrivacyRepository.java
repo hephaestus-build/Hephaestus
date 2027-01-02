@@ -88,15 +88,6 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         """, nativeQuery = true)
     int eraseRemovalReasons(long ws, List<UUID> ids);
 
-    /** The function deletes only the cases of this workspace. */
-    @Query(
-            value = "SELECT public.erase_evaluation_case_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))",
-            nativeQuery = true)
-    long eraseCases(long workspaceId, @Nullable String kinds, Long @Nullable [] items);
-
-    @Query(value = "SELECT public.erase_evaluation_case_sources(:workspaceId,NULL,NULL)", nativeQuery = true)
-    long eraseWorkspaceCases(long workspaceId);
-
     /**
      * Locks every review of the work, in the id order of every check deletion: a review of an item, one that lists an
      * item, and one that a check about the person belongs to.

@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The model of a practice review as {@link ConfigSnapshot} freezes it ({@link ConfigSnapshot#model()}). The
  * credential is never frozen:
- * {@link #connectionScope} and {@link #connectionId} only identify the connection, and the proxy
+ * {@link #connectionScope} and {@link #connectionId} only identify the connection, and the server
  * resolves its credential live.
  *
  * @param dataHandlingTier the tier slot of the binding that supplied this model

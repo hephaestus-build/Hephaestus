@@ -81,6 +81,25 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHideTheCommentWhenTheReaderLosesTheWork(@Autowired FindingRepository findings) {
+        var routes = commented(findings);
+        for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
+        closeTheRepository();
+        for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
+    }
+
+    /** The reader still opens the work, through a connection that did not supply the words. */
+    @Test
+    void shouldHideOnlyTheQuoteWhenTheConnectionThatSuppliedItIsGone(@Autowired FindingRepository findings) {
+        var routes = commented(findings);
+        assertThat(jdbc.sql("UPDATE reviews.evidence SET connection_id = NULL WHERE workspace_id = :ws")
+                        .param("ws", workspace)
+                        .update())
+                .isPositive();
+        for (var path : routes) assertThat(read(path)).as(path).contains(PROSE).doesNotContain(QUOTE);
+    }
+
+    /** Puts a comment with a quote on the work and returns the routes that show its text. */
+    private List<String> commented(FindingRepository findings) {
         var finding = findings.findSeen(workspace, List.of(check.getId())).getFirst();
         data.comment(check, finding);
         var id = finding.getId();
@@ -118,14 +137,11 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
         when(comments.delivered(workspace, check.getItemId()))
                 .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));
-        var routes = List.of(
+        return List.of(
                 "/practices/reviews/feedback",
                 "/practices/reviews/feedback/" + id,
                 "/evaluation/traces/reviews/" + check.getReviewId(),
                 "/practices/feedback/practice-page");
-        for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
-        closeTheRepository();
-        for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
     }
 
     private void closeTheRepository() {

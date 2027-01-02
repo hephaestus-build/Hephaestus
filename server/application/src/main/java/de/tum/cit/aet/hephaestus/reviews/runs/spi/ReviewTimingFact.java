@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

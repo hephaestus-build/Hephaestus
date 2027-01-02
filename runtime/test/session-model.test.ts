@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { metered, readReceipt, waitForGrant } from "#src/mentoring/sessions/session-model.ts";
-import { sha, type Env } from "#src/platform/runtime/transport.ts";
+import type { Env } from "#src/platform/runtime/transport.ts";
+import { granted, permission } from "./provider.ts";
 
 const part = 'data: {"choices":[{"finish_reason":"tool_calls"}]}\n\n';
 const cost =
@@ -27,13 +28,7 @@ void test("Pi receives a tool call only with one complete usage receipt", () => 
 });
 void test("a session waits for capacity and honors cancellation before reserving again", async () => {
 	const ask = { state: "waiting", retryAt: "2026-01-01T00:00:00Z" };
-	const available = {
-		state: "granted",
-		lease: "1",
-		expires: "2026-01-01T00:01:00Z",
-		binding: { id: "a", digest: "b" },
-		maxOutput: 8192,
-	};
+	const available = granted();
 	const abort = new AbortController();
 	let calls = 0;
 	const request = async () => {
@@ -55,26 +50,16 @@ void test("a session waits for capacity and honors cancellation before reserving
 });
 
 /** A session call for which Java fails the first `failures` requests of each operation. */
-async function call(failures: number, dispatch = "send") {
+async function call(failures: number, dispatch: object = permission) {
 	Object.assign(globalThis, { scheduler: { wait: async () => undefined } });
 	const asked: Record<string, number> = {};
 	const answers = new Map<string, object>([
-		[
-			"reserve",
-			{
-				state: "granted",
-				lease: "1",
-				expires: "2026-01-01T00:01:00Z",
-				binding: { id: "instance:1", digest: await sha("a") },
-				maxOutput: 8192,
-			},
-		],
-		["dispatch", { state: dispatch }],
+		["reserve", granted()],
+		["dispatch", dispatch],
 		["settle", { recorded: true }],
 	]);
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The call uses only these members
 	const env = {
-		MODELS: JSON.stringify({ "instance:1": { model: "a", url: "https://provider/v1" } }),
 		TOKEN: "token",
 		JAVA: {
 			fetch: async (url: string) => {
@@ -124,7 +109,7 @@ void test("a session gives up when Java stays away, and never asks the model wit
 	await assert.rejects(away.answer);
 	assert.deepEqual(away.asked, { reserve: 10 });
 	// The answer to the first dispatch was lost, so the provider may have the request already.
-	const lost = await call(1, "reconcile");
+	const lost = await call(1, { state: "reconcile" });
 	await assert.rejects(lost.answer);
 	assert.equal(lost.asked.provider, undefined);
 });

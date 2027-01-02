@@ -31,8 +31,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -187,14 +185,10 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(true);
     }
 
-    @ParameterizedTest(name = "{0} accepts a {1} model")
-    @CsvSource({
-        "PRACTICE_REVIEW, OPENAI_RESPONSES",
-        "PRACTICE_REVIEW, OPENAI_COMPLETIONS",
-        "PRACTICE_REVIEW, ANTHROPIC_MESSAGES"
-    })
-    void upsertBindsAModelWhenItsKindFitsThePurpose(ModelPurpose purpose, LlmApiProtocol apiProtocol) {
-        stubNewUndeclaredBinding(purpose, model(99L, apiProtocol));
+    @Test
+    void upsertBindsAModelThatIsAvailable() {
+        var purpose = ModelPurpose.PRACTICE_REVIEW;
+        stubNewUndeclaredBinding(purpose, model(99L, LlmApiProtocol.OPENAI_COMPLETIONS));
         when(bindingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         var request = new ModelAssignmentRequestDTO(99L, null, null, true);

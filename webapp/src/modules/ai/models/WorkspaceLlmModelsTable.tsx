@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { LlmApiProtocol, WorkspaceLlmModel } from "@/api/types.gen";
+import type { WorkspaceLlmModel } from "@/api/types.gen";
 import { AiMark } from "@/components/icons/AiMark";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
@@ -20,8 +20,6 @@ import { ModelReadinessStatus } from "@/modules/ai/models/ModelReadinessStatus";
 
 export interface WorkspaceLlmModelsTableProps {
 	providerName: string;
-	/** The provider's API, which decides whether reviews can require a tool call at all. */
-	apiProtocol: LlmApiProtocol;
 	models: WorkspaceLlmModel[];
 	/** Ids of the models with a write in flight. */
 	mutatingIds: ReadonlySet<number>;
@@ -34,7 +32,6 @@ const COLUMNS = 5;
 /** Compare models on one workspace provider. Check data handling and price before you edit a model. Deleting a model affects every assignment that uses it. */
 export function WorkspaceLlmModelsTable({
 	providerName,
-	apiProtocol,
 	models,
 	mutatingIds,
 	onEdit,
@@ -97,10 +94,7 @@ export function WorkspaceLlmModelsTable({
 								<TableCell label="Status">
 									<div className="flex flex-col items-start gap-1">
 										<ModelReadinessStatus readiness={model.readiness} />
-										<LlmModelToolChoiceStatus
-											apiProtocol={apiProtocol}
-											forcedToolChoice={model.forcedToolChoice}
-										/>
+										<LlmModelToolChoiceStatus forcedToolChoice={model.forcedToolChoice} />
 									</div>
 								</TableCell>
 								<TableCell actions>

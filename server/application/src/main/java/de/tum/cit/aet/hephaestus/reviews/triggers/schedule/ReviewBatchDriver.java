@@ -2,16 +2,19 @@ package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseRetention;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +27,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Slf4j
-@WorkspaceAgnostic("Selects active batches across workspaces; each mutation retains its workspace")
 public class ReviewBatchDriver {
     private final ReviewBatchRepository batches;
     private final ReviewBatchScopeQuery scope;
@@ -35,16 +37,18 @@ public class ReviewBatchDriver {
     private final ReviewBatchProperties properties;
     private final Clock clock;
     private final CaseRetention cases;
+    private final Workspaces directory;
+
+    private static final int PAGE_SIZE = 5;
+    // PostgreSQL compares UUID bytes as unsigned values.
+    private static final Comparator<ReviewBatch> OLDEST = Comparator.comparing(ReviewBatch::getUpdatedAt)
+            .thenComparing(batch -> batch.getId().toString());
 
     @OrganizationJob
     @Scheduled(fixedDelay = 120000, initialDelay = 120000)
     @SchedulerLock(name = "review-batch-driver", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     public void tick() {
-        var running = batches.findByStatusOrderByUpdatedAtAscIdAsc(ReviewBatchStatus.RUNNING, PageRequest.ofSize(5));
-        var automaticallyPaused = batches.findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(
-                ReviewBatchStatus.PAUSED, ReviewBatchPauseReason.PAUSED_BY_ADMIN, PageRequest.ofSize(5));
-        for (var batch :
-                Stream.concat(running.stream(), automaticallyPaused.stream()).toList()) {
+        for (var batch : nextBatches()) {
             try {
                 advance(batch);
             } catch (RuntimeException failure) {
@@ -61,6 +65,32 @@ public class ReviewBatchDriver {
         } catch (RuntimeException failure) {
             log.warn("case.retention: the pass over the saved cases failed", failure);
         }
+    }
+
+    /** Keep separate limits for running and paused batches, even when they belong to different workspaces. */
+    List<ReviewBatch> nextBatches() {
+        var running = new ArrayList<ReviewBatch>();
+        var paused = new ArrayList<ReviewBatch>();
+        var page = PageRequest.ofSize(PAGE_SIZE);
+        for (long workspace : directory.idsOfOrganization()) {
+            try {
+                OrganizationJobs.workspace(workspace).run(() -> {
+                    running.addAll(batches.findByWorkspaceIdAndStatusOrderByUpdatedAtAscIdAsc(
+                            workspace, ReviewBatchStatus.RUNNING, page));
+                    paused.addAll(batches.findByWorkspaceIdAndStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(
+                            workspace, ReviewBatchStatus.PAUSED, ReviewBatchPauseReason.PAUSED_BY_ADMIN, page));
+                });
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not read review batches in workspace {} ({})",
+                        workspace,
+                        failure.getClass().getSimpleName());
+            }
+        }
+        return Stream.concat(
+                        running.stream().sorted(OLDEST).limit(PAGE_SIZE),
+                        paused.stream().sorted(OLDEST).limit(PAGE_SIZE))
+                .toList();
     }
 
     void advance(ReviewBatch batch) {

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.learning.LearningState;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseRetention;
@@ -81,6 +82,9 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     WorkspaceRepository workspaces;
+
+    @Autowired
+    Workspaces directory;
 
     @Autowired
     ReviewBudget budget;
@@ -314,7 +318,8 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 models,
                 limits,
                 clock,
-                mock(CaseRetention.class));
+                mock(CaseRetention.class),
+                directory);
     }
 
     private ReviewBatch stored(ReviewBatch batch) {

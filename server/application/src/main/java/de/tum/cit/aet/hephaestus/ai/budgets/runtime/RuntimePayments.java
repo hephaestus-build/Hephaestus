@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.ai.budgets.runtime;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.ai.models.EgressPolicy;
+import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallLimit;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
@@ -58,6 +61,7 @@ public class RuntimePayments {
     private final LlmCallPoolProperties poolSettings;
     private final RunModelAdmission models;
     private final LlmModelResolver resolver;
+    private final EgressPolicy egress;
     private final ModelCallOutcomes outcomes;
     private final RestoreHold restore;
     private final JsonMapper json;
@@ -85,6 +89,8 @@ public class RuntimePayments {
     /**
      * What a call asks for.
      *
+     * @param input the bytes of the text
+     * @param images how many images go with the text. The model decides what each can cost
      * @param deciding whether the call itself takes the decision
      * @param needsDecision whether the run still needs the charge of a decision after this call
      */
@@ -92,12 +98,16 @@ public class RuntimePayments {
             String version,
             String role,
             int input,
+            int images,
             boolean deciding,
             boolean needsDecision,
             @Nullable JsonNode cause) {}
 
     /** The bytes of one request on the wire. The runtime keeps a conversation within them. */
     private static final int MAX_REQUEST = 512000;
+
+    /** The bytes of the label of an image, or of the sentence that replaces an image that the model cannot read. */
+    private static final int IMAGE_LABEL = 256;
 
     private static void check(boolean valid, String reason) {
         if (!valid) throw new IllegalArgumentException(reason);
@@ -113,11 +123,12 @@ public class RuntimePayments {
                 .orElse(null);
     }
 
-    private ObjectNode request(Attempt attempt, String version, String role, int input) {
+    private ObjectNode request(Attempt attempt, Question question) {
         return json.createObjectNode()
-                .put("version", version)
-                .put("role", role)
-                .put("maxInput", input)
+                .put("version", question.version())
+                .put("role", question.role())
+                .put("text", question.input())
+                .put("images", question.images())
                 .put("inputDigest", attempt.inputDigest());
     }
 
@@ -151,8 +162,7 @@ public class RuntimePayments {
     public JsonNode reserve(Attempt attempt, ModelRoute route, Question question) {
         requireNoStop();
         long workspace = attempt.workspace();
-        int input = question.input();
-        var request = request(attempt, question.version(), question.role(), input);
+        var request = request(attempt, question);
         var held = held(attempt, request);
         if (held != null) return held;
         var frozen = models.freeze(route).orElseThrow(() -> new IllegalArgumentException("unbound"));
@@ -160,7 +170,7 @@ public class RuntimePayments {
         var price = Objects.requireNonNull(model.priceSnapshot());
         var pool = resolver.resolveCallPool(model.connectionRef());
         if (pool == null) throw new IllegalArgumentException("unbound");
-        check(input <= MAX_REQUEST, "invalid");
+        int input = input(question, frozen.imageTokens());
         // An answer can use the output maximum of the model. The call holds that charge until it settles.
         Integer modelOutput = frozen.maxOutputTokens() != null
                 ? frozen.maxOutputTokens()
@@ -180,7 +190,8 @@ public class RuntimePayments {
         var used = ledger.runtimeCapacity(pool, workspace, attempt.run());
         int output = CallCapacity.withinPool(modelOutput, input, limits);
         check(output > 0, "budget");
-        request.put("maxOutput", output);
+        request.put("maxInput", input).put("maxOutput", output).put("answerTool", frozen.forcedToolChoice());
+        if (frozen.imageTokens() != null) request.put("imageTokens", frozen.imageTokens());
         boolean review = attempt.review() != null;
         if (!CallCapacity.fits(limits, used, review, input, output)) {
             if (review) pools.waitForTurn(pool, workspace, attempt.run());
@@ -210,6 +221,13 @@ public class RuntimePayments {
         return opened(id, attempt, request, pool);
     }
 
+    static int input(Question question, @Nullable Integer imageTokens) {
+        long image = IMAGE_LABEL + (imageTokens == null ? 0L : imageTokens);
+        long total = question.input() + question.images() * image;
+        check(total <= MAX_REQUEST, "tooLarge");
+        return (int) total;
+    }
+
     private ObjectNode binding(UsageFundingSource scope, long modelId, String upstreamModelId) {
         return json.createObjectNode()
                 .put("id", scope.name().toLowerCase(Locale.ROOT) + ":" + modelId)
@@ -233,14 +251,16 @@ public class RuntimePayments {
     }
 
     private JsonNode grant(LlmUsageEvent row, JsonNode request) {
-        return json.createObjectNode()
+        var grant = json.createObjectNode()
                 .put("state", "granted")
                 .put("lease", row.getId().toString())
                 .put("maxOutput", request.required("maxOutput").intValue())
+                .put("answerTool", request.path("answerTool").asBoolean(false))
                 .put(
                         "expires",
-                        Objects.requireNonNull(row.getRuntimeExpiresAt()).toString())
-                .set("binding", request.required("binding"));
+                        Objects.requireNonNull(row.getRuntimeExpiresAt()).toString());
+        if (request.has("imageTokens")) grant.set("imageTokens", request.path("imageTokens"));
+        return grant;
     }
 
     private LlmUsageEvent leased(Attempt attempt, String lease) {
@@ -268,27 +288,81 @@ public class RuntimePayments {
                 .orElse(null);
     }
 
+    /** What one image can cost in input tokens with the model that the route names now, before any reservation. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public JsonNode dispatch(Attempt attempt, ModelRoute route, String lease) {
+    public JsonNode imageTokens(ModelRoute route) {
+        var frozen = models.freeze(route).orElseThrow(() -> new IllegalArgumentException("unbound"));
+        var answer = json.createObjectNode();
+        if (frozen.imageTokens() != null) answer.put("imageTokens", frozen.imageTokens());
+        return answer;
+    }
+
+    /**
+     * The provider address that {@link #dispatch} may give to the runtime for this attempt, or null when the attempt has
+     * nothing to send. It passes the policy of the connection test. This asks DNS, so it runs before the transaction
+     * that holds the review or the session.
+     */
+    @Transactional(propagation = Propagation.NEVER)
+    public @Nullable String permittedAddress(Attempt attempt) {
+        var row = existing(attempt, attempt.attempt());
+        if (row == null || row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return null;
+        var credential = resolver.resolveCallCredential(connection(row));
+        if (credential == null) throw new IllegalArgumentException("unbound");
+        String address = credential.baseUrl();
+        try {
+            egress.validate(address);
+        } catch (IllegalArgumentException forbidden) {
+            throw new IllegalArgumentException("unbound", forbidden);
+        }
+        return address;
+    }
+
+    private LlmModelResolver.ConnectionRef connection(LlmUsageEvent row) {
+        var frozen = Objects.requireNonNull(row.getRuntimeAttempt()).required("frozen");
+        return ConfigSnapshot.fromJson(frozen, json).model().connectionRef();
+    }
+
+    /**
+     * Permits the one request of this attempt. Only this answer carries the address and the key of the provider, and
+     * nothing stores it: a repeated dispatch gets {@code reconcile}.
+     *
+     * @param permitted what {@link #permittedAddress} returned for this attempt
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public JsonNode dispatch(Attempt attempt, ModelRoute route, String lease, @Nullable String permitted) {
         var row = leased(attempt, lease);
         if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return reconcile();
         requireNoStop();
         var snapshot = Objects.requireNonNull(row.getRuntimeAttempt()).required("frozen");
         check(models.readmit(route, snapshot).isPresent(), "unbound");
-        var ref = ConfigSnapshot.fromJson(snapshot, json).model().connectionRef();
+        var ref = connection(row);
         check(Objects.requireNonNull(row.getRuntimePoolId()).equals(resolver.resolveCallPool(ref)), "unbound");
-        return sent(row);
+        var credential = resolver.resolveCallCredential(ref);
+        if (credential == null) throw new IllegalArgumentException("unbound");
+        // The runtime asks again after a failure, and the new address is then checked.
+        if (!credential.baseUrl().equals(permitted))
+            throw new IllegalStateException("The address of the provider changed during the check");
+        return sent(row, credential);
     }
 
     private JsonNode reconcile() {
         return json.createObjectNode().put("state", "reconcile");
     }
 
-    private JsonNode sent(LlmUsageEvent row) {
+    private JsonNode sent(LlmUsageEvent row, LlmModelResolver.ProviderCredential credential) {
         var now = ledger.databaseClock();
         check(send(now, row.getDispatchedAt(), Objects.requireNonNull(row.getRuntimeExpiresAt())), "stale");
         row.setDispatchedAt(now);
-        return json.createObjectNode().put("state", "send");
+        var protocol = LlmApiProtocol.parse(credential.apiProtocol()).orElseThrow();
+        var send = json.createObjectNode()
+                .put("state", "send")
+                .put("url", credential.baseUrl().strip().replaceAll("/+$", "") + protocol.upstreamPath())
+                .put("model", credential.upstreamModelId());
+        if (credential.apiKey() != null)
+            send.putObject("key")
+                    .put("header", credential.authMode() == LlmAuthMode.API_KEY ? "api-key" : "authorization")
+                    .put("value", credential.apiKey());
+        return send;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

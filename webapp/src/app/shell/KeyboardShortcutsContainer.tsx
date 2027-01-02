@@ -7,7 +7,7 @@ import { usePlainKeyShortcuts } from "@/app/shell/commands/use-plain-key-shortcu
 import { APPLE } from "@/app/shell/keyboard-shortcuts";
 import { KeyboardShortcutsSheet } from "@/app/shell/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { useCommands } from "@/app/shell/use-commands";
-import { useMessageSubmitShortcut } from "@/areas/mentoring/conversations/message-submit-shortcut";
+import { useMessageSubmitShortcut } from "@/modules/mentoring/sessions/message-submit-shortcut";
 
 interface KeyboardShortcutsContainerProps {
 	sheetOpen: boolean;

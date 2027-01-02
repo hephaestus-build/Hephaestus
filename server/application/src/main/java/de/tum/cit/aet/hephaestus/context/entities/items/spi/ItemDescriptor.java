@@ -27,8 +27,6 @@ public interface ItemDescriptor extends SourceSections {
 
     ItemEvidence evidence();
 
-    ReviewCapabilities reviewCapabilities();
-
     default List<ReviewPart> reviewParts() {
         return List.of();
     }

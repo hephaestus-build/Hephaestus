@@ -5,9 +5,10 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallback
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflows;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;

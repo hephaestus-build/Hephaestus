@@ -1,9 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { githubPeople } from "@/areas/context/items/github/github-people-cache";
-import { gitlabPeople } from "@/areas/context/items/gitlab/gitlab-people-cache";
-import { directoryFilters, type Narrowed, peopleRead } from "@/areas/context/people/people-cache";
 import { adapters } from "@/domain/integrations/registry";
 import { answeringPages, parseStructureKey } from "@/domain/people/structure";
+import { githubPeople } from "@/modules/context/integrations/github/people/github-people-cache";
+import { gitlabPeople } from "@/modules/context/integrations/gitlab/people/gitlab-people-cache";
+import {
+	directoryFilters,
+	type Narrowed,
+	peopleRead,
+} from "@/modules/context/queries/people/people-cache";
 import { clearRefusedRead } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** What People reads from each tool, by provider. */

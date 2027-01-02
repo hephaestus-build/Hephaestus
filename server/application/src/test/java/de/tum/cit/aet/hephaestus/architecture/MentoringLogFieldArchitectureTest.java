@@ -159,6 +159,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook$Answer$Asked",
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook$Answer$Refused",
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook$Look",
+            // What one person says against a Finding. The port carries their reason and writes no log.
+            "de.tum.cit.aet.hephaestus.reviews.disputes.contract.FindingDisputes",
+            "de.tum.cit.aet.hephaestus.reviews.disputes.contract.FindingDisputes$Said",
             // What an evaluation still waits for: the address of a session and its state. None of them logs.
             "de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation",
             "de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork$Item",
@@ -371,8 +374,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackCopyDTO",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackDTO",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackItemDTO",
-            "de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery",
-            "de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery",
+            "de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery",
+            "de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery",
             // Whether a conversation may start, and with which model and budget. None of these logs or counts.
             "de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit",
             "de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited",

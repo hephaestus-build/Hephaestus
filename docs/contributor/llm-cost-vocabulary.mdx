@@ -220,8 +220,6 @@ You cannot edit that cap from the past month.
 - `VERIFIED`: source selection accepted the vector. It does not certify that every provider call was observed.
 - `UNVERIFIABLE`: source selection could not accept a measurement for the whole operation.
   Observed positive buckets and their provenance remain available, but cost is null and pricing state is `UNPRICED`.
-  Incomparable runner and proxy totals have this status.
-  Their buckets are never fused.
 - `UNKNOWN`: no source-selection decision was recorded for historical or imported usage.
   Existing tokens, rates, and costs are retained. New recorder appends must supply one of the other two decisions.
 
@@ -242,8 +240,7 @@ The row freezes the model, the funding source and the rates of the call's model 
 New input includes cache writes and excludes cache reads.
 Each open call counts as one call. Its tokens count when the measurement arrives.
 
-After the locks on the run and call, the proxy takes a transaction lock for the job.
-It checks the agent limit and the applicable budget before it inserts the ledger row.
+`RuntimePayments` checks the budget and the call pool before it inserts the ledger row.
 The transaction ends before the request leaves, so calls can run at the same time.
 
 - A served call with a final usage report is `VERIFIED`, and its cost follows from the frozen rates.
@@ -261,14 +258,8 @@ The transaction ends before the request leaves, so calls can run at the same tim
   Other kinds of paused calls have no row, unless an earlier try of the same call opened one.
 - A model call of a practice workflow names its practice (`practice_id`). Its chat calls bill as the review's own calls (`REVIEW_JOB`).
 
-If a stream stops after the final usage report, the proxy uses that report.
+If a stream stops after the final usage report, the runtime uses that report.
 Without a final report, the call keeps its upper bound even if the stream ends normally.
-Each protocol identifies the final report differently.
-
-- For Chat Completions, usage is final if it arrives with or after a `finish_reason`.
-  A usage report in a chunk with an empty `choices` array is also final.
-- The Responses API reports usage in `response.completed`, `response.incomplete`, or `response.failed`.
-- Anthropic Messages reports `output_tokens` in a `message_delta` with a `stop_reason`. The proxy keeps the input and cache counts from earlier events.
 
 The budget caps and the reports read the rows.
 [Rule 11](#rule-11--an-unmeasured-call-counts-at-its-upper-bound) says what each row adds to a total.
@@ -293,8 +284,9 @@ When a call opens, its row stores its **upper bound** in `cost_bound_usd`: the m
 
 - The input is the request's bytes. A token covers at least one byte, so the bytes bound the input tokens.
   Each byte is priced at the highest of the input, cache read and cache write rates.
-- The output is the effective output limit of the call: the limit in the forwarded request.
-  The proxy clamped that limit or wrote it ([AI providers](/admin/ai-providers#output-limit)).
+- An image counts at the image token limit of the model (`imageTokens`), plus 256 bytes for its label.
+  Without that limit, the model gets a sentence in place of the image.
+- The output is the output limit of the model ([AI providers](/admin/ai-providers#output-limit)).
   An embedding or reranking call writes no output.
 - Tokens that a provider adds on its own side, such as a hidden system prompt, are not in the bound.
   Output that a server writes past a limit that it ignores is not in the bound either.
@@ -350,10 +342,6 @@ The screen says "Up to $X more from N calls whose usage was not measured".
 The cost of a review marks an amount that includes a bound with `includesUpperBound`, and the screen says "Up to $X".
 The repricing pass never prices an `UNVERIFIABLE` row, so such a row keeps its bound.
 
-Chat-completion calls multiply their output bound by the requested completion count `n`.
-The proxy accepts explicit text input and client-run tools.
-It refuses images, audio, files and provider-stored input because request bytes cannot bound their token counts.
-
 ### Monthly spend under the lock
 
 `InstallationSpendDatabaseTest` checks the sums for 20,000 instance-funded calls in one UTC month.
@@ -395,10 +383,10 @@ The workspace hold now reads the stored balance under the budget lock.
 The installation budget counts every instance-funded call (`llm_charge`): workspaces, personal questions and probes.
 Never add the workspace totals to the installation total.
 
-If the installation budget row exists, the proxy locks it before it locks the model.
+If the installation budget row exists, `LlmBudgetService#hold` locks it before the ledger row opens.
 The spend check and the ledger insert use the same database time after those locks.
 
-Without a monthly amount, the proxy skips the spend check even when no budget row exists.
+Without a monthly amount, the hold skips the spend check even when no budget row exists.
 Model tests never require a budget choice.
 Only `NO_CHARGE` bypasses a finite budget.
 See [Installation budget](/admin/ai-providers#installation-budget) for the upgrade rule.
@@ -433,7 +421,7 @@ An `UNPRICED` model's call is refused too, because nobody chose to pay for an un
 Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a check without a model skips it.
 
 `LlmBudgetService#hold` refuses the same call before it opens a usage row.
-The proxy maps that hold to its `BUDGET` refusal.
+The runtime gets the refusal `budget`.
 A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
 
 An organization admin chooses the shared-model budget of each workspace. A workspace admin chooses the provider cap.

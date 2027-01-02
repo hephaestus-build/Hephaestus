@@ -148,14 +148,14 @@ If you leave the workspace, the feedback details no longer show your name as the
 
 Yes. Workspace admins and owners can read your answers, ratings and notes, with your name.
 This includes **Disagree**, **Addressed** and **Not applicable**.
-Other members cannot see them.
+Other members cannot see them, except **Disagree**.
+Everyone who can read the review can see that you disagreed, with your name and your note.
 
 An answer from before this version stays closed to admins, even if you change it later.
 If you clear it and answer again, they can read the new answer.
 
-When you disagree or mark a point as not applicable, Hephaestus leaves it out of later feedback on the same work.
-This applies to comments, your **Profile** and conversation.
-Feedback already in preparation can still reach you. You can still ask about that point.
+Your answer does not change what later reviews look at.
+Hephaestus does not repeat a point that it already told you, unless the point changes or comes back.
 
 The feedback screens group several reasons for withholding feedback, including your response and your settings.
 
@@ -454,10 +454,8 @@ Your conversations and your Profile stay until you delete them or your account.
 Your operator sets the period for feedback and Checks.
 The default is 24 months.
 
-- **Feedback.** The period starts at delivery. If Hephaestus never delivered it, the period starts when Hephaestus wrote it.
-  For past comment edits, Hephaestus keeps all versions until the newest version expires.
-  Deletion can take longer while Hephaestus finishes a change or checks what happened to a copy on GitHub or GitLab.
-  After it deletes feedback, Hephaestus keeps the location of each posted comment or Slack reply for one more period. The record has no text of the feedback. A later erasure can then find that copy.
+- **Feedback.** Feedback on your work stays as long as the Check behind it. Feedback that looks at several pieces of work stays for one period after Hephaestus wrote it. It goes earlier if a Check behind it goes.
+  Hephaestus keeps the location of each comment that it posted for as long as it keeps the work. The record has no text of the comment. A later erasure can then find the comment and remove it.
 - **Checks.** The period starts at the last activity on the work. A change, a review and your response to feedback count as activity. All Checks of the same work stay until then.
 
 ### When can records disappear earlier?

@@ -10,7 +10,6 @@ import {
 } from "@/app/shell/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
 import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
-import { manageSearchOf, viewSearchOf } from "@/areas/context/people/people-address";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
 import { ViewManageSwitch } from "@/components/patterns/page/ViewManageSwitch";
@@ -22,6 +21,7 @@ import {
 	routeOf,
 } from "@/domain/navigation/navigation-entry";
 import { entryLabel, type PageId } from "@/domain/navigation/navigation-labels";
+import { manageSearchOf, viewSearchOf } from "@/modules/context/entities/people/people-address";
 import { resourcesSearch } from "@/modules/learning/resources/resources-search";
 import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { rememberPageView } from "@/modules/platform/navigation/shared/page-view";

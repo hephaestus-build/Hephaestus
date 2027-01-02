@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
@@ -298,7 +299,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
             return new ReplyTarget(
                     scenario, event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
         }
-        gitlab.personNote("gid://gitlab/MergeRequest/" + item, discussion, item, "@hephaestus review");
+        gitlab.personNote(discussion, item, "@hephaestus review");
         return new ReplyTarget(scenario, event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
     }
 

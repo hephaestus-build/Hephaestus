@@ -18,10 +18,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.ReviewRefusalRecorder;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,12 +39,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional
 public class ItemEventService {
     private static final Logger log = LoggerFactory.getLogger(ItemEventService.class);
 
     private final ItemEventRepository repository;
+    private final OwnerScope owners;
     private final ItemEventChangeRepository changes;
     private final IntegrationManifestRegistry manifests;
     private final ItemRepository items;
@@ -78,16 +82,21 @@ public class ItemEventService {
 
     @Transactional(readOnly = true)
     public Optional<ItemEventView> find(long workspaceId, UUID eventId) {
-        return repository
-                .findByIdAndWorkspaceId(eventId, workspaceId)
-                .flatMap(event -> items.findByIdAndWorkspaceId(event.getItemId(), workspaceId)
-                        .map(item -> new ItemEventView(
-                                event.getItemId(),
-                                item.getKind(),
-                                EventType.of(event.getName()),
-                                event.getItemVersion(),
-                                event.getStopReason(),
-                                event.getRecordedAt())));
+        var result = new ArrayList<ItemEventView>(1);
+        owners.inWorkspaceJob(
+                workspaceId,
+                () -> repository
+                        .findByIdAndWorkspaceId(eventId, workspaceId)
+                        .flatMap(event -> items.findByIdAndWorkspaceId(event.getItemId(), workspaceId)
+                                .map(item -> new ItemEventView(
+                                        event.getItemId(),
+                                        item.getKind(),
+                                        EventType.of(event.getName()),
+                                        event.getItemVersion(),
+                                        event.getStopReason(),
+                                        event.getRecordedAt())))
+                        .ifPresent(result::add));
+        return result.stream().findFirst();
     }
 
     /** Empty until the first opening. A withheld opening without a fence can still acquire a version. */
@@ -322,6 +331,12 @@ public class ItemEventService {
                     : retained(original);
         }
         return row.getRetained() ? retained(row) : RetainedEvidence.missing(RetainedEvidence.NOT_RETAINED);
+    }
+
+    /** The open pull requests that close the issue of this event, if the event edited the words of the issue. */
+    @Transactional(readOnly = true)
+    public List<Long> openWorkClosing(long workspaceId, UUID eventId) {
+        return repository.openWorkClosing(workspaceId, eventId);
     }
 
     /** The source key of a follow-up occasion ({@link EventType#CARRIED}) that a review's own occasion asked for. */

@@ -24,12 +24,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingOrigins;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -161,14 +162,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
         card(root, token, UUID.randomUUID()).expectStatus().isNotFound();
         assertResponseAccess(root, token, ws, author, finding.getId());
         assertOnItem(root, token, scenario, finding.getId(), reviewId);
-        http.put()
-                .uri(root + "/" + finding.getId() + "/response")
-                .headers(h -> h.setBearerAuth(token))
-                .bodyValue(Map.of("resolution", "DISAGREE"))
-                .exchange()
-                .expectStatus()
-                .isOk();
-        assertDisagrees(root, token, finding.getId());
+        assertDisputes(root, token, ws, author, finding.getId());
         var spoken = entries.deepCopy();
         entries.removeAll();
         transactions.executeWithoutResult(status -> {
@@ -277,6 +271,63 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .isEqualTo("DISAGREE");
     }
 
+    private void assertDisputes(String root, String token, long ws, long author, UUID finding) {
+        // Two clicks at the same time open one Dispute.
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int click = 0; click < 4; click++)
+                clicks.submit(() -> put(root, token, finding, "It is tested elsewhere."));
+        }
+        disagree(root, token, finding, "It is tested elsewhere.");
+        assertDisagrees(root, token, finding);
+        assertThat(disputes(ws))
+                .containsExactly(Map.of(
+                        "finding_version_id", finding, "created_by_id", author, "reason", "It is tested elsewhere."));
+        http.delete()
+                .uri(root + "/" + finding + "/response")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.resolution")
+                .doesNotExist();
+        assertThat(disputes(ws)).isEmpty();
+
+        // A decision ends the disagreement, and it stays in the Review.
+        disagree(root, token, finding, "It is tested elsewhere.");
+        jdbc.update("""
+                UPDATE reviews.dispute SET decision='STANDS',decision_reason='It is not.',decided_by_id=?,
+                    decided_at=statement_timestamp() WHERE workspace_id=?
+                """, author, ws);
+        http.get()
+                .uri(root + "/" + finding + "/response")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.resolution")
+                .doesNotExist();
+        assertThat(disputes(ws)).hasSize(1);
+    }
+
+    private void disagree(String root, String token, UUID finding, String reason) {
+        put(root, token, finding, reason).expectStatus().isOk();
+    }
+
+    private WebTestClient.ResponseSpec put(String root, String token, UUID finding, String reason) {
+        return http.put()
+                .uri(root + "/" + finding + "/response")
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("resolution", "DISAGREE", "comment", reason))
+                .exchange();
+    }
+
+    private List<Map<String, Object>> disputes(long ws) {
+        return jdbc.queryForList(
+                "SELECT finding_version_id,created_by_id,reason FROM reviews.dispute WHERE workspace_id=?", ws);
+    }
+
     private void assertResponseAccess(String root, String token, long ws, long author, UUID finding) {
         String route = root + "/" + finding + "/response";
         http.get().uri(route).exchange().expectStatus().isUnauthorized();
@@ -301,6 +352,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+        assertThat(disputes(ws)).isEmpty();
         http.put()
                 .uri(route)
                 .headers(h -> h.setBearerAuth(token))

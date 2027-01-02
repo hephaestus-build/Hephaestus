@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { withheldByReasonOptions } from "@/areas/reviews/runs/admin/use-delivery-breakdown";
 import { server } from "@/mocks/server";
+import { withheldByReasonOptions } from "@/modules/mentoring/conversations/feedback/delivery/use-delivery-breakdown";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { expectPendingRetry } from "@/test/read-retry";

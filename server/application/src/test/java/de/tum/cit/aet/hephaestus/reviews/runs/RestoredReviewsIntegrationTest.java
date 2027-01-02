@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
@@ -37,6 +37,9 @@ class RestoredReviewsIntegrationTest extends AbstractCheckAdmissionIntegrationTe
     private RestoreBarrierHistory stop;
 
     @Autowired
+    private Workspaces workspaces;
+
+    @Autowired
     private ReviewRepository reviews;
 
     @Autowired
@@ -61,10 +64,10 @@ class RestoredReviewsIntegrationTest extends AbstractCheckAdmissionIntegrationTe
         jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
         scenario = data.scenario();
         person = Objects.requireNonNull(scenario.account().getId());
-        var schedule = new AspectJProxyFactory(new RestoredReviews(stop, reviews, termination, transactions));
+        var schedule =
+                new AspectJProxyFactory(new RestoredReviews(stop, workspaces, reviews, termination, transactions));
         schedule.setProxyTargetClass(true);
         schedule.addAspect(organizationJobs);
-        schedule.addAspect(WorkspaceAgnosticAspect.class);
         recovery = schedule.getProxy();
         data = fixtureSql.asCaller(data);
         admissions = fixtureSql.asCaller(admissions);

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { reviewPlaceSearch, type ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
 import { useSearchPatch } from "@/lib/search-params";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
+import { reviewPlaceSearch, type ReviewPlace } from "@/modules/reviews/runs/review-place";
 import { LiveReviewContent } from "@/routes/_authenticated/w/$workspaceSlug/-LiveReviewContent";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run")({

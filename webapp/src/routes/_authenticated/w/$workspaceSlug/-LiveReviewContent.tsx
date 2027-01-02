@@ -5,14 +5,14 @@ import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { RunDetailContainer } from "@/app/reviews/RunDetailContainer";
 import { useLiveReview } from "@/app/reviews/use-live-review";
 import { useRunTraces } from "@/app/reviews/use-run-traces";
-import { ReviewAnswersContainer } from "@/areas/reviews/checks/ReviewAnswersContainer";
-import { feedbackSentences } from "@/areas/reviews/runs/feedback-after-review";
-import { CommentsOnWorkContainer } from "@/areas/reviews/runs/live-review/CommentsOnWorkContainer";
-import type { LiveReviewAddress } from "@/areas/reviews/runs/live-review/live-review";
-import { LiveReviewContainer } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
-import { OwnReviewSummary } from "@/areas/reviews/runs/live-review/OwnReviewSummary";
 import { panelState } from "@/lib/panel-state";
 import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
+import { CommentsOnWorkContainer } from "@/modules/mentoring/conversations/feedback/delivery/CommentsOnWorkContainer";
+import { ReviewAnswersContainer } from "@/modules/reviews/history/answers/ReviewAnswersContainer";
+import { LiveReviewContainer } from "@/modules/reviews/runs/LiveReviewContainer";
+import { OwnReviewSummary } from "@/modules/reviews/runs/OwnReviewSummary";
+import { feedbackSentences } from "@/modules/reviews/runs/shared/feedback-after-review";
+import type { LiveReviewAddress } from "@/modules/reviews/runs/shared/live-review";
 
 /**
  * The run of a review for each page and drawer that shows one: the review, the traces of its runs, the

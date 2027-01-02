@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import de.tum.cit.aet.hephaestus.reviews.workflows.ShippedWorkflows;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
+import de.tum.cit.aet.hephaestus.testconfig.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.lang.reflect.AnnotatedElement;
 import java.time.Duration;
@@ -333,7 +335,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "PersonDataDeliveryDTO: a delivery's id and times; the download is probed apart."),
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
-            Map.entry("/user/profile", "The account holder writes their goals, preferences and note."),
+            Map.entry("/user/profile", "The account holder writes their preferences and note."),
+            Map.entry("/user/plans/goals", "GoalDTO: the reader's own words, and the name of an outcome."),
             Map.entry("/tools", "InstanceToolsDTO: the addresses of the code hosts and the creation policy."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
@@ -407,6 +410,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/people/{personKey}", "One person’s accounts."),
             Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
+            Map.entry(W + "/plans/goals", "GoalDTO: the reader's own words, and the name of an outcome."),
             Map.entry(W + "/plans/programs", "OwnProgramDTO: published programs and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
             Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),

@@ -74,16 +74,15 @@ public class LlmConnectionProbeService {
 
     /**
      * Tests a connection and reads the token limits of the given models from the provider's metadata
-     * ({@link ProviderModelLimits}). The listing answers first. For a model it reports no limits for, an
-     * OpenAI-compatible connection then asks LiteLLM's {@code /model/info} and, under a {@code /v1} base URL,
+     * ({@link ProviderModelLimits}). The listing answers first. For a model it reports no limits for, the
+     * probe then asks LiteLLM's {@code /model/info} and, under a {@code /v1} base URL,
      * Ollama's {@code /api/show}. A lookup that fails finds nothing; it never changes the probe's result.
      * The caller must have egress-validated {@code target.baseUrl()} itself.
      */
     Probe probeWithLimits(LlmProbeTarget target, boolean privateTarget, Collection<String> upstreamModelIds) {
         Listing listing = probe(target, privateTarget);
         if (!listing.result().reachable() || upstreamModelIds.isEmpty()) return new Probe(listing.result(), Map.of());
-        LlmApiProtocol protocol = target.apiProtocol();
-        Map<String, ProviderModelLimits.Limits> listed = ProviderModelLimits.fromModelList(protocol, listing.body());
+        Map<String, ProviderModelLimits.Limits> listed = ProviderModelLimits.fromModelList(listing.body());
         Map<String, ProviderModelLimits.Limits> limits = new HashMap<>();
         Set<String> missing = new LinkedHashSet<>();
         for (String id : upstreamModelIds) {
@@ -93,8 +92,7 @@ public class LlmConnectionProbeService {
             if ((found.maxOutputTokens() == null || found.contextWindow() == null)
                     && ModelLimitCatalog.find(id) == null) missing.add(id);
         }
-        if (protocol == LlmApiProtocol.ANTHROPIC_MESSAGES || missing.isEmpty())
-            return new Probe(listing.result(), reported(listing.result(), upstreamModelIds, limits));
+        if (missing.isEmpty()) return new Probe(listing.result(), reported(listing.result(), upstreamModelIds, limits));
         String base = stripTrailingSlash(target.baseUrl());
         Map<String, ProviderModelLimits.Limits> liteLlm =
                 ProviderModelLimits.fromLiteLlmModelInfo(fetchJson(HttpMethod.GET, base + "/model/info", target, null));
@@ -137,10 +135,7 @@ public class LlmConnectionProbeService {
             LlmProbeResultDTO result, @Nullable JsonNode body) {}
 
     private Listing probe(LlmProbeTarget target, boolean privateTarget) {
-        LlmApiProtocol protocol = target.apiProtocol();
-        // Anthropic lists 20 models a page by default.
-        String url = stripTrailingSlash(target.baseUrl())
-                + (protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? "/v1/models?limit=" + MAX_MODELS : "/models");
+        String url = stripTrailingSlash(target.baseUrl()) + "/models";
         try {
             return restClient
                     .get()
@@ -212,11 +207,8 @@ public class LlmConnectionProbeService {
     private static void authenticate(HttpHeaders headers, LlmProbeTarget target) {
         headers.setAccept(List.of(MediaType.APPLICATION_JSON));
         String apiKey = target.apiKey();
-        boolean anthropic = target.apiProtocol() == LlmApiProtocol.ANTHROPIC_MESSAGES;
-        if (anthropic) headers.set("anthropic-version", "2023-06-01");
         if (!StringUtils.hasText(apiKey)) return;
-        if (anthropic) headers.set("x-api-key", apiKey);
-        else if (target.authMode() == LlmAuthMode.API_KEY) headers.set("api-key", apiKey);
+        if (target.authMode() == LlmAuthMode.API_KEY) headers.set("api-key", apiKey);
         else headers.setBearerAuth(apiKey);
     }
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.queries;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import java.util.Optional;
+import java.util.Set;
 
 /** An item can remain after a connection stops supplying it. */
 public interface ObservedItems {
@@ -17,6 +18,12 @@ public interface ObservedItems {
     boolean onItem(long workspaceId, long itemId, String thread);
 
     Optional<Selected> selected(long workspaceId, long itemId);
+
+    /**
+     * Those of these people whose account of the item's tool is linked. A board comes from no tool, so it keeps them
+     * all. Nobody for an item that was removed or that the workspace does not hold.
+     */
+    Set<Long> linked(long workspaceId, long itemId, Set<Long> accounts);
 
     /** A provider item must have an actor. A local submission returns empty. */
     Optional<Long> acting(long workspaceId, long itemId);

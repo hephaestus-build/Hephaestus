@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.OwnItemFeedbackDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.CurrentResponse;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckComment;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
@@ -19,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -30,7 +27,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class CheckFeedbackQuery implements CheckFeedback, CheckComment {
     private final DeliveredFeedback delivered;
-    private final FeedbackResponseRepository responses;
+    private final FeedbackResponseService responses;
 
     @Override
     public Map<UUID, List<OwnFeedbackRefDTO>> own(long workspaceId, long developerId, Collection<UUID> checkIds) {
@@ -38,7 +35,7 @@ class CheckFeedbackQuery implements CheckFeedback, CheckComment {
         var cards = delivered.read(workspaceId, developerId).stream()
                 .filter(card -> !Collections.disjoint(card.origin().checks(), checkIds))
                 .toList();
-        var latest = responses(workspaceId, cards);
+        var latest = responses(workspaceId, developerId, cards);
         Map<UUID, List<OwnFeedbackRefDTO>> byCheck = new HashMap<>();
         for (var card : cards) {
             for (var check : card.origin().checks())
@@ -53,7 +50,7 @@ class CheckFeedbackQuery implements CheckFeedback, CheckComment {
         var cards = delivered.read(workspaceId, developerId).stream()
                 .filter(card -> card.delivery().item() == itemId)
                 .toList();
-        var latest = responses(workspaceId, cards);
+        var latest = responses(workspaceId, developerId, cards);
         return cards.stream()
                 .filter(card -> card.origin().reviewId() != null)
                 .map(card -> new OwnItemFeedbackDTO(
@@ -61,14 +58,12 @@ class CheckFeedbackQuery implements CheckFeedback, CheckComment {
                 .toList();
     }
 
-    private Map<UUID, FeedbackResponseDTO> responses(long workspaceId, List<DeliveredFeedback.Card> cards) {
-        if (cards.isEmpty()) return Map.of();
-        return responses
-                .findCurrent(
-                        workspaceId,
-                        cards.stream().map(DeliveredFeedback.Card::id).toList())
-                .stream()
-                .collect(Collectors.toMap(CurrentResponse::target, CurrentResponse::dto));
+    private Map<UUID, FeedbackResponseDTO> responses(
+            long workspaceId, long developerId, List<DeliveredFeedback.Card> cards) {
+        return responses.current(
+                workspaceId,
+                developerId,
+                cards.stream().map(DeliveredFeedback.Card::id).toList());
     }
 
     private static OwnFeedbackRefDTO reference(DeliveredFeedback.Card card, @Nullable FeedbackResponseDTO response) {

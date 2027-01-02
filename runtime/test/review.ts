@@ -65,7 +65,7 @@ try {
 			`--external-addr=executor=127.0.0.1:${loader}`,
 			`--directory-path=do-storage=${state}`,
 		],
-		{ HEPHAESTUS_RUNTIME_TOKEN: token, MODEL_BINDINGS: "{}" },
+		{ HEPHAESTUS_RUNTIME_TOKEN: token },
 	);
 	// A stale success cannot stand in for a missing test report.
 	await rm(report, { force: true });

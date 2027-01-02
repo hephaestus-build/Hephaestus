@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ElevatedAccess;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ConfigAuditUnavailableException;
 import java.time.Clock;
 import java.util.List;
@@ -28,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @Slf4j
 @RequiredArgsConstructor
-class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
+class ConfigAuditRecorder implements AuditLog {
 
     private final ConfigAuditEventRepository repository;
     private final AuditCaller caller;
@@ -82,12 +81,6 @@ class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
                 changedKeys,
                 ConfigAuditSnapshotMapper.toJson(before),
                 ConfigAuditSnapshotMapper.toJson(after)));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void erasePersonalSpaceTrail(long workspaceId) {
-        repository.deleteByWorkspaceId(workspaceId);
     }
 
     /**

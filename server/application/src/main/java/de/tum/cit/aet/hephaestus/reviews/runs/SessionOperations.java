@@ -71,18 +71,26 @@ class SessionOperations {
     private JsonNode call(Binding binding, String op, JsonNode body, SessionCallbacks session, String kind) {
         if (!Set.of("reserve", "dispatch").contains(op)) return session.invoke(binding, op, body);
         var attempt = attempt(binding, body);
+        var address = op.equals("dispatch") ? payments.permittedAddress(attempt) : null;
         return session.pay(binding, op, route -> {
             require(route.workspaceId() == binding.workspace(), "denied");
             if (op.equals("dispatch")) {
                 fields(body, "owner call attempt inputDigest lease cause");
-                return payments.dispatch(attempt, route, text(body, "lease"));
+                return payments.dispatch(attempt, route, text(body, "lease"), address);
             }
-            fields(body, "owner call attempt inputDigest role maxInput cause");
+            fields(body, "owner call attempt inputDigest role maxInput images cause");
             require(kind.equals(text(body, "role")), "denied");
             return payments.reserve(
                     attempt,
                     route,
-                    new RuntimePayments.Question(kind, kind, positive(body, "maxInput"), false, false, cause(body)));
+                    new RuntimePayments.Question(
+                            kind,
+                            kind,
+                            positive(body, "maxInput"),
+                            RuntimeProtocol.images(body),
+                            false,
+                            false,
+                            cause(body)));
         });
     }
 

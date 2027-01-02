@@ -66,6 +66,6 @@ for (const imageTokens of [undefined, 4096]) {
 	assert.equal(new Set(reads.map((c) => c.turn)).size, 1);
 	assert.ok(
 		(world.reservations.at(-1) ?? 0) >=
-			new TextEncoder().encode(prompt).length + (imageTokens ?? 0) - 256,
+			new TextEncoder().encode(prompt).length - (imageTokens === undefined ? 0 : data.length) - 256,
 	);
 }

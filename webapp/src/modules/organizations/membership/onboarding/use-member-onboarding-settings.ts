@@ -4,7 +4,6 @@ import {
 	getMemberOnboardingLinkOptionsOptions,
 	updateMemberOnboardingSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { setupLinks } from "@/domain/items/setup-links";
 import { combineReadFailures } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import {
@@ -15,6 +14,7 @@ import type {
 	SettingsSubmission,
 	WorkspaceOnboardingSettingsPageProps,
 } from "@/modules/organizations/membership/onboarding/WorkspaceOnboardingSettingsPage";
+import { setupLinks } from "@/modules/organizations/membership/setup-links";
 
 /** What the workspace asks of a new member, as the state of `WorkspaceOnboardingSettingsPage`. */
 export function useMemberOnboardingSettings(

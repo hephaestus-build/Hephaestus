@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringCards;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
@@ -41,6 +40,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingOrigins;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.StaffFindings;
@@ -48,8 +48,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.QuotesInText;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -246,7 +245,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                             .containsExactly(entry.problem());
                 });
         var card = feedback.read(2, 7).getFirst();
-        var query = new CheckFeedbackQuery(feedback, mock(FeedbackResponseRepository.class));
+        var query = new CheckFeedbackQuery(feedback, mock(FeedbackResponseService.class));
         assertThat(query.summary(2, 7, check.reviewId(), 5, check.id())
                         .orElseThrow()
                         .text())

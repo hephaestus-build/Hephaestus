@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;

@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks.By;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Binds each batch of answers and Findings to the same pinned run. */
-@Component
+@Repository
 @RequiredArgsConstructor
 public class ResultStatements {
     private final JdbcClient jdbc;

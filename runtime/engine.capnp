@@ -13,7 +13,7 @@ const config :Workerd.Config = (
    durableObjectNamespaces=[(className="Run",uniqueKey="run",enableSql=true),(className="Session",uniqueKey="session",enableSql=true),(className="Calibration",uniqueKey="calibration",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
    bindings=[
     (name="JAVA",service="java"),(name="EXECUTOR",service="executor"),
-    (name="PROVIDER",service="provider"),(name="MODELS",fromEnvironment="MODEL_BINDINGS"),
+    (name="PROVIDER",service="provider"),
     (name="TOKEN",fromEnvironment="HEPHAESTUS_RUNTIME_TOKEN"),
     (name="RUN",durableObjectNamespace="Run"),(name="SESSION",durableObjectNamespace="Session"),(name="CALIBRATION",durableObjectNamespace="Calibration"),
     (name="INSTANCES",durableObjectNamespace=(className="miniflare-workflows-review")),

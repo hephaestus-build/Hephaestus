@@ -5,18 +5,18 @@ import { readRetry } from "@/lib/panel-state";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { memberOnboardingGateOptions } from "@/app/access/workspace-gate";
-import { ownReviewReadinessQueryScope } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
-import { WorkspaceModelList } from "@/domain/ai/WorkspaceModelList";
-import { setupLinks } from "@/domain/items/setup-links";
-import { openRequiredLinks } from "@/domain/workspaces/setup-link";
 import { useMemberSetup } from "@/modules/organizations/membership/onboarding/use-member-setup";
 import { workspaceReturnTo } from "@/modules/organizations/membership/onboarding/workspace-return-to";
 import {
 	type WorkspaceOnboardingPageProps,
 	WorkspaceOnboardingPage,
 } from "@/modules/organizations/membership/onboarding/WorkspaceOnboardingPage";
+import { openRequiredLinks } from "@/modules/organizations/membership/setup-link";
+import { setupLinks } from "@/modules/organizations/membership/setup-links";
+import { WorkspaceModelList } from "@/modules/organizations/membership/WorkspaceModelList";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
+import { ownReviewReadinessQueryScope } from "@/modules/reviews/history/use-own-review-readiness";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboarding")({

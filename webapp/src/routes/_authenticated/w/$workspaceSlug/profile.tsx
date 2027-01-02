@@ -1,15 +1,15 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import {
 	DEFAULT_FEEDBACK_TAB,
 	feedbackSearch,
-} from "@/areas/mentoring/conversations/feedback/feedback-search";
-import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+} from "@/modules/mentoring/conversations/feedback/feedback-search";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
-import { PROFILE_LEVEL_KINDS } from "@/domain/navigation/profile-address";
+import { PROFILE_LEVEL_KINDS } from "@/modules/mentoring/sessions/profile-address";
 import { Profile } from "./-Profile";
 
 const profileSearchSchema = z.object({

@@ -4,9 +4,9 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FigmaSelection, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
-import { DISCONNECT_EFFECTS } from "@/areas/context/connections/admin/integrations/disconnect-fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { DISCONNECT_EFFECTS } from "@/modules/context/connections/disconnect-fixtures";
 import { authClient } from "@/runtime/auth/auth-client";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { dismissConfirmAccess } from "@/test/confirm-access";

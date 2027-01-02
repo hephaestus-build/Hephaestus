@@ -19,19 +19,18 @@ The `/state` volume is local to the pod. Use a separate bucket and access keys f
 The chart maps the secret keys in [the runtime template](../deploy/chart/hephaestus/templates/runtime.yaml) to the engine.
 Use the same service token of at least 32 characters for Java and the engine.
 
-## Model bindings
+## Model calls
 
-Set `HEPHAESTUS_RUNTIME_MODEL_BINDINGS` to a JSON object in the deployment secret.
-Use the binding ID as the key for an instance model, such as `instance:17`.
-For a workspace model, prefix the binding ID with the workspace ID and a slash, such as `17/workspace:11`.
-Each value has the upstream `model`, an HTTPS `url` for chat completions and an optional bearer `key`.
-The engine checks the model digest against the grant before dispatch.
-By default, the engine sends text only.
-For a model that accepts images, set `imageTokens` to the provider's maximum charge in input tokens for one image.
-The engine reserves the largest applicable maximum before dispatch.
-It opens the image again and checks its digest. It sends up to 5 MiB of PNG or JPEG data per request.
+An admin saves the address, the key and the models of a provider in the app. The engine has no copy of them.
+
+The engine first reserves a call. The reservation gives the output limit of the model, and says if it accepts a named answer tool and images.
+The engine then asks for the dispatch. Java checks the assignment, the budget and the address again.
+Only then does it answer `send`, with the address, the upstream model and the key. A repeated dispatch gets `reconcile` and no key.
+
+Never store, log or return this answer. Each engine test fails if its key is in a store or in the output of the engine.
+The engine opens an image again and checks its digest. It sends up to 5 MiB of PNG or JPEG data per request.
 If the model cannot read an image, the prompt tells it to report the gap.
 
 If the engine reports `UNCERTAIN`, keep the reservation. Check the provider receipt for that attempt before reconciliation.
 A repeated dispatch cannot authorize a second purchase.
-If it reports `MODEL_UNBOUND`, check the workspace prefix, binding ID and upstream model against the Java configuration.
+If it reports `MODEL_UNBOUND`, Java refused the call. Check the assignment and the address of the provider in the app.

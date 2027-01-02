@@ -84,7 +84,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
         connection.setId(50L);
         connection.setWorkspaceId(workspace.getId());
         connection.setDisplayName("My Provider");
-        connection.setApiProtocol(LlmApiProtocol.OPENAI_RESPONSES);
+        connection.setApiProtocol(LlmApiProtocol.OPENAI_COMPLETIONS);
         return connection;
     }
 
@@ -94,7 +94,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
 
     private CreateWorkspaceLlmModelRequestDTO enabledUnpricedCreateRequest() {
         return new CreateWorkspaceLlmModelRequestDTO(
-                "gpt-5", "GPT-5", "gpt-5", null, null, null, null, null, true, null, null, null, null, null, null,
+                "gpt-5", "GPT-5", "gpt-5", null, null, null, null, null, true, null, null, null, null, null, null, null,
                 null);
     }
 
@@ -115,6 +115,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                 pricingMode,
                 per1mInputUsd,
                 per1mOutputUsd,
+                null,
                 null,
                 null,
                 null,
@@ -246,6 +247,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                     null,
                     null,
                     null,
+                    null,
                     null);
 
             assertThatThrownBy(() -> modelService.create(workspaceContext, 50L, pricedButOffline))
@@ -271,6 +273,8 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
 
             UpdateWorkspaceLlmModelRequestDTO request = new UpdateWorkspaceLlmModelRequestDTO(
                     "New name",
+                    null,
+                    null,
                     null,
                     null,
                     null,
@@ -329,6 +333,8 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                             null,
                             null,
                             null,
+                            null,
+                            null,
                             null));
             assertThat(renamed.getDataHandlingTier()).isEqualTo(DataHandlingTier.CLOUD);
             assertThat(renamed.getDataHandling().getNote()).isEqualTo("EU");
@@ -338,7 +344,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                     7L,
                     new UpdateWorkspaceLlmModelRequestDTO(
                             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                            null, true, null, null));
+                            null, true, null, null, null, null));
             assertThat(cleared.getDataHandlingTier()).isEqualTo(DataHandlingTier.UNDECLARED);
             assertThat(cleared.getDataHandling().getNote()).isNull();
         }
@@ -358,7 +364,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                     7L,
                     new UpdateWorkspaceLlmModelRequestDTO(
                             "Renamed", null, null, null, null, null, null, null, null, null, null, null, null, null,
-                            null, null, null, null, null));
+                            null, null, null, null, null, null, null));
             assertThat(existing.getBrand()).isEqualTo(AiModelBrand.QWEN);
 
             modelService.update(
@@ -366,7 +372,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
                     7L,
                     new UpdateWorkspaceLlmModelRequestDTO(
                             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                            true, null, null, null));
+                            true, null, null, null, null, null));
             assertThat(existing.getBrand()).isNull();
         }
     }
@@ -414,7 +420,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
 
             UpdateWorkspaceLlmModelRequestDTO request = new UpdateWorkspaceLlmModelRequestDTO(
                     "Renamed", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null);
+                    null, null, null, null, null);
 
             WorkspaceLlmModel result = modelService.update(workspaceContext, 7L, request);
 

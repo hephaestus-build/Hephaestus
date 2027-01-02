@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ApprovedBoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ApprovedBoardReviews;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

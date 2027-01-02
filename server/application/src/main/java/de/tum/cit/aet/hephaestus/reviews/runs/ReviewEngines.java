@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewEngineBuild;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

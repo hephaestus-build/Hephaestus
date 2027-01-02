@@ -1,14 +1,2 @@
 # debt: shrink-only
 # Remove a line when its area takes the file or removes the import.
-areas/reviews/hooks/review-refetch-interval.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-practice-review-overview.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-request-practice-review.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-tab-counts.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/hooks/use-review-tab-counts.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/delivery-family-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/delivery-family-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/feedback-send-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/feedback-send-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/withholding-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file into its feature when the area takes its route logic.

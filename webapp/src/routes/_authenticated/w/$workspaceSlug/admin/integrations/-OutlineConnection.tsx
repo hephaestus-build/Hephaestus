@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { syncStopped as stopsSync } from "@/areas/context/connections/lib/live-connection";
-import { reviewReading } from "@/areas/context/connections/lib/review-reading";
 import {
 	credentialConfirmation,
 	useCredentialDraft,
 } from "@/modules/accounts/signin/credential-confirmation";
+import { syncStopped as stopsSync } from "@/modules/context/connections/live-connection";
+import { reviewReading } from "@/modules/context/connections/review-reading";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedRead, type RetainedReadState } from "@/runtime/tanstack-query/retained-read";
@@ -15,11 +15,11 @@ import { pauseSetup } from "./-PauseSetup";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 import { ReviewSetup } from "./-ReviewSetup";
 
-import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
-import { OUTLINE_HEADING_ID } from "@/areas/context/connections/admin/integrations/WorkspaceOutlineAccess";
-import { WorkspaceOutlineConnection } from "@/areas/context/connections/admin/integrations/WorkspaceOutlineConnection";
-import { useOutlineIntegration } from "@/areas/context/connections/hooks/use-outline-integration";
 import { toolSource } from "@/domain/integrations/tools";
+import { connectionName } from "@/modules/context/connections/connection-name";
+import { useOutlineIntegration } from "@/modules/context/integrations/outline/connections/use-outline-integration";
+import { OUTLINE_HEADING_ID } from "@/modules/context/integrations/outline/connections/WorkspaceOutlineAccess";
+import { WorkspaceOutlineConnection } from "@/modules/context/integrations/outline/connections/WorkspaceOutlineConnection";
 import { useRefreshWorkspace } from "@/modules/organizations/workspaces/use-workspace-details";
 
 export function OutlineConnection({

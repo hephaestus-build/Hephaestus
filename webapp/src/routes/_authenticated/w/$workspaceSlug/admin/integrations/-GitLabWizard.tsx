@@ -1,7 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useReducer, useState } from "react";
 import type { ReconnectGitLabRequest } from "@/api/types.gen";
-import { GitLabConnectSteps } from "@/areas/context/connections/admin/integrations/gitlab-setup/GitLabConnectSteps";
+import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
+import { providerGrammar } from "@/domain/items/grammar";
+import { GitLabConnectSteps } from "@/modules/context/integrations/gitlab/connections/GitLabConnectSteps";
+import { groupSetup } from "@/modules/context/integrations/gitlab/connections/group-setup-cache";
+import { usePagedChoices } from "@/modules/context/integrations/gitlab/connections/use-paged-choices";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -9,12 +13,8 @@ import {
 	isForCurrentToken,
 	projectSelectionOf,
 	wizardReducer,
-} from "@/areas/context/connections/admin/integrations/gitlab-setup/wizard-context";
-import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
-import { groupSetup } from "@/areas/context/connections/hooks/group-setup-cache";
-import { usePagedChoices } from "@/areas/context/connections/hooks/use-paged-choices";
-import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
-import { providerGrammar } from "@/domain/items/grammar";
+} from "@/modules/context/integrations/gitlab/connections/wizard-context";
+import { WorkspaceGitLabSetup } from "@/modules/context/integrations/gitlab/connections/WorkspaceGitLabSetup";
 
 import {
 	credentialConfirmation,

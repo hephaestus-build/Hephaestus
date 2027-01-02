@@ -204,7 +204,8 @@ public final class PostgreSQLTestContainer {
         if (!migratedTemplateReady) {
             TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
             applyDatabaseRoles(MIGRATED_TEMPLATE_DATABASE);
-            runDatabaseMigration(asOwner(template), "dev");
+            // The context of a release: a trigger that only production has must refuse here too.
+            runDatabaseMigration(asOwner(template), "prod");
             migratedTemplateReady = true;
         }
         return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);

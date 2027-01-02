@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;

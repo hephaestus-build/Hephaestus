@@ -2,10 +2,11 @@ import { z } from "zod";
 import { reference, withImages, type ImageInput } from "#src/platform/runtime/images.ts";
 import {
 	grant,
-	imageBudget,
+	permitted,
 	providerFailure,
+	providerRequest,
 	providerTimeoutMs,
-	resolveModel,
+	type Permission,
 } from "#src/platform/runtime/models.ts";
 import { id } from "#src/platform/runtime/schema.ts";
 import {
@@ -82,7 +83,9 @@ export function readReceipt(stream: string) {
 export const wire = 512_000;
 const prompt = z.looseObject({ messages: z.array(z.unknown()).min(1), stream: z.literal(true) });
 const recorded = z.strictObject({ recorded: z.literal(true) });
-const authorized = z.strictObject({ state: z.literal("send") });
+
+// Pi knows this answer: it sums up the older part of the conversation and asks again.
+const tooLong = () => Response.json({ error: { message: "Prompt is too long" } }, { status: 413 });
 
 // An admin stopped the instance. Nothing was sent, and the same call is refused until the release.
 export class PausedError extends Error {
@@ -200,13 +203,9 @@ export function metered(
 				images.push(imageInput(env, binding, image, imageKey, body));
 			}
 		}
-		const maxInput =
-			new TextEncoder().encode(content).length +
-			256 +
-			imageBudget(env.MODELS, binding.workspace, images);
+		const maxInput = new TextEncoder().encode(content).length + 256;
 		if (maxInput > wire) {
-			// Pi knows this answer: it sums up the older part of the conversation and asks again.
-			return Response.json({ error: { message: "Prompt is too long" } }, { status: 413 });
+			return tooLong();
 		}
 		// A durable session's role is its kind: `personal` or `shared`.
 		const role = session?.slice(0, session.indexOf(":")) ?? "calibration";
@@ -214,38 +213,48 @@ export function metered(
 		// A rate limit ends one attempt. The next attempt waits while the pool pauses.
 		for (let number = 1; ; number += 1) {
 			const attempt = { owner, call, attempt: number, inputDigest, cause };
-			const res = await waitForGrant(async () => {
-				const reservation = await reached(
-					async () => javaRequest(env, binding, "reserve", call, { ...attempt, role, maxInput }),
-					request.signal,
-				);
-				return granted(reservation, "Reservation");
-			}, request.signal);
-			const info = { ...attempt, lease: res.lease };
-			const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
-			if (!model) {
-				await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
-				throw new Error("Model unavailable");
+			let res;
+			try {
+				res = await waitForGrant(async () => {
+					const reservation = await reached(
+						async () =>
+							javaRequest(env, binding, "reserve", call, {
+								...attempt,
+								role,
+								maxInput,
+								...(images.length === 0 ? {} : { images: images.length }),
+							}),
+						request.signal,
+					);
+					return granted(reservation, "Reservation");
+				}, request.signal);
+			} catch (error) {
+				// Java knows what the images cost with the model of this call.
+				if (error instanceof RefusedError && error.reason === "tooLarge") {
+					return tooLong();
+				}
+				throw error;
 			}
+			const info = { ...attempt, lease: res.lease };
 			// A user message may follow the tool results. Never split the calls from their results.
 			const split = input.messages.length - Number(user.safeParse(input.messages.at(-1)).success);
 			const messages =
 				images.length === 0
 					? input.messages
 					: [
-							...(await withImages(input.messages.slice(0, split), images, model.imageTokens)),
+							...(await withImages(input.messages.slice(0, split), images, res.imageTokens)),
 							...input.messages.slice(split),
 						];
 			const dispatch = await reached(
 				async () => javaRequest(env, binding, "dispatch", call, info),
 				request.signal,
 			);
-			authorized.parse(granted(dispatch, "Dispatch"));
+			const permission = permitted(granted(dispatch, "Dispatch"));
 			const result = await within(providerTimeoutMs, async (limit) => {
 				const signal = AbortSignal.any([request.signal, limit]);
 				return complete(
 					env,
-					model,
+					permission,
 					{ ...input, messages: [...messages] },
 					signal,
 					call,
@@ -267,7 +276,7 @@ export function metered(
 
 async function complete(
 	env: Env,
-	model: { url: string; key?: string; model: string },
+	permission: Permission,
 	input: z.infer<typeof prompt>,
 	signal: AbortSignal,
 	call: string,
@@ -275,23 +284,18 @@ async function complete(
 ) {
 	const started = Date.now();
 	try {
-		const response = await env.PROVIDER.fetch(model.url, {
-			method: "POST",
-			redirect: "manual",
-			signal,
-			headers: {
-				"content-type": "application/json",
-				...(model.key === undefined ? {} : { authorization: `Bearer ${model.key}` }),
-			},
-			body: JSON.stringify({
-				...input,
-				model: model.model,
-				n: 1,
-				max_tokens: maxOutput,
-				max_completion_tokens: undefined,
-				stream_options: { include_usage: true },
-			}),
-		});
+		const body = {
+			...input,
+			model: permission.model,
+			n: 1,
+			max_tokens: maxOutput,
+			max_completion_tokens: undefined,
+			stream_options: { include_usage: true },
+		};
+		const response = await env.PROVIDER.fetch(
+			permission.url,
+			providerRequest(permission, body, signal),
+		);
 		if (!response.ok) {
 			return { receipt: providerFailure(response) };
 		}

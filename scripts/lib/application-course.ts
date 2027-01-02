@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { CourseQuestion } from "../../runtime/test/course-model.ts";
+import { plantedKey } from "../../runtime/test/provider.ts";
 import { type Person, eventually } from "../promises/server.ts";
 import { provisionLlmModel } from "./e2e-llm.ts";
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
@@ -90,9 +91,8 @@ export async function configureCourseModel(
 		},
 		{
 			baseUrl: `http://127.0.0.1:${port}/model/v1`,
-			key: "recorded-model-key",
+			key: plantedKey,
 			model: "stand-in",
-			protocol: "openai-completions",
 			authMode: "BEARER",
 		},
 	);
@@ -100,6 +100,7 @@ export async function configureCourseModel(
 		operatedBy: "PROVIDER",
 		contextWindow: 128_000,
 		maxOutputTokens: 8192,
+		imageTokens: 4096,
 	});
 	for (const purpose of purposes) {
 		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {

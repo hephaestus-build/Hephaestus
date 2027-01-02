@@ -125,6 +125,9 @@ public interface PinnedEvidence {
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
 
+    /** Whether a refusal of this item can end soon: its source reads again who can open it. */
+    boolean confirmsReaders(PinnedSources.Access access, long itemId, String revision);
+
     /**
      * Erases all that the runs of these reviews kept: the pinned work and the text of each step. The results stay. The
      * caller holds the transaction of the workspace.

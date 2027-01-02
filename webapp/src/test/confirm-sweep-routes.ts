@@ -331,7 +331,7 @@ export const LEARNING_ROUTES = {
 		url: "/w/acme/admin/learning/resources",
 		heading: "Learning",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/learning/resources/$key": {
+	"/_authenticated/w/$workspaceSlug/admin/learning/resources/$key/": {
 		url: "/w/acme/admin/learning/resources/keep-each-commit-to-one-logical-change",
 		heading: "Keep each commit to one logical change",
 	},

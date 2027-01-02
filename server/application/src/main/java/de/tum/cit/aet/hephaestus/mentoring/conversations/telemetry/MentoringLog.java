@@ -56,18 +56,6 @@ public final class MentoringLog {
         failure(log.atError(), event, failure, fields);
     }
 
-    /** Runs one step of a scheduled pass. If it fails, this records the failure, and the pass goes on. */
-    public void attempt(long workspaceId, Runnable step) {
-        try {
-            step.run();
-        } catch (RuntimeException failure) {
-            error(
-                    MentoringLogEvent.OPERATION_FAILED,
-                    failure,
-                    MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, workspaceId));
-        }
-    }
-
     private static void failure(
             LoggingEventBuilder record, MentoringLogEvent event, Throwable failure, MentoringLogField[] fields) {
         write(

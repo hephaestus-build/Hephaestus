@@ -1,9 +1,6 @@
 import { Link, lazyRouteComponent } from "@tanstack/react-router";
 
 import type { LearningOutcome } from "@/api/types.gen";
-import { developmentAreas, thingsToTry } from "@/areas/profile/overview/development-areas";
-import { ProfilePage } from "@/areas/profile/overview/ProfilePage";
-import { useReviewQuestions } from "@/areas/reviews/checks/use-review-questions";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -16,13 +13,16 @@ import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { combinePanelStates } from "@/lib/panel-state";
 import { useLearningOutcomes } from "@/modules/learning/outcomes/use-learning-outcomes";
 import { InFocusContainer } from "@/modules/plans/goals/InFocusContainer";
+import { developmentAreas, thingsToTry } from "@/modules/profile/insights/development-areas";
+import { ProfilePage } from "@/modules/profile/insights/ProfilePage";
+import { useReviewQuestions } from "@/modules/reviews/checks/use-review-questions";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 import {
 	learningLevel,
 	OTHER_QUESTIONS_LEVEL,
 	PROFILE_LEVEL_KINDS,
-} from "@/domain/navigation/profile-address";
+} from "@/modules/mentoring/sessions/profile-address";
 import { useOwnFeedback } from "./-use-own-feedback";
 
 const ProfileLevel = lazyRouteComponent(async () => import("./-ProfileLevel"), "ProfileLevel");

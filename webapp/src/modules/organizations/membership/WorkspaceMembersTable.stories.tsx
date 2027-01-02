@@ -1,7 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { memberLabels } from "@/domain/items/member-labels";
+import { memberLabels } from "@/modules/organizations/membership/member-labels";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { expectNoPageOverflow } from "@/stories/reflow";

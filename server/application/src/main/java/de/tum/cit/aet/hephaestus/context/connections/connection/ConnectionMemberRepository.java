@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The version of a connection stays when a choice about its people changes, because no writer of the connection decides
  * from it. These updates do not flush: the caller can be about to change more of the connection, and that is one write.
  */
-@Transactional(propagation = Propagation.MANDATORY)
+@Transactional(readOnly = true, propagation = Propagation.MANDATORY)
 interface ConnectionMemberRepository extends Repository<ConnectionMember, ConnectionMember.Id> {
     record Choice(long workspaceId, long connectionId, boolean peopleCanJoin, boolean setsRoles) {}
 
@@ -33,12 +33,14 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
     @NativeQuery("SELECT workspace_id FROM connection WHERE id = :connectionId AND people_can_join")
     Optional<Long> findWorkspaceToJoin(long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @NativeQuery(
             "UPDATE connection SET people_can_join = :join WHERE id = :connectionId AND workspace_id = :workspaceId")
     int letJoin(long workspaceId, long connectionId, boolean join);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @NativeQuery("UPDATE connection SET sets_roles = true WHERE id = :connectionId AND workspace_id = :workspaceId")
@@ -48,6 +50,7 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
     @NativeQuery("SELECT id FROM connection WHERE workspace_id = :workspaceId AND link_required ORDER BY id")
     List<Long> findRequiredLinks(long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         UPDATE connection SET link_required = NOT link_required
@@ -55,6 +58,7 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
         """)
     int requireLinks(long workspaceId, Long[] connectionIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         UPDATE connection SET people_can_join = false, sets_roles = false, link_required = false
@@ -72,6 +76,7 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
     List<Listing> findListings(long workspaceId, long connectionId);
 
     /** Writes the memberships that the caller added before the rows that name them. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @NativeQuery("""
         INSERT INTO connection_member (workspace_id, account_id, connection_id)
@@ -81,6 +86,7 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
         """)
     void list(long workspaceId, long connectionId, Long[] accountIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         DELETE FROM connection_member
@@ -89,6 +95,7 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
         """)
     void unlist(long workspaceId, long connectionId, Long[] accountIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         INSERT INTO connection_member (workspace_id, account_id, connection_id)
@@ -98,10 +105,12 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
         """)
     void copyList(long workspaceId, long earlier, long now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("DELETE FROM connection_member WHERE workspace_id = :workspaceId AND connection_id = :connectionId")
     void deleteList(long workspaceId, long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         INSERT INTO connection_member (workspace_id, account_id, connection_id)

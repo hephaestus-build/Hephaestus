@@ -1,10 +1,10 @@
-import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
-import { feedbackFacets } from "@/areas/reviews/runs/admin/feedback-facets";
-import { hasFeedbackFilter } from "@/areas/reviews/runs/admin/feedback-filter";
-import type { PracticeFacetOption } from "@/areas/reviews/runs/admin/practice-facet";
-import { readScope } from "@/areas/reviews/runs/admin/review-scope";
-import { ReviewFilterBar } from "@/areas/reviews/runs/admin/ReviewFilterBar";
-import type { ScopeRecordFilter } from "@/areas/reviews/runs/admin/ReviewScopeFilters";
+import { feedbackFacets } from "@/modules/mentoring/conversations/feedback/delivery/feedback-facets";
+import { hasFeedbackFilter } from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
+import type { FacetSource } from "@/modules/reviews/history/facet-source";
+import type { PracticeFacetOption } from "@/modules/reviews/history/practice-facet";
+import { readScope } from "@/modules/reviews/history/review-scope";
+import { ReviewFilterBar } from "@/modules/reviews/history/ReviewFilterBar";
+import type { ScopeRecordFilter } from "@/modules/reviews/history/ReviewScopeFilters";
 
 import type { FeedbackSearch } from "./feedback-search";
 

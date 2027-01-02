@@ -12,24 +12,15 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.context.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
@@ -84,12 +75,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     BoardFeedbackPort.class.getName(),
                     Set.of("delivered"),
                     Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
-            new Door(
-                    InlineCommentWriter.class.getName(),
-                    Set.of("postPackage", "changeWords"),
-                    // A comment goes to the tool through the outbox only.
-                    Set.of()),
-            new Door(SummaryCommentWriter.class.getName(), Set.of("updateSummary"), Set.of()),
             // A session decides, and this is its one way to the outbox of the connected tools.
             new Door(
                     IntegrationActions.class.getName(),
@@ -282,7 +267,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         shortcut + " -> LegacyRelay.publish",
                         shortcut + " -> LegacyRelay.publishLater",
-                        shortcut + " -> InlineCommentWriter.postPackage");
+                        shortcut + " -> BoardFeedbackPort.delivered");
     }
 
     private static Set<String> listedSenders() {
@@ -534,7 +519,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 LegacyRelay.class,
                 WorkPlaceShortcut.class,
                 IssueLikeSurface.class,
-                FixtureWriter.class,
+                FixturePort.class,
                 SendsThroughAnImplementation.class,
                 PassesAMethodReference.class,
                 FindingsToSlack.class,
@@ -559,13 +544,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    abstract static class FixtureWriter implements SummaryCommentWriter {}
+    abstract static class FixturePort implements BoardFeedbackPort {}
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class SendsThroughAnImplementation {
-        CopyUpdateReceipt update(
-                FixtureWriter writer, CommentTarget target, SummaryReceipt existing, SummaryComment content) {
-            return writer.updateSummary(target, existing, content);
+        void deliver(FixturePort port) {
+            port.delivered(1L, UUID.randomUUID());
         }
     }
 
@@ -654,9 +638,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             relay.publishLater(actions);
         }
 
-        CopyWriteResult onTheWork(
-                InlineCommentWriter writer, CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
-            return writer.postPackage(target, publication, fence);
+        void toTheBoard(BoardFeedbackPort port) {
+            port.delivered(1L, UUID.randomUUID());
         }
     }
 

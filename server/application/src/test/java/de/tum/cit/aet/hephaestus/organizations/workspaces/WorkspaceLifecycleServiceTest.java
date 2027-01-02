@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.Insufficient
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -413,7 +412,6 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 removals,
                 mock(PlatformTransactionManager.class),
                 mock(AuditLog.class),
-                mock(PersonalSpaceAuditErasure.class),
                 journal,
                 mock(PersonalSpaceErasureScope.class),
                 mock());

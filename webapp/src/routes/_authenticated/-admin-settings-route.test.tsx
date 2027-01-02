@@ -5,9 +5,9 @@ import { HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PublicAddress, PublicUsagePolicy, RestoreHoldRaised } from "@/api/types.gen";
-import { publicAddressOptions } from "@/areas/context/connections/public-address-cache";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
+import { publicAddressOptions } from "@/modules/context/connections/public-address-cache";
 import {
 	publicUsageOptions,
 	publicUsagePolicyOptions,

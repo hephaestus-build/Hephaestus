@@ -27,7 +27,6 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { entry } from "@/areas/mentoring/conversations/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -38,6 +37,7 @@ import {
 	exampleOutcomes,
 	exampleResources,
 } from "@/modules/learning/entry/learning-examples";
+import { entry } from "@/modules/mentoring/sessions/fixtures";
 
 import { WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 

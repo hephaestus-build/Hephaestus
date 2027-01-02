@@ -8,11 +8,11 @@ import type {
 	ReviewQuestions,
 	ReviewSummary,
 } from "@/api/types.gen";
-import { isPartialDelivery } from "@/domain/feedback/own-delivery-state-defs";
 import { hasText } from "@/lib/text";
 import { itemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { reviewCallsHandler } from "@/mocks/handlers";
+import { isPartialDelivery } from "@/modules/mentoring/conversations/own-delivery-state-defs";
 
 import { practiceReviewTiming, practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import {

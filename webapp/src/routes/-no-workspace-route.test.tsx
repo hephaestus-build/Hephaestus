@@ -2,9 +2,9 @@ import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { instanceToolsOptions } from "@/areas/context/connections/use-create-workspace";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
+import { instanceToolsOptions } from "@/modules/context/connections/use-create-workspace";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 

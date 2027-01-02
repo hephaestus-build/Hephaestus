@@ -1,8 +1,8 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
 import { Suspense } from "react";
 
-import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
+import type { ReviewPlace } from "@/modules/reviews/runs/review-place";
 
 import { LiveReviewContent } from "./-LiveReviewContent";
 

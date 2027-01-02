@@ -7,9 +7,6 @@ import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.ite
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.planning.GitHubPlanningQueries.text;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.planning.GitHubPlanningQueries.time;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
@@ -51,7 +48,6 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
@@ -67,7 +63,6 @@ public class GitHubPlanningRepository {
     private final LabelRepository labels;
     private final ItemImports imports;
     private final ItemText words;
-    private final EndedConnections endedConnections;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -100,26 +95,15 @@ public class GitHubPlanningRepository {
 
     public record Member(long item, String node) {}
 
-    /**
-     * No other connection reads these copies, and a new connection reads its own. So they also go with an end that no
-     * erasure of the data follows. An erasure finds what Hephaestus derived from the items through these rows.
-     */
-    @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    public void onDeactivated(ConnectionLifecycleEvent.Deactivated ended) {
-        if (!IntegrationKind.GITHUB.equals(ended.kind())
-                || endedConnections
-                        .find(ended)
-                        .filter(connection -> connection.eraseAfter() == null)
-                        .isEmpty()) return;
-        var source = new WorkspaceConnectionRef(ended.kind(), ended.workspaceId(), null, ended.connectionId());
+    public void withdrawAll(WorkspaceConnectionRef source) {
         jdbc.sql("""
                 SELECT item_id FROM github.discussion WHERE workspace_id=:workspace AND connection_id=:connection
                 UNION SELECT item_id FROM github.project WHERE workspace_id=:workspace AND connection_id=:connection
                 ORDER BY item_id
                 """)
-                .param("workspace", ended.workspaceId())
-                .param("connection", ended.connectionId())
+                .param("workspace", source.workspaceId())
+                .param("connection", source.connectionId())
                 .query(Long.class)
                 .list()
                 .forEach(item -> imports.withdraw(source, item));
@@ -192,12 +176,11 @@ public class GitHubPlanningRepository {
     private ItemRef supply(Copy copy, String kind, String node, @Nullable Long parent) {
         // A newer refresh can withdraw the last copy while this one is still paging.
         boolean withdrawn = jdbc.sql("""
-                SELECT EXISTS (SELECT 1 FROM item i JOIN active_connection a
-                    ON a.workspace_id=i.workspace_id AND a.server_id=i.server_id
-                    WHERE i.workspace_id=? AND a.connection_id=? AND i.kind=? AND i.native_id=?
-                    AND i.removed_at>?)
+                SELECT EXISTS (SELECT 1 FROM active_connection a JOIN item i
+                    ON i.workspace_id=a.workspace_id AND i.server_id=a.server_id AND i.kind=? AND i.native_id=?
+                    WHERE a.workspace_id=? AND a.connection_id=? AND i.removed_at>?)
                 """)
-                .params(copy.workspace(), copy.connection(), kind, node, Timestamp.from(copy.started()))
+                .params(kind, node, copy.workspace(), copy.connection(), Timestamp.from(copy.started()))
                 .query(Boolean.class)
                 .single();
         if (withdrawn) throw new IllegalStateException("A newer GitHub read withdrew the item");

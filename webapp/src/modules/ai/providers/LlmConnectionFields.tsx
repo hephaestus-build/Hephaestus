@@ -33,20 +33,13 @@ import {
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { hasText } from "@/lib/text";
 import {
-	LLM_API_PROTOCOL_LABELS,
-	LLM_API_PROTOCOL_SELECT_ITEMS,
-	llmApiProtocolDescription,
-} from "@/modules/ai/providers/llm-api-protocol-labels";
-import {
 	type LlmConnectionFormField,
 	validateLlmConnectionForm,
 } from "@/modules/ai/providers/llm-connection-validation";
 import {
 	authModeDefaultFor,
 	baseUrlDefaultFor,
-	type LlmApiProtocol,
 	type LlmAuthMode,
-	type OpenAiConnectionIdentity,
 	PROVIDER_PRESET_SELECT_ITEMS,
 	type ProviderPreset,
 	presetForConnection,
@@ -56,7 +49,6 @@ export interface LlmConnectionFieldsValue {
 	displayName: string;
 	baseUrl: string;
 	preset: ProviderPreset;
-	apiProtocol: LlmApiProtocol;
 	authMode: LlmAuthMode;
 	/** Always blank on open: a stored key is never read back to the browser. */
 	apiKey: string;
@@ -72,11 +64,12 @@ function platformLabel(platform: (typeof PLATFORM_OPTIONS)[number]): string {
 		: AI_CONNECTION_PLATFORM_META[platform].label;
 }
 
-type EditedConnection = OpenAiConnectionIdentity & {
+interface EditedConnection {
+	baseUrl: string;
 	displayName: string;
 	authMode?: LlmAuthMode;
 	connectionPlatform?: AiConnectionPlatform;
-};
+}
 
 export function connectionFieldsValueOf(
 	connection: EditedConnection | null,
@@ -85,7 +78,6 @@ export function connectionFieldsValueOf(
 		displayName: connection?.displayName ?? "",
 		baseUrl: connection?.baseUrl ?? baseUrlDefaultFor("OPENAI"),
 		preset: connection ? presetForConnection(connection) : "OPENAI",
-		apiProtocol: connection?.apiProtocol ?? "openai-responses",
 		authMode: connection?.authMode ?? "BEARER",
 		apiKey: "",
 		clearApiKey: false,
@@ -137,41 +129,17 @@ export function LlmConnectionFields({
 	const update = (patch: Partial<LlmConnectionFieldsValue>) => onChange({ ...value, ...patch });
 
 	const presetLabelId = useId();
-	const apiProtocolLabelId = useId();
 	const connectionPlatformId = useId();
 	const connectionPlatformLabelId = useId();
 	const authModeLabelId = useId();
-	const apiProtocolDescription = llmApiProtocolDescription(value.apiProtocol);
 
 	const baseUrlWasTypedByHand =
 		hasText(value.baseUrl) && value.baseUrl !== baseUrlDefaultFor(value.preset);
-	const presetChange = (next: ProviderPreset): Partial<LlmConnectionFieldsValue> => {
-		let { apiProtocol } = value;
-		if (next === "ANTHROPIC") {
-			apiProtocol = "anthropic-messages";
-		} else if (apiProtocol === "anthropic-messages") {
-			apiProtocol = "openai-responses";
-		}
-		return {
-			preset: next,
-			authMode: authModeDefaultFor(next),
-			apiProtocol,
-			...(baseUrlWasTypedByHand ? {} : { baseUrl: baseUrlDefaultFor(next) }),
-		};
-	};
-
-	const applyApiProtocol = (next: LlmApiProtocol) => {
-		// Anthropic serves only its Messages API, and OpenAI and Azure OpenAI do not serve it.
-		const presetServesIt =
-			value.preset === "OTHER" ||
-			(value.preset === "ANTHROPIC") === (next === "anthropic-messages");
-		update({
-			...(presetServesIt
-				? {}
-				: presetChange(next === "anthropic-messages" ? "ANTHROPIC" : "OTHER")),
-			apiProtocol: next,
-		});
-	};
+	const presetChange = (next: ProviderPreset): Partial<LlmConnectionFieldsValue> => ({
+		preset: next,
+		authMode: authModeDefaultFor(next),
+		...(baseUrlWasTypedByHand ? {} : { baseUrl: baseUrlDefaultFor(next) }),
+	});
 
 	return (
 		<>
@@ -212,35 +180,7 @@ export function LlmConnectionFields({
 							</FieldDescription>
 						)}
 					</Field>
-
-					<Field>
-						<FieldLabel id={apiProtocolLabelId}>API</FieldLabel>
-						<Select
-							items={LLM_API_PROTOCOL_SELECT_ITEMS}
-							value={value.apiProtocol}
-							onValueChange={(next) => {
-								if (hasText(next)) {
-									applyApiProtocol(next);
-								}
-							}}
-						>
-							<SelectTrigger className="w-full">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent aria-labelledby={apiProtocolLabelId} />
-						</Select>
-						{hasText(apiProtocolDescription) && (
-							<FieldDescription>{apiProtocolDescription}</FieldDescription>
-						)}
-					</Field>
 				</FieldGroup>
-			)}
-
-			{isEdit && (
-				<Field>
-					<FieldLabel>API</FieldLabel>
-					<Input value={LLM_API_PROTOCOL_LABELS[value.apiProtocol].label} disabled />
-				</Field>
 			)}
 
 			<Field invalid={Boolean(errors.baseUrl)}>
@@ -254,16 +194,11 @@ export function LlmConnectionFields({
 					required={!isEdit}
 					autoComplete="off"
 				/>
-				{value.apiProtocol === "anthropic-messages" && (
-					<FieldDescription>
-						Use the API root without /v1. Hephaestus adds /v1/messages.
-					</FieldDescription>
-				)}
-				{isEdit && (
-					<FieldDescription>
-						Endpoint, API and authentication cannot change. Add another provider instead.
-					</FieldDescription>
-				)}
+				<FieldDescription>
+					{isEdit
+						? "Endpoint and authentication cannot change. Add another provider instead."
+						: "The endpoint must serve the Chat Completions API. Hephaestus adds /chat/completions."}
+				</FieldDescription>
 				{hasText(errors.baseUrl) && <FieldError match>{errors.baseUrl}</FieldError>}
 			</Field>
 

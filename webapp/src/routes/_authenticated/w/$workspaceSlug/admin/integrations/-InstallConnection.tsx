@@ -1,15 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId } from "react";
-import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
-import { connectWithCredential } from "@/areas/context/connections/hooks/connection-changes-cache";
+import { connectionCatalog } from "@/modules/context/connections/connection-cache";
+import { connectWithCredential } from "@/modules/context/connections/connection-changes-cache";
 
-import { WorkspaceGitHubInstall } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubInstall";
-import { selectedScmOffer } from "@/areas/context/connections/lib/settings";
 import { useArrived } from "@/components/patterns/details/drawer/use-arrived";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { credentialConfirmation } from "@/modules/accounts/signin/credential-confirmation";
+import { selectedScmOffer } from "@/modules/context/connections/settings";
+import { WorkspaceGitHubInstall } from "@/modules/context/integrations/github/connections/WorkspaceGitHubInstall";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

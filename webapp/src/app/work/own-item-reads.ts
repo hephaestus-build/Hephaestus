@@ -1,9 +1,12 @@
 import { createElement, lazy } from "react";
 
-import { readFigJamBoard, readFigmaFile } from "@/areas/context/items/figma/figma-work-cache";
-import { readOutlineDocument } from "@/areas/context/items/outline/outline-document-cache";
-import { readSlackThread } from "@/areas/context/items/slack/slack-thread-cache";
 import type { OwnItemRead } from "@/domain/integrations/contract/define-integration";
+import {
+	readFigJamBoard,
+	readFigmaFile,
+} from "@/modules/context/integrations/figma/work/figma-work-cache";
+import { readOutlineDocument } from "@/modules/context/integrations/outline/work/outline-document-cache";
+import { readSlackThread } from "@/modules/context/integrations/slack/work/slack-thread-cache";
 
 const FigmaFile = lazy(async () => {
 	const page = await import("./FigmaFileContainer");

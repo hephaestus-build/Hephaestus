@@ -7,14 +7,16 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCo
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDetailDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.CurrentResponse;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.FindingDisputes;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ public class FeedbackReadService {
     private final FeedbackBasisRead basisRead;
     private final FeedbackListReadQuery listRead;
     private final FeedbackResponseRepository responses;
+    private final FindingDisputes disputes;
     private final CommentLinks links;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
@@ -67,11 +70,6 @@ public class FeedbackReadService {
                 null,
                 null,
                 summary.textHidden() ? FeedbackCopyReadback.UNKNOWN : null);
-        var response = responses
-                .findCurrent(workspaceId, id)
-                .filter(answer -> answer.adminsMayRead() && !answer.cleared())
-                .map(CurrentResponse::dto)
-                .orElse(null);
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
@@ -91,10 +89,22 @@ public class FeedbackReadService {
                 summary.withdrawn(),
                 null,
                 snapshot.body(),
-                response,
+                summary.textHidden() ? null : response(workspaceId, id, row.person()),
                 basisRead.finding(workspaceId, snapshot, access),
                 List.of(copy),
                 List.of(),
                 List.of());
+    }
+
+    /** What the admins may read of the answer. A disagreement is a Dispute, which each reader of the review reads. */
+    private @Nullable FeedbackResponseDTO response(long workspaceId, UUID id, @Nullable Long person) {
+        var answer = responses
+                .findCurrent(workspaceId, id)
+                .filter(current -> current.adminsMayRead() && !current.cleared())
+                .orElse(null);
+        var said = person == null
+                ? null
+                : disputes.of(workspaceId, person, List.of(id)).get(id);
+        return answer == null && said == null ? null : FeedbackResponseService.response(answer, said);
     }
 }

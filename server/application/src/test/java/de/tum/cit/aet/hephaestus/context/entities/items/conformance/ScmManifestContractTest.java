@@ -7,20 +7,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmCommentTargetResolver;
-import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -36,7 +27,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredRepositories.Monitored;
@@ -46,7 +36,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabProjectDescriptor;
@@ -60,9 +49,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.client.GraphQlClient;
-import org.springframework.graphql.client.HttpGraphQlClient;
-import reactor.core.publisher.Mono;
 
 abstract class ScmManifestContractTest extends ItemReadContractTest implements EventIntakeContract {
     @Override
@@ -73,10 +59,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, providers);
-
-    record Summary(SummaryCommentWriter writer, SummaryReceipt handle) {}
-
-    abstract Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client);
 
     private static ActiveConnection source(Connection connection, String serverUrl) {
         return withProviderAccountId(
@@ -158,51 +140,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(monitored.repositories(WORKSPACE)).isEmpty();
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(source(connection, origin())));
         assertThat(monitored.repositories(WORKSPACE)).containsOnlyKeys(16L);
-    }
-
-    @Test
-    void shouldRefuseToRepeatAnUnconfirmedEditThroughAReplacementConnection() {
-        var original = activeConnection(11L);
-        var repository = monitoredRepository(original);
-        var peer = source(activeConnection(12L), origin());
-        when(connections.findActive(WORKSPACE, 12L)).thenReturn(Optional.of(peer));
-        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer, source(original, origin())));
-        var integration = access.authorize(WORKSPACE, original.getId(), repository);
-        assertThat(integration).isEqualTo(original.toRef());
-        var item =
-                new ItemRef(WORKSPACE, 17L, github() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST, null);
-        String base = "a".repeat(40), head = "b".repeat(40);
-        String subject =
-                "owner/repo" + (IntegrationKind.GITLAB.equals(manifest().kind()) ? "!" : "#") + 42;
-        var reviewedVersion = ScmVersion.pullRequest(base, head, "Change", null);
-        var target = new CommentTarget(
-                        new CommentTarget.Item(
-                                item.workspaceId(), item.itemId(), item.kind().value()),
-                        integration,
-                        new CommentTarget.Version(reviewedVersion.value(), reviewedVersion.baseVersion()))
-                .at(new CommentTarget.Place(origin(), subject, 42L, base, head));
-        var targets = new ScmCommentTargetResolver(connections);
-        assertThat(targets.serverUrl(target, manifest().kind())).isEqualTo(origin());
-        var client = mock(HttpGraphQlClient.class);
-        var request = mock(GraphQlClient.RequestSpec.class);
-        when(client.documentName(any())).thenReturn(request);
-        when(request.variable(any(), any())).thenReturn(request);
-        when(request.execute()).thenReturn(Mono.empty());
-        var summary = summary(targets, client);
-        var content = ScmFeedbackFixtures.summary("Check this change.", null);
-
-        var receipt = summary.writer().updateSummary(target, summary.handle(), content);
-        assertThat(receipt.copyId()).isEqualTo(content.copyId());
-        assertThat(receipt.kind()).isEqualTo(CopyUpdateKind.TRANSIENT);
-        assertThat(receipt.externalRef()).isNull();
-
-        // Same workspace, provider, instance key and origin. Only the connection row changed.
-        when(connections.findActive(WORKSPACE, original.getId())).thenReturn(Optional.empty());
-        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer));
-        assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
-                .isInstanceOf(FeedbackNotSentException.class)
-                .hasMessageContaining("connection is unavailable");
-        verify(request).execute();
     }
 
     @Test

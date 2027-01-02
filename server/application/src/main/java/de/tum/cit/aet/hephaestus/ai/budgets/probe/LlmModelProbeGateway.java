@@ -149,7 +149,7 @@ public class LlmModelProbeGateway {
         }
         var request = body.deepCopy();
         request.put("model", credential.upstreamModelId());
-        long output = OutputLimit.clamp(request, protocol, MAX_OUTPUT_TOKENS);
+        long output = OutputLimit.clamp(request, MAX_OUTPUT_TOKENS);
         byte[] bytes = mapper.writeValueAsBytes(request);
 
         var opening = Objects.requireNonNull(
@@ -171,7 +171,7 @@ public class LlmModelProbeGateway {
                     .timeout(CALL_TIMEOUT)
                     .block());
             resolver.answered(model, credential, answer.status());
-            if (answer.status() >= 200 && answer.status() < 300) usage = measured(answer.body(), protocol);
+            if (answer.status() >= 200 && answer.status() < 300) usage = measured(answer.body());
             else {
                 usage = CallUsage.NONE;
                 failure = new ModelCallFailure(ModelCallFailure.UPSTREAM_STATUS, answer.status());
@@ -195,7 +195,7 @@ public class LlmModelProbeGateway {
     private Opening open(
             UUID probeId,
             LlmModelResolver.ConnectionRef model,
-            LlmModelResolver.ProxyCredential credential,
+            LlmModelResolver.ProviderCredential credential,
             int input,
             long output) {
         if (restore.heldForStart()) return refused(503, Refusal.UNAVAILABLE, "Model calls are paused during recovery.");
@@ -255,9 +255,9 @@ public class LlmModelProbeGateway {
     }
 
     /** @return {@code null} when the answer reports no readable token count, so the call keeps its bound */
-    private @Nullable CallUsage measured(String body, LlmApiProtocol protocol) {
+    private @Nullable CallUsage measured(String body) {
         try {
-            var usage = ProbeTokenUsage.from(mapper.readTree(body), protocol);
+            var usage = ProbeTokenUsage.from(mapper.readTree(body));
             return usage == null ? null : usage.toCallUsage();
         } catch (JacksonException | IllegalArgumentException unreadable) {
             return null;

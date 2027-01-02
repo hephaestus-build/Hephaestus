@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
  * Limits of models whose provider lists no limits in its model listing. OpenAI's {@code GET /v1/models} returns only
  * {@code id}, {@code created}, {@code object}, {@code owned_by} and {@code shutdown_date}
  * (https://developers.openai.com/api/reference/resources/models/methods/list). The values are those of each model's page
- * under https://developers.openai.com/api/docs/models. Anthropic's listing carries the limits, so it has no entries here.
+ * under https://developers.openai.com/api/docs/models.
  * Add a model when its provider publishes it; an admin's value or the provider's metadata wins over an entry.
  */
 final class ModelLimitCatalog {

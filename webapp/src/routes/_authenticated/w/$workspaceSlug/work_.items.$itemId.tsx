@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { WORK_ITEM_ID } from "@/areas/context/items/items/work-item-id";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
+import { WORK_ITEM_ID } from "@/modules/context/entities/items/work-item-id";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { itemSearch } from "./-detail-address";
 import { WorkItem } from "./-WorkItem";

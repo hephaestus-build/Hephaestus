@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.ScheduledStep;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -108,7 +109,8 @@ public class SessionMoments {
     @WorkspaceAgnostic("Only overdue workspaces are discovered globally. Each agreement belongs to one workspace")
     void advance(Instant now) {
         for (long workspace : moments.workspaces(now))
-            LOG.attempt(workspace, () -> OrganizationJobs.workspace(workspace).run(() -> advance(workspace, now)));
+            ScheduledStep.run(
+                    LOG, workspace, () -> OrganizationJobs.workspace(workspace).run(() -> advance(workspace, now)));
     }
 
     private void advance(long workspace, Instant now) {
@@ -117,7 +119,8 @@ public class SessionMoments {
             return moments.due(workspace, now);
         }));
         for (UUID id : due)
-            LOG.attempt(
+            ScheduledStep.run(
+                    LOG,
                     workspace,
                     () -> transactions.executeWithoutResult(status -> {
                         owners.ofWorkspaceJob(workspace);

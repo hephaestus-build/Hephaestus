@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyReposit
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ class DerivedCheckEraserOrderTest {
     private static final long WORKSPACE = 7L;
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
+    private final SavedCaseErasure cases = mock(SavedCaseErasure.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
     private final CheckRepository checks = mock(CheckRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
@@ -53,6 +55,7 @@ class DerivedCheckEraserOrderTest {
     private final DerivedCheckEraser eraser = new DerivedCheckEraser(
             rows,
             Optional.empty(),
+            cases,
             termination,
             reviews,
             erasure,
@@ -70,7 +73,7 @@ class DerivedCheckEraserOrderTest {
         assertThat(disconnect.covers(IntegrationKind.FIGMA)).isTrue();
         disconnect.erase(source);
         verify(rows).lockReviews(WORKSPACE, null, false, new Long[] {56L}, null, null);
-        verify(rows).eraseCases(WORKSPACE, null, new Long[] {56L});
+        verify(cases).erase(WORKSPACE, null, new Long[] {56L});
         verify(rows).checkIds(WORKSPACE, null, false, new Long[] {56L}, null);
     }
 
@@ -80,7 +83,7 @@ class DerivedCheckEraserOrderTest {
         eraser.erase(WORKSPACE, ErasedWork.imports(source));
         verify(items).imports(source);
         verify(rows).lockReviews(WORKSPACE, null, false, new Long[0], null, null);
-        verify(rows).eraseCases(WORKSPACE, null, new Long[0]);
+        verify(cases).erase(WORKSPACE, null, new Long[0]);
         verify(rows).checkIds(WORKSPACE, null, false, new Long[0], null);
     }
 
@@ -90,7 +93,7 @@ class DerivedCheckEraserOrderTest {
         var local = List.of(56L);
         eraser.expire(WORKSPACE, ErasedWork.documents(source, local));
         verify(rows).lockReviews(WORKSPACE, ItemKind.DOCUMENT, false, new Long[] {56L}, null, null);
-        verify(rows).eraseCases(WORKSPACE, ItemKind.DOCUMENT, new Long[] {56L});
+        verify(cases).erase(WORKSPACE, ItemKind.DOCUMENT, new Long[] {56L});
         verify(rows).checkIds(WORKSPACE, ItemKind.DOCUMENT, false, new Long[] {56L}, null);
     }
 

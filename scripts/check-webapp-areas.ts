@@ -9,7 +9,7 @@ if (import.meta.main) {
 	if (errors.length > 0) {
 		console.error(errors.join("\n"));
 		console.error(
-			"Compose areas in routes. Remove cycles between features. Keep tool names, marks and presentation rules in the tool’s integration folder.",
+			"Compose modules in routes. Remove cycles between features. Keep tool names, marks and presentation rules in the tool’s integration folder.",
 		);
 		process.exitCode = 1;
 	}

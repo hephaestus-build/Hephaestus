@@ -3,10 +3,10 @@ import { Section } from "@/components/patterns/page/Section";
 import {
 	DeliveryBreakdownCard,
 	type DeliveryBreakdownCardProps,
-} from "@/areas/reviews/runs/admin/DeliveryBreakdownCard";
-import { deliveryFailures } from "@/areas/reviews/runs/admin/feedback-outcomes";
-import type { OverviewSectionFigures } from "@/areas/reviews/runs/admin/overview-section";
-import { ReviewPipeline } from "@/areas/reviews/runs/admin/ReviewPipeline";
+} from "@/modules/mentoring/conversations/feedback/delivery/DeliveryBreakdownCard";
+import { deliveryFailures } from "@/modules/mentoring/conversations/feedback/delivery/feedback-outcomes";
+import type { OverviewSectionFigures } from "@/modules/reviews/history/overview-section";
+import { ReviewPipeline } from "@/modules/reviews/history/ReviewPipeline";
 
 import { FEEDBACK_STAGE } from "./feedback-stage";
 

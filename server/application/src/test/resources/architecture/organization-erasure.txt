@@ -1,5 +1,5 @@
 # Tables below organization removed by the workspace or account purge or with a parent.
-# TableUses.ORGANIZATION_ERASURE_WRITES names the final transaction.
+# The catalog test reads the final transaction from the steps that finish_organization_erasure calls.
 account_export
 account_feature
 account_public_activity_hidden_by_default

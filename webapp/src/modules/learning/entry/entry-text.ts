@@ -3,7 +3,7 @@ import type { LearningContent } from "@/api/types.gen";
 
 import { hasText } from "@/lib/text";
 
-import { figureDescriptions, MAX_VISUAL_ALT_LENGTH } from "@/domain/learning/page-pictures";
+import { figureDescriptions, MAX_VISUAL_ALT_LENGTH } from "@/modules/learning/entry/page-pictures";
 
 /** The controls of the form, each with its own message. */
 export type EntryField =

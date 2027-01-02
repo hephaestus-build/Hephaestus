@@ -5,13 +5,13 @@ import type { ReactNode } from "react";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { ReviewCall, ReviewDetail } from "@/api/types.gen";
-import { callJournal, reviewCall } from "@/areas/evaluation/traces/review-call-fixtures";
 import {
 	reviewDetailCompleted,
 	reviewFeedback,
 	withheldReview,
 } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
+import { callJournal, reviewCall } from "@/modules/evaluation/traces/review-call-fixtures";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import { type ReviewController, useReviewController } from "./-use-review-controller";

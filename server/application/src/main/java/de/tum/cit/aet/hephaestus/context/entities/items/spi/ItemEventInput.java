@@ -179,10 +179,10 @@ public record ItemEventInput(
 
     public ItemEventInput {
         changes = List.copyOf(changes);
-        // A provider's occasion is found by its webhook or a sync; Hephaestus schedules only the follow-up of carried
-        // practices, which no provider latency measure counts.
+        // A provider's occasion is found by its webhook or a sync; Hephaestus itself asks only for what is
+        // still owed and for work that closes an edited issue. No provider latency measure counts these.
         if ((foundBy == FoundBy.SCHEDULE
-                        ? !name.equals(EventType.CARRIED)
+                        ? !name.equals(EventType.CARRIED) && !name.equals(EventType.CLOSED_ISSUE_EDITED)
                         : foundBy != FoundBy.WEBHOOK && foundBy != FoundBy.SYNC)
                 || workspaceId <= 0
                 || itemId <= 0

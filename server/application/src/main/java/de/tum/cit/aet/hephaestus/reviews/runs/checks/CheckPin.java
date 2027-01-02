@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 

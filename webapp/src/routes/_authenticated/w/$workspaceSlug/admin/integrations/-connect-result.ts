@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { connectFailureText } from "@/areas/context/connections/lib/connect-failure";
 import { toast } from "@/lib/toast";
+import { connectFailureText } from "@/modules/context/connections/connect-failure";
 
 interface ConnectResult {
 	status?: "success" | "error";

@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { workflowData } from "#src/platform/runtime/schema.ts";
 import { publish } from "#src/reviews/workflows/graph/publish.ts";
+import { granted, permission } from "./provider.ts";
 import { answered, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
@@ -138,16 +139,10 @@ function answer(op: string, body: unknown) {
 			return read(op, payload.parse(given.input));
 		}
 		case "reserve": {
-			return {
-				state: "granted",
-				lease: "lease",
-				expires: new Date(Date.now() + 60_000).toISOString(),
-				binding: { id: "instance:3", digest: digest("test") },
-				maxOutput: 8192,
-			};
+			return granted();
 		}
 		case "dispatch": {
-			return { state: "send" };
+			return permission;
 		}
 		case "settle": {
 			return { recorded: true };
@@ -268,9 +263,6 @@ const engine = async () =>
 		],
 		{
 			HEPHAESTUS_RUNTIME_TOKEN: token,
-			MODEL_BINDINGS: JSON.stringify({
-				"instance:3": { model: "test", url: "https://provider/v1/chat/completions" },
-			}),
 		},
 	);
 let host = await engine();

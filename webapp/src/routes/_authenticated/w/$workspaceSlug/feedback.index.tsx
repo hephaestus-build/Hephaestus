@@ -1,12 +1,12 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import {
 	DEFAULT_FEEDBACK_TAB,
 	feedbackSearch,
-} from "@/areas/mentoring/conversations/feedback/feedback-search";
-import { FeedbackPage } from "@/areas/mentoring/conversations/feedback/FeedbackPage";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+} from "@/modules/mentoring/conversations/feedback/feedback-search";
+import { FeedbackPage } from "@/modules/mentoring/conversations/feedback/FeedbackPage";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { useOwnFeedback } from "./-use-own-feedback";

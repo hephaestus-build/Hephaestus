@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
 import type { InstanceTools } from "@/api/types.gen";
-import { instanceToolsOptions } from "@/areas/context/connections/use-create-workspace";
 import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
+import { instanceToolsOptions } from "@/modules/context/connections/use-create-workspace";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The commit messages of a person. They tell the other stores what to look for. The erasure of the actor clears the
@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
-@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 class CommitText implements TextErasure.Store {
     private static final String USED_BY_WORKSPACE = "EXISTS (SELECT 1 " + ScmItemQueryRepository.ROOT_ITEMS
@@ -34,7 +33,7 @@ class CommitText implements TextErasure.Store {
             "NOT EXISTS (SELECT FROM git.actor_account l WHERE l.actor_id=a.id AND l.until IS NULL AND l.user_id IS NOT NULL)";
 
     private final NamedParameterJdbcTemplate jdbc;
-    private final OwnerScope owners;
+    private final TransactionTemplate transactions;
     private final CommitEmailErasure emails;
 
     @Override
@@ -43,9 +42,13 @@ class CommitText implements TextErasure.Store {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public void collect(Request request, Consumer<String> words) {
-        owners.ofPerson(request.person().accountId(), request.person().identities());
+        // The import that grants access to the repository belongs to this workspace. The actor can have no account.
+        OrganizationJobs.workspace(request.workspaceId())
+                .run(() -> transactions.executeWithoutResult(status -> collectMessages(request, words)));
+    }
+
+    private void collectMessages(Request request, Consumer<String> words) {
         long workspace = request.workspaceId();
         read(
                 words,

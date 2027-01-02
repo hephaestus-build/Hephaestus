@@ -1,6 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { candidateLabels } from "@/domain/items/candidate-labels";
+import { candidateLabels } from "@/modules/organizations/workspaces/candidate-labels";
 import { DialogExample } from "@/stories/DialogExample";
 import { exampleReference } from "@/stories/integrations/test-data";
 

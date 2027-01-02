@@ -10,9 +10,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Map;
 import java.util.Optional;

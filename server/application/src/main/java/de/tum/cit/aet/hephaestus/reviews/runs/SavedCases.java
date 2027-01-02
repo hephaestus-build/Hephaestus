@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;

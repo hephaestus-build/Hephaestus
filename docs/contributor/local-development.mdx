@@ -337,8 +337,6 @@ For an automated local end-to-end setup, use `vp run dev:e2e:setup`. It creates 
 It reads provider credentials from `E2E_*` environment variables.
 Thus, they stay outside source control and command-line history.
 
-Configure the model bindings in the private runtime. Keep provider keys out of the webapp.
-
 An SSRF egress guard (`EgressPolicy`) validates provider base URLs.
 In production, it accepts only a public HTTPS host, or a private host that the operator lists in `hephaestus.llm.egress.private-hosts`.
 It rejects plain-HTTP `localhost`/`127.0.0.1`/`::1` targets. To point a connection at a local OpenAI-compatible gateway during development,
@@ -575,7 +573,7 @@ See [Visual review](./ci-cd.mdx#visual-review) for coverage and status details.
 
 ### Conversation components
 
-Add new web app conversation components under `webapp/src/areas/mentoring/conversations/live`.
+Add new web app conversation components under `webapp/src/modules/mentoring/sessions/live`.
 In the extension, use a `conversation` subdirectory of `extension/src/components`.
 Put their display text in that client's message catalog.
 Use the formatting module for ICU MessageFormat and check-in times.

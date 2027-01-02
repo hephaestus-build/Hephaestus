@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingCheckDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingPracticeDTO;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -43,6 +45,12 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
+
+    @Autowired
+    private FixtureSql fixtureSql;
+
+    @Autowired
+    private OwnerScope owners;
 
     @BeforeEach
     void clean() {
@@ -88,6 +96,20 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.CONVERSATION)))
                 .isZero();
+        // A Finding can name a practice as its basis, as something to learn, or both.
+        fixtureSql.write(rows -> {
+            owners.keepWorkspaceJob(ws);
+            rows.update("""
+                    INSERT INTO reviews.finding_learning(workspace_id,finding_version_id,learning_entry_id,
+                        learning_entry_version_id)
+                    SELECT workspace_id,finding_version_id,learning_entry_id,learning_entry_version_id
+                    FROM reviews.finding_basis WHERE workspace_id=? ON CONFLICT DO NOTHING
+                    """, ws);
+            assertThat(rows.update("DELETE FROM reviews.finding_basis WHERE workspace_id=?", ws))
+                    .isPositive();
+        });
+        assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.ON_WORK)))
+                .isOne();
         assertThat(query.count(ws, ofTool("GITHUB"))).isOne();
         assertThat(query.count(ws, ofTool("GITLAB"))).isZero();
         assertThat(query.destinations(ws, ALL))

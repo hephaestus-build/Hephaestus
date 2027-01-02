@@ -13,6 +13,8 @@ public record LlmModelSettingsChange(
         @Nullable Boolean clearContextWindow,
         @Nullable Integer maxOutputTokens,
         @Nullable Boolean clearMaxOutputTokens,
+        @Nullable Integer imageTokens,
+        @Nullable Boolean clearImageTokens,
         @Nullable ReasoningEffort reasoningEffort,
         @Nullable Boolean clearReasoningEffort,
         @Nullable AiModelBrand brand,

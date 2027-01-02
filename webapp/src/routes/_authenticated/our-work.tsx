@@ -1,7 +1,6 @@
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { ProfileSettingsContainer } from "@/areas/profile/preferences/ProfileSettingsContainer";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
@@ -9,6 +8,7 @@ import type { StepUpRequest } from "@/lib/problem-detail";
 import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
 import { GoalsContainer } from "@/modules/plans/goals/GoalsContainer";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
+import { ProfileSettingsContainer } from "@/modules/profile/preferences/ProfileSettingsContainer";
 import type { Route as RootRoute } from "@/routes/__root";
 
 export const Route = createFileRoute("/_authenticated/our-work")({

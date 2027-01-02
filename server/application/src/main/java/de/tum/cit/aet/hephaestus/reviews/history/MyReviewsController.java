@@ -8,10 +8,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.MyReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.MemberReviewReadinessService;
-import de.tum.cit.aet.hephaestus.reviews.runs.MyReviewsQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.MyReviewDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

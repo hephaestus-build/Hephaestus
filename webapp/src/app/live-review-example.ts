@@ -1,4 +1,7 @@
 import type { EvidencePiece, ReviewWorkflow } from "@/api/types.gen";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
+import { reviewCost } from "@/modules/reviews/runs/live-review-data";
+import type { ReviewState } from "@/modules/reviews/runs/review-tally";
 import type {
 	Check,
 	LiveReviewData,
@@ -8,10 +11,7 @@ import type {
 	StepKind,
 	StepState,
 	WorkflowRun,
-} from "@/areas/reviews/runs/live-review/live-review";
-import { reviewCost } from "@/areas/reviews/runs/live-review/live-review-data";
-import type { ReviewState } from "@/areas/reviews/runs/live-review/review-tally";
-import type { Outcome } from "@/domain/reviews/outcome-defs";
+} from "@/modules/reviews/runs/shared/live-review";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
 

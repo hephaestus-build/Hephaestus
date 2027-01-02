@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.OwnItemReviews;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Optional;

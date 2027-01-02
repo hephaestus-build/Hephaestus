@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;

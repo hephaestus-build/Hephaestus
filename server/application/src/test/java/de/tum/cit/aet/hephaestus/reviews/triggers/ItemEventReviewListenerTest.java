@@ -35,6 +35,7 @@ class ItemEventReviewListenerTest {
     private final ItemEventReviewListener listener = new ItemEventReviewListener(
             mock(ReviewOccasions.class),
             mock(ItemIndexService.class),
+            mock(ClosedIssueEdits.class),
             transactions,
             due,
             new ReviewStarts(true),

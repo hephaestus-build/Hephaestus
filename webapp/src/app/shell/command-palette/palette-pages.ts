@@ -2,7 +2,7 @@ import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import type { LinkedLearningEntry, ManagedLearningEntry } from "@/api/types.gen";
 import type { Command } from "@/app/shell/commands/command-list";
-import type { Place } from "@/areas/context/items/hooks/use-places";
+import type { Place } from "@/app/work/use-places";
 
 /**
  * The headings of the pages that workspace data names, in this order, after the command list's own.

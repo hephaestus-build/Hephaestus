@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ActivityVisibility } from "@/areas/context/people/ActivityVisibility";
-import type { DirectoryEntry } from "@/areas/context/people/directory";
-import { membership } from "@/areas/context/people/membership-cache";
-import { PersonAccounts } from "@/areas/context/people/PersonAccounts";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { ActivityVisibility } from "@/modules/context/access/people/ActivityVisibility";
+import type { DirectoryEntry } from "@/modules/context/queries/people/directory";
+import { membership } from "@/modules/context/queries/people/membership-cache";
+import { PersonAccounts } from "@/modules/context/queries/people/PersonAccounts";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 

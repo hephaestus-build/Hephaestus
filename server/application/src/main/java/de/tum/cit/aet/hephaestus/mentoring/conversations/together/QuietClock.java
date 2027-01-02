@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.ScheduledStep;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -37,9 +38,9 @@ public class QuietClock {
     public int end(Instant now) {
         var ended = new AtomicInteger();
         for (long workspaceId : plans.workspacesWithQuietOver(now)) {
-            LOG.attempt(workspaceId, () -> {
+            ScheduledStep.run(LOG, workspaceId, () -> {
                 for (ItemPlans.Over over : plans.quietTimesOver(workspaceId, now)) {
-                    LOG.attempt(workspaceId, () -> {
+                    ScheduledStep.run(LOG, workspaceId, () -> {
                         if (plans.endQuietTime(over, now)) {
                             ended.incrementAndGet();
                         }

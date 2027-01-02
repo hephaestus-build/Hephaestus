@@ -1,0 +1,142 @@
+package de.tum.cit.aet.hephaestus.reviews.review.model;
+
+import de.tum.cit.aet.hephaestus.reviews.review.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewItemState;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import java.io.Serializable;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Builder.Default;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+@Entity
+@RawCheckAccess
+@Table(
+        name = "review_item",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_review_item_workspace",
+                    columnNames = {"review_id", "practice_id", "item_id", "workspace_id"})
+        })
+@IdClass(ReviewItem.Id.class)
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ReviewItem {
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
+
+    @jakarta.persistence.Id
+    @Column(name = "review_id", nullable = false)
+    private UUID reviewId;
+
+    @jakarta.persistence.Id
+    @Column(name = "practice_id", nullable = false)
+    private long practiceId;
+
+    @jakarta.persistence.Id
+    @Column(name = "item_id", nullable = false)
+    private long itemId;
+
+    @Column(name = "item_kind", nullable = false, length = 64, updatable = false)
+    private String itemKind;
+
+    @Column(name = "item_version", columnDefinition = "TEXT")
+    private @Nullable String itemVersion;
+
+    @Default
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'LISTED'")
+    @Setter(AccessLevel.NONE)
+    @Column(name = "state", nullable = false, length = 16)
+    private ReviewItemState state = ReviewItemState.LISTED;
+
+    @Column(name = "job_id")
+    private @Nullable UUID jobId;
+
+    @Column(name = "attempted_at")
+    private @Nullable Instant attemptedAt;
+
+    @RawCheckAccess
+    @Column(name = "reason", length = 128)
+    private @Nullable String reason;
+
+    @RawCheckAccess
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "detail", columnDefinition = "jsonb")
+    private @Nullable JsonNode detail;
+
+    /**
+     * The copy of the work that this membership is checked on, by its receipt; null until a capture found the practice
+     * ready. A later attempt that captures the work again changes it only for the practices that it still runs.
+     */
+    @Column(name = "evidence_copy_id")
+    private @Nullable UUID evidenceCopyId;
+
+    public void judge() {
+        moveTo(ReviewItemState.JUDGED);
+    }
+
+    /** Admission kept this trial membership's candidate in the trial's report, and wrote no result. */
+    public void tried() {
+        moveTo(ReviewItemState.TRIED);
+    }
+
+    public boolean producedCandidate() {
+        return switch (state) {
+            case JUDGED, TRIED -> true;
+            case WITHHELD -> CandidateRefusal.isWireValue(reason);
+            case LISTED -> false;
+        };
+    }
+
+    /** Whether selection already left this practice out, so that the review never took it up. */
+    public boolean leftOutAtSelection() {
+        return state == ReviewItemState.WITHHELD && jobId == null && attemptedAt == null;
+    }
+
+    /** Ends this membership without a result, for a recorded reason. */
+    public void withhold(String reason) {
+        moveTo(ReviewItemState.WITHHELD);
+        this.reason = reason;
+    }
+
+    /** Ends this membership without a result, for a recorded reason that the message explains. */
+    public void withhold(String reason, String message, Instant at) {
+        withhold(reason);
+        var kept = detail instanceof ObjectNode node ? node.deepCopy() : JsonNodeFactory.instance.objectNode();
+        kept.put("withholdingMessage", message);
+        detail = kept;
+        attemptedAt = at;
+    }
+
+    private void moveTo(ReviewItemState next) {
+        if (!state.canTransitionTo(next)) {
+            throw new IllegalStateException("A review item cannot move from " + state + " to " + next);
+        }
+        state = next;
+    }
+
+    public record Id(UUID reviewId, long practiceId, long itemId) implements Serializable {}
+}

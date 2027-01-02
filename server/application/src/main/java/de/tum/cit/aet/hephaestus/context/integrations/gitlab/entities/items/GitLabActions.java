@@ -331,13 +331,11 @@ public class GitLabActions {
         @Override
         public UndoResult undo(PerformedAction<GitLabActions.Target, ActionClient> action) {
             var client = action.client();
-            var target = action.original().target();
-            var work = work(client, target.item()).orElse(null);
+            var work = work(client, action.original().target().item()).orElse(null);
             if (work == null) return UndoResult.REFUSED;
             var location = action.locations().getFirst();
             var account = client.principal().account();
             if (operation == GitLabNotes.REACT) {
-                if (!target.location().object().equals(location.place())) return UndoResult.REFUSED;
                 var on = new OnNote(work.subject(), location.place());
                 if (client.send(GitLabNotes.AWARDS, on).stream()
                         .noneMatch(award -> award.user() != null

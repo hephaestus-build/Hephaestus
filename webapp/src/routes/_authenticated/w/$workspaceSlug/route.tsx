@@ -4,17 +4,17 @@ import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-rou
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { workLink } from "@/app/work/work-link";
-import { WORK_ITEM_ID } from "@/areas/context/items/items/work-item-id";
-import { SlackEarlierMessagesContainer } from "@/areas/context/items/slack/SlackEarlierMessagesContainer";
 import { workOptions, WorkOptionsContext } from "@/domain/items/work-options";
 import { WorkWorkspace } from "@/domain/items/WorkLink";
+import { hasText } from "@/lib/text";
 import {
 	isFirstImport,
 	NO_WORKSPACE_TOOLS,
 	type WorkspaceTools,
 	WorkspaceToolsContext,
-} from "@/domain/workspaces/workspace-tools";
-import { hasText } from "@/lib/text";
+} from "@/modules/context/connections/workspace-tools";
+import { WORK_ITEM_ID } from "@/modules/context/entities/items/work-item-id";
+import { SlackEarlierMessagesContainer } from "@/modules/context/integrations/slack/work/SlackEarlierMessagesContainer";
 import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { DetailBoundary } from "@/modules/platform/navigation/shared/DetailBoundary";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -25,7 +25,7 @@ import { EmergencyVisitContainer } from "./-EmergencyVisitContainer";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { reviewDetail, WorkItem } from "./-workspace-details";
 
-import { workspaceToolsOptions } from "@/areas/context/items/work-cache";
+import { workspaceToolsOptions } from "@/modules/context/queries/work/work-cache";
 import {
 	workspaceDetailsOptions,
 	workspaceListOptions,

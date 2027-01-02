@@ -14,12 +14,11 @@ import org.junit.jupiter.api.Test;
 class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
 
     private static final Path MAIN = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    // The status itself is the answer here: a collaborator (204), a moved issue (301),
-    // a stored note (2xx), and a deleted issue (410).
+    // The status itself is the answer here: a collaborator (204), a moved issue (301)
+    // and a deleted issue (410).
     private static final Map<String, String> MEANT = Map.of(
             "GitHubAccessReader.java", "response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)",
-            "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)",
-            "GitLabNotesApi.java", "answer.getStatusCode().is2xxSuccessful()");
+            "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)");
     private static final Pattern RAW_REPLY =
             Pattern.compile("\\b(?:getStatusCode|getStatusText|statusCode|rawStatusCode)\\b"
                     + "|\\b(?:WebClientResponse|HttpClientError|HttpServerError)Exception\\.(?:[A-Z]\\w*|\\*)"

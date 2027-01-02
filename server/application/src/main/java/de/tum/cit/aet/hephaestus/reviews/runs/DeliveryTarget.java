@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewCommand;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewCommand;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;

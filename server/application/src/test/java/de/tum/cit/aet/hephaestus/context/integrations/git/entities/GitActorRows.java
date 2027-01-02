@@ -10,10 +10,11 @@ public record GitActorRows(JdbcTemplate jdbc) {
         long actor = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO git.actor(repository_id,server_id,name,email)
                 SELECT r.id,r.server_id,?,? FROM git.commit c JOIN git.repository r ON r.id=c.repository_id
-                WHERE c.id=? RETURNING id
+                WHERE c.id=?
+                ON CONFLICT (repository_id,email,name) WHERE email <> '' DO UPDATE SET name=excluded.name RETURNING id
                 """, Long.class, name, email, commit));
         act(actor, commit, role);
-        if (user != null) link(commit, role, user);
+        if (user != null && account(commit, role) == null) link(commit, role, user);
         return actor;
     }
 

@@ -1,9 +1,9 @@
 import { useId, type ComponentProps } from "react";
 import type { ConnectionSwitch } from "@/api/types.gen";
-import { ConnectionConversations } from "@/areas/context/connections/admin/integrations/ConnectionConversations";
-import { useConnectionConversations } from "@/areas/mentoring/conversations/admin/use-connection-conversations";
 import { panelState } from "@/lib/panel-state";
 import { credentialConfirmation } from "@/modules/accounts/signin/credential-confirmation";
+import { ConnectionConversations } from "@/modules/context/connections/ConnectionConversations";
+import { useConnectionConversations } from "@/modules/mentoring/conversations/use-connection-conversations";
 
 const LEVEL_ABOVE = {
 	ORGANIZATION: "organization",

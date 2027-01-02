@@ -444,7 +444,15 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     @Test
     void shouldShowTheFeedbackAndTheChecksAndNameEachCitedElement() {
         UUID source = UUID.randomUUID();
-        var stored = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        var draft = new HashMap<>(draft(source, "Return the cup"));
+        // The place that an answer cites is the section around the note.
+        var document = BoardStorageData.document("Return the cup")
+                .replace("\"parent\":null", "\"parent\":\"1:1\"")
+                .replace(
+                        "\"elements\":[",
+                        "\"elements\":[{\"id\":\"1:1\",\"kind\":\"section\",\"parent\":null,\"name\":\"Refill\"},");
+        draft.put("document", Base64.getEncoder().encodeToString(document.getBytes(StandardCharsets.UTF_8)));
+        var stored = submitted(asker, draft, UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(stored);
         UUID finding = BoardAnswerRows.findingVersionOf(review);
         long board = Objects.requireNonNull(

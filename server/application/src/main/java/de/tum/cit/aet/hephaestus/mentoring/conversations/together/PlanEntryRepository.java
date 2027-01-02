@@ -76,6 +76,14 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             """)
     List<Entry> read(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
+    /** The people whom the plan of the item still has something to tell in this place. */
+    @Query("""
+            SELECT DISTINCT e.accountId FROM PlanEntry e
+            WHERE e.workspaceId = :workspaceId AND e.id.itemId = :itemId AND e.id.place = :place
+                AND e.accountId IS NOT NULL AND (e.state IN :states OR e.owes = true)
+            """)
+    List<Long> addressed(long workspaceId, long itemId, Place place, Collection<Entry.State> states);
+
     /** The items with an entry for a person in one of these states, in the order in which they are locked. */
     @Query("""
             SELECT DISTINCT e.id.itemId FROM PlanEntry e

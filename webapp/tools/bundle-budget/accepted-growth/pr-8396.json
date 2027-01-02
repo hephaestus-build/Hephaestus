@@ -25,19 +25,19 @@
 			"reason": "The list of reviews loads when the person opens a first level. Its code was in the Practices page and the Feedback tab before."
 		},
 		{
-			"load": "src/areas/evaluation/traces/ReviewCallDetail.tsx",
+			"load": "src/modules/evaluation/traces/ReviewCallDetail.tsx",
 			"growthBytes": 12259,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of model calls: one call with its input and output loads when it opens."
 		},
 		{
-			"load": "src/areas/reviews/workflows/admin/WorkflowEditor.tsx",
+			"load": "src/modules/reviews/workflows/WorkflowEditor.tsx",
 			"growthBytes": 136791,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the code editor of a workflow. Only the page of one workflow loads it."
 		},
 		{
-			"load": "src/areas/reviews/runs/live-review/RepeatQuestionDialog.tsx",
+			"load": "src/modules/reviews/requests/RepeatQuestionDialog.tsx",
 			"growthBytes": 9122,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the dialog that asks a question with a new review loads when it opens."
@@ -49,19 +49,19 @@
 			"reason": "Split from the list of workspaces: the dialog that appoints an owner loads when it opens."
 		},
 		{
-			"load": "src/areas/context/people/PersonDrawer.tsx",
+			"load": "src/modules/context/queries/people/PersonDrawer.tsx",
 			"growthBytes": 14313,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of a person. It loads when a reader opens it."
 		},
 		{
-			"load": "src/areas/context/people/PersonPage.tsx",
+			"load": "src/modules/context/queries/people/PersonPage.tsx",
 			"growthBytes": 9869,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the content of the page of a person. It loads when a reader opens the page."
 		},
 		{
-			"load": "src/areas/context/people/StructureDrawer.tsx",
+			"load": "src/modules/context/queries/people/StructureDrawer.tsx",
 			"growthBytes": 7053,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of an organization, team or group loads when it opens."
@@ -583,13 +583,13 @@
 			"reason": "Moved from src/routes/-KeyboardShortcutsContainer.tsx. The keyboard shortcut dialog stays in its own lazy chunk."
 		},
 		{
-			"load": "src/areas/reviews/runs/admin/FeedbackMarkdown.tsx",
+			"load": "src/modules/mentoring/conversations/feedback/delivery/FeedbackMarkdown.tsx",
 			"growthBytes": 155722,
 			"acceptedBy": "COORD for #8396 (rename)",
 			"reason": "Moved from src/areas/reviews/admin/practice-reviews/FeedbackMarkdown.tsx. The Markdown renderer still loads with the feedback text."
 		},
 		{
-			"load": "src/areas/evaluation/traces/ReviewCallList.tsx",
+			"load": "src/modules/evaluation/traces/ReviewCallList.tsx",
 			"growthBytes": 14210,
 			"acceptedBy": "COORD for #8396 (rename)",
 			"reason": "Moved from src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx. The call list still loads with the review details."

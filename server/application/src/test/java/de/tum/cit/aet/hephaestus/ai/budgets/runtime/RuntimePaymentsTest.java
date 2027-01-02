@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,17 +14,24 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.ai.models.EgressPolicy;
+import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.ai.models.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -39,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class RuntimePaymentsTest {
@@ -98,6 +107,8 @@ class RuntimePaymentsTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ModelCallOutcomes outcomes = new ModelCallOutcomes(connections, catalog, meters);
     private final RestoreHold restore = mock(RestoreHold.class);
+    private final LlmModelResolver resolver = mock(LlmModelResolver.class);
+    private final EgressPolicy egress = mock(EgressPolicy.class);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
             usage,
@@ -105,7 +116,8 @@ class RuntimePaymentsTest {
             pools,
             new LlmCallPoolProperties(Duration.ofMinutes(5)),
             models,
-            mock(LlmModelResolver.class),
+            resolver,
+            egress,
             outcomes,
             restore,
             mapper);
@@ -120,6 +132,8 @@ class RuntimePaymentsTest {
         row.setCallState(UsageCallState.OPEN);
         row.setRuntimeExpiresAt(Instant.EPOCH.plusSeconds(60));
         var state = mapper.createObjectNode()
+                .put("text", 50)
+                .put("images", 0)
                 .put("maxInput", 50)
                 .put("maxOutput", 6)
                 .put("inputDigest", "digest")
@@ -178,7 +192,7 @@ class RuntimePaymentsTest {
     void shouldRefuseDispatchDuringRecoveryEvenWithAnExistingGrant() {
         when(restore.heldForStart()).thenReturn(true);
         var row = grant();
-        assertThatThrownBy(() -> payments.dispatch(attempt, route, row.getId().toString()))
+        assertThatThrownBy(() -> payments.dispatch(attempt, route, row.getId().toString(), null))
                 .hasMessage("paused");
         assertThat(row.getDispatchedAt()).isNull();
     }
@@ -189,9 +203,9 @@ class RuntimePaymentsTest {
         var row = grant();
 
         assertThatThrownBy(() -> payments.reserve(
-                        attempt, route, new RuntimePayments.Question("1", "judge", 50, false, false, null)))
+                        attempt, route, new RuntimePayments.Question("1", "judge", 50, 0, false, false, null)))
                 .hasMessage("paused");
-        assertThatThrownBy(() -> payments.dispatch(attempt, route, row.getId().toString()))
+        assertThatThrownBy(() -> payments.dispatch(attempt, route, row.getId().toString(), null))
                 .hasMessage("paused");
         assertThat(row.getDispatchedAt()).as("nothing was sent").isNull();
 
@@ -286,8 +300,8 @@ class RuntimePaymentsTest {
         row.setCallState(UsageCallState.ENDED);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() ->
-                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
+        assertThatThrownBy(() -> payments.reserve(
+                        next, route, new RuntimePayments.Question("1", "judge", 50, 0, true, true, null)))
                 .hasMessage("unbound");
     }
 
@@ -310,10 +324,10 @@ class RuntimePaymentsTest {
     void shouldNotOpenAnotherPaidCallOnReplayOrConflict() {
         var row = grant();
         var duplicate =
-                payments.reserve(attempt, route, new RuntimePayments.Question("1", "judge", 50, true, true, null));
+                payments.reserve(attempt, route, new RuntimePayments.Question("1", "judge", 50, 0, true, true, null));
         assertThat(duplicate.path("lease").asString()).isEqualTo(row.getId().toString());
         assertThatThrownBy(() -> payments.reserve(
-                        attempt, route, new RuntimePayments.Question("1", "judge", 51, true, true, null)))
+                        attempt, route, new RuntimePayments.Question("1", "judge", 51, 0, true, true, null)))
                 .hasMessage("conflict");
         verifyNoInteractions(usage, models);
     }
@@ -328,7 +342,7 @@ class RuntimePaymentsTest {
                 .put("end", "uncertain")
                 .put("reason", "UNCERTAIN");
         payments.settle(attempt, uncertain, "first");
-        assertThat(payments.dispatch(attempt, route, lease).path("state").asString())
+        assertThat(payments.dispatch(attempt, route, lease, null).path("state").asString())
                 .isEqualTo("reconcile");
         verifyNoInteractions(usage, models);
         var receipt = mapper.createObjectNode().put("lease", lease).put("end", "usable");
@@ -368,8 +382,8 @@ class RuntimePaymentsTest {
         row.setCallState(UsageCallState.ENDED);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() ->
-                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
+        assertThatThrownBy(() -> payments.reserve(
+                        next, route, new RuntimePayments.Question("1", "judge", 50, 0, true, true, null)))
                 .hasMessage("unbound");
     }
 
@@ -386,12 +400,12 @@ class RuntimePaymentsTest {
         assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() ->
-                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
+        assertThatThrownBy(() -> payments.reserve(
+                        next, route, new RuntimePayments.Question("1", "judge", 50, 0, true, true, null)))
                 .hasMessage("unbound");
         var other = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "other");
         assertThatThrownBy(() -> payments.reserve(
-                        other, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
+                        other, route, new RuntimePayments.Question("1", "judge", 50, 0, true, true, null)))
                 .hasMessage("conflict");
     }
 
@@ -399,9 +413,104 @@ class RuntimePaymentsTest {
     void shouldRefuseTheNextAttemptWhileTheFirstIsNotSettled() {
         grant();
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
-        assertThatThrownBy(() ->
-                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
+        assertThatThrownBy(() -> payments.reserve(
+                        next, route, new RuntimePayments.Question("1", "judge", 50, 0, true, true, null)))
                 .hasMessage("outOfOrder");
         verifyNoInteractions(models);
+    }
+
+    private static final String ADDRESS = "https://models.example/v1/";
+
+    /** A grant whose model the resolver finds with this credential. */
+    private LlmUsageEvent callable(String address, LlmAuthMode mode, @Nullable String key) {
+        var row = grant();
+        var model = new FrozenModel(
+                LlmApiProtocol.OPENAI_COMPLETIONS,
+                address,
+                "judge",
+                UsageFundingSource.INSTANCE,
+                7L,
+                9L,
+                4L,
+                DataHandlingTier.IN_HOUSE,
+                null,
+                null,
+                false);
+        var frozen = new ConfigSnapshot(ConfigSnapshot.SCHEMA_VERSION, model, 16000, 1000, null, 600).toJson(mapper);
+        ((ObjectNode) Objects.requireNonNull(row.getRuntimeAttempt())).set("frozen", frozen);
+        row.setRuntimePoolId(8L);
+        when(ledger.databaseClock()).thenReturn(Instant.EPOCH);
+        when(models.readmit(route, frozen)).thenReturn(Optional.of(mock(FrozenRunModel.class)));
+        when(resolver.resolveCallPool(model.connectionRef())).thenReturn(8L);
+        when(resolver.resolveCallCredential(model.connectionRef()))
+                .thenReturn(
+                        new LlmModelResolver.ProviderCredential(address, "openai-completions", mode, "judge", key, 8L));
+        return row;
+    }
+
+    @Test
+    void shouldGiveTheAddressAndTheKeyOnceAndStoreNeither() {
+        var row = callable(ADDRESS, LlmAuthMode.BEARER, "planted-key");
+        var lease = row.getId().toString();
+        var permitted = payments.permittedAddress(attempt);
+        verify(egress).validate(ADDRESS);
+
+        var send = payments.dispatch(attempt, route, lease, permitted);
+
+        assertThat(send).isEqualTo(mapper.readTree("""
+                {"state":"send","url":"https://models.example/v1/chat/completions","model":"judge",
+                 "key":{"header":"authorization","value":"planted-key"}}"""));
+        assertThat(Objects.requireNonNull(row.getRuntimeAttempt()).toString()).doesNotContain("planted-key");
+        assertThat(payments.permittedAddress(attempt)).isNull();
+        assertThat(payments.dispatch(attempt, route, lease, null))
+                .isEqualTo(mapper.createObjectNode().put("state", "reconcile"));
+    }
+
+    @Test
+    void shouldNameTheHeaderOfAnApiKeyAndSendNoKeyForAConnectionWithoutOne() {
+        var row = callable(ADDRESS, LlmAuthMode.API_KEY, "planted-key");
+        assertThat(payments.dispatch(attempt, route, row.getId().toString(), ADDRESS)
+                        .at("/key/header")
+                        .asString())
+                .isEqualTo("api-key");
+        row = callable(ADDRESS, LlmAuthMode.BEARER, null);
+        assertThat(payments.dispatch(attempt, route, row.getId().toString(), ADDRESS)
+                        .has("key"))
+                .isFalse();
+    }
+
+    @Test
+    void shouldSendNothingToAnAddressThatThePolicyRefuses() {
+        var row = callable(ADDRESS, LlmAuthMode.BEARER, "planted-key");
+        doThrow(new IllegalArgumentException("private")).when(egress).validate(ADDRESS);
+        assertThatThrownBy(() -> payments.permittedAddress(attempt)).hasMessage("unbound");
+        assertThat(row.getDispatchedAt()).isNull();
+    }
+
+    @Test
+    void shouldCheckAgainWhenTheAddressChangedAfterTheCheck() {
+        var row = callable(ADDRESS, LlmAuthMode.BEARER, "planted-key");
+        assertThatThrownBy(
+                        () -> payments.dispatch(attempt, route, row.getId().toString(), "https://earlier.example/v1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("planted-key");
+        assertThat(row.getDispatchedAt()).isNull();
+    }
+
+    @Test
+    void shouldCountWhatEachImageCanCostBeforeTheReservation() {
+        var frozen = mock(FrozenRunModel.class);
+        when(models.freeze(route)).thenReturn(Optional.of(frozen));
+        assertThat(payments.imageTokens(route).isEmpty()).isTrue();
+        assertThat(RuntimePayments.input(question(50, 2), null)).isEqualTo(50 + 2 * 256);
+        when(frozen.imageTokens()).thenReturn(4096);
+        assertThat(payments.imageTokens(route).path("imageTokens").asInt()).isEqualTo(4096);
+        assertThat(RuntimePayments.input(question(50, 2), 4096)).isEqualTo(50 + 2 * (4096 + 256));
+        assertThatThrownBy(() -> RuntimePayments.input(question(500_000, 3), 4096))
+                .hasMessage("tooLarge");
+    }
+
+    private static RuntimePayments.Question question(int text, int images) {
+        return new RuntimePayments.Question("1", "judge", text, images, true, true, null);
     }
 }

@@ -1,11 +1,8 @@
-import { useTracedItem } from "@/areas/evaluation/traces/use-traced-item";
-import { useWorkspaceFeedback } from "@/areas/mentoring/conversations/feedback/use-workspace-feedback";
-import {
-	parseSelectionSearch,
-	readScopedRecord,
-} from "@/areas/reviews/runs/admin/review-selection";
-import { scopeRecordFilter } from "@/areas/reviews/runs/admin/scope-record-filter";
-import { useReviewSelection } from "@/areas/reviews/runs/admin/use-review-selection";
+import { useTracedItem } from "@/modules/evaluation/traces/use-traced-item";
+import { useWorkspaceFeedback } from "@/modules/mentoring/conversations/feedback/use-workspace-feedback";
+import { useReviewSelection } from "@/modules/reviews/history/lists/use-review-selection";
+import { scopeRecordFilter } from "@/modules/reviews/history/lists/use-scope-record-filter";
+import { parseSelectionSearch, readScopedRecord } from "@/modules/reviews/history/review-selection";
 
 /** The record that the address narrows the lists to, read by the module that owns it. */
 export function useSelectedRecord(

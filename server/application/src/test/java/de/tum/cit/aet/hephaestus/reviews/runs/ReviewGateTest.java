@@ -21,7 +21,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitL
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.requests.GateDecision;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowFixtures;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowInUse;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;

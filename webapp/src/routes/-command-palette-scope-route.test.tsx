@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { openSubject } from "@/areas/mentoring/conversations/question-subject";
+import { openSubject } from "@/modules/mentoring/sessions/question-subject";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 import { toWire } from "@/test/to-wire";

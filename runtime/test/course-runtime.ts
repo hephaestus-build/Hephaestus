@@ -10,6 +10,7 @@ import { z } from "zod";
 import { engineWithProvider } from "../../scripts/lib/replay-engine.ts";
 import { standInBucket } from "../../scripts/lib/stand-in-bucket.ts";
 import { CourseModel, type CourseExample } from "./course-model.ts";
+import { plantedKey } from "./provider.ts";
 import { Workers } from "./workers.ts";
 
 const cwd = path.resolve(import.meta.dirname, "..");
@@ -22,8 +23,14 @@ async function listen(server: Server, port: number) {
 	return address.port;
 }
 
-/** The application test supplies the Java callback, the storage directory and both public ports. */
+/**
+ * The application test supplies the Java callback, the storage directory and both public ports.
+ *
+ * @param saved the port in the provider address that the course saves through the API. The engine sends each request to
+ *   a provider of its own, which refuses one that has not this address and the saved key.
+ */
 export async function startCourseRuntime(
+	saved: number,
 	example: CourseExample | (Pick<CourseModel, "failed" | "answer" | "verify"> & { stage: string }),
 ) {
 	const env = z
@@ -50,16 +57,29 @@ export async function startCourseRuntime(
 	});
 	const model = "answer" in example ? example : new CourseModel(example);
 	const stages = path.join(env.HEPHAESTUS_E2E_RUNTIME_STATE, "model.jsonl");
+	const failed = new Set<"conversation" | "review">();
 	const provider = workers.use(
 		createServer((req, res) => {
 			async function respond() {
 				try {
-					assert.equal(req.url, "/v1/chat/completions");
+					assert.equal(req.url, "/model/v1/chat/completions");
+					assert.equal(req.headers.host, `${host}:${saved}`);
+					assert.ok(req.headers.authorization === `Bearer ${plantedKey}`, "The saved key");
 					appendFileSync(
 						stages,
 						`${JSON.stringify({ at: new Date().toISOString(), stage: model.stage })}\n`,
 					);
-					const answer = model.answer(await json(req));
+					const request = z
+						.looseObject({ model: z.literal("stand-in"), stream: z.boolean() })
+						.parse(await json(req));
+					// The first request of each purpose fails, with the key in the answer as some providers do.
+					const purpose = request.stream ? "conversation" : "review";
+					if (!failed.has(purpose)) {
+						failed.add(purpose);
+						res.writeHead(503, { "retry-after": "1" }).end(`Overloaded: ${plantedKey}`);
+						return;
+					}
+					const answer = model.answer(request);
 					res.writeHead(200, { "content-type": answer.type }).end(answer.body);
 				} catch {
 					model.failed = true;
@@ -83,18 +103,6 @@ export async function startCourseRuntime(
 	const executor = await workers.serve("loader");
 	const state = path.resolve(env.HEPHAESTUS_E2E_RUNTIME_STATE);
 	mkdirSync(state, { recursive: true });
-	// The server assigns the in-house model ID when the course creates it.
-	const binding = {
-		model: "stand-in",
-		url: "https://provider/v1/chat/completions",
-		answerTool: true,
-		...(!("frameImage" in example) || example.frameImage === undefined
-			? {}
-			: { imageTokens: 4096 }),
-	};
-	const bindings = Object.fromEntries(
-		Array.from({ length: 1000 }, (_, i) => [`instance:${i + 1}`, binding]),
-	);
 	const address = new URL(env.HEPHAESTUS_RUNTIME_URL);
 	assert.equal(address.hostname, host);
 	await workers.serve(
@@ -104,12 +112,13 @@ export async function startCourseRuntime(
 			`--external-addr=executor=${host}:${executor.port}`,
 			`--directory-path=do-storage=${state}`,
 		],
-		{
-			HEPHAESTUS_RUNTIME_TOKEN: env.HEPHAESTUS_RUNTIME_TOKEN,
-			MODEL_BINDINGS: JSON.stringify(bindings),
-		},
+		{ HEPHAESTUS_RUNTIME_TOKEN: env.HEPHAESTUS_RUNTIME_TOKEN },
 		address.host,
 	);
 	lifetime = workers.move();
-	return Object.assign(lifetime, { verify: () => model.verify() });
+	return Object.assign(lifetime, {
+		verify: () => model.verify(),
+		/** What called the saved provider, each with one failure. */
+		called: failed,
+	});
 }

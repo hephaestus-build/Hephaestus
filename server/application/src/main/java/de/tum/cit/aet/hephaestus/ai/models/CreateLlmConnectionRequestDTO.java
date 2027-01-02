@@ -21,7 +21,7 @@ public record CreateLlmConnectionRequestDTO(
         @NonNull @NotBlank @Size(max = 2048) @Schema(description = "Provider base URL")
         String baseUrl,
 
-        @NonNull @NotNull @Schema(description = "Wire protocol", example = "openai-responses")
+        @NonNull @NotNull @Schema(description = "Wire protocol", example = "openai-completions")
         LlmApiProtocol apiProtocol,
 
         @Nullable @Schema(description = "Credential shape (default BEARER)")

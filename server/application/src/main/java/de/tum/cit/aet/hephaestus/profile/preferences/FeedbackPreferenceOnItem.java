@@ -9,5 +9,4 @@ import org.springframework.modulith.NamedInterface;
  * @param practice the name of the practice that it is about, or null when it is about all feedback
  */
 @NamedInterface(name = "preferences", propagate = false)
-public record FeedbackPreferenceOnItem(
-        long accountId, @Nullable String practice, String words) {}
+public record FeedbackPreferenceOnItem(@Nullable String practice, String words) {}

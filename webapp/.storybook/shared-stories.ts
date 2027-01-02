@@ -129,12 +129,14 @@ const src = path.resolve(import.meta.dirname, "../src");
 /** The Storybook title of each story file outside the design system, by its path under `src` without the extension. */
 function storyTitles(shared: ReadonlyMap<string, string>) {
 	const titles = new Map(shared);
-	for (const tree of ["areas", "modules"]) {
-		for (const file of readdirSync(path.join(src, tree), { recursive: true, encoding: "utf8" })) {
-			if (/\.stories\.tsx?$/u.test(file)) {
-				const stem = file.replaceAll("\\", "/").replace(/\.stories\.tsx?$/u, "");
-				titles.set(`${tree}/${stem}`, `areas/${stem}`);
-			}
+	for (const file of readdirSync(path.join(src, "modules"), {
+		recursive: true,
+		encoding: "utf8",
+	})) {
+		if (/\.stories\.tsx?$/u.test(file)) {
+			const stem = file.replaceAll("\\", "/").replace(/\.stories\.tsx?$/u, "");
+			const title = `modules/${stem}`;
+			titles.set(title, title);
 		}
 	}
 	return titles;

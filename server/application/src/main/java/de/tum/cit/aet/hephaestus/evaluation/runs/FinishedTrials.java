@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.TrialFinished;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

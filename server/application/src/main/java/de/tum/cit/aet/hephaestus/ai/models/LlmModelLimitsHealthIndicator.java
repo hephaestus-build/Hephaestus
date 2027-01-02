@@ -6,7 +6,7 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
 
 /**
- * Names each enabled instance model whose calls the proxy refuses because it knows no output limit ({@link
+ * Names each enabled instance model whose calls the server refuses because it knows no output limit ({@link
  * ModelLimits#bounded()}), and counts the workspaces' own such models. It stays {@code UP} and outside readiness: the
  * server serves its API either way, and a model that cannot run must not take the server out of rotation.
  */

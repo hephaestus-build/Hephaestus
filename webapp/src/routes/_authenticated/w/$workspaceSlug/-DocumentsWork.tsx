@@ -1,37 +1,40 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { workspaceConnections } from "@/areas/context/connections/hooks/connection-cache";
-import { syncStatusRead } from "@/areas/context/connections/hooks/sync-cache";
+import { workspaceConnections } from "@/modules/context/connections/connection-cache";
 import {
 	documentPages,
 	documentInsights,
 	readableCollections,
-} from "@/areas/context/items/outline/outline-document-cache";
+} from "@/modules/context/integrations/outline/work/outline-document-cache";
+import { syncStatusRead } from "@/modules/context/sync/sync-cache";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
-import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
-import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
-import { listWithNumbers } from "@/areas/context/items/list-failure";
-import { DocumentFilters } from "@/areas/context/items/outline/DocumentFilters";
-import { DocumentNumbers } from "@/areas/context/items/outline/DocumentNumbers";
-import { DocumentTable } from "@/areas/context/items/outline/DocumentTable";
+import { itemLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { useNow } from "@/lib/hooks/use-now";
+import { combineReadFailures } from "@/lib/panel-state";
+import { useSearchPatch } from "@/lib/search-params";
+import { useWorkspaceTools } from "@/modules/context/connections/workspace-tools";
+import { DocumentFilters } from "@/modules/context/integrations/outline/work/DocumentFilters";
+import { DocumentNumbers } from "@/modules/context/integrations/outline/work/DocumentNumbers";
+import { DocumentTable } from "@/modules/context/integrations/outline/work/DocumentTable";
+import {
+	periodFromSearch,
+	periodUtcDays,
+} from "@/modules/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/modules/context/queries/activity/activity-search";
+import { listWithNumbers } from "@/modules/context/queries/work/list-failure";
 import {
 	isCurrent,
 	NO_OUTLINE_FILTER,
 	type OutlineFilter,
 	outlineFilterOf,
 	outlineFilterSchema,
-} from "@/areas/context/items/outline/outline-filter";
-import type { ToolWorkProps } from "@/areas/context/items/tool-work";
-import { toolKey } from "@/areas/context/items/work-address";
-import { itemLevel } from "@/domain/items/levels/level-kinds";
-import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
-import { useNow } from "@/lib/hooks/use-now";
-import { combineReadFailures } from "@/lib/panel-state";
-import { useSearchPatch } from "@/lib/search-params";
+} from "@/modules/context/queries/work/outline-filter";
+import { readPerConnection } from "@/modules/context/queries/work/read-per-connection";
+import type { ToolWorkProps } from "@/modules/context/queries/work/tool-work";
+import { toolKey } from "@/modules/context/queries/work/work-address";
+import { syncPollInterval } from "@/modules/context/sync/sync-poll";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

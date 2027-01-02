@@ -18,12 +18,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { asDate, formatDate } from "@/lib/dates";
+import { hasText } from "@/lib/text";
 import {
 	CLOSED_WORKSPACE_DEF,
 	WORKSPACE_STATUS_DEFS,
-} from "@/domain/workspaces/workspace-status-defs";
-import { asDate, formatDate } from "@/lib/dates";
-import { hasText } from "@/lib/text";
+} from "@/modules/organizations/workspaces/workspace-status-defs";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 export interface AdminWorkspacesTableProps {

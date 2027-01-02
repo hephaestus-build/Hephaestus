@@ -1390,9 +1390,8 @@ CREATE FUNCTION public.evaluation_case_reviews(cases uuid[]) RETURNS TABLE(works
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT r.workspace_id, r.id
-    FROM public.evaluation_case c
-    JOIN public.review r ON (r.workspace_id,r.requested_by_id,r.saved_case_id)=(c.workspace_id,c.account_id,c.id)
-    WHERE c.id=ANY(cases) AND r.saved_case_id IS NOT NULL AND public.workspace_in_current_organization(c.workspace_id)
+    FROM public.review r
+    WHERE r.saved_case_id=ANY(cases) AND r.requested_by_id IS NOT NULL AND public.workspace_in_current_organization(r.workspace_id)
 $$;
 
 ALTER FUNCTION public.evaluation_case_reviews(cases uuid[]) OWNER TO hephaestus_owner;
@@ -1625,18 +1624,21 @@ END $$;
 
 ALTER FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) OWNER TO hephaestus_owner;
 
+-- Only the erasure of an organization or of a personal space may end an audit trail. It names the one that it erases and
+-- runs as the owner of the table. The application role can set the name, but it never is the owner.
+CREATE FUNCTION public.erases_audit_of(p_kind text, p_id bigint, p_table oid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT COALESCE(p_kind || ':' || p_id = current_setting('hephaestus.erased_audit', true), false)
+       AND EXISTS (SELECT FROM pg_catalog.pg_class WHERE oid = p_table AND pg_get_userbyid(relowner) = current_user)
+$$;
+
 CREATE FUNCTION public.config_audit_event_block_mutation() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
             BEGIN
                 IF TG_OP = 'DELETE' THEN
-                    -- The erasure of a person ends their personal space, and its trail with it: the space had one
-                    -- member, so the trail is that person's alone. The erasure suspends the space first.
-                    -- Schema-qualified: the trigger runs as the caller, so a session's temporary table must not
-                    -- stand in for the workspace and unlock a team's trail.
-                    IF EXISTS (SELECT 1 FROM public.workspace_directory w
-                                 JOIN public.workspace_standing s ON s.workspace_id = w.id
-                                 WHERE w.id = OLD.workspace_id AND w.kind = 'PERSONAL' AND s.paused) THEN
+                    IF public.erases_audit_of('organization', OLD.organization_id, TG_RELID)
+                        OR public.erases_audit_of('workspace', OLD.workspace_id, TG_RELID) THEN
                         RETURN OLD;
                     END IF;
                     -- Retention is the other sanctioned delete (ConfigAuditRetentionJob, 365 days).
@@ -2903,8 +2905,7 @@ CREATE FUNCTION public.own_programs(p_workspace bigint, p_held uuid) RETURNS TAB
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF NOT EXISTS (SELECT FROM public.workspace w
-                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+    IF NOT public.workspace_in_current_organization(p_workspace) THEN
         RETURN;
     END IF;
     -- The lock is a statement of its own: a read joined to it could answer from a snapshot taken before the wait.
@@ -2922,9 +2923,9 @@ BEGIN
             ON added.program_id = p.id AND added.workspace_id = p.workspace_id AND added.role = 'AUDIENCE'
            AND added.account_id = public.current_owner_account()
         WHERE p.workspace_id = p_workspace
-          AND EXISTS (SELECT FROM public.membership m
+          AND EXISTS (SELECT FROM public.member_view m
                       WHERE m.workspace_id = p.workspace_id AND m.account_id = public.current_owner_account()
-                        AND m.left_at IS NULL)
+                        AND m.is_current)
           AND (p.audience = 'WORKSPACE'
                OR EXISTS (SELECT FROM public.plan_program_person named
                           WHERE named.program_id = p.id AND named.workspace_id = p.workspace_id
@@ -3155,27 +3156,320 @@ $$;
 
 ALTER FUNCTION public.person_review_feedback() OWNER TO hephaestus_owner;
 
+-- Only the guarded entry points call these functions. They pass the scope that they have checked and
+-- locked. Keep the calls in lock order, including when a module has work in more than one phase.
+CREATE FUNCTION public.erasure_accounts_admitted(rule text, subject_id bigint, other_id bigint) RETURNS boolean
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    -- Hash the supplied and expected MACs before comparing their bytes.
+    SELECT EXISTS (
+        SELECT FROM lifecycle_private.sweep_key k
+        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+            'UTF8'))), 'hex'), 'UTF8'))
+            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+    );
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_admitted(text, bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_organizations_lock_workspace(target bigint, subject_id bigint) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    -- A personal space is purged only by its owner's erasure, which suspends it first.
+    PERFORM FROM public.workspace w
+    WHERE w.id = subject_id AND w.organization_id=target
+      AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_lock_workspace(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_plans_programs(spaces bigint[]) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+BEGIN
+    -- Its versions and its people go with each program.
+    DELETE FROM public.plan_program WHERE workspace_id = ANY(spaces);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_plans_programs(bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_captures(spaces bigint[]) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+    counted integer;
+BEGIN
+    DELETE FROM public.captured_version WHERE workspace_id = ANY(spaces);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    DELETE FROM public.captured_work WHERE workspace_id = ANY(spaces);
+    GET DIAGNOSTICS counted = ROW_COUNT;
+    changed := changed + counted;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_captures(bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_expire_exports(target bigint, cutoff timestamptz) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+    bound timestamptz;
+BEGIN
+    -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+    -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+    -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+    -- variable, so the ready-expiry index can range on it.
+    bound := LEAST(cutoff, statement_timestamp());
+    WITH due AS MATERIALIZED (
+        SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+        WHERE a.organization_id=target
+          AND x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+        ORDER BY x.expires_at, x.id
+        LIMIT 100
+        FOR UPDATE OF x SKIP LOCKED
+        FOR SHARE OF a SKIP LOCKED
+    )
+    UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+    FROM due
+    WHERE x.id = due.id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_expire_exports(bigint, timestamptz) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_organizations_workspaces(target bigint) RETURNS bigint[]
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT ARRAY(SELECT id FROM public.workspace WHERE organization_id=target);
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_workspaces(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_expire_captures(spaces bigint[], cutoff timestamptz) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+    bound timestamptz;
+    emptied bigint[];
+BEGIN
+    -- One call deletes at most 20 versions, each with its content, and skips what another transaction holds: the job
+    -- commits each call and calls again, and its next run retries what it skipped (CapturedWorkExpirySweeper).
+    bound := LEAST(cutoff, statement_timestamp());
+    WITH due AS MATERIALIZED (
+        SELECT v.id FROM public.captured_version v
+        WHERE v.workspace_id = ANY(spaces)
+          AND v.expires_at <= bound
+        ORDER BY v.expires_at, v.id
+        LIMIT 20
+        FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM public.captured_version v USING due WHERE v.id = due.id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    -- A capture locks its work before it adds a version. So once a work is locked here, no version can join it, and
+    -- the delete, a statement of its own, sees each version that committed before the lock.
+    SELECT array_agg(e.id) INTO emptied FROM (
+        SELECT w.id FROM public.captured_work w
+        WHERE w.workspace_id = ANY(spaces)
+          AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
+        ORDER BY w.id
+        LIMIT 100
+        FOR UPDATE SKIP LOCKED
+    ) e;
+    DELETE FROM public.captured_work w
+    WHERE w.id = ANY(emptied) AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id);
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_expire_captures(bigint[], timestamptz) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_lock_pair(target bigint, subject_id bigint, other_id bigint) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+    -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+    PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id)
+      AND a.organization_id=target ORDER BY a.id FOR UPDATE;
+    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.organization_id=target AND a.status = 'UNCLAIMED')
+       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.organization_id=target AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+        RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_lock_pair(bigint, bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_transfer_dependencies(subject_id bigint, other_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+BEGIN
+    UPDATE public.artifact_dependency SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_transfer_dependencies(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_mentoring_merge_feedback(subject_id bigint, other_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+    counted integer;
+BEGIN
+    -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+    UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+    FROM public.review_feedback other
+    WHERE kept.account_id = other_id AND other.account_id = subject_id
+      AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+      AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+    DELETE FROM public.review_feedback other USING public.review_feedback kept
+    WHERE other.account_id = subject_id AND kept.account_id = other_id
+      AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS counted = ROW_COUNT;
+    changed := changed + counted;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_mentoring_merge_feedback(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_plans_merge_programs(subject_id bigint, other_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+    counted integer;
+BEGIN
+    -- A program that names both accounts keeps the row of the claiming account.
+    DELETE FROM public.plan_program_person p WHERE p.account_id = subject_id
+        AND EXISTS (SELECT FROM public.plan_program_person k
+                    WHERE k.program_id = p.program_id AND k.role = p.role AND k.account_id = other_id);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    UPDATE public.plan_program_person SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS counted = ROW_COUNT;
+    changed := changed + counted;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_plans_merge_programs(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_mentoring_transfer_messages(subject_id bigint, other_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+BEGIN
+    -- The answers sent to each message follow it. An export and an erasure of the claiming account then find both.
+    UPDATE public.personal_message_place SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_mentoring_transfer_messages(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_plans_merge_goals(subject_id bigint, other_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+BEGIN
+    -- A person has one active goal for an outcome. The one of the claiming account stays active, and no words go.
+    UPDATE public.plan_goal p SET state = 'ENDED', revision = p.revision + 1
+    FROM public.plan_goal k
+    WHERE p.account_id = subject_id AND k.account_id = other_id AND p.outcome_id = k.outcome_id
+      AND p.state = 'ACTIVE' AND k.state = 'ACTIVE';
+    UPDATE public.plan_goal SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_plans_merge_goals(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_profile_merge_preferences_and_notes(subject_id bigint, other_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer;
+    counted integer;
+BEGIN
+    -- For the same target, what the claiming account says is the newer wish. A row that takes in another one keeps
+    -- its id: a later deletion names both, so a backup from before this merge does not bring one back.
+    UPDATE public.feedback_preference k SET joined_ids = k.joined_ids || p.id || p.joined_ids
+    FROM public.feedback_preference p
+    WHERE p.account_id = subject_id AND k.account_id = other_id
+      AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
+    DELETE FROM public.feedback_preference p USING public.feedback_preference k
+    WHERE p.account_id = subject_id AND k.account_id = other_id
+      AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    UPDATE public.feedback_preference SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS counted = ROW_COUNT;
+    changed := changed + counted;
+    -- Both notes are the same person's words, so neither is lost.
+    UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1,
+        joined_ids = k.joined_ids || p.id || p.joined_ids
+    FROM public.own_note p WHERE k.account_id = other_id AND p.account_id = subject_id;
+    DELETE FROM public.own_note p WHERE p.account_id = subject_id
+        AND EXISTS (SELECT FROM public.own_note k WHERE k.account_id = other_id);
+    GET DIAGNOSTICS counted = ROW_COUNT;
+    changed := changed + counted;
+    UPDATE public.own_note SET account_id = other_id WHERE account_id = subject_id;
+    GET DIAGNOSTICS counted = ROW_COUNT;
+    changed := changed + counted;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_profile_merge_preferences_and_notes(bigint, bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_invalidate_exports(subject_id bigint) RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    changed integer := 0;
+BEGIN
+    IF subject_id IS NOT NULL THEN
+        -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+        PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+            pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+        INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+        VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+    ELSE
+        -- The first deferred trigger drains this transaction's owners.
+        -- See "Account export locks" in docs/contributor/transactions.mdx.
+        WITH owners AS (
+            DELETE FROM lifecycle_private.export_expiry_queue
+            WHERE transaction_id = pg_current_xact_id()
+            RETURNING account_id
+        ), due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x
+            WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+            ORDER BY x.id
+            FOR UPDATE OF x
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    END IF;
+    RETURN changed;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_invalidate_exports(bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
-    changed integer := 0;
-    counted integer;
+    changed integer;
     admitted boolean;
-    bound timestamp with time zone;
-    emptied bigint[];
+    target bigint;
+    spaces bigint[];
 BEGIN
     IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
-        -- Hash the supplied and expected MACs before comparing their bytes.
-        SELECT EXISTS (
-            SELECT FROM lifecycle_private.sweep_key k
-            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
-                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-                'UTF8'))), 'hex'), 'UTF8'))
-                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
-        ) INTO admitted;
+        admitted := public.erasure_accounts_admitted(rule, subject_id, other_id);
     END IF;
     IF rule = 'WORKSPACE_PURGE' THEN
         -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
@@ -3186,79 +3480,27 @@ BEGIN
             RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
                 USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
-        -- A personal space is purged only by its owner's erasure, which suspends it first.
-        PERFORM FROM public.workspace w
-        WHERE w.id = subject_id AND w.organization_id=public.current_organization()
-          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
-        FOR UPDATE;
-        IF NOT FOUND THEN
-            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
-                USING ERRCODE = 'object_not_in_prerequisite_state';
-        END IF;
-        -- Its versions and its people go with each program.
-        DELETE FROM public.plan_program WHERE workspace_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        DELETE FROM public.captured_version WHERE workspace_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        DELETE FROM public.captured_work WHERE workspace_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
+        target := public.current_organization();
+        PERFORM public.erasure_organizations_lock_workspace(target, subject_id);
+        spaces := ARRAY[subject_id];
+        changed := public.erasure_plans_programs(spaces);
+        changed := changed + public.erasure_context_captures(spaces);
     ELSIF rule = 'EXPIRED_EXPORTS' THEN
         -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
         IF cutoff IS NULL THEN
             RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
         END IF;
-        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
-        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
-        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
-        -- variable, so the ready-expiry index can range on it.
-        bound := LEAST(cutoff, statement_timestamp());
-        WITH due AS MATERIALIZED (
-            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
-            WHERE a.organization_id=public.current_organization()
-              AND x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
-            ORDER BY x.expires_at, x.id
-            LIMIT 100
-            FOR UPDATE OF x SKIP LOCKED
-            FOR SHARE OF a SKIP LOCKED
-        )
-        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
-        FROM due
-        WHERE x.id = due.id;
-        GET DIAGNOSTICS changed = ROW_COUNT;
+        target := public.current_organization();
+        changed := public.erasure_accounts_expire_exports(target, cutoff);
     ELSIF rule = 'EXPIRED_CAPTURES' THEN
         -- cutoff is now: a captured version past its expiry goes, and its work with the last one. A cutoff in the future
         -- counts as now.
         IF cutoff IS NULL THEN
             RAISE EXCEPTION 'person_row_sweep: EXPIRED_CAPTURES needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
         END IF;
-        -- One call deletes at most 20 versions, each with its content, and skips what another transaction holds: the job
-        -- commits each call and calls again, and its next run retries what it skipped (CapturedWorkExpirySweeper).
-        bound := LEAST(cutoff, statement_timestamp());
-        WITH due AS MATERIALIZED (
-            SELECT v.id FROM public.captured_version v
-            WHERE v.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND v.expires_at <= bound
-            ORDER BY v.expires_at, v.id
-            LIMIT 20
-            FOR UPDATE SKIP LOCKED
-        )
-        DELETE FROM public.captured_version v USING due WHERE v.id = due.id;
-        GET DIAGNOSTICS changed = ROW_COUNT;
-        -- A capture locks its work before it adds a version. So once a work is locked here, no version can join it, and
-        -- the delete, a statement of its own, sees each version that committed before the lock.
-        SELECT array_agg(e.id) INTO emptied FROM (
-            SELECT w.id FROM public.captured_work w
-            WHERE w.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
-            ORDER BY w.id
-            LIMIT 100
-            FOR UPDATE SKIP LOCKED
-        ) e;
-        DELETE FROM public.captured_work w
-        WHERE w.id = ANY(emptied) AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id);
+        target := public.current_organization();
+        spaces := public.erasure_organizations_workspaces(target);
+        changed := public.erasure_context_expire_captures(spaces, cutoff);
     ELSIF rule = 'ACCOUNT_ABSORB' THEN
         -- subject_id is the absorbed account and other_id the account that claimed it. The Mentor of the claiming account
         -- takes the conversations over in the session store.
@@ -3270,106 +3512,20 @@ BEGIN
             RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
                 USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
-        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
-        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
-        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id)
-          AND a.organization_id=public.current_organization() ORDER BY a.id FOR UPDATE;
-        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.organization_id=public.current_organization() AND a.status = 'UNCLAIMED')
-           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.organization_id=public.current_organization() AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
-            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
-                USING ERRCODE = 'object_not_in_prerequisite_state';
-        END IF;
-        UPDATE public.artifact_dependency SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
-        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
-        FROM public.review_feedback other
-        WHERE kept.account_id = other_id AND other.account_id = subject_id
-          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
-          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
-        DELETE FROM public.review_feedback other USING public.review_feedback kept
-        WHERE other.account_id = subject_id AND kept.account_id = other_id
-          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- A program that names both accounts keeps the row of the claiming account.
-        DELETE FROM public.plan_program_person p WHERE p.account_id = subject_id
-            AND EXISTS (SELECT FROM public.plan_program_person k
-                        WHERE k.program_id = p.program_id AND k.role = p.role AND k.account_id = other_id);
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        UPDATE public.plan_program_person SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- The answers sent to each message follow it. An export and an erasure of the claiming account then find both.
-        UPDATE public.personal_message_place SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- A person has one active goal for an outcome. The one of the claiming account stays active, and no words go.
-        UPDATE public.plan_goal p SET state = 'ENDED', revision = p.revision + 1
-        FROM public.plan_goal k
-        WHERE p.account_id = subject_id AND k.account_id = other_id AND p.outcome_id = k.outcome_id
-          AND p.state = 'ACTIVE' AND k.state = 'ACTIVE';
-        UPDATE public.plan_goal SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- For the same target, what the claiming account says is the newer wish. A row that takes in another one keeps
-        -- its id: a later deletion names both, so a backup from before this merge does not bring one back.
-        UPDATE public.feedback_preference k SET joined_ids = k.joined_ids || p.id || p.joined_ids
-        FROM public.feedback_preference p
-        WHERE p.account_id = subject_id AND k.account_id = other_id
-          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
-        DELETE FROM public.feedback_preference p USING public.feedback_preference k
-        WHERE p.account_id = subject_id AND k.account_id = other_id
-          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        UPDATE public.feedback_preference SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- Both notes are the same person's words, so neither is lost.
-        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1,
-            joined_ids = k.joined_ids || p.id || p.joined_ids
-        FROM public.own_note p WHERE k.account_id = other_id AND p.account_id = subject_id;
-        DELETE FROM public.own_note p WHERE p.account_id = subject_id
-            AND EXISTS (SELECT FROM public.own_note k WHERE k.account_id = other_id);
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        UPDATE public.own_note SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
+        target := public.current_organization();
+        PERFORM public.erasure_accounts_lock_pair(target, subject_id, other_id);
+        changed := public.erasure_context_transfer_dependencies(subject_id, other_id);
+        changed := changed + public.erasure_mentoring_merge_feedback(subject_id, other_id);
+        changed := changed + public.erasure_plans_merge_programs(subject_id, other_id);
+        changed := changed + public.erasure_mentoring_transfer_messages(subject_id, other_id);
+        changed := changed + public.erasure_plans_merge_goals(subject_id, other_id);
+        changed := changed + public.erasure_profile_merge_preferences_and_notes(subject_id, other_id);
     ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
         IF pg_catalog.pg_trigger_depth() = 0 THEN
             RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
                 USING ERRCODE = 'insufficient_privilege';
         END IF;
-        IF subject_id IS NOT NULL THEN
-            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
-            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
-                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
-            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
-            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
-        ELSE
-            -- The first deferred trigger drains this transaction's owners.
-            -- See "Account export locks" in docs/contributor/transactions.mdx.
-            WITH owners AS (
-                DELETE FROM lifecycle_private.export_expiry_queue
-                WHERE transaction_id = pg_current_xact_id()
-                RETURNING account_id
-            ), due AS MATERIALIZED (
-                SELECT x.id FROM public.account_export x
-                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
-                ORDER BY x.id
-                FOR UPDATE OF x
-            )
-            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
-            FROM due WHERE x.id = due.id;
-            GET DIAGNOSTICS changed = ROW_COUNT;
-        END IF;
+        changed := public.erasure_accounts_invalidate_exports(subject_id);
     ELSE
         RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
     END IF;
@@ -3875,6 +4031,31 @@ BEGIN
     RETURN FOUND;
 END $$;
 REVOKE ALL ON FUNCTION public.lock_workspace_for_purge(bigint) FROM PUBLIC, hephaestus_app;
+
+-- Only the erasure of a personal space below may call this as the owner.
+CREATE FUNCTION public.remove_workspace_audit(p_workspace bigint) RETURNS void
+    LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM set_config('hephaestus.erased_audit', 'workspace:' || p_workspace, true);
+    DELETE FROM public.config_audit_event WHERE workspace_id=p_workspace;
+    PERFORM set_config('hephaestus.erased_audit', '', true);
+END $$;
+REVOKE ALL ON FUNCTION public.remove_workspace_audit(bigint) FROM PUBLIC, hephaestus_app;
+
+-- The erasure of a person ends their personal space, and its trail with it: the space had one member, so the trail is
+-- that person's alone. The erasure suspends the space first. Every other workspace keeps its trail for the retention window.
+CREATE FUNCTION public.erase_personal_space_audit(p_workspace bigint) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM FROM public.workspace WHERE id=p_workspace AND organization_id=public.current_organization()
+        AND kind='PERSONAL' AND status='SUSPENDED' FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Only a suspended personal space loses its audit trail' USING ERRCODE='55000';
+    END IF;
+    PERFORM public.remove_workspace_audit(p_workspace);
+END $$;
+REVOKE ALL ON FUNCTION public.erase_personal_space_audit(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_personal_space_audit(bigint) TO hephaestus_app;
 
 CREATE FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) RETURNS SETOF public.session
     LANGUAGE plpgsql SECURITY DEFINER
@@ -6319,7 +6500,7 @@ CREATE TABLE public.llm_connection (
     updated_at timestamp with time zone,
     connection_platform character varying(32),
     key_refused_at timestamp with time zone,
-    CONSTRAINT ck_llm_connection_api_protocol CHECK (((api_protocol)::text = ANY (ARRAY[('openai-completions'::character varying)::text, ('openai-responses'::character varying)::text, ('anthropic-messages'::character varying)::text]))),
+    CONSTRAINT ck_llm_connection_api_protocol CHECK (((api_protocol)::text = 'openai-completions'::text)),
     CONSTRAINT ck_llm_connection_auth_mode CHECK (((auth_mode)::text = ANY (ARRAY[('BEARER'::character varying)::text, ('API_KEY'::character varying)::text]))),
     CONSTRAINT ck_llm_connection_connection_platform CHECK (((connection_platform)::text = ANY (ARRAY[('ALIBABA_CLOUD'::character varying)::text, ('AWS_BEDROCK'::character varying)::text, ('AZURE'::character varying)::text, ('CLOUDFLARE_AI_GATEWAY'::character varying)::text, ('DEEPINFRA'::character varying)::text, ('FIREWORKS'::character varying)::text, ('GOOGLE_AI_STUDIO'::character varying)::text, ('GOOGLE_VERTEX'::character varying)::text, ('GROQ'::character varying)::text, ('LOGOS'::character varying)::text, ('NEBIUS'::character varying)::text, ('OLLAMA'::character varying)::text, ('OPENAI'::character varying)::text, ('OPENROUTER'::character varying)::text, ('TOGETHER_AI'::character varying)::text, ('VERCEL_AI_GATEWAY'::character varying)::text, ('VLLM'::character varying)::text])))
 );
@@ -6353,6 +6534,8 @@ CREATE TABLE public.llm_model (
     forced_tool_choice boolean,
     discovered_context_window integer,
     discovered_max_output_tokens integer,
+    image_tokens integer,
+    CONSTRAINT ck_llm_model_image_tokens CHECK (((image_tokens >= 1) AND (image_tokens <= 512000))),
     CONSTRAINT ck_llm_model_brand CHECK (((brand)::text = ANY (ARRAY[('ANTHROPIC'::character varying)::text, ('COHERE'::character varying)::text, ('DEEPSEEK'::character varying)::text, ('GEMINI'::character varying)::text, ('GEMMA'::character varying)::text, ('META'::character varying)::text, ('MISTRAL'::character varying)::text, ('MOONSHOT'::character varying)::text, ('OPENAI'::character varying)::text, ('QWEN'::character varying)::text, ('XAI'::character varying)::text, ('Z_AI'::character varying)::text]))),
     CONSTRAINT ck_llm_model_operated_by CHECK (((operated_by)::text = ANY (ARRAY[('OWN_ORGANISATION'::character varying)::text, ('PROVIDER'::character varying)::text]))),
     CONSTRAINT ck_llm_model_reasoning_effort CHECK (((reasoning_effort)::text = ANY (ARRAY[('HIGH'::character varying)::text, ('LOW'::character varying)::text, ('MAX'::character varying)::text, ('MEDIUM'::character varying)::text, ('MINIMAL'::character varying)::text, ('NONE'::character varying)::text, ('XHIGH'::character varying)::text]))),
@@ -7622,7 +7805,7 @@ CREATE TABLE public.workspace_llm_connection (
     connection_platform character varying(32),
     key_refused_at timestamp with time zone,
     CONSTRAINT ck_workspace_llm_connection_connection_platform CHECK (((connection_platform)::text = ANY (ARRAY[('ALIBABA_CLOUD'::character varying)::text, ('AWS_BEDROCK'::character varying)::text, ('AZURE'::character varying)::text, ('CLOUDFLARE_AI_GATEWAY'::character varying)::text, ('DEEPINFRA'::character varying)::text, ('FIREWORKS'::character varying)::text, ('GOOGLE_AI_STUDIO'::character varying)::text, ('GOOGLE_VERTEX'::character varying)::text, ('GROQ'::character varying)::text, ('LOGOS'::character varying)::text, ('NEBIUS'::character varying)::text, ('OLLAMA'::character varying)::text, ('OPENAI'::character varying)::text, ('OPENROUTER'::character varying)::text, ('TOGETHER_AI'::character varying)::text, ('VERCEL_AI_GATEWAY'::character varying)::text, ('VLLM'::character varying)::text]))),
-    CONSTRAINT ck_ws_llm_connection_api_protocol CHECK (((api_protocol)::text = ANY (ARRAY[('openai-completions'::character varying)::text, ('openai-responses'::character varying)::text, ('anthropic-messages'::character varying)::text]))),
+    CONSTRAINT ck_ws_llm_connection_api_protocol CHECK (((api_protocol)::text = 'openai-completions'::text)),
     CONSTRAINT ck_ws_llm_connection_auth_mode CHECK (((auth_mode)::text = ANY (ARRAY[('BEARER'::character varying)::text, ('API_KEY'::character varying)::text])))
 );
 
@@ -7662,6 +7845,8 @@ CREATE TABLE public.workspace_llm_model (
     forced_tool_choice boolean,
     discovered_context_window integer,
     discovered_max_output_tokens integer,
+    image_tokens integer,
+    CONSTRAINT ck_workspace_llm_model_image_tokens CHECK (((image_tokens >= 1) AND (image_tokens <= 512000))),
     CONSTRAINT ck_workspace_llm_model_brand CHECK (((brand)::text = ANY (ARRAY[('ANTHROPIC'::character varying)::text, ('COHERE'::character varying)::text, ('DEEPSEEK'::character varying)::text, ('GEMINI'::character varying)::text, ('GEMMA'::character varying)::text, ('META'::character varying)::text, ('MISTRAL'::character varying)::text, ('MOONSHOT'::character varying)::text, ('OPENAI'::character varying)::text, ('QWEN'::character varying)::text, ('XAI'::character varying)::text, ('Z_AI'::character varying)::text]))),
     CONSTRAINT ck_workspace_llm_model_operated_by CHECK (((operated_by)::text = ANY (ARRAY[('OWN_ORGANISATION'::character varying)::text, ('PROVIDER'::character varying)::text]))),
     CONSTRAINT ck_workspace_llm_model_reasoning_effort CHECK (((reasoning_effort)::text = ANY (ARRAY[('HIGH'::character varying)::text, ('LOW'::character varying)::text, ('MAX'::character varying)::text, ('MEDIUM'::character varying)::text, ('MINIMAL'::character varying)::text, ('NONE'::character varying)::text, ('XHIGH'::character varying)::text]))),
@@ -13153,50 +13338,6 @@ $$;
 REVOKE ALL ON FUNCTION public.matching_items(bigint, bigint, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.matching_items(bigint, bigint, text) TO hephaestus_app;
 
--- How the people whom the shared session of an item addresses want feedback. The row policy of a preference lets only its
--- owner read it. This gives the words to the workspace of the item, and only for a member whose account of the tool is linked.
-CREATE FUNCTION public.feedback_preferences_on_item(ws bigint, p_item bigint)
-    RETURNS TABLE(account_id bigint, on_kind text, on_id text, words text)
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-BEGIN
-    IF ws IS NULL OR ws IS DISTINCT FROM public.current_owner_workspace() THEN
-        RAISE EXCEPTION 'No matching workspace is bound' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-    RETURN QUERY
-    WITH addressed(person) AS (
-        SELECT e.account_id FROM public.feedback_plan e
-            WHERE e.workspace_id = ws AND e.item_id = p_item AND e.place = 'WORK'
-                AND (e.state IN ('PLANNED', 'SAYING') OR e.owes)
-        UNION SELECT r.account_id FROM public.review v
-            JOIN public.review_person r ON r.workspace_id = v.workspace_id AND r.review_id = v.id AND r.role = 'AUTHOR'
-            WHERE v.workspace_id = ws AND v.item_id = p_item
-        UNION SELECT CASE WHEN starts_with(x, 'person:') THEN substr(x, 8)::bigint END
-            FROM public.item_news n CROSS JOIN LATERAL unnest(n.touches) x
-            WHERE n.workspace_id = ws AND n.item_id = p_item
-    )
-    SELECT a.id, f.on_kind::text, f.on_id::text, f.words
-    -- An item that two connections import counts once.
-    FROM (SELECT DISTINCT c.workspace_id, c.id, c.server_id FROM public.current_item c
-        WHERE c.workspace_id = ws AND c.id = p_item) i
-    JOIN public.workspace w ON w.id = i.workspace_id
-    CROSS JOIN addressed
-    JOIN public.account a ON a.id = addressed.person AND a.organization_id = w.organization_id AND a.status = 'ACTIVE'
-    JOIN public.membership m ON m.workspace_id = w.id AND m.account_id = a.id AND m.left_at IS NULL
-    JOIN public.feedback_preference f ON f.account_id = a.id
-    WHERE
-        -- A board comes from no tool. Its person handed it in with their own account.
-        (i.server_id IS NULL OR EXISTS (SELECT FROM public.identity linked
-            WHERE linked.account_id = a.id AND linked.server_id = i.server_id AND linked.disabled_at IS NULL))
-        AND (f.on_kind IS NULL OR f.on_kind = 'practice' OR f.on_kind = 'item' AND f.on_id = p_item::text)
-    ORDER BY a.id, f.id;
-END
-$$;
-
-REVOKE ALL ON FUNCTION public.feedback_preferences_on_item(bigint, bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.feedback_preferences_on_item(bigint, bigint) TO hephaestus_app;
-
 CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, type);
 CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, type, from_item_id);
@@ -13464,6 +13605,7 @@ CREATE TABLE github.project_field_value (
     updated_at timestamptz NOT NULL,
     PRIMARY KEY (workspace_id, connection_id, id),
     CONSTRAINT uk_project_field_value UNIQUE (workspace_id, connection_id, membership_id, field_id),
+    CONSTRAINT ck_project_field_value_options CHECK (jsonb_typeof(options) = 'array'),
     CONSTRAINT ck_project_field_value_one CHECK (num_nonnulls(text_value, number_value, date_value, options) <= 1),
     FOREIGN KEY (workspace_id, connection_id, membership_id)
         REFERENCES github.project_item(workspace_id, connection_id, id) ON DELETE CASCADE,
@@ -13957,9 +14099,8 @@ CREATE FUNCTION public.outcome_names(ids bigint[])
     AS $$
     SELECT e.id, e.key::text, e.type::text, v.name::text
     FROM public.learning_entry e
-    JOIN public.workspace w ON w.id = e.workspace_id
     JOIN public.learning_entry_version v ON v.id = e.current_version_id AND v.workspace_id = e.workspace_id
-    WHERE e.id = ANY(ids) AND e.kind = 'OUTCOME' AND w.organization_id = public.current_organization()
+    WHERE e.id = ANY(ids) AND e.kind = 'OUTCOME' AND public.workspace_in_current_organization(e.workspace_id)
 $$;
 ALTER TABLE public.workflow_version ADD CONSTRAINT sfk_workflow_version_practice
     FOREIGN KEY (learning_entry_version_id, learning_entry_id, workspace_id)
@@ -14746,7 +14887,8 @@ CREATE TABLE reviews.dispute (
     CONSTRAINT ck_dispute_about CHECK (CASE WHEN check_id IS NOT NULL
         THEN about IN ('ANSWER', 'CRITERION', 'COVERAGE', 'PERSON') ELSE about IN ('CLAIM', 'EVIDENCE') END),
     -- A Check is corrected (also to "does not apply" or "inconclusive"), a Finding is corrected or withdrawn.
-    CONSTRAINT ck_dispute_decision CHECK (decision IN ('CORRECTED', 'STANDS', 'CRITERION_UNCLEAR')
+    CONSTRAINT ck_dispute_decision CHECK (decision IN ('CORRECTED', 'STANDS')
+        OR (decision = 'CRITERION_UNCLEAR' AND check_id IS NOT NULL)
         OR (decision = 'WITHDRAWN' AND finding_version_id IS NOT NULL)),
     CONSTRAINT ck_dispute_decided CHECK (num_nonnulls(decision, decision_reason, decided_at) IN (0, 3)
         AND (decided_by_id IS NULL OR decision IS NOT NULL)),
@@ -15194,42 +15336,75 @@ CREATE TABLE public.organization_erasure (
 REVOKE ALL ON public.organization_erasure FROM PUBLIC, hephaestus_app;
 REVOKE DELETE, TRUNCATE ON public.organization FROM hephaestus_app;
 
--- The workspace and account purges run first. Their tombstones make a stopped pass resumable.
--- A caller cannot name a target. Even the last step must still be bound to the due organization.
-CREATE FUNCTION public.finish_organization_erasure() RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE
-    target bigint := public.current_organization();
-    spaces bigint[];
-    people bigint[];
-    servers bigint[];
+CREATE FUNCTION public.erasure_organizations_lock_due(target bigint) RETURNS boolean
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
     PERFORM FROM public.organization
         WHERE id=target AND NOT first_organization AND state='ERASING' AND erase_after <= CURRENT_TIMESTAMP
         FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
-    IF EXISTS (SELECT FROM public.workspace WHERE organization_id=target AND status <> 'PURGED')
-        OR EXISTS (SELECT FROM public.account WHERE organization_id=target AND status <> 'DELETED')
+    RETURN NOT EXISTS (SELECT FROM public.workspace WHERE organization_id=target AND status <> 'PURGED');
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_lock_due(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_ready(target bigint) RETURNS boolean
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT NOT (EXISTS (SELECT FROM public.account WHERE organization_id=target AND status <> 'DELETED')
         OR EXISTS (SELECT FROM public.privacy_journal WHERE organization_id=target AND requires_shipping AND shipped_at IS NULL)
         OR NOT EXISTS (SELECT FROM public.privacy_journal WHERE organization_id=target AND kind='ORGANIZATION_ERASED'
-                       AND refs=jsonb_build_object('organizationId',target))
-    THEN RETURN false; END IF;
+                       AND refs=jsonb_build_object('organizationId',target)));
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_ready(bigint) FROM PUBLIC, hephaestus_app;
 
-    spaces := ARRAY(SELECT id FROM public.workspace WHERE organization_id=target);
-    people := ARRAY(SELECT id FROM public.account WHERE organization_id=target);
-    servers := ARRAY(SELECT id FROM public.integration_server WHERE organization_id=target);
+CREATE FUNCTION public.erasure_accounts_people(target bigint) RETURNS bigint[]
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT ARRAY(SELECT id FROM public.account WHERE organization_id=target);
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_people(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_servers(target bigint) RETURNS bigint[]
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT ARRAY(SELECT id FROM public.integration_server WHERE organization_id=target);
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_servers(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_mentoring_check_sessions(spaces bigint[]) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
     IF EXISTS (SELECT FROM public.session WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in session' USING ERRCODE='55000', TABLE='session';
     END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_mentoring_check_sessions(bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_reviews_check_purge(spaces bigint[]) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
     IF EXISTS (SELECT FROM public.review WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in review' USING ERRCODE='55000', TABLE='review';
     END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_reviews_check_purge(bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_mentoring_check_feedback(spaces bigint[]) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
     IF EXISTS (SELECT FROM public.board_feedback WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in board_feedback' USING ERRCODE='55000', TABLE='board_feedback';
     END IF;
     IF EXISTS (SELECT FROM public.review_feedback WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in review_feedback' USING ERRCODE='55000', TABLE='review_feedback';
     END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_mentoring_check_feedback(bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_check_purge(target bigint, spaces bigint[]) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
     IF EXISTS (SELECT FROM public.captured_work WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in captured_work' USING ERRCODE='55000', TABLE='captured_work';
     END IF;
@@ -15239,16 +15414,47 @@ BEGIN
     IF EXISTS (SELECT FROM public.artifact WHERE organization_id=target AND (object_key IS NOT NULL OR erased_at IS NULL)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in artifact' USING ERRCODE='55000', TABLE='artifact';
     END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_check_purge(bigint, bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_check_exports(people bigint[]) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
     IF EXISTS (SELECT FROM public.account_export WHERE account_id=ANY(people)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in account_export' USING ERRCODE='55000', TABLE='account_export';
     END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_check_exports(bigint[]) FROM PUBLIC, hephaestus_app;
 
-    -- These records still refer to the server, workspace or account that must go before the organization.
+CREATE FUNCTION public.erasure_accounts_audit(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.auth_event WHERE organization_id=target;
     DELETE FROM public.config_audit_event WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_audit(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_challenges(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.passkey_challenge WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_challenges(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_platform_publications(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.event_publication WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_platform_publications(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_events(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.provider_event WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_events(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_identities(target bigint, people bigint[], servers bigint[]) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.person_data_reply_deletion WHERE organization_id=target;
     DELETE FROM public.person_data_request WHERE organization_id=target;
     DELETE FROM public.passkey_credential WHERE account_id=ANY(people);
@@ -15258,14 +15464,39 @@ BEGIN
     DELETE FROM public.identity_restriction WHERE server_id=ANY(servers);
     DELETE FROM public.login_provider WHERE organization_id=target;
     DELETE FROM public.first_admin WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_identities(bigint, bigint[], bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_ai_usage(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.llm_call_permit WHERE organization_id=target;
     DELETE FROM public.llm_usage_event WHERE organization_id=target;
     DELETE FROM public.llm_budget WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_ai_usage(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_organizations_membership(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.workspace_slug_reservation WHERE organization_id=target;
     DELETE FROM public.workspace_slug_history WHERE organization_id=target;
     DELETE FROM public.membership WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_membership(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_artifacts(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.artifact WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_artifacts(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_organizations_onboarding(spaces bigint[]) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.workspace_onboarding_settings WHERE workspace_id=ANY(spaces);
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_onboarding(bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_context_connections(spaces bigint[], servers bigint[]) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.activity_automation WHERE workspace_id=ANY(spaces);
     DELETE FROM public.connection_activity WHERE workspace_id=ANY(spaces);
     DELETE FROM public.connection_audit WHERE workspace_id=ANY(spaces);
@@ -15289,13 +15520,77 @@ BEGIN
     DELETE FROM git.repository WHERE server_id=ANY(servers);
     DELETE FROM public.provider_user WHERE server_id=ANY(servers);
     DELETE FROM public.connection WHERE workspace_id=ANY(spaces);
+$$;
+REVOKE ALL ON FUNCTION public.erasure_context_connections(bigint[], bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_servers_and_apps(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.integration_app WHERE organization_id=target;
     DELETE FROM public.integration_server WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_servers_and_apps(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_organizations_remove_workspaces(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.workspace WHERE organization_id=target;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_remove_workspaces(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_accounts_record_erasure(target bigint) RETURNS void
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     DELETE FROM public.account WHERE organization_id=target;
     INSERT INTO public.organization_erasure(organization_id) VALUES(target) ON CONFLICT DO NOTHING;
+$$;
+REVOKE ALL ON FUNCTION public.erasure_accounts_record_erasure(bigint) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.erasure_organizations_remove(target bigint) RETURNS boolean
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
     DELETE FROM public.organization WHERE id=target;
     RETURN FOUND;
+END
+$$;
+REVOKE ALL ON FUNCTION public.erasure_organizations_remove(bigint) FROM PUBLIC, hephaestus_app;
+
+-- The workspace and account purges run first. Their tombstones make a stopped pass resumable.
+-- A caller cannot name a target. Even the last step must still be bound to the due organization.
+CREATE FUNCTION public.finish_organization_erasure() RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    target bigint := public.current_organization();
+    spaces bigint[];
+    people bigint[];
+    servers bigint[];
+BEGIN
+    IF NOT public.erasure_organizations_lock_due(target) THEN RETURN false; END IF;
+    IF NOT public.erasure_accounts_ready(target) THEN RETURN false; END IF;
+
+    spaces := public.erasure_organizations_workspaces(target);
+    people := public.erasure_accounts_people(target);
+    servers := public.erasure_accounts_servers(target);
+    PERFORM public.erasure_mentoring_check_sessions(spaces);
+    PERFORM public.erasure_reviews_check_purge(spaces);
+    PERFORM public.erasure_mentoring_check_feedback(spaces);
+    PERFORM public.erasure_context_check_purge(target, spaces);
+    PERFORM public.erasure_accounts_check_exports(people);
+
+    -- These records still refer to the server, workspace or account that must go before the organization.
+    PERFORM set_config('hephaestus.erased_audit', 'organization:' || target, true);
+    PERFORM public.erasure_accounts_audit(target);
+    PERFORM set_config('hephaestus.erased_audit', '', true);
+    PERFORM public.erasure_accounts_challenges(target);
+    PERFORM public.erasure_platform_publications(target);
+    PERFORM public.erasure_context_events(target);
+    PERFORM public.erasure_accounts_identities(target, people, servers);
+    PERFORM public.erasure_ai_usage(target);
+    PERFORM public.erasure_organizations_membership(target);
+    PERFORM public.erasure_context_artifacts(target);
+    PERFORM public.erasure_organizations_onboarding(spaces);
+    PERFORM public.erasure_context_connections(spaces, servers);
+    PERFORM public.erasure_accounts_servers_and_apps(target);
+    PERFORM public.erasure_organizations_remove_workspaces(target);
+    PERFORM public.erasure_accounts_record_erasure(target);
+    RETURN public.erasure_organizations_remove(target);
 END $$;
 REVOKE ALL ON FUNCTION public.finish_organization_erasure() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.finish_organization_erasure() TO hephaestus_app;

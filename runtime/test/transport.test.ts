@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
+import { z } from "zod";
 import { startDigest } from "#src/platform/runtime/start.ts";
 import { Host, javaRequest, within, type Env } from "#src/platform/runtime/transport.ts";
 
@@ -90,4 +91,57 @@ void test("a busy access check retries the same session request within a bound",
 	status = 403;
 	assert.deepEqual(await send(), { ok: false, reason: "denied" });
 	assert.equal(requests.length, 9);
+});
+
+void test("a run waits while the tool reads again who can open the work", async () => {
+	const sleeps: number[] = [];
+	const names: string[] = [];
+	let later = 3;
+	const env = {
+		RUN: { getByName: () => ({ stopped: async () => false }) },
+		JAVA: {
+			fetch: async () => {
+				later -= 1;
+				return Response.json(
+					later < 0 ? { ok: true, value: { kept: true } } : { ok: false, reason: "later" },
+				);
+			},
+		},
+	};
+	const step = {
+		do: async (name: string, _policy: object, run: () => Promise<string>) => {
+			names.push(name);
+			return run();
+		},
+		sleep: async (_name: string, ms: number) => {
+			sleeps.push(ms);
+		},
+	};
+	const host = new Host(
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The call reaches only Java and the run object.
+		env as unknown as Env,
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The call only runs steps and sleeps.
+		step as never,
+		{
+			workspace: "1",
+			principal: "system",
+			generation: 1,
+			audience: "OPERATIONAL",
+			run: "run",
+		},
+		"instance",
+		"official",
+	);
+	const ask = async () =>
+		host.java(
+			"imageTokens",
+			"one",
+			{ owner: { kind: "run", id: "run" } },
+			z.strictObject({ kept: z.literal(true) }),
+		);
+	assert.deepEqual(await ask(), { kept: true });
+	assert.deepEqual(sleeps, [1000, 2000, 4000]);
+	assert.equal(new Set(names).size, 4, "the engine replays a step by its name");
+	later = Number.POSITIVE_INFINITY;
+	await assert.rejects(ask, { reason: "UNAVAILABLE" });
 });

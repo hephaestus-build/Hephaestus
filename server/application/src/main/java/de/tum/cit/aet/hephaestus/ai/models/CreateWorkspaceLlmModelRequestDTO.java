@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -64,5 +65,13 @@ public record CreateWorkspaceLlmModelRequestDTO(
         String priceNote,
 
         @Nullable @Schema(description = "Model brand declared by an admin; display only")
-        AiModelBrand brand)
+        AiModelBrand brand,
+
+        @Nullable
+        @Min(1)
+        @Max(LlmCatalogModel.MAX_IMAGE_TOKENS)
+        @Schema(
+                description =
+                        "The most input tokens that the provider charges for one image; omit for a model that reads no images")
+        Integer imageTokens)
         implements LlmModelSettings {}

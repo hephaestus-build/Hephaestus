@@ -35,7 +35,7 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
             .accessTargetWhere(DescribedPredicate.<JavaAccess<?>>describe(
                     "the provider key of a resolved model",
                     access -> access instanceof JavaCodeUnitAccess<?>
-                            && access.getTargetOwner().isEquivalentTo(LlmModelResolver.ProxyCredential.class)
+                            && access.getTargetOwner().isEquivalentTo(LlmModelResolver.ProviderCredential.class)
                             && access.getName().equals("apiKey")))
             .because("the runtime sends every other model call, after its admission");
 
@@ -128,14 +128,14 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     /** Classes that call a model with their own client, past the proxy. */
     static final class OwnModelClient {
         @Nullable
-        String authorization(LlmModelResolver.ProxyCredential credential) {
+        String authorization(LlmModelResolver.ProviderCredential credential) {
             return credential.apiKey();
         }
     }
 
     static final class OwnModelClientByReference {
-        Function<LlmModelResolver.ProxyCredential, @Nullable String> authorization() {
-            return LlmModelResolver.ProxyCredential::apiKey;
+        Function<LlmModelResolver.ProviderCredential, @Nullable String> authorization() {
+            return LlmModelResolver.ProviderCredential::apiKey;
         }
     }
 

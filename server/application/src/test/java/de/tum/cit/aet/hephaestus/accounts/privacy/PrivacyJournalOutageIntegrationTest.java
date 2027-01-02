@@ -437,7 +437,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(lateCapture.join()).isFalse();
             return request;
         });
-        Objects.requireNonNull(reply).get(10, TimeUnit.SECONDS).expectStatus().isNoContent();
+        Objects.requireNonNull(reply).get(10, TimeUnit.SECONDS).expectStatus().isOk();
         assertThat(removals.removedAccounts(Set.of(accountId))).containsExactly(accountId);
     }
 

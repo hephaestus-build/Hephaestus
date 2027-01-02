@@ -19,7 +19,6 @@ import { bounded, howItEnded } from "./lib/process.ts";
 
 const SCRIPT = fileURLToPath(new URL("../deploy/platform/hephaestus-keys.sh", import.meta.url));
 const STORAGE = {
-	HEPHAESTUS_RUNTIME_MODEL_BINDINGS: '{"test":{}}',
 	HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "test-1-value",
 	HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: "test-2-value",
 	HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3: "test-3-value",

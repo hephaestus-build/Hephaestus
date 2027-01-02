@@ -2,8 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
 import { server } from "@/mocks/server";
+import { reviewRangeStart } from "@/modules/reviews/history/overview/review-range";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 

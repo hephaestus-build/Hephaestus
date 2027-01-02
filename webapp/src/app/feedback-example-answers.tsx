@@ -1,5 +1,5 @@
 import type { ReviewAnswers as Answers } from "@/api/types.gen";
-import { ReviewAnswers } from "@/areas/reviews/checks/ReviewAnswers";
+import { ReviewAnswers } from "@/modules/reviews/history/answers/ReviewAnswers";
 
 /** The answers in the public example. Its Findings name no practice, and nobody can dispute them. */
 export function renderExampleAnswers(answers: Answers) {

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;

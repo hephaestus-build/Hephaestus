@@ -140,6 +140,7 @@ public class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStar
                 snapshot.maxOutputTokens(),
                 model.reasoningEffort(),
                 model.forcedToolChoice(),
+                snapshot.imageTokens(),
                 snapshot.timeoutSeconds());
     }
 

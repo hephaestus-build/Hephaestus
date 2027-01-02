@@ -294,9 +294,9 @@ const fixtures: Fixture[] = [
 		"src/components/ui",
 		"src/components",
 		"src",
-		"src/areas/example/panel",
-		"src/areas/example/hooks",
-		"src/areas/example/lib",
+		"src/modules/example/panel",
+		"src/modules/example/hooks",
+		"src/modules/example/lib",
 		"src/modules/example/part",
 	].map((scope) => ({
 		path: `${scope}/lint-contract-memo.ts`,
@@ -304,7 +304,7 @@ const fixtures: Fixture[] = [
 		source: 'export { useMemo } from "react";',
 	})),
 	{
-		path: "src/areas/example/panel/lint-contract-route.ts",
+		path: "src/modules/example/panel/lint-contract-route.ts",
 		code: "eslint(no-restricted-imports)",
 		source: 'export { Route } from "@/routes/index";',
 	},
@@ -314,7 +314,7 @@ const fixtures: Fixture[] = [
 		source: 'export { Route } from "@/routes/index";',
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-module-view.ts",
+		path: "src/lib/example/lint-contract-module-view.ts",
 		code: "eslint(no-restricted-imports)",
 		source: 'export { Panel } from "@/modules/example/part/Panel";',
 	},
@@ -324,19 +324,19 @@ const fixtures: Fixture[] = [
 		source: 'export { Panel } from "@/modules/example/part/Panel";',
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-view.ts",
+		path: "src/lib/example/lint-contract-view.ts",
 		code: "eslint(no-restricted-imports)",
-		source: 'export { Panel } from "@/areas/example/panel/Panel";',
+		source: 'export { Panel } from "@/modules/example/panel/Panel";',
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-helper.ts",
+		path: "src/lib/example/lint-contract-helper.ts",
 		code: null,
 		source: "export const helper = 1;",
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-logic.ts",
+		path: "src/lib/example/lint-contract-logic.ts",
 		code: null,
-		source: 'export { helper } from "@/areas/example/lib/lint-contract-helper";',
+		source: 'export { helper } from "@/lib/example/lint-contract-helper";',
 	},
 ];
 

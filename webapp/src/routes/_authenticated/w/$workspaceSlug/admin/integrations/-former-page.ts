@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
+import { connectionCatalog } from "@/modules/context/connections/connection-cache";
 
-import { scmSettings } from "@/areas/context/connections/lib/settings";
+import { scmSettings } from "@/modules/context/connections/settings";
 
 /**
  * Emails sent before the connections had one list link to these pages (compatibility policy §

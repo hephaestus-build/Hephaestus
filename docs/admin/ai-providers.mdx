@@ -146,16 +146,15 @@ Turning a model off stops new work on it at once, in every workspace.
 
 The preset fills the create form only. A saved connection does not keep it.
 
-| Preset | **Base URL** | **API** | Key header |
-| --- | --- | --- | --- |
-| **OpenAI** | `https://api.openai.com/v1` | **Responses API** | Bearer token |
-| **Azure OpenAI v1** | `https://RESOURCE.openai.azure.com/openai/v1` | **Responses API** | `api-key` header |
-| **Anthropic** | `https://api.anthropic.com`, without `/v1` | **Messages API (Anthropic)** | `x-api-key` header |
-| **Other endpoint** | Empty | Your choice | Your choice in **Authentication** |
+| Preset | **Base URL** | Key header |
+| --- | --- | --- |
+| **OpenAI** | `https://api.openai.com/v1` | Bearer token |
+| **Azure OpenAI v1** | `https://RESOURCE.openai.azure.com/openai/v1` | `api-key` header |
+| **Other endpoint** | Empty | Your choice in **Authentication** |
 
-Prefer **Responses API** for reviews and conversations, because they call tools across many turns.
-Choose **Chat Completions API** only if the endpoint does not serve the Responses API.
-The Anthropic preset serves reviews, feedback, and conversations. It does not support Bedrock or Google Cloud authentication.
+Each endpoint must serve the Chat Completions API of OpenAI. Hephaestus adds `/chat/completions` to the base URL.
+Hephaestus cannot use the Responses API of OpenAI or the Messages API of Anthropic.
+To use a model that serves only one of them, put a gateway in front of it that serves the Chat Completions API.
 
 ### Provenance records
 
@@ -189,7 +188,7 @@ Each model has a **Context window** and **Max output tokens**.
 Hephaestus uses your value first, then the value that the provider reports, then a shipped value for OpenAI models.
 Without a reported output limit, it uses a quarter of the context window, at most 16,384 tokens.
 
-The provider reports limits for Anthropic, OpenRouter, vLLM, LiteLLM, and Ollama.
+The provider reports limits for OpenRouter, vLLM, LiteLLM, and Ollama.
 OpenAI and Azure OpenAI report none. For an Azure deployment, set both values yourself.
 A test of a saved connection reads the reported limits.
 
@@ -199,7 +198,7 @@ A conversation model needs a context window of at least 32,768 tokens and an out
 ### Output limit
 
 Every chat call has an output limit: the model's **Max output tokens**.
-The proxy lowers a larger limit in a request to it, and adds it when the request names none.
+Hephaestus sends this limit with each call, or a lower one that the limits of the call pool give.
 The output limit and the request size give the upper bound of a call, as [Workspace budgets and alerting](#workspace-budgets-and-alerting) describes.
 A server that ignores the limit can write more and cost more than that bound.
 
@@ -382,8 +381,6 @@ Hephaestus does not test a workspace model after its workspace reaches its budge
 It does not test a model or connection that it can no longer use.
 A workspace model is tested with the workspace's own connection and key, and the workspace pays for it.
 
-The test is not offered for **Messages API (Anthropic)** models, which always let the model decide.
-
 Neither the automatic tests nor the `llm_review_models_unforced_tool_choice` gauge in [Metrics](./metrics.mdx) see a change of the model behind an alias.
 Click **Test tool choice** again after the provider changes it.
 
@@ -394,25 +391,14 @@ Click **Test tool choice** again after the provider changes it.
 A feedback call uses the review's pinned model settings.
 A level that the model does not accept fails the call.
 
-### Temperature in conversations
+### Temperature
 
-In a conversation, in the app or in Slack, Hephaestus asks the model for temperature 0.
-With it, the model varies its words less. You cannot set another value.
+In a conversation, Hephaestus sends no temperature, so the model uses its own default.
+In a practice review, Hephaestus sends temperature 0.2 when the model must answer through a tool.
+You cannot set another value.
 
-Some models, often reasoning models, refuse such a call: they answer with status 400 or 422 and name the temperature.
-Hephaestus then sends the call again without the temperature, and does the same for the other calls of that answer.
-The person still gets an answer. For you, this means:
-
-- Each answer starts with one more, refused call. It uses no tokens. The server logs it as a failed model call with status 400 or 422.
-- The model writes at its own default temperature, so its words vary more. A reply to a person in distress can come in the wrong language, or lack a crisis line, more often.
-
-For conversations, prefer a model that accepts temperature 0.
-Through the Messages API, Hephaestus sends no temperature in two cases:
-
-- A **Reasoning effort** makes a known Claude model think.
-- Hephaestus knows that the Claude model takes no temperature.
-
-Every other model on this API gets temperature 0 and can refuse it, as described above.
+Some models, often reasoning models, refuse a temperature.
+Such a model cannot do practice reviews while it must answer through a tool.
 
 ## Troubleshooting
 

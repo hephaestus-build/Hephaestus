@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewPracticeStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 /** The one state a status display shows for a practice of a review, from its status and how its items stand. */
 @Schema(
@@ -15,11 +17,10 @@ public enum ReviewPracticeStage {
     WITHHELD,
     FAILED;
 
-    /**
-     * @param ended whether an attempt ended the practice, as {@link ReviewProgressDTO#practicesEnded} counts it
-     * @param judged whether it saved a check
-     */
-    public static ReviewPracticeStage of(ReviewPracticeStatus status, boolean ended, boolean judged) {
+    public static ReviewPracticeStage of(
+            ReviewPracticeStatus status, ReviewItemRepository.@Nullable PracticeCounts counts) {
+        boolean ended = counts != null && counts.getEnded();
+        boolean judged = counts != null && counts.getReviewed() > 0;
         return switch (status) {
             case DONE -> DONE;
             case WITHHELD -> WITHHELD;

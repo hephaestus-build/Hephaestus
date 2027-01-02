@@ -51,8 +51,6 @@ import {
 	useConversationInNavigation,
 } from "@/app/shell/use-conversation-in-navigation";
 import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
-import { prefillConversationDraft } from "@/areas/mentoring/conversations/composer-drafts";
-import { useConversationUnread } from "@/areas/mentoring/conversations/use-conversation-unread";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { PageError } from "@/components/patterns/status/PageError";
@@ -68,6 +66,8 @@ import { passkeysSupported } from "@/modules/accounts/signin/passkey-support";
 import { useLoginNavigation } from "@/modules/accounts/signin/use-login-navigation";
 import { usePasskeySignIn } from "@/modules/accounts/signin/use-passkey-sign-in";
 import { useSignInProviders } from "@/modules/accounts/signin/use-sign-in-providers";
+import { prefillConversationDraft } from "@/modules/mentoring/sessions/composer-drafts";
+import { useConversationUnread } from "@/modules/mentoring/sessions/use-conversation-unread";
 import { usePublicUsagePublished } from "@/modules/operations/installation/use-public-usage-published";
 import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { OPENS_WORKSPACE } from "@/modules/platform/navigation/shared/open-confirmation";

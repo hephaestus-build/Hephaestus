@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemGroup } from "@/components/ui/item";
 
-import { byPosition, catalogOrder, type MoveSource } from "@/domain/learning/catalog-order";
+import { byPosition, catalogOrder, type MoveSource } from "@/modules/learning/entry/catalog-order";
 
 export const UNASSIGNED_CATALOG_BUCKET = "__unassigned__";
 

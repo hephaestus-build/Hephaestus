@@ -2,13 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { z } from "zod";
 
-import { WorkspaceFailedEventsNotice } from "@/areas/context/connections/admin/integrations/WorkspaceFailedEventsNotice";
-import { useFailedEventsCheck } from "@/areas/context/connections/hooks/use-failed-events-check";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { useFailedEventsCheck } from "@/modules/context/sync/use-failed-events-check";
+import { WorkspaceFailedEventsNotice } from "@/modules/context/sync/WorkspaceFailedEventsNotice";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { Integrations } from "./-Integrations";

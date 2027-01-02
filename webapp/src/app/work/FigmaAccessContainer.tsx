@@ -1,6 +1,6 @@
-import { useFigmaAccess } from "@/areas/context/connections/figma/use-figma-access";
 import { FileAccess } from "@/integrations/figma/components/FileAccess";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { useFigmaAccess } from "@/modules/context/integrations/figma/connections/use-figma-access";
 
 export function FigmaAccessContainer({
 	workspaceSlug,

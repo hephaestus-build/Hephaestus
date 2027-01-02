@@ -1,6 +1,5 @@
 import { CircleDashedIcon, ShuffleIcon, WrenchIcon } from "lucide-react";
 
-import type { LlmApiProtocol } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What reviews do with the model's tool call, from the saved result of its tool-choice test. */
@@ -35,9 +34,4 @@ export function toolChoiceStateOf(forcedToolChoice: boolean | undefined): ToolCh
 		return "REQUIRED";
 	}
 	return forcedToolChoice === false ? "MODEL_DECIDES" : "NOT_TESTED";
-}
-
-/** Reviews on the Messages API always let the model decide, so the test does not apply there. */
-export function toolChoiceApplies(apiProtocol: LlmApiProtocol): boolean {
-	return apiProtocol !== "anthropic-messages";
 }

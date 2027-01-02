@@ -223,26 +223,30 @@ class SessionCalls {
     private JsonNode together(Caller caller, JsonNode body) {
         String op = text(body, "op");
         String key = text(body, "key");
-        return Objects.requireNonNull(transactions.execute(status -> {
+        var request = body.path("request");
+        var answer = Objects.requireNonNull(transactions.execute(status -> {
             Optional<ModelRoute> route = Optional.empty();
             if (!ENDS.contains(op)) {
                 var go = caller.hold().get();
-                if (op.equals("say") || op.equals("look"))
-                    route = caller.route().apply(go);
+                if (op.equals("say")) route = caller.route().apply(go);
             }
             // The signed record of the text names the model that the session has now.
-            String model = op.equals("say") ? route.flatMap(models::name).orElse(null) : null;
-            var request = body.path("request");
-            var answer = together.call(caller.workspace(), caller.session(), op, key, request, model);
-            if (op.equals("look") && answer instanceof ObjectNode picture && picture.has("item")) {
-                String item = request.path("matter").path("id").asString("");
-                // Nobody else writes on the item, so no other session gets them.
-                if (caller.session().equals("shared:" + item))
-                    route.ifPresent(now ->
-                            profile.addPreferences(caller.workspace(), Long.parseLong(item), now.tier(), picture));
-            }
-            return answer;
+            String model = route.flatMap(models::name).orElse(null);
+            return together.call(caller.workspace(), caller.session(), op, key, request, model);
         }));
+        if (!op.equals("look") || !(answer instanceof ObjectNode picture) || !picture.has("item")) return answer;
+        String item = request.path("matter").path("id").asString("");
+        // Nobody else writes on the item, so no other session gets the preferences of its people.
+        if (!caller.session().equals("shared:" + item)) return answer;
+        var preferences = profile.preferencesOn(caller.workspace(), Long.parseLong(item));
+        if (preferences.isEmpty()) return answer;
+        // The locks were released for these reads, so the access is checked again.
+        return held(caller, go -> {
+            caller.route()
+                    .apply(go)
+                    .ifPresent(now -> profile.addPreferences(caller.workspace(), preferences, now.tier(), picture));
+            return answer;
+        });
     }
 
     private static List<JsonNode> list(JsonNode value) {

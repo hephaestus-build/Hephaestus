@@ -30,7 +30,7 @@ class ProviderModelLimitsTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheContextWindowThatAVllmServerRunsWith() {
-        var limits = ProviderModelLimits.fromModelList(LlmApiProtocol.OPENAI_COMPLETIONS, fixture("vllm-models.json"));
+        var limits = ProviderModelLimits.fromModelList(fixture("vllm-models.json"));
 
         assertThat(limits).containsEntry("openai/gpt-oss-120b", new Limits(131_072, null));
         // Only max_model_len is the window that the server runs with.
@@ -39,28 +39,10 @@ class ProviderModelLimitsTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheSmallerOpenRouterWindowAndTheTopProvidersMaximumOutput() {
-        var limits =
-                ProviderModelLimits.fromModelList(LlmApiProtocol.OPENAI_COMPLETIONS, fixture("openrouter-models.json"));
+        var limits = ProviderModelLimits.fromModelList(fixture("openrouter-models.json"));
 
         assertThat(limits).containsEntry("deepseek/deepseek-v3.2", new Limits(131_072, 65_536));
         assertThat(limits).containsEntry("qwen/qwen3-coder", new Limits(262_144, null));
-    }
-
-    @Test
-    void shouldReadAnthropicsInputWindowAndMaxTokens() {
-        var limits =
-                ProviderModelLimits.fromModelList(LlmApiProtocol.ANTHROPIC_MESSAGES, fixture("anthropic-models.json"));
-
-        assertThat(limits).containsEntry("claude-opus-5-5", new Limits(1_000_000, 128_000));
-        assertThat(limits).doesNotContainKey("claude-legacy");
-    }
-
-    @Test
-    void shouldReadAnthropicFieldsOnlyFromAnAnthropicListing() {
-        var limits =
-                ProviderModelLimits.fromModelList(LlmApiProtocol.OPENAI_COMPLETIONS, fixture("anthropic-models.json"));
-
-        assertThat(limits).isEmpty();
     }
 
     @Test
@@ -93,11 +75,9 @@ class ProviderModelLimitsTest extends BaseUnitTest {
     void shouldFindNothingInAnOpenAiListingOrAnUnexpectedBody() throws Exception {
         var openAi = MAPPER.readTree(
                 "{\"object\":\"list\",\"data\":[{\"id\":\"gpt-6.1-sol\",\"object\":\"model\",\"created\":1,\"owned_by\":\"openai\"}]}");
-        assertThat(ProviderModelLimits.fromModelList(LlmApiProtocol.OPENAI_RESPONSES, openAi))
-                .isEmpty();
+        assertThat(ProviderModelLimits.fromModelList(openAi)).isEmpty();
         var negative = MAPPER.readTree("{\"data\":[{\"id\":\"m\",\"max_model_len\":-1,\"context_length\":\"8k\"}]}");
-        assertThat(ProviderModelLimits.fromModelList(LlmApiProtocol.OPENAI_COMPLETIONS, negative))
-                .isEmpty();
+        assertThat(ProviderModelLimits.fromModelList(negative)).isEmpty();
         assertThat(ProviderModelLimits.fromLiteLlmModelInfo(MAPPER.readTree("[]")))
                 .isEmpty();
         assertThat(ProviderModelLimits.fromOllamaShow(MAPPER.readTree("{\"model_info\":{}}")))

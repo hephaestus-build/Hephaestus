@@ -347,8 +347,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
             Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
-            Map.entry("item_relation.from_member", "The id of a comment, a commit or another member of an item"),
-            Map.entry("item_relation.to_member", "The id of a comment, a commit or another member of an item"),
             Map.entry("agreed_moment.reached_by", "The key of the event that ended the wait, or the word timeout"),
             Map.entry("artifact_reference.owner_id", "The review, the case or the trace that keeps the artifact"),
             Map.entry(

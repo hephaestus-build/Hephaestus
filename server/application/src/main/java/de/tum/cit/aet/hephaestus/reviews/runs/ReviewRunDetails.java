@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 

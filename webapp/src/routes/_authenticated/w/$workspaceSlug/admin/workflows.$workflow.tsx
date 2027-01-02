@@ -4,16 +4,6 @@ import { useState } from "react";
 import { z } from "zod";
 import type { WorkflowView } from "@/api/types.gen";
 import {
-	readWorkflow,
-	turnOffAutomaticAdoption,
-	saveWorkflowDraft,
-	adoptWorkflow,
-	workflowGuidance,
-} from "@/areas/evaluation/runs/calibration/workflow-requests-cache";
-import { TEST_LEVEL_KIND } from "@/areas/evaluation/runs/calibration/workflow-tests";
-import { workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
-import { WorkflowPage } from "@/areas/reviews/workflows/admin/WorkflowPage";
-import {
 	detailStackSchema,
 	parseDetailStack,
 } from "@/components/patterns/details/drawer/detail-stack";
@@ -22,7 +12,17 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/lib/dates";
 import { problemDetailOf } from "@/lib/problem-detail";
+import {
+	readWorkflow,
+	turnOffAutomaticAdoption,
+	saveWorkflowDraft,
+	adoptWorkflow,
+	workflowGuidance,
+} from "@/modules/evaluation/runs/calibration/workflow-requests-cache";
+import { TEST_LEVEL_KIND } from "@/modules/evaluation/runs/calibration/workflow-tests";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
+import { workflowGraph } from "@/modules/reviews/workflows/shared/workflow-graph";
+import { WorkflowPage } from "@/modules/reviews/workflows/WorkflowPage";
 
 import { useWorkflowTests } from "./-use-workflow-tests";
 

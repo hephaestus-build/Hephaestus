@@ -8,7 +8,6 @@ function fieldsOf(overrides: Partial<LlmConnectionFieldsValue> = {}): LlmConnect
 		displayName: "  Team gateway  ",
 		baseUrl: "  https://gateway.example.com/v1  ",
 		preset: "OPENAI",
-		apiProtocol: "openai-responses",
 		authMode: "API_KEY",
 		apiKey: "  sk-test  ",
 		clearApiKey: false,
@@ -22,7 +21,7 @@ describe("connectionCreateBodyOf", () => {
 		expect(connectionCreateBodyOf(fieldsOf())).toStrictEqual({
 			displayName: "Team gateway",
 			baseUrl: "https://gateway.example.com/v1",
-			apiProtocol: "openai-responses",
+			apiProtocol: "openai-completions",
 			authMode: "API_KEY",
 			connectionPlatform: "OPENROUTER",
 			apiKey: "sk-test",

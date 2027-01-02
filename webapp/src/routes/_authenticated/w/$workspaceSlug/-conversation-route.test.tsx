@@ -4,13 +4,13 @@ import { http, HttpResponse, type PathParams } from "msw";
 import { beforeAll, afterEach, assert, expect, it, vi } from "vitest";
 
 import type { ConversationTurnRequest } from "@/api/types.gen";
-import {
-	conversationEntriesOptions,
-	conversationOptions,
-} from "@/areas/mentoring/conversations/conversation-cache";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import {
+	conversationEntriesOptions,
+	conversationOptions,
+} from "@/modules/mentoring/sessions/conversation-cache";
 import { deferred, nextFrame } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";

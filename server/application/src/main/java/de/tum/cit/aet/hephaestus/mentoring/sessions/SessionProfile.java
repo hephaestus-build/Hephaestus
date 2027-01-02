@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.AddressedPeople;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
@@ -12,11 +13,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.StorableText;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO;
 import de.tum.cit.aet.hephaestus.profile.Profiles;
+import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
 import java.time.Clock;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
 class SessionProfile {
     private final Goals goals;
     private final Profiles profiles;
+    private final AddressedPeople addressed;
     private final Members members;
     private final Clock clock;
     private final ConversationAddress conversation;
@@ -66,21 +70,35 @@ class SessionProfile {
     }
 
     /**
-     * Adds how the people whom this session addresses want feedback to what it sees of its item. The words come from a
-     * private profile, so they reach only a model that serves the person's own questions.
+     * How the people to whom the session of this item writes want feedback. Only the person's own transaction reads
+     * their profile, so the caller must have no transaction.
      */
-    void addPreferences(long workspace, long item, DataHandlingTier tier, ObjectNode picture) {
-        var allowed = new HashMap<Long, Boolean>();
-        var rows = profiles.feedbackPreferencesOn(workspace, item).stream()
-                .filter(one -> allowed.computeIfAbsent(one.accountId(), account -> serves(workspace, account, tier)))
-                .toList();
-        if (rows.isEmpty()) return;
-        var preferences = picture.putArray("preferences");
-        for (var one : rows) {
-            var row = preferences.addObject().put("person", People.person(one.accountId()));
-            if (one.practice() != null) row.put("practice", one.practice());
-            row.put("words", one.words());
-        }
+    Map<Long, List<FeedbackPreferenceOnItem>> preferencesOn(long workspace, long item) {
+        var found = new TreeMap<Long, List<FeedbackPreferenceOnItem>>();
+        for (long account : addressed.on(workspace, item))
+            found.put(account, profiles.feedbackPreferencesOn(account, workspace, item));
+        return found;
+    }
+
+    /**
+     * Adds these preferences to what the session sees of its item. The words come from a private profile, so they reach
+     * only a model that serves the person's own questions.
+     */
+    void addPreferences(
+            long workspace,
+            Map<Long, List<FeedbackPreferenceOnItem>> found,
+            DataHandlingTier tier,
+            ObjectNode picture) {
+        var preferences = JsonNodeFactory.instance.arrayNode();
+        found.forEach((account, rows) -> {
+            if (rows.isEmpty() || !serves(workspace, account, tier)) return;
+            for (var one : rows) {
+                var row = preferences.addObject().put("person", People.person(account));
+                if (one.practice() != null) row.put("practice", one.practice());
+                row.put("words", one.words());
+            }
+        });
+        if (!preferences.isEmpty()) picture.set("preferences", preferences);
     }
 
     private boolean serves(long workspace, long account, DataHandlingTier tier) {

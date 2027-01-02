@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { githubTeamMembersKey } from "@/areas/context/items/github/github-people-cache";
-import { workList } from "@/areas/context/items/work-cache";
+import { githubTeamMembersKey } from "@/modules/context/integrations/github/people/github-people-cache";
+import { workList } from "@/modules/context/queries/work/work-cache";
 
 import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";

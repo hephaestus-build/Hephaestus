@@ -5,9 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewCallDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewCallAccess;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewCallAccess;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunCall;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

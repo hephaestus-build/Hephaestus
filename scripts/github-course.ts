@@ -753,9 +753,10 @@ const server = createServer((request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 try {
-	await using runtime = await startCourseRuntime(courseModel);
+	await using runtime = await startCourseRuntime(port, courseModel);
 	await course();
 	runtime.verify();
+	assert.deepEqual([...runtime.called].toSorted(), ["conversation", "review"]);
 	assert.deepEqual([...unknown], []);
 } finally {
 	if (unknown.size > 0) {

@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialRefusal;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
 import java.util.ArrayList;
 import java.util.List;

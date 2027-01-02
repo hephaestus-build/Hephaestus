@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.profile.ProfileDTO.OwnNoteDTO;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreference;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository;
-import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository.OnItem;
 import de.tum.cit.aet.hephaestus.profile.privacy.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNote;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNoteRepository;
@@ -62,17 +61,19 @@ public class Profiles {
     }
 
     /**
-     * How the people whom the shared session of this item addresses want feedback: the author, whom its feedback plan
-     * names, and who wrote to Hephaestus. Only for members whose account of the tool is linked. Never the rest of a
-     * profile. The caller keeps the AI choice of each person.
+     * How the person wants feedback on this item, for the shared session of the item. Never the rest of the profile. The
+     * caller checks that the session writes to this person and that their AI choice allows the model.
      */
     @Transactional(readOnly = true)
-    public List<FeedbackPreferenceOnItem> feedbackPreferencesOn(long workspace, long item) {
+    public List<FeedbackPreferenceOnItem> feedbackPreferencesOn(long account, long workspace, long item) {
+        owners.ofJob(account);
         owners.keepWorkspaceJob(workspace);
-        var found = preferences.onItem(workspace, item);
+        var found = preferences.findByAccountIdOrderById(account).stream()
+                .filter(one -> one.getOnKind() == null || onPractice(one) || onItem(one, item))
+                .toList();
         var keys = found.stream()
                 .filter(Profiles::onPractice)
-                .map(OnItem::getOnId)
+                .map(FeedbackPreference::getOnId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         var names = learning.withKeys(workspace, keys).stream()
@@ -80,13 +81,17 @@ public class Profiles {
         // A person can have a preference for a practice of another workspace. This one does not know it.
         return found.stream()
                 .filter(one -> !onPractice(one) || names.containsKey(one.getOnId()))
-                .map(one -> new FeedbackPreferenceOnItem(
-                        one.getAccountId(), onPractice(one) ? names.get(one.getOnId()) : null, one.getWords()))
+                .map(one ->
+                        new FeedbackPreferenceOnItem(onPractice(one) ? names.get(one.getOnId()) : null, one.getWords()))
                 .toList();
     }
 
-    private static boolean onPractice(OnItem one) {
+    private static boolean onPractice(FeedbackPreference one) {
         return "practice".equals(one.getOnKind());
+    }
+
+    private static boolean onItem(FeedbackPreference one, long item) {
+        return "item".equals(one.getOnKind()) && Long.toString(item).equals(one.getOnId());
     }
 
     private ProfileDTO view(long account) {

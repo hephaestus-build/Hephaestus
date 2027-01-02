@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -37,6 +38,9 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
     private ReviewPermission permission;
 
     @Autowired
+    private Workspaces workspaces;
+
+    @Autowired
     private ReviewRepository reviews;
 
     @Autowired
@@ -60,7 +64,8 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
     void setUp() {
         scenario = data.scenario();
         person = Objects.requireNonNull(scenario.account().getId());
-        switchedOff = new SwitchedOffReviews(permission, reviews, termination, transactions, Clock.systemUTC());
+        switchedOff =
+                new SwitchedOffReviews(permission, workspaces, reviews, termination, transactions, Clock.systemUTC());
         data = fixtureSql.asCaller(data);
         admissions = fixtureSql.asCaller(admissions);
     }

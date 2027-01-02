@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
@@ -29,8 +28,7 @@ public class ScriptedGitLabTransport {
 
     @Bean
     ScriptedGitLabNotes scriptedGitLab() {
-        // The guard serves only the fake's own summary channel, which this transport never uses.
-        return new ScriptedGitLabNotes(mock(OutboundEgressGuard.class));
+        return new ScriptedGitLabNotes();
     }
 
     @Bean

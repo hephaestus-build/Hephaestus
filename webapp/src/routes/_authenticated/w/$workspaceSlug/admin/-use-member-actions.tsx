@@ -1,7 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { membership } from "@/areas/context/people/membership-cache";
-import { personDetails } from "@/areas/context/people/people-cache";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import {
 	filedUnder,
@@ -12,6 +10,8 @@ import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { useRecentSignIn } from "@/modules/accounts/signin/use-recent-sign-in";
+import { membership } from "@/modules/context/queries/people/membership-cache";
+import { personDetails } from "@/modules/context/queries/people/people-cache";
 import {
 	accountIdOfMemberKey,
 	assignableWorkspaceRoles,

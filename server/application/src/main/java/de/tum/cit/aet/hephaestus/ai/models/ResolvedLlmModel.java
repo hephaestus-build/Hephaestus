@@ -18,4 +18,5 @@ public record ResolvedLlmModel(
         @Nullable Integer contextWindow,
         @Nullable Integer maxOutputTokens,
         @Nullable ReasoningEffort reasoningEffort,
-        boolean forcedToolChoice) {}
+        boolean forcedToolChoice,
+        @Nullable Integer imageTokens) {}

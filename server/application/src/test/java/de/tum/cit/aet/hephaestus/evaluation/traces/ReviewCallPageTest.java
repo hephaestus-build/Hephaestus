@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContentState;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

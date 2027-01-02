@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependenc
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingVersions;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import java.util.HashSet;
 import java.util.List;

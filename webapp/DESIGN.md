@@ -189,7 +189,7 @@ For example, both consoles can show an audit table. It still belongs in `src/mod
 | `components/patterns/`, `components/icons/` | Shared interactions, such as where focus goes after a filter clears, and generic icons |
 | `domain/<subject>/` | A product name, link or view with one owner and at least two independent callers |
 | `integrations/<tool>/` | Native names, marks, previews, citations and connection controls for one tool |
-| `areas/<module>/<part>/` | The views, data hooks, cache rules, permissions and actions for one task |
+| `modules/<module>/<part>/` | The views, data hooks, cache rules, permissions and actions for one task |
 | `site/` | Public pages |
 | `app/`, `routes/` | Startup, the shell, URL state, access checks and pages that combine areas |
 

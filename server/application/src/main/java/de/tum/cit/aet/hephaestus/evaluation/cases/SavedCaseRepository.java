@@ -58,6 +58,11 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
     @NativeQuery("SELECT workspace_id,account_id FROM public.evaluation_owners()")
     List<Owner> findOwners();
 
+    /** The caller binds no owner. The function deletes only the cases of this workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("SELECT public.erase_evaluation_case_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))")
+    long eraseOfWork(long workspaceId, @Nullable String kinds, Long @Nullable [] items);
+
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""

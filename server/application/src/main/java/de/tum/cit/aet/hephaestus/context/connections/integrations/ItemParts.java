@@ -70,6 +70,9 @@ public interface ItemParts<A extends AccessParameters> {
 
         Optional<String> visibility(Address address);
 
+        /** Whether the source reads again who can open this item, so a refusal now can end with that read. */
+        boolean confirmsReaders(Address address);
+
         /** The fields of a current item, for a member looking at a list of work. */
         Optional<ItemContent> current(Address item);
 
@@ -238,7 +241,7 @@ public interface ItemParts<A extends AccessParameters> {
             if (common.isBlank()
                     || !ItemContent.Person.ROLES.containsAll(roles)
                     || !Collections.disjoint(events.keySet(), heard)
-                    || states.stream().map(StateUse::code).distinct().count() != states.size()
+                    || states.stream().map(StateUse::state).distinct().count() != states.size()
                     || !relations.entrySet().stream()
                             .allMatch(entry -> !entry.getKey().isBlank() && Help.fits(entry.getValue())))
                 throw new IllegalArgumentException("Invalid item declaration");
@@ -781,6 +784,14 @@ public interface ItemParts<A extends AccessParameters> {
      * address is an item, the parts of one type or one part. It never has a location.
      */
     Optional<String> visibility(ItemAccess<A> access, Address address);
+
+    /**
+     * Whether the source withdrew its list of readers only to read it again. Nobody can open the item until then. A
+     * source that withdraws access only together with the fact that ends it keeps this answer.
+     */
+    default boolean confirmsReaders(ItemAccess<A> access, Address address) {
+        return false;
+    }
 
     /**
      * Each comment of the item as a message of its thread. Leave out what only some readers of the item can open,

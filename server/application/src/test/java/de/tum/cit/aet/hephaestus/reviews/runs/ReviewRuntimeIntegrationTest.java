@@ -19,13 +19,14 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewWorkflowDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflowState;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -50,6 +51,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Run with node test/review.ts from runtime. Its workers and this JVM share a fresh service token. */
@@ -158,7 +160,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     private RunHistory history;
 
     @Autowired
-    private OwnItemReviews own;
+    private WebTestClient http;
 
     @Autowired
     private OpenWork openWork;
@@ -272,24 +274,43 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
 
         var opening = AopTestUtils.<OpenWork>getUltimateTargetObject(openWork);
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
-        signedIn(author, () -> shouldOpenTheStepsOnlyWithTheWork(workspace, author, item, review, opening));
+        signedIn(author, () -> shouldOpenTheStepsOnlyWithTheWork(scenario, author, item, review, opening));
     }
 
     /** The Review is about the author alone, so that person opens its runs while the tool of the work opens the work. */
     private void shouldOpenTheStepsOnlyWithTheWork(
-            long workspace, long author, long item, UUID review, OpenWork opening) {
-        var mine = own.followed(workspace, review);
-        assertThat(mine.state().live().workflows())
-                .extracting(ReviewWorkflowDTO::key)
+            ReviewIntegrationData.Scenario scenario, long author, long item, UUID review, OpenWork opening) {
+        long workspace = scenario.workspace().getId();
+        var mine = http.get()
+                .uri(
+                        "/workspaces/{workspace}/evaluation/traces/mine/{review}",
+                        scenario.workspace().getWorkspaceSlug(),
+                        review)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(mine)
+                        .required("live")
+                        .required("workflows")
+                        .valueStream()
+                        .map(row -> row.required("key").asString()))
                 .containsExactlyInAnyOrder("answers", "stops");
-        assertThat(mine.execution().runs()).hasSize(2);
+        var visible = mine.required("runs")
+                .valueStream()
+                .map(row -> UUID.fromString(row.required("run").asString()))
+                .toList();
+        assertThat(visible).hasSize(2);
         var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), review, () -> false);
-        var steps = mine.execution().runs().stream()
-                .flatMap(run -> history.events(reader, run.run(), null, 100).content().stream()
+        var steps = visible.stream()
+                .flatMap(run -> history.events(reader, run, null, 100).content().stream()
                         .map(RunEventDTO::detailId)
                         .filter(Objects::nonNull)
                         .limit(1)
-                        .map(step -> Map.entry(run.run(), step)))
+                        .map(step -> Map.entry(run, step)))
                 .toList();
         assertThat(steps).isNotEmpty();
         var step = steps.getFirst();

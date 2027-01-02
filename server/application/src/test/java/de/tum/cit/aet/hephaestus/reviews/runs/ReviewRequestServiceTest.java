@@ -32,16 +32,19 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewQuestion;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -55,7 +58,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 class ReviewRequestServiceTest extends BaseUnitTest {
     final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
@@ -78,7 +80,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
                     mock(ConversationContextShare.class),
                     mock(ItemIndexService.class),
                     mock(OwnerScope.class),
-                    mock(JdbcClient.class)),
+                    mock(MaintenanceBarrierRepository.class)),
             mock(ReviewModelBindings.class));
 
     @Test

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
@@ -52,10 +51,9 @@ public interface ReviewBatchRepository extends JpaRepository<ReviewBatch, UUID> 
 
     boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<ReviewBatchStatus> statuses);
 
-    @WorkspaceAgnostic("The driver rechecks automatic pauses across workspaces")
-    List<ReviewBatch> findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(
-            ReviewBatchStatus status, ReviewBatchPauseReason reason, Pageable pageable);
+    List<ReviewBatch> findByWorkspaceIdAndStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(
+            long workspaceId, ReviewBatchStatus status, ReviewBatchPauseReason reason, Pageable pageable);
 
-    @WorkspaceAgnostic("The driver reads active batches across workspaces")
-    List<ReviewBatch> findByStatusOrderByUpdatedAtAscIdAsc(ReviewBatchStatus status, Pageable pageable);
+    List<ReviewBatch> findByWorkspaceIdAndStatusOrderByUpdatedAtAscIdAsc(
+            long workspaceId, ReviewBatchStatus status, Pageable pageable);
 }

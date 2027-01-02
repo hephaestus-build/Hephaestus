@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { purchase, invocation } from "#src/platform/runtime/models.ts";
-import { sha } from "#src/platform/runtime/transport.ts";
+import { inspect } from "node:util";
+import { purchase, permitted, invocation } from "#src/platform/runtime/models.ts";
 import { investigate } from "#src/reviews/runs/investigate.ts";
+import { permission, plantedKey } from "./provider.ts";
 
-const endpoint = { model: "judge", url: "https://provider.invalid/v1/chat/completions" };
-const config = JSON.stringify({ "17/workspace:11": endpoint });
-const grant = {
-	expires: "2099-01-01T00:00:00Z",
-	binding: { id: "workspace:11", digest: await sha("judge") },
-	maxOutput: 4096,
-};
+const model = { maxOutput: 4096, answerTool: false };
+const withTool = { ...model, answerTool: true };
 const messages = [{ role: "user", content: "input" }] as const;
-const dispatch = async () => ({ ok: true, value: { state: "send" } });
+const dispatch = async () => ({ ok: true, value: permission });
 void test("a bound answer tool uses the review schema and corrects one invalid call in place", async () => {
-	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
 	const sent: string[] = [];
 	const valid = { kind: "unchecked", reason: "INCOMPLETE" };
 	const result = await investigate(
@@ -23,9 +18,7 @@ void test("a bound answer tool uses the review schema and corrects one invalid c
 		async () => assert.fail("unexpected read"),
 		async (turns, index, tool) => {
 			const outcome = await purchase(
-				bindings,
-				"17",
-				grant,
+				withTool,
 				turns,
 				dispatch,
 				async (_url, init) => {
@@ -71,22 +64,48 @@ const packet = (finish_reason: string) =>
 		choices: [{ finish_reason, message: { content: "{}" } }],
 		usage: { prompt_tokens: 5, completion_tokens: 2, prompt_tokens_details: { cached_tokens: 3 } },
 	});
-void test("a missing or mismatched workspace binding never dispatches", async () => {
-	let dispatches = 0;
-	const denied = async () => {
-		dispatches += 1;
-		throw new Error("Invalid response");
-	};
-	for (const [workspace, binding] of [
-		["18", config],
-		["17", "{}"],
-		["17", "malformed"],
-		["17", config.replace("judge", "wrong")],
+void test("the permission of Java gives the address, the model and the header of the key", async () => {
+	for (const [key, header, value] of [
+		[{ header: "authorization", value: "secret" }, "authorization", "Bearer secret"],
+		[{ header: "api-key", value: "secret" }, "api-key", "secret"],
+		[undefined, "authorization", null],
 	] as const) {
-		const outcome = await purchase(binding, workspace, grant, messages, denied, denied);
-		assert.equal(outcome.state, "refused");
+		const url = "https://models.example/v1/chat/completions";
+		const given = { state: "send", url, model: "judge", ...(key && { key }) };
+		const result = await purchase(
+			model,
+			messages,
+			async () => ({ ok: true, value: given }),
+			async (to, init) => {
+				assert.equal(to, url);
+				assert.equal(init.redirect, "manual");
+				assert.equal(new Headers(init.headers).get(header), value);
+				assert.ok(typeof init.body === "string");
+				assert.match(init.body, /"model":"judge"/u);
+				return packet("stop");
+			},
+		);
+		assert.equal(result.state, "usable");
+		assert.ok(!JSON.stringify(result).includes("secret"));
 	}
-	assert.equal(dispatches, 0);
+});
+const namesNoKey = (error: unknown) => !inspect(error).includes(plantedKey);
+void test("a permission without a usable address sends nothing and names no key", async () => {
+	for (const fault of [
+		{ url: "ftp://provider/v1/chat/completions" },
+		{ url: undefined },
+		{ key: { header: "cookie", value: plantedKey } },
+	]) {
+		const answer = { ...permission, ...fault };
+		assert.throws(() => permitted(answer), namesNoKey);
+		const result = await purchase(
+			model,
+			messages,
+			async () => ({ ok: true, value: answer }),
+			async () => assert.fail("purchase after a malformed permission"),
+		);
+		assert.deepEqual(result, { state: "uncertain", reason: "UNCERTAIN" });
+	}
 });
 void test("uncertain dispatch, reconcile and a cut response never produce a second request or a usable answer", async () => {
 	let sends = 0;
@@ -94,14 +113,14 @@ void test("uncertain dispatch, reconcile and a cut response never produce a seco
 		sends += 1;
 		return new Response("{");
 	};
-	for (const permission of [
+	for (const answer of [
 		async () => {
 			throw new Error("Invalid response");
 		},
 		async () => ({ ok: true, value: { state: "reconcile" } }),
 		dispatch,
 	]) {
-		const result = await purchase(config, "17", grant, messages, permission, cut);
+		const result = await purchase(model, messages, answer, cut);
 		assert.equal(result.state, "uncertain");
 	}
 	assert.equal(sends, 1);
@@ -109,9 +128,7 @@ void test("uncertain dispatch, reconcile and a cut response never produce a seco
 void test("a provider status without a usage receipt leaves the purchase uncertain", async () => {
 	for (const status of [400, 401, 408, 500]) {
 		const result = await purchase(
-			config,
-			"17",
-			grant,
+			model,
 			messages,
 			dispatch,
 			async () => new Response(null, { status }),
@@ -127,9 +144,7 @@ void test("a provider over its rate reports the pause and no charge", async () =
 		[429, "99999999999", 2_147_483_647],
 	] as const) {
 		const result = await purchase(
-			config,
-			"17",
-			grant,
+			model,
 			messages,
 			dispatch,
 			async () => new Response(null, { status, headers: { "Retry-After": delay } }),
@@ -142,7 +157,7 @@ void test("a rate limit on the first request does not change the second request"
 	const results = [];
 	for (const attempt of [1, 2]) {
 		results.push(
-			await purchase(config, "17", grant, messages, dispatch, async (_url, init) => {
+			await purchase(model, messages, dispatch, async (_url, init) => {
 				bodies.push(init.body);
 				return attempt === 1
 					? new Response(null, { status: 429, headers: { "retry-after": "3" } })
@@ -155,22 +170,17 @@ void test("a rate limit on the first request does not change the second request"
 	assert.equal(bodies[0], bodies[1]);
 });
 void test("output that stops at the maximum is charged and returned as a partial answer", async () => {
-	const stopped = await purchase(config, "17", grant, messages, dispatch, async () =>
-		packet("length"),
-	);
+	const stopped = await purchase(model, messages, dispatch, async () => packet("length"));
 	assert.ok(stopped.state === "truncated");
 	assert.equal(stopped.partial, "{}");
 	assert.ok(!("answer" in stopped));
 	assert.equal(stopped.usage.output, 2);
-	const ok = await purchase(config, "17", grant, messages, dispatch, async () => packet("stop"));
+	const ok = await purchase(model, messages, dispatch, async () => packet("stop"));
 	assert.ok(ok.state === "usable");
 	assert.equal(ok.usage.cached, 3);
-	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
 	const call = { type: "function", function: { name: "respond", arguments: '{"kind":' } };
 	const cut = await purchase(
-		bindings,
-		"17",
-		grant,
+		withTool,
 		messages,
 		dispatch,
 		async () =>
@@ -204,19 +214,18 @@ const refuseDispatch = async () => ({ ok: false, reason: "unbound" });
 const refusePaused = async () => ({ ok: false, reason: "paused" });
 const forbidden = async () => assert.fail("purchase after refusal");
 void test("an explicit dispatch refusal releases a new grant but cannot release a lost dispatch", async () => {
-	const fresh = await purchase(config, "17", grant, messages, refuseDispatch, forbidden);
-	const lost = await purchase(config, "17", grant, messages, refuseDispatch, forbidden, true);
+	const fresh = await purchase(model, messages, refuseDispatch, forbidden);
+	const lost = await purchase(model, messages, refuseDispatch, forbidden, true);
 	assert.equal(fresh.state, "refused");
 	assert.equal(lost.state, "uncertain");
 });
 void test("a call that an emergency stop refused was not sent and says so", async () => {
-	assert.deepEqual(await purchase(config, "17", grant, messages, refusePaused, forbidden), {
+	assert.deepEqual(await purchase(model, messages, refusePaused, forbidden), {
 		state: "refused",
 		reason: "STOPPED",
 	});
 });
 void test("mixed content, a wrong tool and multiple calls are refused with measured usage", async () => {
-	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
 	const call = { type: "function", function: { name: "respond", arguments: "{}" } };
 	const wrong = { ...call, function: { ...call.function, name: "other" } };
 	for (const message of [
@@ -225,9 +234,7 @@ void test("mixed content, a wrong tool and multiple calls are refused with measu
 		{ content: null, tool_calls: [call, call] },
 	]) {
 		const outcome = await purchase(
-			bindings,
-			"17",
-			grant,
+			withTool,
 			messages,
 			dispatch,
 			async () =>
@@ -243,16 +250,13 @@ void test("mixed content, a wrong tool and multiple calls are refused with measu
 	}
 });
 void test("a Review receives only the allowed reads, with no actions or operation override", async () => {
-	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
 	const tool = {
 		tools: [{ type: "function", function: { name: "open", description: "Open", parameters: {} } }],
 		tool_choice: "required",
 	};
 	async function receive(name: string, args: object) {
 		return purchase(
-			bindings,
-			"17",
-			grant,
+			withTool,
 			messages,
 			dispatch,
 			async () =>

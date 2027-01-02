@@ -5,7 +5,8 @@ export const Route = createFileRoute("/_authenticated/figma/access")({
 		if (preload || typeof window === "undefined") {
 			return;
 		}
-		const { finishAccess } = await import("@/areas/context/connections/figma/figma-access-cache");
+		const { finishAccess } =
+			await import("@/modules/context/integrations/figma/connections/figma-access-cache");
 		const params = new URLSearchParams(location.searchStr);
 		const workspaceSlug = await finishAccess(params);
 		if (workspaceSlug === undefined) {

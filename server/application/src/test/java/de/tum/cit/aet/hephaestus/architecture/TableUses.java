@@ -34,7 +34,7 @@ import org.springframework.modulith.core.ApplicationModules;
  * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link ServerParts}. A use
  * names a table and its place: a class, or the table whose trigger runs the SQL. A further statement in the same place
  * adds none. A function counts whole for each place that calls it, also the branches that the place does not reach. Two
- * kinds differ: {@link #SHARED_ERASURE} counts once, in a list of its own, and a higher module can call the {@link
+ * kinds differ. The database test checks the erasure steps at their owners. A higher module can call the {@link
  * #CONTRACTS} of a lower one.
  *
  * <p>It does not see:
@@ -44,7 +44,6 @@ import org.springframework.modulith.core.ApplicationModules;
  *       table
  *   <li>a table after a subquery or a function in a comma list, or in a join in parentheses
  *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
- *   <li>a function that {@link #SHARED_ERASURE} calls
  *   <li>a path in JPQL that joins without the name of the entity
  *   <li>a trigger that only the {@code prod} context of Liquibase creates, because the tests migrate without it
  * </ul>
@@ -58,79 +57,9 @@ final class TableUses {
     static final String DATABASE_WRITES = "database-writes";
     static final String KEY = "key";
 
-    /** Changes or deletes rows of several modules for callers in several modules. */
     static final String SHARED_ERASURE = "person_row_sweep";
-
     static final String ORGANIZATION_ERASURE = "finish_organization_erasure";
-    /** Tables whose residual rows the final transaction removes, and the receipt it issues. */
-    static final Set<String> ORGANIZATION_ERASURE_WRITES = Set.of(
-            "account",
-            "activity_automation",
-            "artifact",
-            "auth_event",
-            "config_audit_event",
-            "connection",
-            "connection_activity",
-            "connection_audit",
-            "event_publication",
-            "first_admin",
-            "git.repository",
-            "github.connected_repository",
-            "github.organization",
-            "github.repository",
-            "github.team",
-            "github.team_member",
-            "github.team_repository",
-            "github.workspace_organization",
-            "gitlab.connected_project",
-            "gitlab.group",
-            "gitlab.project",
-            "gitlab.stopped_project",
-            "gitlab.workspace_group",
-            "identity",
-            "identity_restriction",
-            "integration_app",
-            "integration_server",
-            "llm_budget",
-            "llm_call_permit",
-            "llm_usage_event",
-            "login_provider",
-            "membership",
-            "operator_statement",
-            "organization",
-            "organization_erasure",
-            "passkey_challenge",
-            "passkey_credential",
-            "passkey_recovery_code",
-            "person_data_reply_deletion",
-            "person_data_request",
-            "provider_credential_pause",
-            "provider_event",
-            "sync_job",
-            "provider_user",
-            "workspace",
-            "workspace_onboarding_settings",
-            "workspace_slug_history",
-            "workspace_slug_reservation",
-            "workspace_sync_state");
-
-    /**
-     * Each table with an owner that {@link #SHARED_ERASURE} writes. No test lists what it reads. A border must not stop an
-     * erasure, so a new table there needs only its name here, until each module erases its own rows (#7575). Each migration
-     * replaces the whole function, so it can lose a table without intent.
-     */
-    static final Set<String> SHARED_ERASURE_WRITES = Set.of(
-            "account_export",
-            "artifact_dependency",
-            "captured_version",
-            "captured_work",
-            "feedback_preference",
-            "plan_goal",
-            "plan_program",
-            "plan_program_person",
-            "own_note",
-            "personal_message_place",
-            "review_feedback");
+    private static final Set<String> ERASURES = Set.of(SHARED_ERASURE, ORGANIZATION_ERASURE);
 
     /**
      * The functions that a module offers to the modules above it, as a contract, and that module. A call from below counts
@@ -139,6 +68,7 @@ final class TableUses {
      */
     static final Map<String, String> CONTRACTS = Map.ofEntries(
             Map.entry("remove_organization_passkeys", "accounts"),
+            Map.entry("remove_workspace_audit", "accounts"),
             Map.entry("active_instance_admin", "accounts"),
             Map.entry("account_in_current_organization", "accounts"),
             Map.entry("lock_workspace_for_purge", "organizations"),
@@ -224,7 +154,7 @@ final class TableUses {
             Map.entry("item_connection_view", new PublishedView("context", Set.of("reviews"))),
             Map.entry("learning_entry_version_view", new PublishedView("learning", Set.of("reviews"))),
             Map.entry("learning_entry_view", new PublishedView("learning", Set.of("reviews"))),
-            Map.entry("member_view", new PublishedView("organizations", Set.of("context", "mentoring"))),
+            Map.entry("member_view", new PublishedView("organizations", Set.of("context", "mentoring", "plans"))),
             Map.entry(
                     "person_view",
                     new PublishedView("accounts", Set.of("context", "mentoring", "organizations", "reviews"))),
@@ -438,8 +368,7 @@ final class TableUses {
             Schema schema) {
         var normalized = new TreeMap<String, String>();
         bodies.forEach((name, body) -> normalized.put(name, SourceSql.normalized(body)));
-        normalized.remove(SHARED_ERASURE);
-        normalized.remove(ORGANIZATION_ERASURE);
+        ERASURES.forEach(normalized::remove);
         var roots = new TreeMap<String, Set<String>>(triggers);
         statements.forEach((type, texts) -> {
             var called = new TreeSet<String>();
@@ -499,12 +428,48 @@ final class TableUses {
                 && calls(sql, functions).isEmpty();
     }
 
-    /** The tables that a function writes itself. */
-    static Set<String> written(String body, Schema schema) {
-        var written = new TreeSet<String>();
-        for (Named table : tables(SourceSql.normalized(body), schema.tables().keySet()))
-            if (table.written()) written.add(table.table());
-        return written;
+    record Erasure(Set<String> steps, Set<String> organizationWrites, Set<String> violations) {}
+
+    /** Only the two entry points may call a private step. Neither entry point may name a table. */
+    static Erasure erasure(Map<String, String> bodies, ServerParts modules, Schema schema) {
+        var owners = new TreeMap<>(schema.tables());
+        // OwnSchemas excludes the private admission key and the deferred export queue from the application catalog.
+        owners.put("sweep_key", BASE_PACKAGE + ".accounts");
+        owners.put("export_expiry_queue", BASE_PACKAGE + ".accounts");
+        var steps = new TreeSet<String>();
+        var writes = new TreeSet<String>();
+        var wrong = new TreeSet<String>();
+        for (String entry : ERASURES) {
+            String body = SourceSql.normalized(bodies.getOrDefault(entry, ""));
+            var called = calls(body, bodies.keySet());
+            if (!tables(body, owners.keySet()).isEmpty()
+                    || EXECUTE.matcher(body).find()
+                    || called.stream().noneMatch(name -> name.startsWith("erasure_"))) wrong.add(entry);
+            for (String name : called) {
+                String step = SourceSql.normalized(bodies.getOrDefault(name, ""));
+                if (!name.startsWith("erasure_")) {
+                    if (!isLeaf(step, bodies.keySet())) wrong.add(name);
+                    continue;
+                }
+                steps.add(name);
+                var used = tables(step, owners.keySet());
+                if (used.isEmpty()
+                        || EXECUTE.matcher(step).find()
+                        || !calls(step, bodies.keySet()).isEmpty()) wrong.add(name);
+                for (Named use : used) {
+                    var owner = modules.ownerOf(owners.getOrDefault(use.table(), ""));
+                    if (owner.isEmpty() || !name.startsWith("erasure_" + owner.orElseThrow() + "_"))
+                        wrong.add(name + " -> " + use.table());
+                    if (entry.equals(ORGANIZATION_ERASURE) && use.written()) writes.add(use.table());
+                }
+            }
+        }
+        bodies.forEach((name, body) -> {
+            if (name.startsWith("erasure_") && !steps.contains(name)) wrong.add(name);
+            if (!ERASURES.contains(name)
+                    && !calls(SourceSql.normalized(body), steps).isEmpty()) wrong.add(name);
+        });
+        return new Erasure(steps, writes, wrong);
     }
 
     private static Set<String> calls(String sql, Set<String> functions) {

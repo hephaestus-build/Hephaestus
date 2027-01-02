@@ -1,9 +1,9 @@
-import { useOrganizationMentoring } from "@/areas/mentoring/conversations/admin/use-organization-mentoring";
-import { useOrganizationReviews } from "@/areas/reviews/runs/use-organization-reviews";
 import { combineReadFailures } from "@/lib/panel-state";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { useOrganizationMentoring } from "@/modules/mentoring/conversations/use-organization-mentoring";
 import type { OrganizationReviewsAndMentoringProps } from "@/modules/organizations/organization/OrganizationReviewsAndMentoring";
+import { useOrganizationReviews } from "@/modules/reviews/runs/use-organization-reviews";
 
 /** The two switches of the organization, as the props of `OrganizationReviewsAndMentoring`. */
 export function useReviewsAndMentoring(

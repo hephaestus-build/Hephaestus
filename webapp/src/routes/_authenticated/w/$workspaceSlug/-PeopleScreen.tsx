@@ -9,34 +9,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useId, useState } from "react";
 import type { Person } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { ActivityVisibility } from "@/areas/context/people/ActivityVisibility";
-import {
-	directoryData,
-	structureTrees,
-	type ToolStructure,
-} from "@/areas/context/people/directory";
-import {
-	chosenIn,
-	PEOPLE_EXCEPTIONS,
-	type PeopleException,
-	peopleStack,
-	searchFor,
-	type StructureSearch,
-} from "@/areas/context/people/people-address";
-import {
-	exceptionRead,
-	type Narrowed,
-	narrowedTo,
-	PEOPLE_PAGE,
-	personDetails,
-} from "@/areas/context/people/people-cache";
-import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/context/people/people-exceptions";
-import {
-	PeopleDirectory,
-	PeopleTable,
-	type DirectoryView,
-} from "@/areas/context/people/PeopleDirectory";
-import { PeopleExceptions } from "@/areas/context/people/PeopleExceptions";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
@@ -49,7 +21,6 @@ import {
 	type Structure,
 	type VisibilityWrite,
 } from "@/domain/people/structure";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
 import {
@@ -61,6 +32,38 @@ import {
 import { problemDetailOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { ActivityVisibility } from "@/modules/context/access/people/ActivityVisibility";
+import {
+	EXCEPTION_TEXT,
+	STRIP_EXCEPTIONS,
+} from "@/modules/context/access/people/people-exceptions";
+import { PeopleExceptions } from "@/modules/context/access/people/PeopleExceptions";
+import { useWorkspaceTools } from "@/modules/context/connections/workspace-tools";
+import {
+	chosenIn,
+	PEOPLE_EXCEPTIONS,
+	type PeopleException,
+	peopleStack,
+	searchFor,
+	type StructureSearch,
+} from "@/modules/context/entities/people/people-address";
+import {
+	directoryData,
+	structureTrees,
+	type ToolStructure,
+} from "@/modules/context/queries/people/directory";
+import {
+	exceptionRead,
+	type Narrowed,
+	narrowedTo,
+	PEOPLE_PAGE,
+	personDetails,
+} from "@/modules/context/queries/people/people-cache";
+import {
+	PeopleDirectory,
+	PeopleTable,
+	type DirectoryView,
+} from "@/modules/context/queries/people/PeopleDirectory";
 import {
 	hasMinimumWorkspaceRole,
 	isWorkspaceRole,

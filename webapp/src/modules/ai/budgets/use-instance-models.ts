@@ -371,12 +371,7 @@ export function useInstanceModels(
 			},
 			editing: modelDialog?.kind === "editModel" ? modelDialog.model : null,
 			capabilities:
-				modelDialog?.kind === "editModel" &&
-				providers.connections.some(
-					(connection) =>
-						connection.id === modelDialog.model.connectionId &&
-						connection.apiProtocol !== "anthropic-messages",
-				)
+				modelDialog?.kind === "editModel"
 					? {
 							supported: allModels.find((model) => model.id === modelDialog.model.id)
 								?.forcedToolChoice,

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.usage.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueJob;

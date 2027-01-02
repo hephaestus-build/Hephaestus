@@ -2,26 +2,26 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
 import { DeliveryOverview } from "@/app/reviews/DeliveryOverview";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useNow } from "@/lib/hooks/use-now";
+import { useSearchState } from "@/lib/search-params";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
+import { useDeliveryBreakdown } from "@/modules/mentoring/conversations/feedback/delivery/use-delivery-breakdown";
+import { overviewSearchSchema } from "@/modules/reviews/history/lists/review-search";
+import { PracticeReviewOverviewPage } from "@/modules/reviews/history/overview/PracticeReviewOverviewPage";
+import { rangeToRestore, rememberRange } from "@/modules/reviews/history/overview/remembered-range";
+import { ALL_TIME, reviewRangeStart } from "@/modules/reviews/history/overview/review-range";
 import {
 	usePracticeReviewOverview,
 	usePracticeReviewQueue,
 	usePracticeReviewTiming,
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
-} from "@/areas/reviews/hooks/use-practice-review-overview";
-import { PracticeReviewOverviewPage } from "@/areas/reviews/runs/admin/PracticeReviewOverviewPage";
-import { rangeToRestore, rememberRange } from "@/areas/reviews/runs/admin/remembered-range";
-import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
-import { rangeScope } from "@/areas/reviews/runs/admin/review-outcomes";
-import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
-import { overviewSearchSchema } from "@/areas/reviews/runs/admin/review-search";
-import { useDeliveryBreakdown } from "@/areas/reviews/runs/admin/use-delivery-breakdown";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { reviewReadinessTone } from "@/domain/reviews/review-readiness";
-import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";
-import { useNow } from "@/lib/hooks/use-now";
-import { useSearchState } from "@/lib/search-params";
-import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
+} from "@/modules/reviews/history/overview/use-practice-review-overview";
+import { practiceReviewsHead } from "@/modules/reviews/history/review-levels";
+import { rangeScope } from "@/modules/reviews/history/review-outcomes";
+import { reviewReadinessTone } from "@/modules/reviews/triggers/review-readiness";
+import { ReviewReadinessBanner } from "@/modules/reviews/triggers/ReviewReadinessBanner";
 import { useReviewReadiness } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-use-review-readiness";
 
 export const Route = createFileRoute(

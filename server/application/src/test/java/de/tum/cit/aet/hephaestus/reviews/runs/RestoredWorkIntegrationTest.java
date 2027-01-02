@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmiss
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -171,7 +171,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
                         new RuntimePayments.Attempt(workspace, review, run, "first", 1, "digest"),
                         new ModelRoute(
                                 workspace, 1, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, ModelTarget.NONE),
-                        new RuntimePayments.Question("version", "role", 10, false, false, null)));
+                        new RuntimePayments.Question("version", "role", 10, 0, false, false, null)));
     }
 
     private static Optional<ConversationRefusal> paused() {

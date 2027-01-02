@@ -1,11 +1,9 @@
-import type { LlmApiProtocol } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import { TOOL_CHOICE_DEFS, toolChoiceApplies, toolChoiceStateOf } from "./tool-choice-defs";
+import { TOOL_CHOICE_DEFS, toolChoiceStateOf } from "./tool-choice-defs";
 
 export interface LlmModelToolChoiceStatusProps {
-	apiProtocol: LlmApiProtocol;
 	forcedToolChoice?: boolean;
 }
 
@@ -14,13 +12,7 @@ export interface LlmModelToolChoiceStatusProps {
  * nothing, so only a model that reviews cannot require to call it stands out. The model's form
  * states all three.
  */
-export function LlmModelToolChoiceStatus({
-	apiProtocol,
-	forcedToolChoice,
-}: LlmModelToolChoiceStatusProps) {
-	if (!toolChoiceApplies(apiProtocol)) {
-		return null;
-	}
+export function LlmModelToolChoiceStatus({ forcedToolChoice }: LlmModelToolChoiceStatusProps) {
 	const state = toolChoiceStateOf(forcedToolChoice);
 	// The label is the whole claim, so a narrow status column wraps it rather than cutting it.
 	return state === "REQUIRED" ? null : (

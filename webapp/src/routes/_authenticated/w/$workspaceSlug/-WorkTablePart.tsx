@@ -1,23 +1,23 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { periodFromSearch } from "@/areas/context/items/activity/activity-period";
-import type { WorkGroup } from "@/areas/context/items/activity/activity-search";
-import { CopyWorkAction } from "@/areas/context/items/CopyWorkAction";
-import { useWorkCopy } from "@/areas/context/items/hooks/use-work-copy";
-import { useWorkTable } from "@/areas/context/items/hooks/use-work-table";
-import { listedStatuses, workFilterChoices } from "@/areas/context/items/work-filters";
-import { groupLink, groupOf, groupsOf } from "@/areas/context/items/work-pages";
-import { tableQuestion } from "@/areas/context/items/work-question";
-import { WorkTable } from "@/areas/context/items/WorkTable";
-import { WorkTableFilters } from "@/areas/context/items/WorkTableFilters";
 import { workTypeOfKind } from "@/domain/integrations/registry";
 import { itemLevel, listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
-import { useWorkspaceTools, workTypeOf } from "@/domain/workspaces/workspace-tools";
 import { useNow } from "@/lib/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { useWorkspaceTools, workTypeOf } from "@/modules/context/connections/workspace-tools";
+import { periodFromSearch } from "@/modules/context/queries/activity/activity-period";
+import type { WorkGroup } from "@/modules/context/queries/activity/activity-search";
+import { CopyWorkAction } from "@/modules/context/queries/work/CopyWorkAction";
+import { useWorkCopy } from "@/modules/context/queries/work/use-work-copy";
+import { useWorkTable } from "@/modules/context/queries/work/use-work-table";
+import { listedStatuses, workFilterChoices } from "@/modules/context/queries/work/work-filters";
+import { groupLink, groupOf, groupsOf } from "@/modules/context/queries/work/work-pages";
+import { tableQuestion } from "@/modules/context/queries/work/work-question";
+import { WorkTable } from "@/modules/context/queries/work/WorkTable";
+import { WorkTableFilters } from "@/modules/context/queries/work/WorkTableFilters";
 
 import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";

@@ -4,10 +4,10 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { FeedbackPlanEntry, RunEvent, RunSummary } from "@/api/types.gen";
-import closed from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
-import graph from "@/areas/reviews/workflows/admin/default.fixture.json";
 import { problemType } from "@/lib/problem-detail";
-import { reviewDetail } from "@/mocks/fixtures/review-records";
+import closed from "@/mocks/fixtures/closed-issue-workflow.json";
+import graph from "@/mocks/fixtures/default-workflow.json";
+import { reviewDetail, ZERO_FEEDBACK } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -42,7 +42,7 @@ beforeAll(async () => {
 	// The live page loads these two outside the route chunks: the record when a reader opens a check
 	// or step, and the form when the reader reaches for its button.
 	await import("@/app/reviews/LiveReviewRecordContainer");
-	await import("@/areas/reviews/runs/live-review/RepeatQuestionDialog");
+	await import("@/modules/reviews/requests/RepeatQuestionDialog");
 }, ROUTE_RENDER_WAIT.timeout);
 it("omits private turns even if the response contains them", async () => {
 	server.use(
@@ -1308,12 +1308,8 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 const stored = (value: unknown) =>
 	HttpResponse.json({ state: "available", value: JSON.stringify(value) });
 
-it("opens a result with its problems, the reads of its check, its feedback and the stored answer", async () => {
-	// The fixture's result of this review that is not met. It has three problems and feedback in two places.
-	const checkId = "66666666-6666-6666-6666-666666666666";
-	const service =
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryService.java";
-	const target = "errors";
+it("opens a trial result with the reads of its check and the stored answer", async () => {
+	const target = "681355b3-2b47-461b-ac9f-339a83daed00";
 	const inside = ["targets", "1", target];
 	const base = { kind: "progress", sourcePath: [], attempts: [], ids: [] };
 	const call = {
@@ -1400,8 +1396,12 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
 			HttpResponse.json({
 				...review,
-				practices: [{ practiceVersionId: "13", practiceName: "Errors carry their context" }],
-				runs: [{ ...summary, position: 6 }],
+				origin: "TRIAL",
+				practices: [],
+				checks: null,
+				feedback: ZERO_FEEDBACK,
+				feedbackAfterReview: null,
+				runs: [{ ...summary, kind: "test", position: 6 }],
 				outcomes: [
 					{
 						target,
@@ -1410,7 +1410,7 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 						practiceVersionId: 13,
 						state: "check",
 						verdict: "NOT_MET",
-						checkId,
+						practiceName: "Errors carry their context",
 					},
 				],
 			}),
@@ -1474,33 +1474,18 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 	const checks = within(
 		await screen.findByRole("table", { name: "Review checks" }, ROUTE_RENDER_WAIT),
 	);
-	// The row of the practice names each problem of the recorded result, with its place in the work.
-	await checks.findByText(
-		"A missing row and a missing grant both become a 404",
-		undefined,
-		ROUTE_RENDER_WAIT,
-	);
-	checks.getByText(`${service}:116–119`);
 	await userEvent.click(
 		checks.getByRole("button", { name: "Errors carry their context · Default · Not met" }),
 	);
 	const details = within(await screen.findByRole("region", { name: "Details" }));
-	details.getByText("A cache miss and a permission failure come back as the same 404");
-	details.getByText("A missing row and a missing grant both become a 404");
-	details.getByText(
-		"Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
-	);
-
 	// What the check read of the work, and each read and search that it asked for. A count of one is singular.
 	await details.findByText("Read changes · 1 passage", undefined, ROUTE_RENDER_WAIT);
 	details.getByText("Lines 110–125 · 4f2a");
 	details.getByText("Search for “NotFoundException” in repository · 1 match");
 	details.getByText("Read README.md · Lines 3–9 · partial");
 
-	// Where the feedback of this result went.
-	const page = await details.findByRole("link", { name: "On the practice page" });
-	expect(page.getAttribute("href")).toContain("/w/acme/admin/practices/reviews/feedback");
-	expect(page.getAttribute("href")).toContain("bbbbbbbb-3333-3333-3333-333333333333");
+	// A trial records its answer without sending feedback.
+	expect(details.queryByRole("link", { name: "On the practice page" })).toBeNull();
 
 	// The stored answer opens first, because the check has a result.
 	await details.findByText("Two failures share one status code.", undefined, ROUTE_RENDER_WAIT);

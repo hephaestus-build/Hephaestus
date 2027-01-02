@@ -1,8 +1,8 @@
 import { MessageSquareTextIcon } from "lucide-react";
 
-import { overviewFeedbackSlots } from "@/areas/reviews/runs/admin/feedback-outcomes";
-import type { StageDef } from "@/areas/reviews/runs/admin/pipeline-stages";
-import { slotsTotal } from "@/areas/reviews/runs/admin/review-outcomes";
+import { overviewFeedbackSlots } from "@/modules/mentoring/conversations/feedback/delivery/feedback-outcomes";
+import type { StageDef } from "@/modules/reviews/history/pipeline-stages";
+import { slotsTotal } from "@/modules/reviews/history/review-outcomes";
 
 /** The feedback of the reviews, as a tile beside the other stages draws it. */
 export const FEEDBACK_STAGE: StageDef = {

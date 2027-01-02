@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { IntegrationCallbackPage } from "@/areas/context/connections/admin/integrations/IntegrationCallbackPage";
+import { IntegrationCallbackPage } from "@/modules/context/connections/IntegrationCallbackPage";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { connectResultSearch } from "./w/$workspaceSlug/admin/integrations/-integrations-search";

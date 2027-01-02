@@ -631,7 +631,19 @@ async function endReview(
 				INSERT INTO finding (id, check_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
 				SELECT gen_random_uuid(), id, $6::uuid, workspace_id, 0, 'MAJOR', $4::text, $4::text,
 					'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
-				FROM found
+				FROM found RETURNING id
+			), stated AS (
+				INSERT INTO reviews.finding (id, workspace_id, item_id, kind)
+				SELECT $6::uuid, workspace_id, item_id, 'NEGATIVE' FROM found
+			), worded AS (
+				INSERT INTO reviews.finding_version (id, workspace_id, finding_id, kind, number, review_id, item_version, state,
+					statement, severity, explanation)
+				SELECT seen.id, workspace_id, $6::uuid, 'NEGATIVE', 1, $2::uuid, revision, 'ACTIVE', $4::text, 'MAJOR', $4::text
+				FROM found CROSS JOIN seen
+			), shown AS (
+				INSERT INTO reviews.evidence (id, workspace_id, finding_version_id, ordinal, kind, item_id, version, quote, quoted)
+				SELECT gen_random_uuid(), workspace_id, seen.id, 0, 'LOCATION', item_id, coalesce($9::text, revision), $5::text, true
+				FROM found CROSS JOIN seen
 			)
 			INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path,
 				path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
@@ -770,8 +782,8 @@ export async function answeredQuestion(reviewId: string, author: string, entry: 
 			INSERT INTO reviews.check_person(workspace_id, check_id, account_id)
 			SELECT workspace_id, id, $2 FROM checked
 		), proof AS (
-			INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote)
-			SELECT gen_random_uuid(), workspace_id, id, 0, 'LOCATION', item_id, item_version, 'title', 'Add the login screen'
+			INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote, quoted)
+			SELECT gen_random_uuid(), workspace_id, id, 0, 'LOCATION', item_id, item_version, 'title', 'Add the login screen', true
 			FROM checked
 		), found AS (
 			INSERT INTO reviews.finding(id, workspace_id, item_id, kind)
@@ -1120,10 +1132,12 @@ export async function planned(comment: PlannedComment): Promise<number> {
 			[problemId],
 		);
 		await ask(
-			`INSERT INTO feedback_plan_problem (item_id, workspace_id, problem_id, state, version, revision, personal, serious,
-				places, names)
-			SELECT item_id, workspace_id, $2, 'OPEN', 1, revision, false, true, '{}', '{}' FROM item_news_head
-			WHERE item_id = $1 ON CONFLICT DO NOTHING`,
+			`INSERT INTO feedback_plan_problem (item_id, workspace_id, problem_id, state, version, revision, finding_version_id,
+				review_id, said_at, severity, places, names)
+			SELECT h.item_id, h.workspace_id, v.finding_id, 'OPEN', 1, h.revision, v.id, v.review_id, v.recorded_at, v.severity,
+				'{}', '{}'
+			FROM item_news_head h JOIN reviews.finding_version v ON v.workspace_id = h.workspace_id AND v.finding_id = $2
+			WHERE h.item_id = $1 ON CONFLICT DO NOTHING`,
 			[itemId, problemId],
 		);
 		await ask(

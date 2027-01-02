@@ -1,10 +1,10 @@
-import {
-	PracticeGuide,
-	type PracticeGuideProps,
-} from "@/areas/mentoring/conversations/feedback/PracticeGuide";
 import { hasText } from "@/lib/text";
 import { EntryPageMarkdown } from "@/modules/learning/entry/EntryPageMarkdown";
 import { useLearningEntry } from "@/modules/learning/entry/use-learning-entry";
+import {
+	PracticeGuide,
+	type PracticeGuideProps,
+} from "@/modules/mentoring/conversations/feedback/PracticeGuide";
 
 /** The guide of a practice, which is its entry in Learning. */
 export function LearningPracticeGuide({

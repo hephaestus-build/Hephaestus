@@ -375,7 +375,7 @@ if (import.meta.main) {
 	slack.server.listen(port, "127.0.0.1");
 	await once(slack.server, "listening");
 	try {
-		await using runtime = await startCourseRuntime(new SlackCourseModel());
+		await using runtime = await startCourseRuntime(port, new SlackCourseModel());
 		const owner = await Person.signIn("owner", { instanceAdmin: true });
 		await slack.link(owner);
 		const place = "/workspaces/slack-course";
@@ -402,6 +402,7 @@ if (import.meta.main) {
 		const detail = await slack.ask(owner, place, connection, registration, key);
 		await slack.remove(owner, place, connection, detail);
 		runtime.verify();
+		assert.ok(runtime.called.has("conversation"));
 	} finally {
 		slack.server.closeAllConnections();
 		slack.server.close();

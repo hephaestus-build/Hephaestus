@@ -9,6 +9,7 @@ import { platform, argv, env } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { png } from "./png.ts";
+import { granted, permission } from "./provider.ts";
 import { answered, bucket, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
@@ -524,7 +525,7 @@ function checkImage(raw: string, op: string, body: object) {
 	if (image) {
 		assert.ok(!raw.includes(png.data));
 		if (op === "reserve") {
-			assert.ok("maxInput" in body && Number(body.maxInput) > 40_960);
+			assert.ok("images" in body && Number(body.images) > 0);
 		}
 	}
 }
@@ -706,13 +707,10 @@ async function payment(
 			if (await interrupt(`after-${op}`)) {
 				return;
 			}
-			return ok({
-				state: "granted",
-				lease: "lease",
-				expires: new Date(Date.now() + 60_000).toISOString(),
-				binding: { id: "instance:17", digest: digest("test") },
-				maxOutput: 8192,
-			});
+			return ok(granted(image ? { imageTokens: 40_960 } : {}));
+		}
+		case "imageTokens": {
+			return ok(image ? { imageTokens: 40_960 } : {});
 		}
 		case "dispatch": {
 			if (prior === undefined) {
@@ -721,7 +719,7 @@ async function payment(
 			if (await interrupt(`after-${op}`)) {
 				return;
 			}
-			return ok({ state: prior === undefined ? "send" : "reconcile" });
+			return ok(prior === undefined ? permission : { state: "reconcile" });
 		}
 		case "settle": {
 			return settle(slot, body, prior, ok);
@@ -776,13 +774,6 @@ const engine = async () =>
 		],
 		{
 			HEPHAESTUS_RUNTIME_TOKEN: token,
-			MODEL_BINDINGS: JSON.stringify({
-				"instance:17": {
-					model: "test",
-					imageTokens: image ? 40_960 : undefined,
-					url: "https://provider/v1/chat/completions",
-				},
-			}),
 		},
 	);
 let host = await engine();

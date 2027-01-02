@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.runs.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.RunCallFixtures;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -211,7 +211,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         jdbc.sql("""
             INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,usefulness,comment,
                 admins_may_read,created_at)
-            SELECT gen_random_uuid(),c.workspace_id,c.about_account_id,f.id,'DISAGREE','UNHELPFUL',:words,:open,:at
+            SELECT gen_random_uuid(),c.workspace_id,c.about_account_id,f.id,'NOT_APPLICABLE','UNHELPFUL',:words,:open,:at
             FROM finding f JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
             WHERE f.workspace_id=:ws AND f.id=:feedback
             """)
@@ -221,6 +221,22 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("open", open)
                 .param("at", Timestamp.from(at))
                 .update();
+    }
+
+    /** A comment on the work about the check, and the disagreement of its developer. */
+    private UUID disputed(ReviewCheck check, String words) {
+        UUID id = data.commentAt(check, now);
+        jdbc.sql("""
+            INSERT INTO reviews.dispute(id,workspace_id,finding_version_id,about,reason,created_by_id,created_at)
+            VALUES (gen_random_uuid(),:ws,:feedback,'CLAIM',:words,:person,:at)
+            """)
+                .param("ws", check.getWorkspaceId())
+                .param("feedback", id)
+                .param("words", words)
+                .param("person", check.getAboutAccountId())
+                .param("at", Timestamp.from(now))
+                .update();
+        return id;
     }
 
     /** The record that the capture of the check's review names everyone whose words it copied, here nobody. */
@@ -235,11 +251,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         long ws = finding.getWorkspaceId();
         recordCopies(finding);
         var call = RunCallFixtures.answered(ws, finding.getReviewId(), "judge");
-        var shared = feedback(finding, true, "This branch already handles the change.");
+        var shared = disputed(finding, "This branch already handles the change.");
         // A comment after a personal review is not for staff.
-        var hidden =
-                feedback(data.check(data.onOtherWork(work), CheckOutcome.NOT_MET, now), true, "PRIVATE_CONVERSATION");
-        String filter = "\"signal\":\"DISAGREE\",\"practiceSlug\":\"%s\""
+        var hidden = disputed(data.check(data.onOtherWork(work), CheckOutcome.NOT_MET, now), "PRIVATE_CONVERSATION");
+        String filter = "\"signal\":\"DISPUTED\",\"practiceSlug\":\"%s\""
                 .formatted(work.practice().key());
         var matches = check(LIST, "{" + filter + "}");
         var counts = check(LIST, "{" + filter + ",\"daily\":true}");
@@ -307,17 +322,16 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldWithholdTheAnswerFromTheSearchWhenItsEvidenceIsNoLongerReadable() {
         var finding = data.operationalCheck(readableWork(), CheckOutcome.NOT_MET, now);
         recordCopies(finding);
-        var shared = feedback(finding, true, "This guard is already present.");
+        var shared = disputed(finding, "This guard is already present.");
         var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
         assertThat(check(FEEDBACK, request).path("response").isObject()).isTrue();
-        assertThat(check(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").size())
+        assertThat(check(LIST, "{\"signal\":\"DISPUTED\"}").path("reviews").size())
                 .isOne();
         jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:person")
                 .param("person", finding.getAboutAccountId())
                 .update();
         assertThat(check(FEEDBACK, request).path("response").isNull()).isTrue();
-        assertThat(check(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").isEmpty())
-                .isTrue();
+        assertThat(check(LIST, "{\"signal\":\"DISPUTED\"}").toString()).doesNotContain(shared.toString());
         assertThat(check(LIST, "{\"daily\":true,\"signal\":\"ANSWERED\"}")
                         .path("days")
                         .isEmpty())
@@ -357,7 +371,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var detail = check(FEEDBACK, request);
         assertThat(detail.path("response").isNull()).isTrue();
         assertThat(detail.toString()).doesNotContain("CLOSED_EDIT", "OLDER");
-        for (String signal : List.of("UNHELPFUL", "ANSWERED", "DISAGREE")) {
+        for (String signal : List.of("UNHELPFUL", "ANSWERED", "NOT_APPLICABLE")) {
             assertThat(check(LIST, "{\"signal\":\"%s\"}".formatted(signal))
                             .path("reviews")
                             .isEmpty())
@@ -555,7 +569,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 case CHECK -> "{\"checkId\":\"%s\"}".formatted(UUID.randomUUID());
                 case ANSWERS -> "{\"reviewId\":\"%s\"}".formatted(UUID.randomUUID());
                 case FEEDBACK -> "{\"feedbackId\":\"%s\"}".formatted(UUID.randomUUID());
-                case LIST -> "{\"signal\":\"DISAGREE\"}";
+                case LIST -> "{\"signal\":\"DISPUTED\"}";
                 default -> "{}";
             };
             var refused = response(call(tool, args)).path("result");

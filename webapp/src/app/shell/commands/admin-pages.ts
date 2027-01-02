@@ -3,7 +3,7 @@ import { linkOptions } from "@tanstack/react-router";
 import { connectionKeywords } from "@/domain/integrations/tool-navigation";
 
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
-import { reviewEntry } from "@/domain/navigation/review-entry";
+import { reviewEntry } from "@/modules/reviews/history/review-entry";
 
 /** What only the admins of a workspace run, under the heading Admin. */
 export function workspaceAdminEntries({

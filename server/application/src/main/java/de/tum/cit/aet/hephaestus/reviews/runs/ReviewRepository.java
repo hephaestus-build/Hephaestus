@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewVersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -37,6 +38,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         ORDER BY q.created_at DESC,q.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
+
+    /** Only a transaction of the workspace reads the people of its reviews. */
+    @Query(value = """
+        SELECT p.account_id FROM review q
+        JOIN public.review_person p ON p.workspace_id=q.workspace_id AND p.review_id=q.id AND p.role='AUTHOR'
+        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId
+        """, nativeQuery = true)
+    Set<Long> authorsOn(long workspaceId, long itemId);
 
     /**
      * The reviews that the person is in. A request for someone else's work gives a receipt, but does not make the work
@@ -134,34 +143,21 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         """, nativeQuery = true)
     Optional<UUID> newestEventOccasionAtVersion(long workspaceId, long itemId, String version);
 
-    @WorkspaceAgnostic("Route unfinished reviews to their workspace before reading protected assignments")
     @Query(value = """
-        SELECT DISTINCT workspace_id FROM review WHERE kind IN ('ITEM','TRIAL')
-        AND status IN ('QUEUED','RUNNING') ORDER BY workspace_id
+        SELECT r.id FROM review r
+        WHERE r.workspace_id=:workspaceId AND r.status = 'RUNNING'
+        AND COALESCE(CAST(r.checks ->> 'startedAt' AS timestamptz), r.created_at) <= :at
+        ORDER BY r.id
         """, nativeQuery = true)
-    List<Long> unfinishedReviewWorkspaces();
+    List<UUID> runningSince(long workspaceId, Instant at);
 
-    interface Running {
-        UUID getId();
-
-        long getWorkspaceId();
-    }
-
-    @WorkspaceAgnostic("A restore hold ends the running reviews of every workspace; each one ends in its own")
     @Query(value = """
-        SELECT r.id AS id, r.workspace_id AS "workspaceId" FROM review r
-        WHERE r.status = 'RUNNING' AND COALESCE(CAST(r.checks ->> 'startedAt' AS timestamptz), r.created_at) <= :at
-        ORDER BY r.workspace_id, r.id
+        SELECT r.id FROM review r
+        WHERE r.workspace_id=:workspaceId AND r.status IN ('QUEUED', 'RUNNING')
+        AND NOT r.cancel_requested AND r.created_at <= :at
+        ORDER BY r.id
         """, nativeQuery = true)
-    List<Running> runningSince(@Param("at") Instant at);
-
-    @WorkspaceAgnostic("The switch of an organization ends its reviews; each one ends in its own workspace")
-    @Query(value = """
-        SELECT r.id AS id, r.workspace_id AS "workspaceId" FROM review r
-        WHERE r.status IN ('QUEUED', 'RUNNING') AND NOT r.cancel_requested AND r.created_at <= :at
-        ORDER BY r.workspace_id, r.id
-        """, nativeQuery = true)
-    List<Running> unfinishedSince(@Param("at") Instant at);
+    List<UUID> unfinishedSince(long workspaceId, Instant at);
 
     @WorkspaceAgnostic(
             "Selects workspaces whose reviews can have expired results; each workspace is erased in its own scoped transaction")
@@ -200,7 +196,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
                  THEN true ELSE false END,
             r.status, p.status, r.createdAt)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
-        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin.TRIAL
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin.TRIAL
           AND p.practiceVersionId IN :versionIds
         """)
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
@@ -209,7 +205,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         SELECT new de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews$TrialState(
             p.practiceId, r.id, r.status, p.status)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
-        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin.TRIAL
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin.TRIAL
           AND p.practiceId IN :practiceIds ORDER BY r.id
         """)
     List<TrialReviews.TrialState> findTrialStates(long workspaceId, Collection<Long> practiceIds);

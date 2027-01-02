@@ -6,13 +6,14 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogKey;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.ScheduledStep;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ApprovedBoardReviews;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ApprovedBoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.BoardFeedbackPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,7 +49,7 @@ class BoardFeedbackOverdue {
     @WorkspaceAgnostic("Feedback is overdue by the clock in every workspace; each ends inside its own workspace")
     public void end() {
         var before = clock.instant().minus(OVERDUE);
-        for (long workspace : workspaces.allIds()) LOG.attempt(workspace, () -> end(workspace, before));
+        for (long workspace : workspaces.allIds()) ScheduledStep.run(LOG, workspace, () -> end(workspace, before));
     }
 
     private void end(long workspace, Instant before) {
@@ -57,7 +58,8 @@ class BoardFeedbackOverdue {
             return open.dueSince(workspace, before);
         }));
         for (var review : overdue)
-            LOG.attempt(
+            ScheduledStep.run(
+                    LOG,
                     workspace,
                     () -> transactions.executeWithoutResult(_ -> {
                         owners.ofWorkspaceJob(workspace);

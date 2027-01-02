@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Clean;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Course;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Disagreement;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Written;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackUsefulness;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -131,7 +131,13 @@ public class RecurringCards {
             var answer = current.get(feedback.id());
             var closure = closure(course, row.replacedAt() == null ? answer : atReplacement.get(feedback.id()), row);
             cards.add(new Card(
-                    feedback, row.replacedAt() != null, worded, course, response(answer, course), closure, comment));
+                    feedback,
+                    row.replacedAt() != null,
+                    worded,
+                    course,
+                    response(answer, course.disagreement()),
+                    closure,
+                    comment));
         }
         return List.copyOf(cards);
     }
@@ -161,17 +167,11 @@ public class RecurringCards {
     }
 
     /** A disagreement is a dispute in the Review, and takes the place of the mark that the card holds itself. */
-    static FeedbackResponseDTO response(@Nullable CurrentResponse answer, Course course) {
-        var disagreement = course.disagreement();
+    static FeedbackResponseDTO response(@Nullable CurrentResponse answer, @Nullable Disagreement disagreement) {
         if (disagreement == null) return answer == null ? FeedbackResponseDTO.empty() : answer.dto();
-        return new FeedbackResponseDTO(
-                answer == null || answer.cleared() ? null : answer.id(),
-                FeedbackResolution.DISAGREE,
-                answer == null || answer.usefulness() == null ? null : FeedbackUsefulness.valueOf(answer.usefulness()),
-                disagreement.reason(),
-                // Everyone who can read the Review sees a dispute, so the admins can too.
-                true,
-                disagreement.at());
+        return answer == null
+                ? CurrentResponse.disputedOnly(disagreement.at(), disagreement.reason())
+                : answer.disputed(disagreement.at(), disagreement.reason());
     }
 
     private Map<UUID, CurrentResponse> responses(Supplier<List<CurrentResponse>> read) {

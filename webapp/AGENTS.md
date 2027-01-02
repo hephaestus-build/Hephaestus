@@ -78,7 +78,7 @@ In a folder for one console, omit the prefix.
 ## Container/presentation split
 
 Use [Layers](DESIGN.md#layers) to choose a folder. `scripts/check-webapp-areas.ts` checks imports and cycles.
-Put feature code in `src/areas/<module>/<part>/`. The file name says what can reach the network (ADR 0209).
+Put feature code in `src/modules/<module>/<part>/`. The file name says what can reach the network (ADR 0209).
 
 - **Routes** (`src/routes/**`): URL, access, redirects, preloads, and what joins areas.
   Let the route choose one loading or error state for the page. Put no mutation in a route.
@@ -264,13 +264,13 @@ file is covered.
 `src/api.ts` is the owned type facade. See `docs/contributor/local-development.mdx` § OpenAPI client.
 
 Regenerating **empties** `src/api/`, so nothing hand-written survives there, not even a test about the
-generated client. `src/areas/reviews/runs/review-dates.test.ts` lives outside that directory for exactly
+generated client. `src/modules/reviews/history/review-dates.test.ts` lives outside that directory for exactly
 this reason.
 
 ### Dates from the API
 
 An SDK call returns a `format: date-time` field as a real `Date`, because `scripts/api-generator/webapp.config.ts` sets `transformer: true`.
-`tsc` cannot see that setting. `src/areas/reviews/runs/review-dates.test.ts` fails if it is lost.
+`tsc` cannot see that setting. `src/modules/reviews/history/review-dates.test.ts` fails if it is lost.
 
 - **Fixtures passed straight to a prop use `new Date(…)`.**
   Fixtures served through **MSW** are JSON with ISO strings. Type them with `Wire<T>` (`@/lib/dates`).

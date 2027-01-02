@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewOverviewController;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTimingService;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimeSharesDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimingDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewTimingService;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewTimeSharesDTO;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewTimingDTO;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewTimingStageDTO;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.time.Clock;
 import java.time.Instant;

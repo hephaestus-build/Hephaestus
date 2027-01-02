@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pla
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -174,7 +173,7 @@ public final class GitHubPlanningQueries {
             if (handle != null && handle.stopsHere()) throw new IllegalStateException("Sync cancelled");
             var request = client.document(document);
             variables.forEach(request::variable);
-            var reply = Objects.requireNonNull(request.execute().block(Duration.ofSeconds(35)));
+            var reply = Objects.requireNonNull(request.execute().block());
             if (handle != null) {
                 handle.progress(
                         null,

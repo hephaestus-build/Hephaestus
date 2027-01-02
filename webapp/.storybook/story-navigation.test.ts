@@ -11,12 +11,15 @@ import { productAreas } from "@/stories/story-groups";
 
 import { componentIndex, indexedImports, reviewIndex, sharedStories } from "./shared-stories";
 
-const products = ["areas", "modules"].flatMap((tree) => {
+const products = productStories();
+
+function productStories() {
+	const tree = "modules";
 	const directory = path.resolve(import.meta.dirname, "../src", tree);
 	return readdirSync(directory, { recursive: true, encoding: "utf8" })
 		.filter((file) => /\.stories\.tsx?$/u.test(file))
 		.map((file) => ({ directory, file: file.replaceAll("\\", "/") }));
-});
+}
 
 it("gives each product area one place in the guide", () => {
 	const names = productAreas.map((area) => area.id);
@@ -28,7 +31,7 @@ function destinations() {
 	const docs = new Set([...sharedStories().titles.values()].map((title) => toId(title, "docs")));
 	const stories = new Set<string>();
 	for (const { directory, file } of products) {
-		const title = `areas/${file.replace(/\.stories\.tsx?$/u, "")}`;
+		const title = `modules/${file.replace(/\.stories\.tsx?$/u, "")}`;
 		docs.add(toId(title, "docs"));
 		const source = readFileSync(path.join(directory, file), "utf8");
 		for (const statement of parseSync(file, source).module.staticExports) {
@@ -45,7 +48,7 @@ function destinations() {
 it("links each workflow step to an exported story and each example to its docs", () => {
 	const { stories, docs } = destinations();
 	const examples = productAreas.map(
-		({ id, example }) => `areas-${id}-${example.toLowerCase()}--docs`,
+		({ id, example }) => `modules-${id}-${example.toLowerCase()}--docs`,
 	);
 	for (const { links } of recipes) {
 		for (const { href } of links) {
@@ -54,7 +57,7 @@ it("links each workflow step to an exported story and each example to its docs",
 	}
 	expect(examples.filter((id) => !docs.has(id))).toStrictEqual([]);
 	const steps = workflows.flatMap(({ tasks }) =>
-		tasks.flatMap(([, links]) => links.map(([, id]) => `areas-${id}`)),
+		tasks.flatMap(([, links]) => links.map(([, id]) => `modules-${id}`)),
 	);
 	expect(steps.filter((id) => !stories.has(id))).toStrictEqual([]);
 });
@@ -62,9 +65,9 @@ it("links each workflow step to an exported story and each example to its docs",
 it("connects a page to a shared pattern and the pattern to its primitive", () => {
 	const { graph } = componentIndex(sharedStories().titles);
 	const settings = "patterns/Page structure/SettingsSections";
-	expect(graph["areas/organizations/workspaces/WorkspaceSettingsPage"]).toContain(settings);
+	expect(graph["modules/organizations/workspaces/WorkspaceSettingsPage"]).toContain(settings);
 	expect(graph[settings]).toContain("ui/Navigation/section-index");
-	expect(graph["areas/organizations/workspaces/WorkspaceSettingsPage"]).not.toContain(
+	expect(graph["modules/organizations/workspaces/WorkspaceSettingsPage"]).not.toContain(
 		"ui/Navigation/section-index",
 	);
 });

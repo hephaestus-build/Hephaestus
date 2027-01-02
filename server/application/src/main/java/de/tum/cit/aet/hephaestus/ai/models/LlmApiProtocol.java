@@ -6,12 +6,10 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
-/** Protocol names identify wire shapes, not vendors; {@link #wire()} is the persisted and API form. */
+/** What the runtime can send. Protocol names identify wire shapes, not vendors; {@link #wire()} is the persisted and API form. */
 @NamedInterface(name = "catalog", propagate = false)
 public enum LlmApiProtocol {
-    ANTHROPIC_MESSAGES("anthropic-messages", "/v1/messages"),
-    OPENAI_COMPLETIONS("openai-completions", "/chat/completions"),
-    OPENAI_RESPONSES("openai-responses", "/responses");
+    OPENAI_COMPLETIONS("openai-completions", "/chat/completions");
 
     private final String wire;
     private final String upstreamPath;
@@ -19,11 +17,6 @@ public enum LlmApiProtocol {
     LlmApiProtocol(String wire, String upstreamPath) {
         this.wire = wire;
         this.upstreamPath = upstreamPath;
-    }
-
-    /** Reviews on the Messages API always let the model decide, so a save needs no forced tool choice test. */
-    public boolean requiresToolChoiceTest() {
-        return this != ANTHROPIC_MESSAGES;
     }
 
     @JsonValue

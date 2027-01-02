@@ -39,8 +39,7 @@ export default defineMain({
 			files: "@(brand|icons)/**/*.stories.@(ts|tsx)",
 		},
 		...shared.entries,
-		{ directory: "../src/areas", titlePrefix: "areas", files: "**/*.stories.@(ts|tsx)" },
-		{ directory: "../src/modules", titlePrefix: "areas", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/modules", titlePrefix: "modules", files: "**/*.stories.@(ts|tsx)" },
 		{
 			directory: "../src/components/figma",
 			titlePrefix: "integrations/Figma/Plugin",
@@ -82,7 +81,7 @@ export default defineMain({
 					"Figma",
 					toolOrder,
 				],
-				"areas",
+				"modules",
 				productAreas.map(({ id }) => id),
 				"site",
 				"app",

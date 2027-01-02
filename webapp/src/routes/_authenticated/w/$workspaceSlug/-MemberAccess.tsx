@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { personDetails } from "@/areas/context/people/people-cache";
 import { accountName } from "@/domain/people/account-name";
 import { queryLoadState } from "@/lib/panel-state";
+import { personDetails } from "@/modules/context/queries/people/people-cache";
 import {
 	memberKey,
 	type MemberAccessRow,

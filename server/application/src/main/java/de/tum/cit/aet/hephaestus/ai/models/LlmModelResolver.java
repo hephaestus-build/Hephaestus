@@ -12,8 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Resolves a {@link ModelBindingSource} binding to the effective {@link ResolvedLlmModel} the runtime
- * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The runtime
- * holds the credential; {@link #resolveProbeCredential} reads it here only to check a model.
+ * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. A
+ * credential is read only for one call: {@link #resolveCallCredential} for a run and {@link #resolveProbeCredential} to
+ * check a model.
  */
 @Service
 @RequiredArgsConstructor
@@ -93,7 +94,8 @@ public class LlmModelResolver implements RunModelNames {
                     byo.limits().contextWindow(),
                     byo.limits().maxOutputTokens(),
                     byo.getReasoningEffort(),
-                    Boolean.TRUE.equals(byo.getForcedToolChoice()));
+                    Boolean.TRUE.equals(byo.getForcedToolChoice()),
+                    byo.getImageTokens());
         }
         throw new IllegalStateException("The binding does not reference a model");
     }
@@ -157,7 +159,7 @@ public class LlmModelResolver implements RunModelNames {
     }
 
     /**
-     * The live routing + credential material the proxy injects. Routing and credential must be resolved
+     * The live routing + credential material of one call. Routing and credential must be resolved
      * TOGETHER from the live connection row: taking {@code baseUrl} from a job's frozen snapshot while
      * re-reading the key would send a rotated key to a since-abandoned host.
      *
@@ -165,7 +167,7 @@ public class LlmModelResolver implements RunModelNames {
      *     gateway) — the caller forwards without an auth header rather than refusing
      * @param callPoolId the model's {@link LlmCallPool}, read live so a changed pool applies to the next call
      */
-    public record ProxyCredential(
+    public record ProviderCredential(
             String baseUrl,
             String apiProtocol,
             LlmAuthMode authMode,
@@ -179,7 +181,7 @@ public class LlmModelResolver implements RunModelNames {
 
         @Override
         public String toString() {
-            return "ProxyCredential[baseUrl=" + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode=" + authMode
+            return "ProviderCredential[baseUrl=" + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode=" + authMode
                     + ", upstreamModelId=" + upstreamModelId + ", apiKey=***, callPoolId=" + callPoolId + "]";
         }
     }
@@ -211,7 +213,8 @@ public class LlmModelResolver implements RunModelNames {
                 instance.limits().contextWindow(),
                 instance.limits().maxOutputTokens(),
                 instance.getReasoningEffort(),
-                Boolean.TRUE.equals(instance.getForcedToolChoice()));
+                Boolean.TRUE.equals(instance.getForcedToolChoice()),
+                instance.getImageTokens());
     }
 
     /** Pool-lock rechecks must read the database even when the claim already loaded the model entity. */
@@ -231,7 +234,7 @@ public class LlmModelResolver implements RunModelNames {
     }
 
     /** The provider answered a call that carried {@code used} with this HTTP status. */
-    public void answered(ConnectionRef ref, ProxyCredential used, int status) {
+    public void answered(ConnectionRef ref, ProviderCredential used, int status) {
         keyRefusals.answered(ref, used, status);
     }
 
@@ -240,14 +243,14 @@ public class LlmModelResolver implements RunModelNames {
      * model and connection in the authorized scope; it does not grant a workspace access to an instance model.
      */
     @Transactional(readOnly = true)
-    public @Nullable ProxyCredential resolveProbeCredential(ConnectionRef ref) {
+    public @Nullable ProviderCredential resolveProbeCredential(ConnectionRef ref) {
         Long modelId = ref.modelId();
         if (modelId == null || ref.connectionId() == null) return null;
         if (ref.scope() == UsageFundingSource.INSTANCE && ref.workspaceId() == null) {
             var model = llmModelRepository.findById(modelId).orElse(null);
             if (model == null || !model.getConnection().getId().equals(ref.connectionId())) return null;
             var connection = model.getConnection();
-            return new ProxyCredential(
+            return new ProviderCredential(
                     connection.getBaseUrl(),
                     connection.getApiProtocol().wire(),
                     connection.getAuthMode(),
@@ -262,7 +265,7 @@ public class LlmModelResolver implements RunModelNames {
                     .orElse(null);
             if (model == null || !model.getConnection().getId().equals(ref.connectionId())) return null;
             var connection = model.getConnection();
-            return new ProxyCredential(
+            return new ProviderCredential(
                     connection.getBaseUrl(),
                     connection.getApiProtocol().wire(),
                     connection.getAuthMode(),
@@ -271,6 +274,18 @@ public class LlmModelResolver implements RunModelNames {
                     model.getCallPoolId());
         }
         return null;
+    }
+
+    /**
+     * The address and key of one admitted call of a run. The caller admitted the model for its workspace in the same
+     * transaction; this reads only that model on the connection that the run froze.
+     */
+    @Transactional(readOnly = true)
+    public @Nullable ProviderCredential resolveCallCredential(ConnectionRef ref) {
+        return resolveProbeCredential(
+                ref.scope() == UsageFundingSource.INSTANCE
+                        ? new ConnectionRef(ref.scope(), ref.connectionId(), ref.modelId(), null)
+                        : ref);
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {

@@ -29,7 +29,7 @@ class ConfigSnapshotTest extends BaseUnitTest {
         var snapshot = snapshot(600).withPriceSnapshot(LlmPriceSnapshot.unpricedInstance());
         var json = snapshot.toJson(mapper);
         assertThat(ConfigSnapshot.fromJson(json, mapper)).isEqualTo(snapshot);
-        assertThat(json.path("model").path("apiProtocol").asString()).isEqualTo("openai-responses");
+        assertThat(json.path("model").path("apiProtocol").asString()).isEqualTo("openai-completions");
         assertThat(json.has("apiProtocol")).isFalse();
         assertThat(json.toString()).doesNotContain("apiKey", "authHeaderName", "authValuePrefix");
         assertThat(snapshot.model().priceSnapshot()).isEqualTo(LlmPriceSnapshot.unpricedInstance());
@@ -44,18 +44,19 @@ class ConfigSnapshotTest extends BaseUnitTest {
         when(resolver.resolve(binding))
                 .thenReturn(new ResolvedLlmModel(
                         "https://models.example/v1",
-                        "openai-responses",
+                        "openai-completions",
                         "model-1",
                         16000,
                         1000,
                         ReasoningEffort.HIGH,
-                        false));
+                        false,
+                        null));
         when(resolver.connectionRef(binding))
                 .thenReturn(new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 7L, 9L, null));
         var snapshot = ConfigSnapshot.from(binding, resolver);
         assertThat(snapshot.contextWindow()).isEqualTo(16000);
         assertThat(snapshot.maxOutputTokens()).isEqualTo(1000);
-        assertThat(snapshot.model().apiProtocol()).isEqualTo(LlmApiProtocol.OPENAI_RESPONSES);
+        assertThat(snapshot.model().apiProtocol()).isEqualTo(LlmApiProtocol.OPENAI_COMPLETIONS);
         assertThat(snapshot.schemaVersion()).isEqualTo(10);
         assertThat(snapshot.toJson(mapper).has("allowInternet")).isFalse();
         assertThat(snapshot.withPriceSnapshot(LlmPriceSnapshot.unpricedInstance())
@@ -88,7 +89,7 @@ class ConfigSnapshotTest extends BaseUnitTest {
 
     private static ConfigSnapshot snapshot(int timeout) {
         return new ConfigSnapshot(
-                ConfigSnapshot.SCHEMA_VERSION, model(LlmApiProtocol.OPENAI_RESPONSES), 16000, 1000, timeout);
+                ConfigSnapshot.SCHEMA_VERSION, model(LlmApiProtocol.OPENAI_COMPLETIONS), 16000, 1000, null, timeout);
     }
 
     private static FrozenModel model(LlmApiProtocol protocol) {

@@ -5,33 +5,33 @@ import { type ReactNode, useState } from "react";
 import type { Workspace } from "@/api/types.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import {
-	periodFromSearch,
-	periodLabel,
-	periodUtcDays,
-	previousPeriodLabel,
-} from "@/areas/context/items/activity/activity-period";
-import { sourcesOfTools } from "@/areas/context/items/activity/activity-source";
-import {
-	allCharts,
-	countedTypes,
-	usePeriodCounts,
-	useYears,
-} from "@/areas/context/items/hooks/use-overview-counts";
-import { NoCodeAccount } from "@/areas/context/items/NoCodeAccount";
-import { overviewFromReads } from "@/areas/context/items/overview/overview-reads";
-import { PracticeReviewsOffNote } from "@/areas/context/items/overview/PracticeReviewsOffNote";
-import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
-import type { WorkFrameOf } from "@/areas/context/items/tool-work";
-import { narrowsTool } from "@/areas/context/items/work-pages";
 import { buttonVariants } from "@/components/ui/button";
 import { listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { settingsLink } from "@/domain/navigation/settings-pages";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures } from "@/lib/panel-state";
+import { useWorkspaceTools } from "@/modules/context/connections/workspace-tools";
+import {
+	periodFromSearch,
+	periodLabel,
+	periodUtcDays,
+	previousPeriodLabel,
+} from "@/modules/context/queries/activity/activity-period";
+import { sourcesOfTools } from "@/modules/context/queries/activity/activity-source";
+import { overviewFromReads } from "@/modules/context/queries/overview/overview-reads";
+import { PracticeReviewsOffNote } from "@/modules/context/queries/overview/PracticeReviewsOffNote";
+import {
+	allCharts,
+	countedTypes,
+	usePeriodCounts,
+	useYears,
+} from "@/modules/context/queries/overview/use-overview-counts";
+import { WorkCharts } from "@/modules/context/queries/overview/WorkCharts";
+import { NoCodeAccount } from "@/modules/context/queries/work/NoCodeAccount";
+import type { WorkFrameOf } from "@/modules/context/queries/work/tool-work";
+import { narrowsTool } from "@/modules/context/queries/work/work-pages";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 
 import { useWorkConnections } from "./-use-work-connections";

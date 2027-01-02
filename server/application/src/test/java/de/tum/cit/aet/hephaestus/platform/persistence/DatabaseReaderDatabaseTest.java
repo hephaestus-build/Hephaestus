@@ -106,11 +106,11 @@ class DatabaseReaderDatabaseTest {
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
                         api_key, enabled, created_at)
                     VALUES (917001, 'reader-probe', 'Probe', 'https://user:sk-reader-secret@API.Example.com:8443/v1',
-                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
+                            'openai-completions', 'BEARER', 'sk-reader-secret', false, now()),
                            (917002, 'reader-probe-at', 'Probe', 'https://sk-reader@secret@api.example.org/v1',
-                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
+                            'openai-completions', 'BEARER', 'sk-reader-secret', false, now()),
                            (917003, 'reader-probe-no-host', 'Probe', 'https://sk-reader-user@/v1',
-                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
+                            'openai-completions', 'BEARER', 'sk-reader-secret', false, now())""");
             statement.execute("""
                     INSERT INTO public.learning_entry (id, workspace_id, type, key, state, current_version_id)
                     VALUES (11, %d, 'PRACTICE', 'first', 'ACTIVE', 111), (22, %d, 'PRACTICE', 'second', 'ACTIVE', 222)

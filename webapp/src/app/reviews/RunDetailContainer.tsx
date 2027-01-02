@@ -1,11 +1,8 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
 import { Suspense } from "react";
-import type { LiveReviewAddress } from "@/areas/reviews/runs/live-review/live-review";
-import {
-	ReviewDetail,
-	type ReviewDetailProps,
-} from "@/areas/reviews/runs/live-review/ReviewDetail";
-import { selectedEvents } from "@/areas/reviews/runs/live-review/run-trace";
+import { ReviewDetail, type ReviewDetailProps } from "@/modules/evaluation/traces/ReviewDetail";
+import { selectedEvents } from "@/modules/evaluation/traces/run-trace";
+import type { LiveReviewAddress } from "@/modules/reviews/runs/shared/live-review";
 import type { RunTraces } from "./use-run-traces";
 
 /** A review opens without the record of a check or step: the reader loads it by opening one. */

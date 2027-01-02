@@ -2,19 +2,10 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
 import { ownItemReads } from "@/app/work/own-item-reads";
-import type { ActivityPeriod } from "@/areas/context/items/activity/activity-period";
-import {
-	arrivalOf,
-	WORK_STACK_KINDS,
-	type WorkStackKind,
-} from "@/areas/context/items/activity/activity-search";
-import { useOpenedItems } from "@/areas/context/items/items/use-opened-item";
-import type { WorkItemContainerProps } from "@/areas/context/items/items/WorkItemContainer";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
 import type { Arrival } from "@/domain/items/ArrivalTarget";
-import { partLabel } from "@/domain/items/item-part";
 import { refText } from "@/domain/items/ladder";
 import {
 	itemLevel,
@@ -22,12 +13,21 @@ import {
 	partLevel,
 	type WorkLevel,
 } from "@/domain/items/levels/level-kinds";
-import { LevelActions } from "@/domain/items/levels/LevelActions";
-import { LevelBar } from "@/domain/items/levels/LevelBar";
 import { useWorkTrail } from "@/domain/items/levels/work-trail";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
-import { type WorkLevelAt, WorkLevelStack } from "@/domain/items/levels/WorkLevelStack";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
+import type { ActivityPeriod } from "@/modules/context/queries/activity/activity-period";
+import {
+	arrivalOf,
+	WORK_STACK_KINDS,
+	type WorkStackKind,
+} from "@/modules/context/queries/activity/activity-search";
+import { useOpenedItems } from "@/modules/context/queries/item/use-opened-item";
+import type { WorkItemContainerProps } from "@/modules/context/queries/item/WorkItemContainer";
+import { LevelActions } from "@/modules/context/queries/levels/LevelActions";
+import { LevelBar } from "@/modules/context/queries/levels/LevelBar";
+import { type WorkLevelAt, WorkLevelStack } from "@/modules/context/queries/levels/WorkLevelStack";
+import { partLabel } from "@/modules/context/queries/work/item-part";
 
 import { listItems, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
 

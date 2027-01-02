@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * The one writer of the LLM usage ledger: one row for each model call. The proxy opens the row before the call leaves
+ * The one writer of the LLM usage ledger: one row for each model call. The server opens the row before the call leaves
  * ({@link #open}) and measures it when the call ends ({@link #complete}). A call that nobody
  * measures settles at its deadline ({@link #recoverInstanceCalls}) or when its review is deleted
  * ({@link #settleBeforeDeletion}). The caller supplies the price frozen with the call; a measurement never
@@ -151,7 +151,7 @@ public class LlmUsageRecorder {
      * that retention or a purge deleted, is left as it is.
      *
      * @return whether this call was measured now; a duplicate completion changes nothing
-     * @param usage {@code null} when the provider reported no usage or the proxy could not read it
+     * @param usage {@code null} when the provider reported no usage or nobody could read it
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean complete(UUID callId, @Nullable Long workspaceId, LlmUsageEvent.@Nullable CallUsage usage) {

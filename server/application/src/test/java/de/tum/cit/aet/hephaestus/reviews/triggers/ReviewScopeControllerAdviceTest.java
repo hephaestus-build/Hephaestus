@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.triggers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.InvalidReviewScopeException;
+import de.tum.cit.aet.hephaestus.reviews.requests.InvalidReviewScopeException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.Ordered;

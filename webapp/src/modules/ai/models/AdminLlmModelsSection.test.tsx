@@ -24,7 +24,6 @@ const model: LlmModel = {
 
 const connection: AdminLlmModelsSectionProps["connection"] = {
 	displayName: "OpenAI",
-	apiProtocol: "openai-responses",
 };
 
 describe("AdminLlmModelsSection", () => {
@@ -45,7 +44,6 @@ describe("AdminLlmModelsSection", () => {
 		);
 
 		screen.getByRole("heading", { name: "Models on OpenAI" });
-		screen.getByText("Responses API");
 		fireEvent.click(screen.getByRole("button", { name: "Manage access for GPT-5" }));
 		expect(onManageAccess).toHaveBeenCalledWith(model);
 		screen.getByRole("columnheader", { name: "Workspace access" });

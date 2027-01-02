@@ -3,24 +3,24 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { createInputController } from "@ui-sdk/core/input";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
 import { useCallback, useState } from "react";
-import { conversationSearchSchema } from "@/areas/mentoring/conversations/conversation-search";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { conversationSearchSchema } from "@/modules/mentoring/sessions/conversation-search";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { ConversationMenu } from "@/areas/mentoring/conversations/ConversationMenu";
-import { ConversationTopLine } from "@/areas/mentoring/conversations/ConversationTopLine";
-import { useAskedSubject } from "@/areas/mentoring/conversations/question-subject";
-import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversations/ThreadPanel";
-import { useDeleteConversation } from "@/areas/mentoring/conversations/use-conversation";
-import { useConversationLive } from "@/areas/mentoring/conversations/use-conversation-live";
-import { WorkspaceConversationNotice } from "@/areas/mentoring/conversations/WorkspaceConversationNotice";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { useSearchState } from "@/lib/search-params";
+import { ConversationMenu } from "@/modules/mentoring/sessions/ConversationMenu";
+import { ConversationTopLine } from "@/modules/mentoring/sessions/ConversationTopLine";
+import { useAskedSubject } from "@/modules/mentoring/sessions/question-subject";
+import { pixelsPerRem, ThreadPanel } from "@/modules/mentoring/sessions/ThreadPanel";
+import { useDeleteConversation } from "@/modules/mentoring/sessions/use-conversation";
+import { useConversationLive } from "@/modules/mentoring/sessions/use-conversation-live";
+import { WorkspaceConversationNotice } from "@/modules/mentoring/sessions/WorkspaceConversationNotice";
 import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
-import { MainConversationContainer } from "@/areas/mentoring/conversations/MainConversationContainer";
-import { ThreadConversationContainer } from "@/areas/mentoring/conversations/ThreadConversationContainer";
+import { MainConversationContainer } from "@/modules/mentoring/sessions/MainConversationContainer";
+import { ThreadConversationContainer } from "@/modules/mentoring/sessions/ThreadConversationContainer";
 import { PageSectionContainer } from "@/routes/-PageSectionContainer";
 
 /**

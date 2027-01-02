@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
-import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
+import { connectionCatalog } from "@/modules/context/connections/connection-cache";
+import { syncPollInterval } from "@/modules/context/sync/sync-poll";
 
-import { WorkspaceSyncFreshnessBanner } from "@/areas/context/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { WorkspaceSyncFreshnessBanner } from "@/modules/context/connections/WorkspaceSyncFreshnessBanner";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 

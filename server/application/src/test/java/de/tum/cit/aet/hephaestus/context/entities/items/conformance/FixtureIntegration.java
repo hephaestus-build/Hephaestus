@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTypeKey;
 import java.util.List;
 import java.util.Map;
@@ -50,16 +48,6 @@ final class FixtureIntegration {
             @Override
             public boolean reviewable() {
                 return true;
-            }
-
-            @Override
-            public ReviewCapabilities reviewCapabilities() {
-                return new ReviewCapabilities(
-                        List.of(new ReviewLimitation(
-                                "FIXTURE_OBSERVES_NOTHING", "A fixture widget has no real work behind it.")),
-                        List.of(),
-                        Set.of(),
-                        Set.of());
             }
         };
     }

@@ -8,13 +8,13 @@ import { modelBindings } from "@/modules/ai/models/assignments/use-model-binding
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { ConnectionProgress, Workspace, WorkspaceListItem } from "@/api/types.gen";
-import { SETUP_SYNC_POLL_MS } from "@/areas/context/connections/hooks/use-source-setup";
-import { hiddenPeopleOptions } from "@/areas/context/people/people-cache";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { hiddenPeopleOptions } from "@/modules/context/queries/people/people-cache";
+import { SETUP_SYNC_POLL_MS } from "@/modules/context/queries/setup/use-source-setup";
 import {
 	ownMembershipOptions,
 	workspaceDetailsOptions,

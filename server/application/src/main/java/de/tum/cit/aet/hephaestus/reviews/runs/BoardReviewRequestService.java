@@ -12,12 +12,13 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SharedWorkAiPermis
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowInUse;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import java.nio.charset.StandardCharsets;

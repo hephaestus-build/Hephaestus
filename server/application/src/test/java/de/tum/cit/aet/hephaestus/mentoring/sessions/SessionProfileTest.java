@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.AddressedPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
@@ -44,11 +45,13 @@ class SessionProfileTest {
     private final JsonMapper json = new JsonMapper();
     private final Goals goals = mock(Goals.class);
     private final Profiles profiles = mock(Profiles.class);
+    private final AddressedPeople addressed = mock(AddressedPeople.class);
     private final Members members = mock(Members.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionProfile profile = new SessionProfile(
             goals,
             profiles,
+            addressed,
             members,
             Clock.systemUTC(),
             new ConversationAddress(workspaces, slug -> "https://heph.example/w/" + slug));
@@ -62,12 +65,14 @@ class SessionProfileTest {
     /** A person who chose no AI, or only models that run in house, chose it for what they wrote in private too. */
     @Test
     void shouldGiveAPreferenceOnlyToAModelThatServesItsPerson() {
-        when(profiles.feedbackPreferencesOn(11, 5))
+        when(addressed.on(11, 5)).thenReturn(Set.of(7L, 8L, 9L));
+        when(profiles.feedbackPreferencesOn(7, 11, 5))
                 .thenReturn(List.of(
-                        new FeedbackPreferenceOnItem(7, null, "Short"),
-                        new FeedbackPreferenceOnItem(7, "Errors", "With an example"),
-                        new FeedbackPreferenceOnItem(8, null, "Only in house"),
-                        new FeedbackPreferenceOnItem(9, null, "No AI")));
+                        new FeedbackPreferenceOnItem(null, "Short"),
+                        new FeedbackPreferenceOnItem("Errors", "With an example")));
+        when(profiles.feedbackPreferencesOn(8, 11, 5))
+                .thenReturn(List.of(new FeedbackPreferenceOnItem(null, "Only in house")));
+        when(profiles.feedbackPreferencesOn(9, 11, 5)).thenReturn(List.of(new FeedbackPreferenceOnItem(null, "No AI")));
         when(members.mayServe(any())).thenAnswer(call -> {
             Members.Work work = call.getArgument(0);
             assertThat(work.workspaceId()).isEqualTo(11);
@@ -86,21 +91,21 @@ class SessionProfileTest {
                 .orElseThrow();
 
         var picture = json.createObjectNode();
-        profile.addPreferences(11, 5, other, picture);
+        profile.addPreferences(11, profile.preferencesOn(11, 5), other, picture);
         assertThat(picture).isEqualTo(json.readTree("""
                 {"preferences":[{"person":"7","words":"Short"},
                                 {"person":"7","practice":"Errors","words":"With an example"}]}
                 """));
 
         var inHouse = json.createObjectNode();
-        profile.addPreferences(11, 5, DataHandlingTier.IN_HOUSE, inHouse);
+        profile.addPreferences(11, profile.preferencesOn(11, 5), DataHandlingTier.IN_HOUSE, inHouse);
         assertThat(inHouse.path("preferences"))
                 .extracting(one -> one.path("person").asString())
                 .containsExactly("7", "7", "8");
 
-        when(profiles.feedbackPreferencesOn(11, 5)).thenReturn(List.of(new FeedbackPreferenceOnItem(9, null, "No AI")));
+        when(addressed.on(11, 5)).thenReturn(Set.of(9L));
         var none = json.createObjectNode();
-        profile.addPreferences(11, 5, DataHandlingTier.IN_HOUSE, none);
+        profile.addPreferences(11, profile.preferencesOn(11, 5), DataHandlingTier.IN_HOUSE, none);
         assertThat(none.isEmpty()).isTrue();
     }
 

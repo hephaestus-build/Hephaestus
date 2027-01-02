@@ -341,12 +341,7 @@ export function useWorkspaceProviders({
 			},
 			editing: modelForm?.kind === "edit" ? modelForm.model : null,
 			capabilities:
-				modelForm?.kind === "edit" &&
-				connections.some(
-					(connection) =>
-						connection.id === modelForm.model.connectionId &&
-						connection.apiProtocol !== "anthropic-messages",
-				)
+				modelForm?.kind === "edit"
 					? {
 							supported: modelsQuery.data?.find((model) => model.id === modelForm.model.id)
 								?.forcedToolChoice,

@@ -4,12 +4,12 @@ import type { ListReviewFeedbackData } from "@/api/types.gen";
 import {
 	feedbackFilterQuery,
 	feedbackFilterShape,
-} from "@/areas/reviews/runs/admin/feedback-filter";
+} from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
 import {
 	canonicalDateRange,
 	scopeQuery,
 	scopeShape,
-} from "@/areas/reviews/runs/admin/review-search";
+} from "@/modules/reviews/history/lists/review-search";
 
 /** The Feedback list narrows by the scope of every list of Reviews and by its own filters. */
 export const feedbackSearchSchema = z

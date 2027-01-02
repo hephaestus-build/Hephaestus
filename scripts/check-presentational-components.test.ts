@@ -71,21 +71,24 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 		await writeFile(component, 'import type { WorkFeedback } from "~/shared/review-context";\n');
 		assert.equal(run().status, 0, "types are props, not effects");
 		const fetches = 'import { useQuery } from "@tanstack/react-query";\n';
-		const area = path.join(root, "webapp/src/areas/accounts");
-		for (const directory of ["settings", "hooks", "account/hooks", "account/settings"]) {
+		const area = path.join(root, "webapp/src/modules/accounts");
+		for (const directory of ["account/read", "account/settings"]) {
 			await mkdir(path.join(area, directory), { recursive: true });
 		}
 		const shared = path.join(root, "webapp/src/domain/Shared.tsx");
 		await writeFile(shared, fetches);
 		assert.equal(run().status, 1, "a domain view cannot fetch");
 		await rm(shared);
-		await writeFile(path.join(area, "hooks/use-sessions.ts"), fetches);
-		await writeFile(path.join(area, "account/hooks/use-sessions.ts"), fetches);
-		assert.equal(run().status, 0, "an area's hook fetches");
+		await writeFile(path.join(area, "account/use-sessions.ts"), fetches);
+		await writeFile(path.join(area, "account/read/use-sessions.ts"), fetches);
+		assert.equal(run().status, 0, "a module's hook fetches");
 		await writeFile(path.join(area, "account/settings/Sessions.tsx"), fetches);
 		const inArea = run();
-		assert.equal(inArea.status, 1, "an area's component takes props");
-		assert.match(inArea.stderr, /webapp\/src\/areas\/accounts\/account\/settings\/Sessions\.tsx/u);
+		assert.equal(inArea.status, 1, "a module's component takes props");
+		assert.match(
+			inArea.stderr,
+			/webapp\/src\/modules\/accounts\/account\/settings\/Sessions\.tsx/u,
+		);
 		assert.doesNotMatch(inArea.stderr, /use-sessions/u);
 		await rm(area, { recursive: true });
 		await writeFile(story, 'import { http } from "msw";\n');
@@ -100,7 +103,7 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 await test("a part reads through a hook or a container, and a view imports neither", async () => {
 	const { root, run } = await sandbox();
 	const fetches = 'import { useQuery } from "@tanstack/react-query";\n';
-	const area = path.join(root, "webapp/src/areas/accounts");
+	const area = path.join(root, "webapp/src/modules/accounts");
 	const part = path.join(area, "account");
 	const view = path.join(part, "Sessions.tsx");
 	const refused = (message: string, reason: RegExp) => {
@@ -115,7 +118,7 @@ await test("a part reads through a hook or a container, and a view imports neith
 		assert.equal(run().status, 0, "a hook and a container of a part read");
 
 		await writeFile(path.join(area, "SessionsContainer.tsx"), fetches);
-		refused("a container lies in a part", /areas\/accounts\/SessionsContainer\.tsx/u);
+		refused("a container lies in a part", /modules\/accounts\/SessionsContainer\.tsx/u);
 		await rm(path.join(area, "SessionsContainer.tsx"));
 
 		await writeFile(view, 'import { useLoaderData } from "@tanstack/react-router";\n');
@@ -129,7 +132,10 @@ await test("a part reads through a hook or a container, and a view imports neith
 			"a view does not import a hook that reads",
 			/Sessions\.tsx — imports \.\/use-sessions/u,
 		);
-		await writeFile(view, 'import { useSessions } from "@/areas/accounts/account/use-sessions";\n');
+		await writeFile(
+			view,
+			'import { useSessions } from "@/modules/accounts/account/use-sessions";\n',
+		);
 		refused("the alias names the same hook", /which reaches the network/u);
 
 		await writeFile(

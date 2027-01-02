@@ -61,7 +61,6 @@ public class LlmModelToolChoiceTests implements InstanceConnectionRetest {
     public @Nullable ToolChoiceTestError testInstanceAfterSave(long id) {
         try {
             LlmModel model = instanceModels.get(id);
-            if (!model.getConnection().getApiProtocol().requiresToolChoiceTest()) return null;
             return test(model, false).error();
         } catch (InvalidInputException | EntityNotFoundException changed) {
             // Another save changed or removed the model during the test; that save tests it again.
@@ -73,7 +72,6 @@ public class LlmModelToolChoiceTests implements InstanceConnectionRetest {
     public @Nullable ToolChoiceTestError testWorkspaceAfterSave(WorkspaceContext context, long id) {
         try {
             WorkspaceLlmModel model = workspaceModels.get(context, id);
-            if (!model.getConnection().getApiProtocol().requiresToolChoiceTest()) return null;
             return test(context, model, false).error();
         } catch (InvalidInputException | EntityNotFoundException changed) {
             return ToolChoiceTestError.PROBE_UNAVAILABLE;

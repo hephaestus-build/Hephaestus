@@ -183,6 +183,16 @@ public class OutlineParts implements ItemParts<Scope> {
         return Optional.of(digest.hex());
     }
 
+    /** Each access event withdraws the lists of readers first, and the requests that prove them again take time. */
+    @Override
+    public boolean confirmsReaders(ItemAccess<Scope> access, Address address) {
+        var reader = access.parameters().reader();
+        return DOCUMENT.equals(address.kind())
+                && grant(access, address).isPresent()
+                && documents.confirmsReaders(
+                        reader.workspaceId(), reader.connectionId(), Long.parseLong(address.item()));
+    }
+
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
         return readable(access, address, true);

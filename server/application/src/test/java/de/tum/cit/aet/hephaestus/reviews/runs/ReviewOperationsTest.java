@@ -21,13 +21,13 @@ import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
 import java.time.Instant;
 import java.util.List;
@@ -75,6 +75,8 @@ class ReviewOperationsTest {
     private final Review review = Review.builder()
             .workspaceId(5)
             .id(UUID.randomUUID())
+            .itemId(6)
+            .itemVersion("1")
             .audience(ReviewAudience.OPERATIONAL)
             .kind(ReviewKind.TRIAL)
             .origin(ReviewOrigin.TRIAL)
@@ -144,6 +146,18 @@ class ReviewOperationsTest {
                 });
         assertThat(invoke(true, "open", body)).isEqualTo(answer);
         assertThatThrownBy(() -> invoke(true, "open", body)).hasMessage("stale");
+    }
+
+    @Test
+    void shouldEndTheRunOnlyForARefusalThatStands() {
+        when(transactions.writeOfWorkspace(eq(5L), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        when(evidence.confirmsReaders(any(), eq(6L), eq("1"))).thenReturn(true, false);
+        assertThatThrownBy(() -> invoke(false, "context", step(STEP))).hasMessage("later");
+        verify(outcomes, never()).fail(anyLong(), any(), any());
+
+        assertThatThrownBy(() -> invoke(false, "context", step(STEP))).hasMessage("denied");
+        verify(outcomes).fail(5, run.getRunId(), "WITHHELD");
     }
 
     private static ObjectNode step(String id) {
@@ -309,7 +323,8 @@ class ReviewOperationsTest {
                             .containsEntry("runtime.run", run.getRunId().toString())
                             .containsEntry("runtime.reason", "WITHHELD"));
         }
-        verify(evidence, times(2)).permits(locked.access(), review.getId(), run.getRunId(), pin);
+        // A refusal is asked once more, because the proof can come back in between.
+        verify(evidence, times(3)).permits(locked.access(), review.getId(), run.getRunId(), pin);
         verify(outcomes, never()).close(any(), any(), any());
         verify(outcomes).fail(5, run.getRunId(), "WITHHELD");
     }

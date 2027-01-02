@@ -34,9 +34,10 @@ import type {
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
+import { ada, bob } from "@/app/activity-example";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
+import workflow from "@/mocks/fixtures/closed-issue-workflow.json";
 import { mockMemberships, mockTeams } from "@/mocks/fixtures/members";
 import {
 	practiceReviewTiming,
@@ -73,7 +74,6 @@ import {
 	reviewSchedule,
 	reviewSettings,
 } from "@/modules/reviews/triggers/review-settings-fixtures";
-import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { connectionsOf } from "@/test/connections";

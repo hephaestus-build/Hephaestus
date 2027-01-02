@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -263,6 +264,16 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
         assertThat(disagreed.path("response").path("usefulness").asString()).isEqualTo("HELPFUL");
         assertThat(disagreed.path("response").path("comment").asString()).isEqualTo("The title says why.");
         assertThat(disputes()).containsExactly("The title says why.", "The title says why.", "The title says why.");
+
+        // Quick clicks that change their mind leave one answer, never a mark beside a dispute.
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int click = 0; click < 4; click++) {
+                var body = click % 2 == 0 ? disagreement : Map.of("resolution", "ADDRESSED", "usefulness", "HELPFUL");
+                clicks.submit(() -> send(HttpMethod.PUT, token, response, body));
+            }
+        }
+        assertThat(disputes()).hasSizeLessThanOrEqualTo(3);
+        assertThat(mark() == null).isNotEqualTo(disputes().isEmpty());
 
         send(HttpMethod.PUT, token, response, Map.of("usefulness", "HELPFUL"));
         var open = onlyCard(token);
@@ -710,6 +721,17 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
     private List<String> disputes() {
         return inWorkspace(() ->
                 jdbc.queryForList("SELECT reason FROM reviews.dispute WHERE workspace_id=?", String.class, workspace));
+    }
+
+    /** The resolution that the card holds itself. */
+    private @Nullable String mark() {
+        return inWorkspace(() -> jdbc.queryForList("""
+                        SELECT COALESCE(resolution,'') FROM feedback_response
+                        WHERE workspace_id=? ORDER BY created_at DESC,id DESC LIMIT 1
+                        """, String.class, workspace)).stream()
+                .filter(mark -> !mark.isEmpty())
+                .findFirst()
+                .orElse(null);
     }
 
     private <T> T inWorkspace(Supplier<T> work) {

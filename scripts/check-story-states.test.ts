@@ -48,7 +48,7 @@ await test("a state read through an imported type needs a story for each state",
 });
 
 await test("a component in an area needs a story for each state", async () => {
-	const file = "webapp/src/areas/accounts/account/settings/Panel.tsx";
+	const file = "webapp/src/modules/accounts/account/settings/Panel.tsx";
 	assert.deepEqual(
 		await missingOf({
 			[`${COMPONENTS}/Placeholder.tsx`]: "export function Placeholder() { return null; }",

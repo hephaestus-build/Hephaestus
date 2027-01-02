@@ -3,15 +3,9 @@ import { type ComponentType, lazy, Suspense, useState } from "react";
 import {
 	workspaceConnections,
 	connectionCatalog,
-} from "@/areas/context/connections/hooks/connection-cache";
+} from "@/modules/context/connections/connection-cache";
 
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
-import {
-	WorkspaceConnectionList,
-	type WorkspaceConnectionTool,
-} from "@/areas/context/connections/admin/integrations/WorkspaceConnectionList";
-import { connectionScope, scmOffer, scmSettings } from "@/areas/context/connections/lib/settings";
-import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -27,6 +21,12 @@ import { toolSource } from "@/domain/integrations/tools";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { useSearchState } from "@/lib/search-params";
+import { connectionScope, scmOffer, scmSettings } from "@/modules/context/connections/settings";
+import {
+	WorkspaceConnectionList,
+	type WorkspaceConnectionTool,
+} from "@/modules/context/connections/WorkspaceConnectionList";
+import { syncPollInterval } from "@/modules/context/sync/sync-poll";
 import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

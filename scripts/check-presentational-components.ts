@@ -1,9 +1,9 @@
 /**
- * Components under the webapp and extension `src/components/**`, and in the webapp's areas, are
+ * Components under the webapp and extension `src/components/**`, and in the webapp's modules, are
  * presentational: they take data as props and never fetch. In a part of an area, a hook
  * (`use-*.ts`) and a container (`*Container.tsx`) read and write for that part, and a cache module
  * (`*-cache.ts`) holds the options, keys and patches that they share (ADR 0209). A route reads what
- * joins several areas. Their stories carry the second half of the rule: no MSW, and no
+ * joins several modules. Their stories carry the second half of the rule: no MSW, and no
  * import of a container or of a hook that reaches the network.
  *
  * Vitest cannot carry it: scanning the tree inside a worker starves the route tests sharing it.
@@ -16,11 +16,9 @@ import { isSet } from "./lib/env.ts";
 /** Resolved from this file, so the script runs identically from the repo root and from `webapp/`. */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE_TREES = ["webapp/src", "extension/src"];
-const AREAS = "webapp/src/areas";
 const MODULES = "webapp/src/modules";
 const COMPONENT_TREES = [
 	...SOURCE_TREES.map((tree) => `${tree}/components`),
-	AREAS,
 	MODULES,
 	"webapp/src/domain",
 	"webapp/src/site",
@@ -28,18 +26,13 @@ const COMPONENT_TREES = [
 		(folder) => `webapp/src/app/shell/${folder}`,
 	),
 ];
-/**
- * The `hooks` and `lib` folders of an area or the public site fetch for their routes. This
- * exception ends when the last file has moved into a part.
- */
-const isAreaLogic = (file: string) =>
-	/^webapp\/src\/areas\/(?:[^/]+\/){1,2}(?:hooks|lib)\//u.test(file) ||
-	/^webapp\/src\/site\/(?:hooks|lib)\//u.test(file);
+/** The public site reads in its hooks and helpers. */
+const isSiteLogic = (file: string) => /^webapp\/src\/site\/(?:hooks|lib)\//u.test(file);
 const isHook = (file: string) => /\/use-[^/]+\.tsx?$/u.test(file);
 const isCache = (file: string) => /\/[^/]+-cache\.ts$/u.test(file);
 /** The name says which files of a part can reach the network: a hook, a container and a cache module. */
 const isPartReader = (file: string) =>
-	/^webapp\/src\/(?:areas|modules)\/[^/]+\/[^/]+\/(?:.+\/)?(?:use-[^/]+\.tsx?|[^/]+-cache\.ts|[^/]+Container\.tsx)$/u.test(
+	/^webapp\/src\/modules\/[^/]+\/[^/]+\/(?:.+\/)?(?:use-[^/]+\.tsx?|[^/]+-cache\.ts|[^/]+Container\.tsx)$/u.test(
 		file,
 	);
 
@@ -83,11 +76,8 @@ const BARE_IMPORT = /^import\s+["'](?<module>[^"']+)["']/gmu;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
 
 const listFiles = async (directory: string, suffixes: readonly string[]): Promise<string[]> => {
-	// The first area creates this tree. Every other tree must exist.
-	if (
-		(directory === AREAS || directory === MODULES) &&
-		!existsSync(path.join(REPO_ROOT, directory))
-	) {
+	// Small test projects can omit modules.
+	if (directory === MODULES && !existsSync(path.join(REPO_ROOT, directory))) {
 		return [];
 	}
 	const entries = await readdir(path.join(REPO_ROOT, directory), {
@@ -208,7 +198,7 @@ const componentTreeGroups = await Promise.all(
 const sourceFiles = componentTreeGroups
 	.flat()
 	.filter((file) => !file.endsWith(".stories.tsx") && !/\.test\.tsx?$/u.test(file));
-const logicFiles = sourceFiles.filter((file) => isAreaLogic(file) || isPartReader(file));
+const logicFiles = sourceFiles.filter((file) => isSiteLogic(file) || isPartReader(file));
 const componentFiles = sourceFiles.filter(
 	(file) => !logicFiles.includes(file) && !file.endsWith(".route.tsx"),
 );

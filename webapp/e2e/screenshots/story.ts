@@ -1,6 +1,6 @@
 /**
  * The one invented story that the screenshots tell: the same people, work and feedback on every page.
- * An area that needs more answers than `workspace.ts` gives adds them in `areas/<area>.ts`, from these
+ * An area that needs more answers than `workspace.ts` gives adds them in its screenshot fixture, from these
  * facts, which it imports as `#screenshot-story`. Its handlers go before the ones of `workspace.ts`, because the first match answers.
  */
 import type { FeedbackStopReason, ItemRef, CheckOutcome } from "@/api/types.gen";

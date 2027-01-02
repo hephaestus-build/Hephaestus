@@ -876,8 +876,17 @@ final class PersonErasureAllStoresFixture {
                 person.result(),
                 workspace);
         seeded.add(new SeededRow("review_check", Map.of("id", result)));
-        BoardAnswerRows.store(
-                JdbcClient.create(owner), workspace, review, item, version.toString(), "1", CANARY, now.toInstant());
+        // The database asks for the evidence of a Finding at the end of the transaction.
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())))
+                .executeWithoutResult(_ -> BoardAnswerRows.store(
+                        JdbcClient.create(owner),
+                        workspace,
+                        review,
+                        item,
+                        version.toString(),
+                        "1",
+                        CANARY,
+                        now.toInstant()));
         UUID boardFeedback = UUID.randomUUID();
         owner.update("""
                 INSERT INTO board_feedback(id, workspace_id, board_id, review_id, request_id, body, created_at)

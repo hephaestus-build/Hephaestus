@@ -67,6 +67,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.codec.HttpMessageWriter;
@@ -292,7 +293,9 @@ class OutlineConnectionCourseTest extends BaseUnitTest implements ActionsContrac
             ItemParts.Address.item("outline.document", "17").part(PartType.COMMENT, REPLY);
     private final ConnectionClients clients = mock(ConnectionClients.class);
     private final ItemReaders readers = mock(ItemReaders.class);
-    private final PartReads<?> shared = mock();
+
+    @Mock
+    private PartReads<?> shared;
 
     private Optional<OutlineWebhookEvents.Delivery> observe(String event, String id, String model) {
         var grant = OutlineClientFixture.access(

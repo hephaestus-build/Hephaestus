@@ -48,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
 class ActorStoresIntegrationTest extends BaseIntegrationTest {
     /**
      * The columns of accounts that no row in another organization can name, with the reason. Each other column of this
-     * kind needs an actor store.
+     * kind needs an erasure that reaches each organization.
      */
     private static final Map<String, String> ONLY_IN_THE_OWN_ORGANIZATION = Map.ofEntries(
             Map.entry(
@@ -123,7 +123,7 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
         var kept = rowsNaming(secondAdmin);
         var named = rowsNaming(admin);
         assertThat(named.keySet())
-                .as("a column that can name an admin of another organization needs an actor store and a row here")
+                .as("a column that can name an admin of another organization needs an erasure there and a row here")
                 .containsExactlyInAnyOrderElementsOf(actorColumns());
         var id = personData.preview(operator, admin, List.of()).request().getId();
         var stores = personDataSteps
@@ -138,6 +138,16 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
         assertThat(stores.path("emergency_access"))
                 .extracting(grant -> grant.path("workspace_id").asLong())
                 .containsExactlyInAnyOrder(home.workspace(), besides.workspace(), other.workspace());
+        assertThat(stores.path("plan_program_person"))
+                .as("the draft and the version of a program in each workspace")
+                .extracting(name -> name.path("workspace_id").asLong())
+                .containsExactlyInAnyOrder(
+                        home.workspace(),
+                        home.workspace(),
+                        besides.workspace(),
+                        besides.workspace(),
+                        other.workspace(),
+                        other.workspace());
         assertThat(stores.toString()).contains("Words of " + admin).doesNotContain("Words of " + secondAdmin);
 
         erase(id);
@@ -301,6 +311,18 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
 
     private void seed(Place place, long actor) {
         for (var store : actorStores()) insert(row(store, place, actor));
+        seedProgram(place, actor);
+    }
+
+    /** Programs have no actor store. Their functions compare the account in all organizations at once. */
+    private void seedProgram(Place place, long actor) {
+        var id = UUID.randomUUID();
+        insert(new Row(
+                "plan_program",
+                Map.of("id", id, "workspace_id", place.workspace(), "audience", "WORKSPACE", "author_id", actor)));
+        insert(new Row(
+                "plan_program_version",
+                Map.of("program_id", id, "number", 1, "workspace_id", place.workspace(), "author_id", actor)));
     }
 
     /** A new actor store fails here until it has a row for these tests. */

@@ -73,6 +73,14 @@ final class RuntimeProtocol {
         return n.intValue();
     }
 
+    /** How many images go with a request. A request without images does not name them. */
+    static int images(JsonNode body) {
+        if (!body.has("images")) return 0;
+        int images = positive(body, "images");
+        require(images <= 1000, "invalid");
+        return images;
+    }
+
     static JsonNode some(JsonNode node, String key) {
         var array = node.path(key);
         require(array.isArray() && !array.isEmpty(), "invalid");

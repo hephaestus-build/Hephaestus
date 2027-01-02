@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { OpenFindingsContainer } from "@/areas/reviews/checks/OpenFindingsContainer";
-import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
-import { ALL_WORK, unscopedSearchSchema } from "@/areas/reviews/runs/admin/review-search";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { OpenFindingsContainer } from "@/modules/reviews/checks/OpenFindingsContainer";
+import { ALL_WORK, unscopedSearchSchema } from "@/modules/reviews/history/lists/review-search";
+import { practiceReviewsHead } from "@/modules/reviews/history/review-levels";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings",

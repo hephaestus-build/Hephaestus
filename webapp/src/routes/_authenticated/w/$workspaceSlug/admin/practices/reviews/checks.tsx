@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { AskedQuestions } from "@/areas/reviews/checks/AskedQuestions";
-import { QuestionAnswersContainer } from "@/areas/reviews/checks/QuestionAnswersContainer";
-import { useReviewQuestions } from "@/areas/reviews/checks/use-review-questions";
-import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
-import { ALL_WORK, unscopedSearchSchema } from "@/areas/reviews/runs/admin/review-search";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { AskedQuestions } from "@/modules/reviews/checks/AskedQuestions";
+import { QuestionAnswersContainer } from "@/modules/reviews/checks/QuestionAnswersContainer";
+import { useReviewQuestions } from "@/modules/reviews/checks/use-review-questions";
+import { ALL_WORK, unscopedSearchSchema } from "@/modules/reviews/history/lists/review-search";
+import { practiceReviewsHead } from "@/modules/reviews/history/review-levels";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks",

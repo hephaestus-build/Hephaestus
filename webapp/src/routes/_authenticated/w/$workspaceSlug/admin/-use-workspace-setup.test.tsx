@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { assert, expect, it } from "vitest";
 import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
-import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
 import { server } from "@/mocks/server";
+import { workspaceSetup } from "@/modules/context/queries/setup/setup-cache";
 import { holdReadRetry } from "@/test/read-retry";
 import { testQueryClient } from "@/test/router-harness";
 

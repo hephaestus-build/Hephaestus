@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { on, once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	globSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { env as own } from "node:process";
@@ -10,6 +18,8 @@ import { createInterface, type Interface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { z } from "zod";
+
+import { plantedKey } from "./provider.ts";
 
 const cwd = path.resolve(import.meta.dirname, "..");
 const binary =
@@ -124,6 +134,22 @@ export class Workers extends AsyncDisposableStack {
 			});
 	}
 
+	/** The files of the engine, and its objects in the bucket, that contain this text in either form of a string. */
+	private storing(options: string[], text: string) {
+		const disk = options.find((option) => option.startsWith(storage))?.slice(storage.length);
+		const files =
+			disk === undefined || !existsSync(disk)
+				? []
+				: globSync("**/*", { cwd: disk, withFileTypes: true })
+						.filter((entry) => entry.isFile())
+						.map((entry) => path.join(entry.parentPath, entry.name));
+		const held = files.filter((file) => {
+			const bytes = readFileSync(file);
+			return bytes.includes(text) || bytes.includes(text, 0, "utf16le");
+		});
+		return [...held, ...(bucket === undefined ? [] : this.holding(text))];
+	}
+
 	/**
 	 * Guards `forgets`: it proves nothing about a text that the bucket never held. A compaction can replace
 	 * the files between the list and the read.
@@ -174,6 +200,16 @@ export class Workers extends AsyncDisposableStack {
 		address = "127.0.0.1:0",
 	) {
 		const { config, options, env } = this.cluster(name, given, shared);
+		const printed: string[] = [];
+		// Registered first, so it runs after the engine stopped and wrote everything.
+		this.defer(() => {
+			assert.ok(!printed.join("").includes(plantedKey), "The engine printed the key of a provider");
+			assert.deepEqual(
+				this.storing(options, plantedKey),
+				[],
+				"A store holds the key of a provider",
+			);
+		});
 		const worker = spawn(
 			binary,
 			[
@@ -186,8 +222,14 @@ export class Workers extends AsyncDisposableStack {
 				...options,
 				config,
 			],
-			{ cwd, env, stdio: ["ignore", "pipe", "inherit"] },
+			{ cwd, env, stdio: ["ignore", "pipe", "pipe"] },
 		);
+		for (const stream of [worker.stdout, worker.stderr]) {
+			stream.on("data", (part: Buffer) => {
+				printed.push(part.toString());
+			});
+		}
+		worker.stderr.pipe(process.stderr, { end: false });
 		const lines = createInterface({ input: worker.stdout });
 		const [first] = await this.ready(worker, listening(lines));
 		return { worker, port: port.parse(first) };

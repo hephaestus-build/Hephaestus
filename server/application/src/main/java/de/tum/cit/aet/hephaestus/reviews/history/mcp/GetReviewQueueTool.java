@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewOverviewController;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewQueueService;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewQueueService;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;

@@ -1,19 +1,19 @@
 import type { ReviewFeedback } from "@/api/types.gen";
-import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 import {
 	clearedFeedbackFilter,
 	hasFeedbackFilter,
-} from "@/areas/reviews/runs/admin/feedback-filter";
-import { FeedbackResults } from "@/areas/reviews/runs/admin/FeedbackResults";
-import { RecordRowActions } from "@/areas/reviews/runs/admin/RecordRowActions";
+} from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
+import { FeedbackResults } from "@/modules/mentoring/conversations/feedback/delivery/FeedbackResults";
+import type { FacetSource } from "@/modules/reviews/history/facet-source";
+import { RecordRowActions } from "@/modules/reviews/history/RecordRowActions";
 import {
 	clearedScope,
 	clearedScopeFilters,
 	hasAppliedScope,
 	readScope,
-} from "@/areas/reviews/runs/admin/review-scope";
-import { readSelection } from "@/areas/reviews/runs/admin/review-selection";
-import type { ScopeRecordFilter } from "@/areas/reviews/runs/admin/ReviewScopeFilters";
+} from "@/modules/reviews/history/review-scope";
+import { readSelection } from "@/modules/reviews/history/review-selection";
+import type { ScopeRecordFilter } from "@/modules/reviews/history/ReviewScopeFilters";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import type { FeedbackSearch } from "./feedback-search";

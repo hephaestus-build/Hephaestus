@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewFeedbackTabCount;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewSummaryController;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCounts;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Arrays;
 import java.util.LinkedHashSet;

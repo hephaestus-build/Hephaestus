@@ -1,0 +1,87 @@
+import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { settledPopup } from "@/stories/overlay";
+
+import { statusValues } from "@/components/patterns/status/status-def";
+import {
+	COMPLETED_WITHOUT_TEXT,
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEW_STATUS_DEFS,
+	REVIEW_STOP_REASON_SENTENCES,
+} from "@/domain/reviews/review-status-defs";
+import { ReviewStatusBadge } from "./ReviewStatusBadge";
+
+const meta = preview.meta({
+	component: ReviewStatusBadge,
+	parameters: { layout: "centered" },
+	args: { def: OWN_REVIEW_STATUS_DEFS.PARTIAL },
+});
+
+/** The developer's partial review: the sentence says what its checks cover. */
+export const Partial = meta.story({
+	play: async ({ canvas }) => {
+		await userEvent.tab();
+		const badge = canvas.getByRole("button", { name: "Partial" });
+		await expect(badge).toHaveFocus();
+		await expect(badge).toHaveAccessibleDescription(OWN_REVIEW_STATUS_DEFS.PARTIAL.description);
+		await expect(await settledPopup()).toHaveTextContent(
+			"Partial · The review’s checks cover only the work it reached.",
+		);
+	},
+});
+
+/** A tap opens the sentence too, so a touch screen reaches it. */
+export const OpenedByTap = meta.story({
+	play: async ({ canvas }) => {
+		const badge = canvas.getByRole("button", { name: "Partial" });
+		await userEvent.pointer({ keys: "[TouchA]", target: badge });
+		await expect(await settledPopup()).toHaveTextContent(
+			"The review’s checks cover only the work it reached.",
+		);
+	},
+});
+
+/** Every status the developer can see carries its own sentence, not only the exceptions. */
+export const EveryStatus = meta.story({
+	render: () => (
+		<div className="flex flex-wrap gap-2">
+			{statusValues(OWN_REVIEW_STATUS_DEFS).map((status) => (
+				<ReviewStatusBadge key={status} def={OWN_REVIEW_STATUS_DEFS[status]} />
+			))}
+		</div>
+	),
+	play: async ({ canvas }) => {
+		for (const status of statusValues(OWN_REVIEW_STATUS_DEFS)) {
+			const def = OWN_REVIEW_STATUS_DEFS[status];
+			await expect(canvas.getByRole("button", { name: def.label })).toHaveAccessibleDescription(
+				def.description,
+			);
+		}
+	},
+});
+
+/** On the workspace admin's list, the recorded stop reason follows the status's sentence. */
+export const WithStopReason = meta.story({
+	args: {
+		def: REVIEW_STATUS_DEFS.FAILED,
+		reason: REVIEW_STOP_REASON_SENTENCES.TIMED_OUT,
+	},
+	play: async ({ canvas }) => {
+		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "Failed" })).toHaveFocus();
+		await expect(await settledPopup()).toHaveTextContent(
+			"Failed · It stopped on an error. Checks it recorded before then still stand. It ran past the time it is allowed and was stopped.",
+		);
+	},
+});
+
+export const FeedbackNotWritten = meta.story({
+	args: { def: COMPLETED_WITHOUT_TEXT },
+	play: async ({ canvas }) => {
+		const button = canvas.getByRole("button", { name: "Complete, feedback not written" });
+		await userEvent.tab();
+		await expect(button).toHaveFocus();
+		await expect(await settledPopup()).toHaveTextContent("The checks still stand.");
+	},
+});

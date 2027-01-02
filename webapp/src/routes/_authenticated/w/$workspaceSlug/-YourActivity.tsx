@@ -1,9 +1,9 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { periodFromSearch } from "@/areas/context/items/activity/activity-period";
-import { workStack } from "@/areas/context/items/activity/activity-search";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { periodFromSearch } from "@/modules/context/queries/activity/activity-period";
+import { workStack } from "@/modules/context/queries/activity/activity-search";
 
 import { OwnWork } from "./-OwnWork";
 import { ToolWork, toolPageOf } from "./-ToolWork";

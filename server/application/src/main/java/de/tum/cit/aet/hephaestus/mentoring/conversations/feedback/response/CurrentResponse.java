@@ -34,4 +34,22 @@ public record CurrentResponse(
                 adminsMayRead,
                 createdAt);
     }
+
+    /**
+     * The answer of a person who disputes what the feedback says. The Dispute is part of the review and takes the place
+     * of the mark and the comment of the answer. Everyone who can read the review sees it, so the admins can too.
+     */
+    public FeedbackResponseDTO disputed(Instant at, @Nullable String reason) {
+        return new FeedbackResponseDTO(
+                cleared() ? null : id,
+                FeedbackResolution.DISAGREE,
+                usefulness == null ? null : FeedbackUsefulness.valueOf(usefulness),
+                reason,
+                true,
+                at);
+    }
+
+    public static FeedbackResponseDTO disputedOnly(Instant at, @Nullable String reason) {
+        return new FeedbackResponseDTO(null, FeedbackResolution.DISAGREE, null, reason, true, at);
+    }
 }

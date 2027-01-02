@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
-import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
+import type { ReviewPlace } from "@/modules/reviews/runs/review-place";
 
 import { resolveWorkspaceMembership } from "@/app/access/workspace-gate";
 import { PageBack } from "@/components/patterns/details/PageBack";

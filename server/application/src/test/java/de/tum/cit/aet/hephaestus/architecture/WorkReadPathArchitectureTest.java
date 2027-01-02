@@ -73,7 +73,7 @@ class WorkReadPathArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "context.integrations.figma.entities.items.FigmaFileSource",
                         BASE + "context.integrations.figma.entities.items.FigmaReferences",
                         // Finds the item that a Review is about.
-                        BASE + "reviews.runs.ProductItemQuery",
+                        BASE + "reviews.review.ProductItemQuery",
                         // Names the work that two people have in common.
                         BASE + "mentoring.conversations.together.Together");
     }

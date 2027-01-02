@@ -431,6 +431,11 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
     }
 
     @Override
+    public boolean confirmsReaders(PinnedSources.Access access, long itemId, String revision) {
+        return operations().confirmsReaders(access.authority(), Long.toString(itemId), revision);
+    }
+
+    @Override
     public void erase(long workspaceId, List<UUID> reviewIds) {
         if (reviewIds.isEmpty()) return;
         index.retireReviews(workspaceId, reviewIds);

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBloc
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -48,7 +47,6 @@ public class WorkspaceLifecycleService {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceLifecycleService.class);
 
     private final AuditLog configAudit;
-    private final PersonalSpaceAuditErasure auditErasure;
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository memberships;
 
@@ -83,7 +81,6 @@ public class WorkspaceLifecycleService {
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
             AuditLog configAudit,
-            PersonalSpaceAuditErasure auditErasure,
             PrivacyJournal journal,
             PersonalSpaceErasureScope personalSpaces,
             ConnectionPeople connections) {
@@ -91,7 +88,6 @@ public class WorkspaceLifecycleService {
         this.personalSpaces = personalSpaces;
         this.connections = connections;
         this.configAudit = configAudit;
-        this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
         this.memberships = memberships;
         this.dataPurge = dataPurge;
@@ -278,7 +274,7 @@ public class WorkspaceLifecycleService {
         personalSpaces.inErasedPersonalSpace(accountId, space.getId(), () -> {
             dataPurge.delete(space.getId());
             // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
-            auditErasure.erasePersonalSpaceTrail(space.getId());
+            workspaceRepository.erasePersonalSpaceAudit(space.getId());
             workspaceRepository.deletePersonalSpace(space.getId());
         });
         slugs.retire(space.getSlug());

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

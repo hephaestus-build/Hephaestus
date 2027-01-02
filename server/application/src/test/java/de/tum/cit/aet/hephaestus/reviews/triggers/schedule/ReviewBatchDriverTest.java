@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseRetention;
@@ -52,7 +53,8 @@ class ReviewBatchDriverTest extends BaseUnitTest {
             models,
             new ReviewBatchProperties(2, Duration.ofDays(400), 100, Duration.ofDays(90)),
             Clock.fixed(now, ZoneOffset.UTC),
-            caseRuns);
+            caseRuns,
+            mock(Workspaces.class));
     ReviewBatch batch;
     Workspace workspace;
 

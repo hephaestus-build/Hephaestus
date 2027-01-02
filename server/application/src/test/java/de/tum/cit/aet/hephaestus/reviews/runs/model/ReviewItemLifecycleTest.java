@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.runs.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;

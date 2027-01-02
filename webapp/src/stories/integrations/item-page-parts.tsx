@@ -1,8 +1,11 @@
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 
 import type { WorkEvidence } from "@/api/types.gen";
-import { exampleAnswers, type ExampleCheck } from "@/areas/reviews/checks/item-answer-examples";
 import { ItemReview, type ItemReviewData } from "@/domain/items/ItemReview";
+import {
+	exampleAnswers,
+	type ExampleCheck,
+} from "@/modules/reviews/history/answers/item-answer-examples";
 import { minutesBefore } from "@/stories/story-clock";
 
 export const itemPageParts = {

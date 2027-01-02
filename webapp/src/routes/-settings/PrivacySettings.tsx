@@ -1,10 +1,10 @@
 import { useSlackAccount } from "@/app/settings/use-slack-account";
-import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
-import { useSlackPreferences } from "@/areas/accounts/privacy/hooks/use-slack-preferences";
 import { OperatorStatementSection } from "@/modules/accounts/account/OperatorStatementSection";
 import { useOperatorStatement } from "@/modules/accounts/account/use-operator-statement";
 import { ResearchSetting } from "@/modules/accounts/privacy/ResearchSetting";
 import { useResearchConsent } from "@/modules/accounts/privacy/use-research-consent";
+import { SlackPreferencesSection } from "@/modules/context/integrations/slack/preferences/SlackPreferencesSection";
+import { useSlackPreferences } from "@/modules/context/integrations/slack/preferences/use-slack-preferences";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import type { SettingsPaneProps } from "./settings-pane";
 

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,7 @@ import org.springframework.stereotype.Component;
 class DerivedCheckEraser {
     private final PracticesPrivacyRepository rows;
     private final Optional<CalibrationPurge> calibration;
+    private final SavedCaseErasure cases;
     private final ReviewTermination termination;
     private final EndedVersionRepository reviews;
     private final FeedbackErasure erasure;
@@ -101,7 +103,7 @@ class DerivedCheckEraser {
         // A person's erasure uses the copy identities, not every item of that provider.
         if (work.personal()) return;
         calibration.ifPresent(c -> c.workspace(ws, false));
-        rows.eraseCases(ws, work.kinds(), work.everySource() ? null : ids);
+        cases.erase(ws, work.kinds(), work.everySource() ? null : ids);
     }
 
     /** The report of a trial can quote the work before the trial stores its first check. */

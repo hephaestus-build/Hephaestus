@@ -13,7 +13,7 @@ const connection: WorkspaceLlmConnection = {
 	id: 7,
 	slug: "custom",
 	displayName: "Custom endpoint",
-	apiProtocol: "openai-responses",
+	apiProtocol: "openai-completions",
 
 	authMode: "BEARER",
 	baseUrl: "https://llm.example.test/v1",
@@ -66,19 +66,13 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 				onUpdate={vi.fn()}
 			/>,
 		);
-		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Claude" } });
-		await userEvent.click(screen.getByRole("combobox", { name: "API" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Messages API (Anthropic)" }));
-		screen.getByText(/^Anthropic’s native API\./u);
-		expect(screen.getByLabelText<HTMLInputElement>("Base URL").value).toBe(
-			"https://api.anthropic.com",
-		);
+		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Team provider" } });
 		await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
 		expect(onCreate).toHaveBeenCalledWith(
 			expect.objectContaining({
-				displayName: "Claude",
-				apiProtocol: "anthropic-messages",
-				baseUrl: "https://api.anthropic.com",
+				displayName: "Team provider",
+				apiProtocol: "openai-completions",
+				baseUrl: "https://api.openai.com/v1",
 			}),
 		);
 	});
@@ -87,8 +81,6 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 		const onUpdate = renderDialog();
 		expect(screen.getByLabelText<HTMLInputElement>("Base URL").disabled).toBe(true);
 		expect(screen.queryByRole("combobox", { name: "Endpoint preset" })).toBeNull();
-		expect(screen.queryByRole("combobox", { name: "API" })).toBeNull();
-		expect(screen.getByLabelText<HTMLInputElement>("API").value).toBe("Responses API");
 		expect(screen.queryByLabelText("Slug")).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		const update = onUpdate.mock.calls[0]?.[1];

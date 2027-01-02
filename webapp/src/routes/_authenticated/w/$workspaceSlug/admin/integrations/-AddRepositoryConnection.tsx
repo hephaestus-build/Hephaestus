@@ -2,15 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId } from "react";
 
 import type { CreateConnectionResult } from "@/api/types.gen";
-import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
-import {
-	connectionCatalog,
-	workspaceConnections,
-} from "@/areas/context/connections/hooks/connection-cache";
-import { connectWithCredential } from "@/areas/context/connections/hooks/connection-changes-cache";
-import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
-import { selectedScmOffer, type ScmSettings } from "@/areas/context/connections/lib/settings";
-import { availableTools } from "@/areas/context/connections/use-create-workspace";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/domain/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
@@ -18,6 +9,15 @@ import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import type { useCredentialDraft } from "@/modules/accounts/signin/credential-confirmation";
+import {
+	connectionCatalog,
+	workspaceConnections,
+} from "@/modules/context/connections/connection-cache";
+import { connectWithCredential } from "@/modules/context/connections/connection-changes-cache";
+import { selectedScmOffer, type ScmSettings } from "@/modules/context/connections/settings";
+import { availableTools } from "@/modules/context/connections/use-create-workspace";
+import { WorkspaceGitLabSetup } from "@/modules/context/integrations/gitlab/connections/WorkspaceGitLabSetup";
+import { workspaceSetup } from "@/modules/context/queries/setup/setup-cache";
 import {
 	workspaceDetailsOptions,
 	workspaceListOptions,

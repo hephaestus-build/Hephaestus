@@ -59,10 +59,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -75,6 +71,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport.ThreadCheck;
+import de.tum.cit.aet.hephaestus.testconfig.StoredCheckFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -188,22 +185,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
-    private ReviewRepository reviews;
-
-    @Autowired
-    private ReviewPracticeRepository assignments;
-
-    @Autowired
-    private ReviewItemRepository reviewItems;
-
-    @Autowired
     private CheckRepository checks;
 
     @Autowired
     private FeedbackResponseRepository responses;
-
-    @Autowired
-    private StoredChecks stored;
 
     @Autowired
     private SlackMessageRepository messages;
@@ -1024,11 +1009,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
         var practice = publishedCriteria.pin(workspaceId, "disconnect-erase");
-        ThreadCheck conversation = fixtureSql
-                .first()
-                .bind()
-                .call(() -> SlackThreadTestSupport.seedThreadCheck(
-                        reviews, assignments, reviewItems, fixtureRows, item, stored, workspaceId, practice, memberId));
+        var records = new StoredCheckFixtures(context, fixtureRows, workspaceId, practice);
+        ThreadCheck conversation = fixtureSql.first().bind().call(() -> records.onThread(item, memberId));
         assertThat(checks.findById(conversation.checkId())).isPresent();
         assertThat(responses.findById(conversation.responseId())).isPresent();
         return conversation;

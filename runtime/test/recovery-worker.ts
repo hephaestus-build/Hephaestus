@@ -6,6 +6,7 @@ import { sha, type Env as Runtime } from "#src/platform/runtime/transport.ts";
 import { questionEnd } from "#src/reviews/workflows/contract/question.ts";
 import { modelStream } from "./model-stream.ts";
 import type { png } from "./png.ts";
+import { granted, permission } from "./provider.ts";
 import type { Receiver } from "./receiver.ts";
 
 interface Env extends Runtime {
@@ -193,7 +194,9 @@ function requestOf(raw: string) {
 		JSON.stringify(messages.at(question) ?? "").includes("Try until done.") &&
 		messages.slice(question).filter((m) => m.role === "tool").length === questionRequests - 2;
 	const repair = JSON.stringify(messages.at(question)).includes("Your answer was refused");
-	if (names !== (last || repair ? "end,reply" : "end,find,follow,open,practices,reply,search")) {
+	if (
+		names !== (last || repair ? "end,reply" : "end,find,follow,history,open,practices,reply,search")
+	) {
 		throw new Error("Wrong tools for an addressed question");
 	}
 	if (last && !JSON.stringify(messages.at(-1)).includes("Final request.")) {
@@ -538,15 +541,9 @@ async function payment(env: Env, { op, key, body }: z.infer<typeof call>) {
 			}
 			return Response.json({ ok: false, reason: denial.details });
 		}
-		return ok({
-			state: "granted",
-			lease: "1",
-			expires: "2030-01-01T00:00:00Z",
-			binding: { id: "instance:17", digest: await sha("test") },
-			maxOutput: 2048,
-		});
+		return ok(granted({ maxOutput: 2048, imageTokens: 4096 }));
 	}
-	return op === "dispatch" ? ok({ state: "send" }) : ok({ recorded: true });
+	return op === "dispatch" ? ok(permission) : ok({ recorded: true });
 }
 async function receipt(env: Env, key: string, reply: string | undefined) {
 	const receiver = env.RECEIVER.getByName("test");

@@ -8,7 +8,7 @@ The server owns reviews, assignments, results and feedback.
 The workflow runtime in `runtime/` runs the workflow of a review and keeps its state.
 The runtime proposes. The server checks each request and stores what it accepts.
 
-`runtime/README.md` describes the processes, the storage and the model bindings.
+`runtime/README.md` describes the processes, the storage and the model calls.
 [Workflow runtime](/admin/sandboxes) gives the setup for an operator.
 
 ## Execution ownership
@@ -64,6 +64,8 @@ The [AI provider guide](/admin/ai-providers) owns model configuration.
 1. **Reserve.** The server freezes the model and its price and holds the cost bound against the budget. It also takes a place in the call pool.
    The runtime waits and asks again if the pool has no room, or if open calls hold the budget.
 2. **Dispatch.** The server permits the request once. A reservation without a dispatch expires after 60 seconds.
+   Only this answer carries the provider's address, the model name and the key. The server checks the address first with `EgressPolicy`, as the connection test does.
+   The runtime uses the answer for one request and never stores it. A repeated dispatch gets `reconcile`, without a key.
 3. **Settle.** The runtime reports the measured usage. If the outcome is unknown, the row keeps its cost bound.
 
 A spent budget refuses the call, and the review does not wait for a new budget.

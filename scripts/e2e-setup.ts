@@ -61,7 +61,6 @@ function parseArgs(args: string[]): Map<string, string> {
 		"--server-url",
 		"--llm-base-url",
 		"--model",
-		"--llm-protocol",
 		"--llm-auth-mode",
 		"--llm-pricing-mode",
 		"--llm-input-usd",

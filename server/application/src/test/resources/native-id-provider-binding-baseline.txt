@@ -10,22 +10,18 @@ src/main/java/de/tum/cit/aet/hephaestus/context/integrations/slack/entities/doma
 # The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
 src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/entities/items/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:1789 h.native_id = p_native_id
+# src/main/resources/db/changelog/1.0.0/baseline.sql:1676 h.native_id = p_native_id
 # The target names one tool. Only Outline uses SUBSCRIPTION.
-src/main/resources/db/changelog/1.0.0/baseline.sql | h.native_id = p_native_id | 1b93c7876ad001d91412aeac7343f66c2348af32f1e90fdcb2e0d4f1802c074d
+src/main/resources/db/changelog/1.0.0/baseline.sql | h.native_id = p_native_id | 8251f6db6fefb32914fcd0475bbccd7af6d269a4b321dddfb6b374aea839e63f
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:2134 t.subject =
+# src/main/resources/db/changelog/1.0.0/baseline.sql:1876 t.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
 src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 167076218adfe14297730698accb265bac30efaea51a1480158c82e8f20ed356
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:3384 t.subject =
+# src/main/resources/db/changelog/1.0.0/baseline.sql:2994 t.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | a246214502633f2ec6fe94a21fad0556a03545f8a23ad4ddc47bfc4f48ecb7d9
+src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 40e1139d2ef0d783f1d4d927e7112e7a530bf5487178fd42651602b722d748d9
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:1638 s.subject =
+# src/main/resources/db/changelog/1.0.0/baseline.sql:1520 s.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/resources/db/changelog/1.0.0/baseline.sql | s.subject = | e23cf7ff7a15ddb7e76e0e83aae0b85c3db5697e7d563a593bd2a6bc94e22557
-
-# src/main/resources/db/changelog/1.0.0/baseline.sql:13480 i.provider_user_key=s.subject
-# The same join compares i.server_id with the server that the subject names.
-src/main/resources/db/changelog/1.0.0/baseline.sql | i.provider_user_key=s.subject | c8fe2b72d34b22bc556eb9988164bc99da239e0f268f672d7532a7a2f9ee7be1
+src/main/resources/db/changelog/1.0.0/baseline.sql | s.subject = | 671cd7b1f6a1013a77d03f7fb2ab162677a7954c80846830123034fbd42f3bfc

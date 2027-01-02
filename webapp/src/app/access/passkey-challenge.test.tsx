@@ -6,12 +6,12 @@ import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 
 import { client } from "@/api/client.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
-import { requestCatalog } from "@/areas/context/connections/catalog-cache";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { requestCatalog } from "@/modules/context/connections/catalog-cache";
 import { authClient } from "@/runtime/auth/auth-client";
 import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
 import { deferred, nextFrame } from "@/test/async";

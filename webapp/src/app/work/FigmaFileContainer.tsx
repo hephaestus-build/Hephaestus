@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import type { FigmaFilePage } from "@/api/types.gen";
-import { useFilePart } from "@/areas/context/items/figma/use-file-part";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 import { FilePage, type FileTab } from "@/integrations/figma/items/file/FilePage";
+import { useFilePart } from "@/modules/context/integrations/figma/work/use-file-part";
 
 interface FigmaFileContainerProps {
 	path: { workspaceSlug: string; itemId: string };

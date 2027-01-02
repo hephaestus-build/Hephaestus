@@ -15,7 +15,17 @@ public final class WorkflowFixtures {
     /** A Workflow that reads the text of a pull request and asks about its author. */
     public static WorkflowInUse workflow(String key, String... events) {
         return new WorkflowInUse(
-                1, key, key, 1, "pull_request", Set.of(events), Set.of("text"), Set.of(AboutRole.AUTHOR), true, null);
+                1,
+                key,
+                key,
+                1,
+                "pull_request",
+                Set.of(events),
+                Set.of("text"),
+                Set.of(),
+                Set.of(AboutRole.AUTHOR),
+                true,
+                null);
     }
 
     public static WorkflowInUse onItem(WorkflowInUse one, String itemKind) {
@@ -27,6 +37,7 @@ public final class WorkflowFixtures {
                 itemKind,
                 one.events(),
                 one.required(),
+                one.relations(),
                 one.roles(),
                 one.needsModel(),
                 one.turnedOffAt());
@@ -41,6 +52,7 @@ public final class WorkflowFixtures {
                 one.itemKind(),
                 one.events(),
                 Set.of(parts),
+                one.relations(),
                 one.roles(),
                 one.needsModel(),
                 one.turnedOffAt());
@@ -55,6 +67,7 @@ public final class WorkflowFixtures {
                 one.itemKind(),
                 one.events(),
                 one.required(),
+                one.relations(),
                 Set.of(roles),
                 one.needsModel(),
                 one.turnedOffAt());

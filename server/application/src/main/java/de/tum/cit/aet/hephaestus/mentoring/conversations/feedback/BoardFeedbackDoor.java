@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

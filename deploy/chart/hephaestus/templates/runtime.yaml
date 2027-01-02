@@ -103,7 +103,7 @@ spec:
             - dist/engine.capnp
           env:
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_RUNTIME_TOKEN") | nindent 12 }}
-            {{- range list "MODEL_BINDINGS" "WORKERD_CLUSTER_BUCKET" "WORKERD_CLUSTER_KEY" "AWS_ENDPOINT_URL_S3" "AWS_REGION" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
+            {{- range list "WORKERD_CLUSTER_BUCKET" "WORKERD_CLUSTER_KEY" "AWS_ENDPOINT_URL_S3" "AWS_REGION" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
             {{- include "hephaestus.secretEnv" (dict "root" $ "env" . "key" (printf "HEPHAESTUS_RUNTIME_%s" .)) | nindent 12 }}
             {{- end }}
             - name: WORKERD_CLUSTER_STOP_TIMEOUT_MS

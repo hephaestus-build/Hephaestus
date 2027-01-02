@@ -135,16 +135,22 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewRequestOutcomeDTO;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCancellationRequested;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
@@ -152,16 +158,13 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.ChecksNow;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewModelBindingsAdapter;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ItemEventReviewListener;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewDue;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewOccasionAttempts;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflowState;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -1216,7 +1219,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         record Submitted(UUID id, String version, String reviewer) {}
         var submitted = jdbc.query(
-                "SELECT e.id, e.item_version, CAST(u.native_id AS text) AS reviewer FROM item_event e"
+                "SELECT e.id, e.item_version, u.provider_user_key AS reviewer FROM item_event e"
                         + " JOIN provider_user u ON u.id=e.actor_user_id"
                         + " WHERE e.workspace_id=? AND e.item_id=? AND e.name=? AND e.part_type='review'",
                 (row, _) -> new Submitted(
@@ -4389,11 +4392,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(itemReviews(prepared)).isEmpty();
     }
 
-    @Test
-    void shouldWithholdAPendingOccasionWhenAClosedIssueChangesBeforeItsDiffBaseIsKnown() {
-        var prepared = prepare(IdentityProviderType.GITLAB, false);
+    /** Stores an issue that the merge request closes. */
+    private long closedIssue(Prepared prepared) {
         long pullId = StoredWorkFixtures.mirrorId(prepared.item());
-        long issueId = Objects.requireNonNull(write(prepared, () -> {
+        return Objects.requireNonNull(write(prepared, () -> {
             var change = context.getBean(MergeRequestRepository.class)
                     .findById(pullId)
                     .orElseThrow();
@@ -4415,16 +4417,58 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             context.getBean(MergeRequestRepository.class).saveAndFlush(change);
             return issue.getId();
         }));
-        withoutBase(prepared);
-        publish(prepared);
-        var pending = onlyEvent(prepared);
+    }
+
+    private void editIssue(Prepared prepared, long issueId, String words, EventContext how) {
         write(prepared, () -> {
             var issues = context.getBean(GitLabIssueRepository.class);
             var issue = issues.findById(issueId).orElseThrow();
-            issue.setDescription("What is wrong, restated");
+            issue.setDescription(words);
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    GitLabPayloads.issue(issues.saveAndFlush(issue)), Set.of("body"), context(prepared)));
+                    GitLabPayloads.issue(issues.saveAndFlush(issue)), Set.of("body"), how));
         });
+    }
+
+    @Test
+    void shouldStartOnlyWorkflowsThatReadTheClosedIssueOnceForEachEditOfIt() {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        long workspace = prepared.item().workspaceId();
+        published.use(
+                workspace,
+                PublishedCriteria.InUse.builder()
+                        .workflow("against-the-issue")
+                        .item(ToolManifests.all().common(prepared.item().kind()))
+                        .relations(List.of("closes"))
+                        .role("author")
+                        .build());
+        long issueId = closedIssue(prepared);
+
+        editIssue(prepared, issueId, "What is wrong, restated", context(prepared));
+        // The sync finds the same edit again.
+        editIssue(
+                prepared,
+                issueId,
+                "What is wrong, restated",
+                EventContext.forSync(workspace, null, IdentityProviderType.GITLAB, Instant.now()));
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared))
+                .singleElement()
+                .satisfies(review ->
+                        assertThat(workflowsOf(workspace, review.getId())).containsOnlyKeys("against-the-issue"));
+
+        editIssue(prepared, issueId, "Something else is wrong", context(prepared));
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).hasSize(2);
+    }
+
+    @Test
+    void shouldWithholdAPendingOccasionWhenAClosedIssueChangesBeforeItsDiffBaseIsKnown() {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        long issueId = closedIssue(prepared);
+        withoutBase(prepared);
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        editIssue(prepared, issueId, "What is wrong, restated", context(prepared));
 
         var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);

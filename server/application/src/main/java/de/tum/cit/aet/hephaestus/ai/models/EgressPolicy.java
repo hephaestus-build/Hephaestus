@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
  * credential (e.g. {@code https://gw/v1?api-key=SECRET}) into snapshots, DTOs and logs.
  *
  * <p>Validating here is not sufficient on its own: the same {@link PrivateAddressGuard} predicate must
- * stay re-applied at connect time by the proxy's and probe's guarded resolver, or a DNS rebind reopens
+ * stay re-applied at connect time by the probe's guarded resolver and by the network of the runtime engine, or a DNS rebind reopens
  * the window between validation and connection.
  *
  * <p>The operator's {@code private-hosts} list is the one exemption from the public-address rule. It is

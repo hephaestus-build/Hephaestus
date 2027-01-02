@@ -8,21 +8,21 @@ import {
 } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
-import { PracticeReviewsLayout } from "@/areas/reviews/runs/admin/PracticeReviewsLayout";
-import { levelRecord } from "@/areas/reviews/runs/admin/review-layers";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { useSearchState } from "@/lib/search-params";
+import { PracticeReviewsLayout } from "@/modules/reviews/history/lists/PracticeReviewsLayout";
+import { parseScopeSearch } from "@/modules/reviews/history/lists/review-search";
+import { ReviewSelectionBar } from "@/modules/reviews/history/lists/ReviewSelectionBar";
+import { useReviewTabCounts } from "@/modules/reviews/history/lists/use-review-tab-counts";
+import { levelRecord } from "@/modules/reviews/history/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 	practiceReviewsSearchSchema,
-} from "@/areas/reviews/runs/admin/review-levels";
-import { parseScopeSearch } from "@/areas/reviews/runs/admin/review-search";
-import { parseSelectionSearch, selectionSearch } from "@/areas/reviews/runs/admin/review-selection";
-import { ReviewSelectionBar } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
-import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useSearchState } from "@/lib/search-params";
+} from "@/modules/reviews/history/review-levels";
+import { parseSelectionSearch, selectionSearch } from "@/modules/reviews/history/review-selection";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
 import { useSelectedRecord } from "./reviews/-use-selected-record";

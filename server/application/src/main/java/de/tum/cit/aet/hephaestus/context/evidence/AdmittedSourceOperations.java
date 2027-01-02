@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
@@ -139,6 +140,23 @@ class AdmittedSourceOperations implements SourceOperations {
                     .filter(grant -> holds(grant, dependencies))
                     .isPresent();
         } catch (ItemCaptureException | IllegalArgumentException unavailable) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean confirmsReaders(Access access, String work, String revision) {
+        if (!access.automaticReview() || !validRevision(revision)) return false;
+        try {
+            var item = items.find(access.workspaceId(), Long.parseLong(work))
+                    .filter(row -> !row.removed())
+                    .map(ItemIndexService.IndexedItem::ref)
+                    .orElse(null);
+            if (item == null || item.connectionId() == null) return false;
+            var version = descriptors.require(item.kind()).providerVersion(new ItemVersion(revision, null));
+            return readers.bind(access.workspaceId(), item.connectionId(), 0, ItemReaders.Purpose.REVIEW)
+                    .confirmsReaders(Address.item(item.kind().value(), work).at(version.value()));
+        } catch (IllegalArgumentException | SecurityException denied) {
             return false;
         }
     }

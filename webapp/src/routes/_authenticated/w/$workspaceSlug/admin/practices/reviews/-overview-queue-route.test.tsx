@@ -5,11 +5,11 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReviewQueue as ReviewQueueAnswer } from "@/api/types.gen";
-import type { QueueState } from "@/areas/reviews/runs/admin/queue-filter";
-import { QUEUE_POLL_MS } from "@/areas/reviews/runs/admin/review-queue";
 import { practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import { busyReviewQueue, idleReviewQueue, reviews } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
+import type { QueueState } from "@/modules/reviews/history/lists/queue-filter";
+import { QUEUE_POLL_MS } from "@/modules/reviews/history/overview/review-queue";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { cachedReadKey } from "@/test/cached-read-key";
 import { ObserverStub } from "@/test/observers";

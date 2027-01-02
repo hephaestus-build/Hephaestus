@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -101,8 +102,8 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
                 .isTrue();
-        assertThat(explanation(quote)).isEqualTo("[erased]");
-        assertThat(explanation(other)).isEqualTo("The second cache never expires here.");
+        assertThat(explanation(scenario, quote)).isEqualTo("[erased]");
+        assertThat(explanation(scenario, other)).isEqualTo("The second cache never expires here.");
     }
 
     private long commit(long repository, String message) {
@@ -125,6 +126,12 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
 
     /** What an admin writes about the work of somebody in a saved case. */
     private UUID expectation(Scenario scenario, String why) {
+        return OrganizationJobs.workspace(
+                        Objects.requireNonNull(scenario.workspace().getId()))
+                .call(() -> savedExpectation(scenario, why));
+    }
+
+    private UUID savedExpectation(Scenario scenario, String why) {
         UUID saved = UUID.randomUUID();
         jdbc.update(
                 """
@@ -147,9 +154,11 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private String explanation(UUID expectation) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT why FROM case_expectation WHERE id=?", String.class, expectation));
+    private String explanation(Scenario scenario, UUID expectation) {
+        return Objects.requireNonNull(OrganizationJobs.workspace(
+                        Objects.requireNonNull(scenario.workspace().getId()))
+                .call(() ->
+                        jdbc.queryForObject("SELECT why FROM case_expectation WHERE id=?", String.class, expectation)));
     }
 
     private static long nativeId() {

@@ -2,11 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { workspaceCreationOf } from "@/app/access/use-workspace-creation";
+import { panelState } from "@/lib/panel-state";
 import {
 	instanceToolsOptions,
 	useCreateWorkspace,
-} from "@/areas/context/connections/use-create-workspace";
-import { panelState } from "@/lib/panel-state";
+} from "@/modules/context/connections/use-create-workspace";
 import { CreateWorkspacePage } from "@/modules/organizations/workspaces/create/CreateWorkspacePage";
 import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";

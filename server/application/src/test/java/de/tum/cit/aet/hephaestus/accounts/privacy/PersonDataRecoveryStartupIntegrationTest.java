@@ -57,8 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
             "HEPHAESTUS_TRUSTED_PROXIES=127\\.0\\.0\\.1",
             // The test container has no TLS, and the restored database already has the production schema.
             "hephaestus.database.allow-insecure-remote=true",
-            "spring.liquibase.enabled=true",
-            "spring.liquibase.contexts=dev"
+            "spring.liquibase.enabled=true"
         })
 @Import(PersonDataRecoveryStartupIntegrationTest.Ordering.class)
 class PersonDataRecoveryStartupIntegrationTest {

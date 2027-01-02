@@ -3,11 +3,9 @@ package de.tum.cit.aet.hephaestus.ai.budgets.probe;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -23,16 +21,7 @@ class ProbeTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"cached_tokens":20,"%s":30}}}
             """.formatted(field));
 
-        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
-    }
-
-    /** Two identical gpt-oss requests to a vLLM endpoint with prefix caching: the first fills the cache. */
-    @Test
-    void shouldCountNativeAnthropicCacheBucketsApartFromUncachedInput() {
-        var body = MAPPER.readTree(
-                "{\"usage\":{\"input_tokens\":13,\"output_tokens\":7,\"cache_read_input_tokens\":1200,\"cache_creation_input_tokens\":300}}");
-        var usage = ProbeTokenUsage.from(body, LlmApiProtocol.ANTHROPIC_MESSAGES);
-        assertThat(usage).isNotNull().isEqualTo(new ProbeTokenUsage(13, 7, 0, 1200, 300));
+        assertThat(ProbeTokenUsage.from(body)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @Test
@@ -46,8 +35,8 @@ class ProbeTokenUsageTest extends BaseUnitTest {
                 "prompt_tokens_details":{"cached_tokens":1264,"created_cache_tokens":0}}}
                 """);
 
-        assertThat(ProbeTokenUsage.from(first, false)).isEqualTo(new ProbeTokenUsage(13, 40, 0, 0, 1264));
-        assertThat(ProbeTokenUsage.from(second, false)).isEqualTo(new ProbeTokenUsage(13, 40, 0, 1264, 0));
+        assertThat(ProbeTokenUsage.from(first)).isEqualTo(new ProbeTokenUsage(13, 40, 0, 0, 1264));
+        assertThat(ProbeTokenUsage.from(second)).isEqualTo(new ProbeTokenUsage(13, 40, 0, 1264, 0));
     }
 
     @ParameterizedTest
@@ -58,7 +47,7 @@ class ProbeTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"created_cache_tokens":30}}}
             """.formatted(field));
 
-        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @Test
@@ -69,7 +58,7 @@ class ProbeTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"cached_tokens":20,"created_cache_tokens":30}}}
             """);
 
-        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @Test
@@ -80,7 +69,7 @@ class ProbeTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"created_cache_tokens":30}}}
             """);
 
-        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @ParameterizedTest
@@ -91,27 +80,7 @@ class ProbeTokenUsageTest extends BaseUnitTest {
             "prompt_cache_hit_tokens":%s,"cached_tokens":20}}
             """.formatted(value));
 
-        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(body, false));
-    }
-
-    @Test
-    void responsesDoNotReadCompletionsOnlyCacheFields() throws Exception {
-        var body = MAPPER.readTree("""
-            {"usage":{"input_tokens":100,"output_tokens":2,
-            "prompt_cache_hit_tokens":20,"cached_tokens":50}}
-            """);
-
-        assertThat(ProbeTokenUsage.from(body, true)).isEqualTo(new ProbeTokenUsage(100, 2, 0, 0, 0));
-    }
-
-    @Test
-    void readsResponsesCacheWrites() throws Exception {
-        var body = MAPPER.readTree("""
-            {"usage":{"input_tokens":100,"output_tokens":2,
-            "input_tokens_details":{"cached_tokens":20,"cache_write_tokens":30}}}
-            """);
-
-        assertThat(ProbeTokenUsage.from(body, true)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(body));
     }
 
     @ParameterizedTest
@@ -126,36 +95,18 @@ class ProbeTokenUsageTest extends BaseUnitTest {
     void rejectsInvalidUsage(String usage) throws Exception {
         var body = MAPPER.readTree("{\"usage\":" + usage + "}");
 
-        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(body, false));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(body));
     }
 
     @Test
     void rejectsIncompleteUsage() throws Exception {
         var chat = MAPPER.readTree("{\"usage\":{\"prompt_tokens\":10}}");
-        var responses = MAPPER.readTree("{\"usage\":{\"output_tokens\":2}}");
 
-        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(chat, false));
-        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(responses, true));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(chat));
     }
 
     @Test
     void missingUsageReturnsNull() throws Exception {
-        assertThat(ProbeTokenUsage.from(MAPPER.readTree("{}"), false)).isNull();
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-            delimiter = '|',
-            value = {
-                "openai-completions|{\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1}}|9|1",
-                "openai-responses|{\"usage\":{\"input_tokens\":7,\"output_tokens\":2}}|7|2",
-                "anthropic-messages|{\"usage\":{\"input_tokens\":5,\"output_tokens\":4}}|5|4"
-            })
-    void shouldReadTheUsageShapeOfEachProtocolWhenACallIsServed(String protocol, String body, int input, int output)
-            throws Exception {
-        var usage = ProbeTokenUsage.from(
-                MAPPER.readTree(body), LlmApiProtocol.parse(protocol).orElseThrow());
-
-        assertThat(usage).isEqualTo(new ProbeTokenUsage(input, output, 0, 0, 0));
+        assertThat(ProbeTokenUsage.from(MAPPER.readTree("{}"))).isNull();
     }
 }

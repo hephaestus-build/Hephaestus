@@ -5,13 +5,13 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.time.Clock;
@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 class RuntimeStarts {
     private static final Logger log = LoggerFactory.getLogger(RuntimeStarts.class);
     private final ReviewRunRepository runs;
-    private final ReviewRepository reviews;
+    private final Workspaces workspaces;
     private final RunAuthority authority;
     private final ReviewRequestTransactions transactions;
     private final ReviewStart starts;
@@ -51,35 +51,45 @@ class RuntimeStarts {
     @OrganizationJob
     @Scheduled(fixedDelay = 2000)
     @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
-    @WorkspaceAgnostic("Finds the workspaces with a review to start; each run is read and started in its own")
     public void dispatch() {
         // The queue keeps its reviews. After a release each one passes the checks of its start again.
         if (restore.isUp()) return;
         // SwitchedOffReviews ends what waits.
         if (!permission.enabled()) return;
-        for (long workspace : reviews.unfinishedReviewWorkspaces()) {
-            for (var run : transactions.writeOfWorkspace(
-                    workspace, () -> runs.pending(workspace, clock.instant().minusSeconds(60)))) {
+        for (long workspace : workspaces.idsOfOrganization()) {
+            try {
+                OrganizationJobs.workspace(workspace).run(() -> dispatch(workspace));
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not read pending runs in workspace {} ({})",
+                        workspace,
+                        failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void dispatch(long workspace) {
+        for (var run : transactions.writeOfWorkspace(
+                workspace, () -> runs.pending(workspace, clock.instant().minusSeconds(60)))) {
+            try {
+                start(workspace, run);
+            } catch (RuntimeException unavailable) {
                 try {
-                    start(workspace, run);
-                } catch (RuntimeException unavailable) {
-                    try {
-                        if (transactions.writeOfWorkspace(
-                                workspace, () -> outcomes.fail(workspace, run, RunOutcomes.START_UNCONFIRMED))) {
-                            refused(workspace, run, RunOutcomes.START_UNCONFIRMED, "transport");
-                            continue;
-                        }
-                    } catch (RuntimeException recording) {
-                        log.warn(
-                                "Could not record the start failure for run {} ({})",
-                                run,
-                                recording.getClass().getSimpleName());
+                    if (transactions.writeOfWorkspace(
+                            workspace, () -> outcomes.fail(workspace, run, RunOutcomes.START_UNCONFIRMED))) {
+                        refused(workspace, run, RunOutcomes.START_UNCONFIRMED, "transport");
+                        continue;
                     }
+                } catch (RuntimeException recording) {
                     log.warn(
-                            "Runtime start pending for run {} ({})",
+                            "Could not record the start failure for run {} ({})",
                             run,
-                            unavailable.getClass().getSimpleName());
+                            recording.getClass().getSimpleName());
                 }
+                log.warn(
+                        "Runtime start pending for run {} ({})",
+                        run,
+                        unavailable.getClass().getSimpleName());
             }
         }
     }
@@ -139,9 +149,7 @@ class RuntimeStarts {
         }
         JsonNode pin;
         try {
-            pin = request.pin() != null
-                    ? request.pin()
-                    : evidence.pin(request.access(), request.review(), request.item(), request.revision());
+            pin = request.pin() != null ? request.pin() : pin(request);
             require(
                     text(pin, "revision").equals(request.revision())
                             && text(pin, "work").equals(Long.toString(request.item())),
@@ -176,10 +184,11 @@ class RuntimeStarts {
                     review.setRuntimeManifestId(UUID.fromString(text(pin.path("manifest"), "id")));
                     review.setRuntimePin(pin);
                 }
-                require(
-                        evidence.permits(
-                                held.access(), review.getId(), run, Objects.requireNonNull(review.getRuntimePin())),
-                        "denied");
+                if (!evidence.permits(
+                        held.access(), review.getId(), run, Objects.requireNonNull(review.getRuntimePin()))) {
+                    deferWhileConfirming(held.access(), request);
+                    throw new IllegalArgumentException("denied");
+                }
                 require(review.start(startsAt.get()), "stale");
                 var start = bodies.of(held, Objects.requireNonNull(review.getRuntimePin()));
                 held.run().prepare(start);
@@ -197,11 +206,31 @@ class RuntimeStarts {
                 binding.generation(),
                 binding.audience(),
                 body.orElseThrow());
+        if (reply.path("reason").asString("").equals("later")) throw confirming();
         if (reply.path("ok").isBoolean() && !reply.path("ok").booleanValue()) {
             fail(workspace, run, "WORKFLOW_FAILED", "engine");
             return;
         }
         require(reply.path("ok").isBoolean() && reconcile(binding, reply), "invalid");
+    }
+
+    private JsonNode pin(Request request) {
+        try {
+            return evidence.pin(request.access(), request.review(), request.item(), request.revision());
+        } catch (SecurityException refused) {
+            deferWhileConfirming(request.access(), request);
+            // The proof can come back between the refusal and this question.
+            return evidence.pin(request.access(), request.review(), request.item(), request.revision());
+        }
+    }
+
+    /** Leaves the run to the next batch while the source reads again who can open the item. */
+    private void deferWhileConfirming(PinnedSources.Access access, Request request) {
+        if (evidence.confirmsReaders(access, request.item(), request.revision())) throw confirming();
+    }
+
+    private static IllegalStateException confirming() {
+        return new IllegalStateException("The source reads again who can open the item");
     }
 
     private boolean reconcile(RuntimeBinding binding, JsonNode reply) {

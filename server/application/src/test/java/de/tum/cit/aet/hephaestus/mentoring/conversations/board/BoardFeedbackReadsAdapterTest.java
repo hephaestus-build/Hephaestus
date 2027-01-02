@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.OpenBoardFeedback;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewedBoards;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewedBoards;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

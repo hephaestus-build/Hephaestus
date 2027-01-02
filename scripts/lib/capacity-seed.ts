@@ -61,7 +61,7 @@ export async function bindReplayModel(
 	workspace: string,
 	baseUrl: string,
 	conversationTimeoutSeconds: number,
-): Promise<number> {
+): Promise<void> {
 	await api("PUT", "/admin/llm/settings", { allowWorkspaceConnections: true });
 	const id = await provisionLlmModel(
 		api,
@@ -75,7 +75,6 @@ export async function bindReplayModel(
 			baseUrl,
 			key: "synthetic-fixture",
 			model: "capacity-replay",
-			protocol: "openai-completions",
 			authMode: "BEARER",
 		},
 	);
@@ -99,5 +98,4 @@ export async function bindReplayModel(
 			},
 		);
 	}
-	return id;
 }

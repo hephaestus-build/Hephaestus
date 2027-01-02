@@ -43,70 +43,46 @@ function renderDialog(overrides: Partial<AdminLlmConnectionFormDialogProps> = {}
 }
 
 describe("AdminLlmConnectionFormDialog", () => {
-	it("offers the four create-time presets", () => {
+	it("offers the three create-time presets", () => {
 		renderDialog();
 		expect(screen.queryByRole("switch", { name: "Active" })).toBeNull();
 		screen.getByText(/new providers start inactive/iu);
 		expect(screen.queryByLabelText("Slug")).toBeNull();
 		fireEvent.click(screen.getByRole("combobox", { name: "Endpoint preset" }));
-		screen.getByRole("option", { name: "Anthropic" });
 		screen.getByRole("option", { name: "OpenAI" });
 		screen.getByRole("option", { name: "Other endpoint" });
 		screen.getByRole("option", { name: "Azure OpenAI v1" });
 	});
 
-	it("creates a connection for the API the admin chooses", async () => {
+	it("creates a connection for the one API that Hephaestus speaks", () => {
 		const onCreate = vi.fn<AdminLlmConnectionFormDialogProps["onCreate"]>();
 		renderDialog({ onCreate });
 		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Completions" } });
-		await userEvent.click(screen.getByRole("combobox", { name: "API" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Chat Completions API" }));
-		await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
 		expect(onCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ displayName: "Completions", apiProtocol: "openai-completions" }),
 		);
 	});
 
-	it("creates a Responses API connection unless the admin chooses another API", () => {
-		const onCreate = vi.fn<AdminLlmConnectionFormDialogProps["onCreate"]>();
-		renderDialog({ onCreate });
-		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Chat" } });
-		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
-		expect(onCreate).toHaveBeenCalledWith(
-			expect.objectContaining({ apiProtocol: "openai-responses" }),
-		);
-	});
-
 	it.each([
-		[
-			"openai-responses",
-			401,
-			"We could not fetch the model list. The provider answered with HTTP 401.",
-		],
-		[
-			"openai-completions",
-			404,
-			"We could not fetch the model list. The provider answered with HTTP 404.",
-		],
-	] as const)(
-		"reports a failed probe of a %s connection with HTTP %i as: %s",
-		(apiProtocol, statusCode, text) => {
-			const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
-			renderDialog({ editing: { ...connection, apiProtocol }, onProbeSaved });
-			fireEvent.click(screen.getByRole("button", { name: "Test saved connection" }));
-			act(() => {
-				onProbeSaved.mock.calls[0]?.[1].onSuccess({
-					reachable: false,
-					models: [],
-					statusCode,
-					message: `The provider answered with HTTP ${statusCode}.`,
-				});
+		[401, "We could not fetch the model list. The provider answered with HTTP 401."],
+		[404, "We could not fetch the model list. The provider answered with HTTP 404."],
+	] as const)("reports a failed probe with HTTP %i as: %s", (statusCode, text) => {
+		const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
+		renderDialog({ editing: connection, onProbeSaved });
+		fireEvent.click(screen.getByRole("button", { name: "Test saved connection" }));
+		act(() => {
+			onProbeSaved.mock.calls[0]?.[1].onSuccess({
+				reachable: false,
+				models: [],
+				statusCode,
+				message: `The provider answered with HTTP ${statusCode}.`,
 			});
-			// The answer to the press arrives in the region that was there before it, and interrupts nothing.
-			expect(screen.getByRole("status").textContent).toContain(text);
-			expect(screen.queryByRole("alert")).toBeNull();
-		},
-	);
+		});
+		// The answer to the press arrives in the region that was there before it, and interrupts nothing.
+		expect(screen.getByRole("status").textContent).toContain(text);
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
 
 	it("keeps routing immutable and tests the saved connection with its stored credential", () => {
 		const onUpdate = vi.fn<AdminLlmConnectionFormDialogProps["onUpdate"]>();
@@ -116,7 +92,6 @@ describe("AdminLlmConnectionFormDialog", () => {
 		expect(screen.getByLabelText<HTMLInputElement>("Base URL").disabled).toBe(true);
 		expect(screen.queryByRole("combobox", { name: "Endpoint preset" })).toBeNull();
 		expect(screen.queryByRole("combobox", { name: "API" })).toBeNull();
-		expect(screen.getByLabelText<HTMLInputElement>("API").value).toBe("Chat Completions API");
 		fireEvent.click(screen.getByRole("button", { name: "Test saved connection" }));
 		expect(onProbeSaved).toHaveBeenCalledWith(connection.id, expect.any(Object));
 		expect(onProbe).not.toHaveBeenCalled();

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.StoppedFindings;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;

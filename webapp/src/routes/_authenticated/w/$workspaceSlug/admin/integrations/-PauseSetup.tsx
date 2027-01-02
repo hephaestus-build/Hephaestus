@@ -1,19 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
-import { ConnectionPause } from "@/areas/context/connections/admin/integrations/ConnectionPause";
+import { panelState } from "@/lib/panel-state";
+import { problemDetailOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 import {
 	connectionDetail,
 	workspaceConnections,
 	connectionCatalog,
-} from "@/areas/context/connections/hooks/connection-cache";
+} from "@/modules/context/connections/connection-cache";
 import {
 	pauseConnection,
 	resumeConnection,
-} from "@/areas/context/connections/hooks/connection-changes-cache";
-import { syncStatusRead, syncJobsKey } from "@/areas/context/connections/hooks/sync-cache";
-import { panelState } from "@/lib/panel-state";
-import { problemDetailOf } from "@/lib/problem-detail";
-import { toast } from "@/lib/toast";
+} from "@/modules/context/connections/connection-changes-cache";
+import { ConnectionPause } from "@/modules/context/connections/ConnectionPause";
+import { syncStatusRead, syncJobsKey } from "@/modules/context/sync/sync-cache";
 
 function PauseSetup({
 	workspaceSlug,

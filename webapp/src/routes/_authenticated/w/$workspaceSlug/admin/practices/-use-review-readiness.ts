@@ -1,12 +1,12 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { ListModelAssignmentsResponse } from "@/api/types.gen";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import {
 	availableReviewBinding,
 	type ReviewModelState,
 	type ReviewReadinessState,
-} from "@/domain/reviews/review-readiness";
-import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
+} from "@/modules/reviews/triggers/review-readiness";
 
 /**
  * Whether practice reviews can run in the workspace: switched on, and a review model ready.

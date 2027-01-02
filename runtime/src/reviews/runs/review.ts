@@ -248,8 +248,10 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 	// Share the pending read, but record coverage separately for each caller.
 	const pages = new Map<string, Promise<PinnedRead>>();
 	const images = new Map<string, ImageInput>();
+	// Known before any prompt has an image: the first open that returns one asks for it.
+	let imageTokens: number | undefined;
 	const startConversation = () =>
-		conversation(images, (inputs) => imageBudget(host.env.MODELS, host.binding.workspace, inputs));
+		conversation(images, (inputs) => imageBudget(inputs, imageTokens));
 	async function readPage(key: string, q: Query) {
 		const { op, ...input } = q;
 		const body = { owner: host.owner, pin, cause: a.cause, input };
@@ -259,6 +261,14 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 		}
 		if (op === "open" && r.result.state === "opened" && r.result.image) {
 			const binding = { ...host.binding, owner: `run:${host.binding.run}` };
+			if (images.size === 0) {
+				({ imageTokens } = await host.java(
+					"imageTokens",
+					key,
+					{ owner: host.owner },
+					z.strictObject({ imageTokens: z.int().positive().optional() }),
+				));
+			}
 			images.set(
 				r.receipt.id,
 				imageInput(host.env, binding, r.result.image, await sha(JSON.stringify([op, key])), body),

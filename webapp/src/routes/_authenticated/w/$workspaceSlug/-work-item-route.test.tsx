@@ -13,7 +13,7 @@ import type {
 	WorkEvidence,
 	WorkFinding,
 } from "@/api/types.gen";
-import { workItemKey } from "@/areas/context/items/work-cache";
+import { mergedPullRequest } from "@/app/activity-example";
 import { merge, openPull } from "@/domain/items/token-fixtures";
 import {
 	issueDetail as gitHubIssue,
@@ -33,7 +33,7 @@ import { documentPage } from "@/integrations/outline/components/work-fixtures";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mergedPullRequest } from "@/stories/activity-story-data";
+import { workItemKey } from "@/modules/context/queries/work/work-cache";
 import { pull, issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { deferred } from "@/test/async";

@@ -1,15 +1,15 @@
-import { useWorkflowVersions } from "@/areas/evaluation/runs/use-workflow-versions";
-import type { LiveReviewAddress, ReviewRuns } from "@/areas/reviews/runs/live-review/live-review";
+import { problemKeepsLastRead } from "@/lib/problem-detail";
+import { useWorkflowVersions } from "@/modules/evaluation/runs/use-workflow-versions";
 import {
 	runTrace,
 	type RunFeed,
 	type RunTrace,
 	type TracedReview,
-} from "@/areas/reviews/runs/live-review/run-trace";
-import { useRunJournals } from "@/areas/reviews/runs/live-review/use-run-journal";
-import { useOwnRunPages } from "@/areas/reviews/runs/use-own-run-pages";
-import { runGraph, workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
-import { problemKeepsLastRead } from "@/lib/problem-detail";
+} from "@/modules/evaluation/traces/run-trace";
+import type { LiveReviewAddress, ReviewRuns } from "@/modules/reviews/runs/shared/live-review";
+import { useOwnRunPages } from "@/modules/reviews/runs/use-own-run-pages";
+import { useRunJournals } from "@/modules/reviews/runs/use-run-journal";
+import { runGraph, workflowGraph } from "@/modules/reviews/workflows/shared/workflow-graph";
 
 export interface RunTraces extends ReviewRuns {
 	runs: readonly RunTrace[];

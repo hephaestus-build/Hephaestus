@@ -89,7 +89,7 @@ function connection(id: number, displayName: string): LlmConnection {
 		slug: `connection-${id}`,
 		displayName,
 		authMode: "BEARER",
-		apiProtocol: "openai-responses",
+		apiProtocol: "openai-completions",
 
 		baseUrl: `https://provider-${id}.example.test/v1`,
 		enabled: true,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewWorkflowDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;

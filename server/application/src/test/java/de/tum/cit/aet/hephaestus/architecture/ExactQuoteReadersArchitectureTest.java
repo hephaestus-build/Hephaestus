@@ -77,7 +77,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             // Show the column only to who can open the work through the connection that supplied
                             // it, and without the value of a key.
                             base + "reviews/history/ReviewAnswersRepository.java",
-                            base + "reviews/runs/checks/OwnChecksRepository.java",
+                            base + "reviews/checks/OwnChecksRepository.java",
                             base + "context/evidence/pin/EvidenceCoverage.java",
                             // The column, and the erasure and the export of what it holds.
                             base + "reviews/evidence/model/Evidence.java",

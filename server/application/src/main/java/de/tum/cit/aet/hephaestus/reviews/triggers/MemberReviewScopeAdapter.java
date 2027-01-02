@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSe
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettingsRepository;
 import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsRepository;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;

@@ -94,7 +94,6 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 			baseUrl: `${STAND_IN}/model/v1`,
 			key: keys.model,
 			model: "stand-in",
-			protocol: "openai-completions",
 			authMode: "BEARER",
 		},
 	);

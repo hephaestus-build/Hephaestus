@@ -1,8 +1,8 @@
-import { useMyReviewTrace } from "@/areas/evaluation/traces/use-my-review-trace";
-import type { LiveReviewAddress } from "@/areas/reviews/runs/live-review/live-review";
-import type { LiveReviewRead } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
-import { useCancelReview } from "@/areas/reviews/runs/use-cancel-review";
-import { useCurrentReview } from "@/areas/reviews/runs/use-current-review";
+import { useMyReviewTrace } from "@/modules/evaluation/traces/use-my-review-trace";
+import { useCancelReview } from "@/modules/reviews/history/use-cancel-review";
+import { useCurrentReview } from "@/modules/reviews/history/use-current-review";
+import type { LiveReviewRead } from "@/modules/reviews/runs/LiveReviewContainer";
+import type { LiveReviewAddress } from "@/modules/reviews/runs/shared/live-review";
 
 /** The review and its visible runs. The traces of its runs belong to Evaluation. */
 export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewAddress) {

@@ -15,6 +15,7 @@ public record ConfigSnapshot(
         FrozenModel model,
         @Nullable Integer contextWindow,
         @Nullable Integer maxOutputTokens,
+        @Nullable Integer imageTokens,
         int timeoutSeconds) {
     public static final int SCHEMA_VERSION = 10;
 
@@ -36,12 +37,18 @@ public record ConfigSnapshot(
                 model,
                 resolved.contextWindow(),
                 resolved.maxOutputTokens(),
+                resolved.imageTokens(),
                 source.getTimeoutSeconds());
     }
 
     public ConfigSnapshot withPriceSnapshot(@Nullable LlmPriceSnapshot price) {
         return new ConfigSnapshot(
-                schemaVersion, model.withPriceSnapshot(price), contextWindow, maxOutputTokens, timeoutSeconds);
+                schemaVersion,
+                model.withPriceSnapshot(price),
+                contextWindow,
+                maxOutputTokens,
+                imageTokens,
+                timeoutSeconds);
     }
 
     public JsonNode toJson(ObjectMapper mapper) {

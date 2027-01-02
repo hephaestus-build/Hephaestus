@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { WorkspaceFailedEvents } from "@/areas/context/connections/admin/integrations/WorkspaceFailedEvents";
-import { useWorkspaceFailedEvents } from "@/areas/context/connections/hooks/use-failed-events";
 import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { useWorkspaceFailedEvents } from "@/modules/context/sync/use-failed-events";
+import { WorkspaceFailedEvents } from "@/modules/context/sync/WorkspaceFailedEvents";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute(

@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCause.Source;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.UUID;
 import java.util.stream.Stream;

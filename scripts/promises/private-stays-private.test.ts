@@ -43,7 +43,6 @@ void test(
 					baseUrl: `${STAND_IN}/model/v1`,
 					key: keys.ownModel,
 					model: "stand-in",
-					protocol: "openai-completions",
 					authMode: "BEARER",
 				},
 			);

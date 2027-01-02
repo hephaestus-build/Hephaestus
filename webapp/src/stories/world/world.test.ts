@@ -10,6 +10,7 @@ import {
 } from "@/api/zod.gen";
 import { toWire } from "@/test/to-wire";
 
+import { selectPeople } from "@/app/world-people-api-example";
 import {
 	releasesIn,
 	personReference,
@@ -24,7 +25,6 @@ import {
 	workItem,
 } from "./world-api";
 import { buildWorld, WORLD_NOW, type World, type WorldItem } from "./world-model";
-import { selectPeople } from "./world-people-api";
 import { practiceReview } from "./world-practice";
 
 const normal = buildWorld();

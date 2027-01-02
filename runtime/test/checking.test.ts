@@ -761,6 +761,19 @@ void test("a model names a source as read only when this request or its pieces s
 		pieces.checking.result(undefined).checks.map(({ searched }) => searched.length),
 		[1],
 	);
+	// A short source stands whole in one piece, yet only the last step sees the others beside it.
+	const short = {
+		...large(),
+		pages: [
+			{ ...whole, id: "c.ts", path: "c.ts", source: "c.ts", to: 1, text: "only line of c.ts" },
+		],
+	};
+	short.receipt = { ...short.receipt, id: "short", matches: 1 };
+	const mixed = await alone(decision, { evidence: [large(), short] }, () => ({ answers: [none] }));
+	const [last, ...earlier] = mixed.asked.map(({ form }) => form.content).toReversed();
+	assert.ok(earlier.some((content) => content.includes("only line of c.ts")));
+	assert.ok(earlier.every((content) => !content.includes("[source")));
+	assert.match(last ?? "", /\[source 2\]/u);
 });
 
 function searchOf(items: number, cursor?: string, next?: string): PinnedRead {

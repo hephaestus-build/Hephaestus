@@ -1,22 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmCommentTargetResolver;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmManifest;
-import de.tum.cit.aet.hephaestus.context.integrations.github.actions.feedback.GitHubCorrectionTestFixture;
-import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubSubjectParser;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.client.HttpGraphQlClient;
 
 class GitHubManifestContractTest extends ScmManifestContractTest {
 
@@ -49,16 +40,5 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     @Override
     String origin() {
         return "https://github.com";
-    }
-
-    @Override
-    Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
-        var gitHub = mock(GitHubCalls.class);
-        var access = mock(GitHubCalls.Access.class);
-        when(gitHub.ofWorkspace(WORKSPACE, 11L)).thenReturn(access);
-        when(access.graphQl(any(), any())).thenReturn(client);
-        return new Summary(
-                GitHubCorrectionTestFixture.summaryWriter(gitHub, mock(OutboundEgressGuard.class), targets),
-                new SummaryReceipt("PRR_prior", null));
     }
 }

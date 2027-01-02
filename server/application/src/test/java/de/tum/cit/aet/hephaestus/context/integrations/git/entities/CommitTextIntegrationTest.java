@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -66,22 +67,24 @@ class CommitTextIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long workspaceWithCommit(String slug, ProviderUser author, ProviderUser committer, String message) {
         var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, other);
-        connectActivitySource(workspace, provider);
         long id = Objects.requireNonNull(workspace.getId());
-        long connection = WorkspaceTestFixtures.sourceId(id);
-        var place = StoredWorkFixtures.place(jdbc, provider, "acme/" + slug, 430_100L + id, "PRIVATE");
-        StoredWorkFixtures.connect(jdbc, id, connection, place);
-        place.select(id, connection);
-        new CommitObservation(
-                        place.id(),
-                        "c".repeat(40),
-                        message,
-                        null,
-                        Instant.now(),
-                        Instant.now(),
-                        new CommitObservation.Actor(author.getId(), author.getNativeId() + "@example.org"),
-                        new CommitObservation.Actor(committer.getId(), committer.getNativeId() + "@example.org"))
-                .storeProviderCommit(commits, 1, 1, 1);
+        OrganizationJobs.workspace(id).run(() -> {
+            connectActivitySource(workspace, provider);
+            long connection = WorkspaceTestFixtures.sourceId(id);
+            var place = StoredWorkFixtures.place(jdbc, provider, "acme/" + slug, 430_100L + id, "PRIVATE");
+            StoredWorkFixtures.connect(jdbc, id, connection, place);
+            place.select(id, connection);
+            new CommitObservation(
+                            place.id(),
+                            "c".repeat(40),
+                            message,
+                            null,
+                            Instant.now(),
+                            Instant.now(),
+                            new CommitObservation.Actor(author.getId(), author.getNativeId() + "@example.org"),
+                            new CommitObservation.Actor(committer.getId(), committer.getNativeId() + "@example.org"))
+                    .storeProviderCommit(commits, 1, 1, 1);
+        });
         return id;
     }
 

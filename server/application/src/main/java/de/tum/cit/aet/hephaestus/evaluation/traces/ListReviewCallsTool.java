@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContentState;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;

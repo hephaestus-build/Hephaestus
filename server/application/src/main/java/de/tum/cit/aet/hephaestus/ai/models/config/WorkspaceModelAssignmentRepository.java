@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
-import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
@@ -69,12 +68,10 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
 
         @Nullable
         Boolean getForcedToolChoice();
-
-        LlmApiProtocol getApiProtocol();
     }
 
     @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
-    @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice, c.apiProtocol AS apiProtocol"
+    @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice"
             + " FROM WorkspaceModelAssignment b JOIN b.instanceModel m JOIN m.connection c"
             + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
             + " AND b.workspaceId IN :workspaceIds"
@@ -83,7 +80,7 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
             @Param("purpose") ModelPurpose purpose, @Param("workspaceIds") Collection<Long> workspaceIds);
 
     @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
-    @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice, c.apiProtocol AS apiProtocol"
+    @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice"
             + " FROM WorkspaceModelAssignment b JOIN b.workspaceModel m JOIN m.connection c"
             + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
             + " AND b.workspaceId IN :workspaceIds"

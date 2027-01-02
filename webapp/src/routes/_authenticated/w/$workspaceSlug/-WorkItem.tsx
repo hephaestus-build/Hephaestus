@@ -4,15 +4,15 @@ import { Suspense } from "react";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { ownItemReads } from "@/app/work/own-item-reads";
-import {
-	WorkItemContainer,
-	type WorkItemContainerProps,
-} from "@/areas/context/items/items/WorkItemContainer";
-import { ItemQuestion } from "@/areas/mentoring/conversations/ItemQuestion";
-import { ItemReviewContainer } from "@/areas/reviews/checks/ItemReviewContainer";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
+import {
+	WorkItemContainer,
+	type WorkItemContainerProps,
+} from "@/modules/context/queries/item/WorkItemContainer";
+import { ItemQuestion } from "@/modules/mentoring/sessions/ItemQuestion";
+import { ItemReviewContainer } from "@/modules/reviews/history/checks/ItemReviewContainer";
 
 import { PersonalFeedback } from "./-PersonalFeedback";
 

@@ -5,10 +5,10 @@ import { assert, beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { CursorPageDtoPerson, GitHubTeam, Tool, WorkspaceGitLabGroup } from "@/api/types.gen";
-import { workspaceToolsOptions } from "@/areas/context/items/work-cache";
-import { peopleRead } from "@/areas/context/people/people-cache";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { peopleRead } from "@/modules/context/queries/people/people-cache";
+import { workspaceToolsOptions } from "@/modules/context/queries/work/work-cache";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred, nextFrame } from "@/test/async";
 import { ObserverStub } from "@/test/observers";

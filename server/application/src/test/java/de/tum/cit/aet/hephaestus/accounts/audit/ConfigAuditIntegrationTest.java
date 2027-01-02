@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -43,7 +42,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriBuilder;
@@ -72,10 +70,6 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
-
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcTemplate jdbcTemplate;
 
     @Test
     @WithAdminUser
@@ -394,10 +388,14 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = setupWorkspace("audit-order");
         patchPracticeReview(workspace, scope("SELECTED"));
         patchPracticeReview(workspace, scope("ALL"));
-        jdbcTemplate.update(
-                "UPDATE config_audit_event SET occurred_at = ? WHERE workspace_id = ?",
-                Timestamp.from(Instant.parse("2026-07-01T00:00:00Z")),
-                workspace.getId());
+        fixtureSql.write(rows -> {
+            // The trail is append-only, so only the replica role can move a row in time.
+            rows.execute("SET LOCAL session_replication_role = replica");
+            rows.update(
+                    "UPDATE config_audit_event SET occurred_at = ? WHERE workspace_id = ?",
+                    Timestamp.from(Instant.parse("2026-07-01T00:00:00Z")),
+                    workspace.getId());
+        });
 
         webTestClient
                 .get()

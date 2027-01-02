@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
@@ -14,9 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +25,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -75,7 +78,18 @@ class ReviewOperations {
                     locked.active();
                     return moments.invoke(binding, locked.review(), locked.run(), op, body);
                 });
-            case "reserve", "dispatch" -> held(binding, locked -> pay(locked, op, body));
+            case "reserve" -> held(binding, locked -> pay(locked, op, body, null));
+            case "dispatch" -> {
+                fields(body, ATTEMPT + "lease");
+                var address = payments.permittedAddress(attempt(binding, null, body));
+                yield held(binding, locked -> pay(locked, op, body, address));
+            }
+            case "imageTokens" ->
+                held(binding, locked -> {
+                    fields(body, "owner");
+                    locked.active();
+                    return payments.imageTokens(route(locked));
+                });
             case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));
             case "record" -> held(binding, locked -> outcomes.record(locked, body));
             case "context" ->
@@ -89,8 +103,15 @@ class ReviewOperations {
                 fields(body, "owner pin cause input");
                 require(body.path("input").isObject(), "invalid");
                 var id = held(binding, locked -> check(locked, body, false));
-                var read = evidence.read(
-                        id.access(), id.review(), binding.run(), op, body.required("pin"), body.required("input"));
+                var read = proven(
+                        binding,
+                        () -> evidence.read(
+                                id.access(),
+                                id.review(),
+                                binding.run(),
+                                op,
+                                body.required("pin"),
+                                body.required("input")));
                 yield held(binding, locked -> {
                     check(locked, body, false);
                     return read;
@@ -108,7 +129,7 @@ class ReviewOperations {
                         && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")));
                 var cited = nothingRead
                         ? Map.<String, PinnedSources.Entry>of()
-                        : evidence.verified(id.access(), id.review(), binding.run(), body)
+                        : proven(binding, () -> evidence.verified(id.access(), id.review(), binding.run(), body))
                                 .map(PinnedEvidence.Verified::cited)
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
@@ -125,7 +146,8 @@ class ReviewOperations {
                 // The runtime sends a stored result again when the reply was lost. Its evidence can be gone by then.
                 if (open.isEmpty()) yield RunResults.recorded();
                 var id = open.get();
-                var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), body)
+                var proof = proven(
+                                binding, () -> evidence.verifiedResult(id.access(), id.review(), binding.run(), body))
                         .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     result(locked, body);
@@ -144,14 +166,33 @@ class ReviewOperations {
         return new Read(review.getId(), locked.access());
     }
 
+    /** The proof of access can go and come back around a read. Only a refusal that stands ends the run. */
+    private <T> T proven(RuntimeBinding binding, Supplier<T> read) {
+        try {
+            return read.get();
+        } catch (SecurityException refused) {
+            held(binding, locked -> true);
+            return read.get();
+        }
+    }
+
     private <T> T held(RuntimeBinding binding, Function<RunAuthority.Locked, T> action) {
         var answer = authority.held(binding.workspace(), binding.run(), locked -> {
             require(binding.equals(locked.binding()), "denied");
             var pin = locked.review().getRuntimePin();
             if (pin == null) throw new IllegalArgumentException("denied");
-            return evidence.permits(locked.access(), locked.review().getId(), binding.run(), pin)
-                    ? Optional.of(action.apply(locked))
-                    : Optional.<T>empty();
+            var review = locked.review();
+            if (evidence.permits(locked.access(), review.getId(), binding.run(), pin))
+                return Optional.of(action.apply(locked));
+            // The last question closes the gap in which the proof comes back between the first two.
+            require(
+                    !evidence.confirmsReaders(
+                                    locked.access(),
+                                    review.getItemId(),
+                                    Objects.requireNonNull(review.getItemVersion()))
+                            && !evidence.permits(locked.access(), review.getId(), binding.run(), pin),
+                    "later");
+            return Optional.<T>empty();
         });
         if (answer.isPresent()) return answer.orElseThrow();
         // Each later call of the run is refused too, also the one that tells why it ended. So the reason is stored
@@ -171,7 +212,7 @@ class ReviewOperations {
 
     private static final String ATTEMPT = "owner call attempt inputDigest ";
 
-    private static RuntimePayments.Attempt attempt(RuntimeBinding binding, UUID review, JsonNode body) {
+    private static RuntimePayments.Attempt attempt(RuntimeBinding binding, @Nullable UUID review, JsonNode body) {
         var attempt = new RuntimePayments.Attempt(
                 binding.workspace(),
                 review,
@@ -188,20 +229,14 @@ class ReviewOperations {
         return payments.settle(attempt, body, RuntimeProtocol.digest(body));
     }
 
-    private JsonNode pay(RunAuthority.Locked locked, String op, JsonNode body) {
+    private JsonNode pay(RunAuthority.Locked locked, String op, JsonNode body, @Nullable String address) {
         var review = locked.review();
         long workspace = review.getWorkspaceId();
         var attempt = attempt(locked.binding(), review.getId(), body);
         locked.active();
-        var route = policy.route(workspace, review.getId(), locked.people(), locked.item())
-                .orElseThrow(() -> new IllegalArgumentException("unbound"));
-        require(locked.models().contains(route.tier()), "denied");
-        methods.requireReviewModel(locked.methods(), route);
-        if (op.equals("dispatch")) {
-            fields(body, ATTEMPT + "lease");
-            return payments.dispatch(attempt, route, text(body, "lease"));
-        }
-        fields(body, ATTEMPT + "role maxInput version");
+        var route = route(locked);
+        if (op.equals("dispatch")) return payments.dispatch(attempt, route, text(body, "lease"), address);
+        fields(body, ATTEMPT + "role maxInput images version");
         var role = text(body, "role");
         String version =
                 body.has("version") ? text(body, "version") : text(locked.run().getVersion(), "id");
@@ -220,7 +255,22 @@ class ReviewOperations {
                 attempt,
                 route,
                 new RuntimePayments.Question(
-                        version, role, RuntimeProtocol.positive(body, "maxInput"), deciding, needsDecision, null));
+                        version,
+                        role,
+                        RuntimeProtocol.positive(body, "maxInput"),
+                        RuntimeProtocol.images(body),
+                        deciding,
+                        needsDecision,
+                        null));
+    }
+
+    private ModelRoute route(RunAuthority.Locked locked) {
+        var review = locked.review();
+        var route = policy.route(review.getWorkspaceId(), review.getId(), locked.people(), locked.item())
+                .orElseThrow(() -> new IllegalArgumentException("unbound"));
+        require(locked.models().contains(route.tier()), "denied");
+        methods.requireReviewModel(locked.methods(), route);
+        return route;
     }
 
     private record Read(UUID review, PinnedSources.Access access) {}

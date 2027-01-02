@@ -22,18 +22,18 @@ import type {
 	ConnectionChannel,
 } from "@/api/types.gen";
 import { zUpdateConnectionProjectsRequest } from "@/api/zod.gen";
-import { DISCONNECT_EFFECTS } from "@/areas/context/connections/admin/integrations/disconnect-fixtures";
+import type { Wire } from "@/lib/dates";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { server } from "@/mocks/server";
 import {
 	connectionCatalog,
 	connectionDetail,
 	workspaceConnections,
-} from "@/areas/context/connections/hooks/connection-cache";
-import { syncStatusRead, syncJobsKey } from "@/areas/context/connections/hooks/sync-cache";
-import { connectionChannelsKey } from "@/areas/context/connections/hooks/use-connection-channels";
-import { connectionProjectsKey } from "@/areas/context/connections/hooks/use-connection-projects";
-import type { Wire } from "@/lib/dates";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { server } from "@/mocks/server";
+} from "@/modules/context/connections/connection-cache";
+import { DISCONNECT_EFFECTS } from "@/modules/context/connections/disconnect-fixtures";
+import { connectionProjectsKey } from "@/modules/context/integrations/gitlab/connections/use-connection-projects";
+import { connectionChannelsKey } from "@/modules/context/integrations/slack/connections/use-connection-channels";
+import { syncStatusRead, syncJobsKey } from "@/modules/context/sync/sync-cache";
 import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";

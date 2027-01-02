@@ -78,7 +78,7 @@ public class Criteria {
     }
 
     /** Whether the workspace uses every entry that this file names. */
-    boolean canAsk(long workspace, String file) {
+    public boolean canAsk(long workspace, String file) {
         var declared = json.readTree(file).required("criteria").valueStream().toList();
         var here = rows.entries(workspace, keys(declared));
         return keys(declared).stream()

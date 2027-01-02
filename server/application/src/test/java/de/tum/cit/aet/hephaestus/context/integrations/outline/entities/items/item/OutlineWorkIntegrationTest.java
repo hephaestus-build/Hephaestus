@@ -583,6 +583,45 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(caller.call(() -> parts.visibility(body))).isEqualTo(before);
     }
 
+    /** An access event withdraws the readers and reads them again. A Review waits for that, and not for a real end. */
+    @Test
+    void shouldTellAWithdrawnListOfReadersFromAnEndOfAccess() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(workspace);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        var place = collection(connection);
+        var id = text(publish(connection, place, "export", null, collections.databaseNow(), List.of())
+                .itemId());
+        long owner = workspace.getId();
+        var review = new SourceOperations.Access(owner, 0, "review", "review", 1, "OPERATIONAL");
+        var caller = OrganizationJobs.workspace(owner);
+        var keys = caller.call(() -> operations.capture(review, id, "3")).orElseThrow();
+        assertThat(caller.call(() -> operations.confirmsReaders(review, id, "3")))
+                .isFalse();
+
+        update(
+                owner,
+                "UPDATE outline.collection SET proof_generation=proof_generation+1,readers_synced_at=NULL,permission=NULL,"
+                        + "memberships_synced_at=NULL,reader_lifecycle=NULL,reader_credential=NULL WHERE workspace_id=? AND id=?",
+                owner,
+                place.getId());
+        assertThat(caller.call(() -> operations.permits(review, id, "3", keys.dependencies())))
+                .isFalse();
+        assertThat(caller.call(() -> operations.confirmsReaders(review, id, "3")))
+                .isTrue();
+
+        update(
+                owner,
+                "UPDATE outline.collection SET state='PAUSED' WHERE workspace_id=? AND id=?",
+                owner,
+                place.getId());
+        assertThat(caller.call(() -> operations.confirmsReaders(review, id, "3")))
+                .isFalse();
+    }
+
     /** A Review asks again before each step. One refusal ends it, so a sync in the middle must not look like one. */
     @Test
     void shouldStillReadTheTextAndCommentsWhenASyncConfirmsTheSameRevisionBetweenTwoQueries() {

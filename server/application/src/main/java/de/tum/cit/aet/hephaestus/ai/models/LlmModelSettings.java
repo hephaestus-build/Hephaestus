@@ -16,6 +16,9 @@ public interface LlmModelSettings {
     Integer maxOutputTokens();
 
     @Nullable
+    Integer imageTokens();
+
+    @Nullable
     ReasoningEffort reasoningEffort();
 
     @Nullable

@@ -39,6 +39,14 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
     List<ItemNews> after(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("after") long after);
 
+    /** Who wrote to Hephaestus on the item: the people of {@link Touch#person}. */
+    @NativeQuery("""
+            SELECT DISTINCT CAST(substr(touch, length('person:') + 1) AS bigint)
+            FROM item_news n CROSS JOIN LATERAL unnest(n.touches) touch
+            WHERE n.workspace_id=:workspace AND n.item_id=:item AND starts_with(touch, 'person:')
+            """)
+    List<Long> writers(@Param("workspace") long workspace, @Param("item") long item);
+
     record Delivery(String input, long number) {}
 
     @NativeQuery("""

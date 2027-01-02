@@ -1,16 +1,16 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { chartLevelId, chartLevelOf } from "@/areas/context/items/chart-level";
-import { useChartDetail } from "@/areas/context/items/hooks/use-chart-detail";
-import type { ChartPeriod } from "@/areas/context/items/overview/chart-detail";
-import { ChartDetail } from "@/areas/context/items/overview/ChartDetail";
-import { narrow } from "@/areas/context/items/work-address";
-import { WorkList } from "@/areas/context/items/WorkList";
 import { detailStackKey, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { itemLevel, listLevel } from "@/domain/items/levels/level-kinds";
 import { LevelBlock } from "@/domain/items/levels/LevelBody";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { useSearchState } from "@/lib/search-params";
+import type { ChartPeriod } from "@/modules/context/queries/overview/chart-detail";
+import { chartLevelId, chartLevelOf } from "@/modules/context/queries/overview/chart-level";
+import { ChartDetail } from "@/modules/context/queries/overview/ChartDetail";
+import { useChartDetail } from "@/modules/context/queries/overview/use-chart-detail";
+import { narrow } from "@/modules/context/queries/work/work-address";
+import { WorkList } from "@/modules/context/queries/work/WorkList";
 
 import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";

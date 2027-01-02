@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView.State;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewCostDTO;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewCostDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

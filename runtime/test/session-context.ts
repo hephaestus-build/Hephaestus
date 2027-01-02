@@ -368,7 +368,8 @@ console.log("ok an emergency stop ends the turn of a personal session, and nothi
 	// More news than a turn has requests: the refusals use none of them.
 	for (let n = 1; n <= 45; n += 1) {
 		news(`reply ${String(n)}`);
-		await world.until("the refusal", () => count(world, "reserve") === n);
+		// News that arrives before the end of the refused turn waits with it.
+		await world.until("the refusal", () => world.ends.length === n);
 	}
 	assert.equal(world.prompts.length, 0);
 	await delay(alarm);

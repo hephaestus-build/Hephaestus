@@ -1,10 +1,10 @@
 import { HttpResponse, http } from "msw";
 
 import type { ReviewOverview, ReviewQueue } from "@/api/types.gen";
-import { reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
 import { practiceReviewTiming, practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import { feedbackCounts, idleReviewQueue } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
+import { reviewRangeStart } from "@/modules/reviews/history/overview/review-range";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 export const OVERVIEW = "/w/acme/admin/practices/reviews/overview";

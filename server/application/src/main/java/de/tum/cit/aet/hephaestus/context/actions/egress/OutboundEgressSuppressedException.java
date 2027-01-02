@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.actions.egress;
 
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackDeliveryException;
 import java.io.Serial;
 import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "spi", propagate = false)
-public class OutboundEgressSuppressedException extends FeedbackDeliveryException {
+public class OutboundEgressSuppressedException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = 1L;

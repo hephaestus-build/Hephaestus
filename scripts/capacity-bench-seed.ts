@@ -42,13 +42,10 @@ if (process.env.CAPACITY_SEED_MODE === "sessions") {
 		`${users} synthetic sessions provisioned; credentials stored only in /bench\n`,
 	);
 } else {
-	const model = await bindReplayModel(
+	await bindReplayModel(
 		syntheticApi(base, admin),
 		workspace,
 		"http://replay.capacity-bench-20261030.svc.cluster.local:8080/v1",
 		300,
-	);
-	process.stdout.write(
-		`Synthetic model binding: ${JSON.stringify({ [`986600/workspace:${model}`]: { model: "capacity-replay", url: "https://provider/v1/chat/completions" } })}\n`,
 	);
 }

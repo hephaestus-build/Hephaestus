@@ -7,8 +7,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.requests.GateDecision;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import java.util.Collection;
 import java.util.Optional;
@@ -56,7 +57,7 @@ public class ReviewGate {
         return new GateDecision.Run(matched);
     }
 
-    Optional<GateDecision.Skip> refusal(ReviewWorkspace workspace, ReviewOrigin origin) {
+    public Optional<GateDecision.Skip> refusal(ReviewWorkspace workspace, ReviewOrigin origin) {
         if (!workspace.active())
             return Optional.of(
                     new GateDecision.Skip(ReviewRefusal.WORKSPACE_INACTIVE, ReviewRequestReason.WORKSPACE_INACTIVE));

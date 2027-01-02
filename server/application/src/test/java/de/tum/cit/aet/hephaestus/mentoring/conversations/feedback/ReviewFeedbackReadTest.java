@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.FeedbackAfterReviewDTO.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -166,12 +166,14 @@ public class PublishedCriteria {
             String item,
             List<String> events,
             List<String> required,
+            List<String> relations,
             @Nullable String basis,
             @Nullable String role,
             boolean withoutModel) {
         public InUse {
             events = events == null ? List.of() : events;
             required = required == null ? List.of() : required;
+            relations = relations == null ? List.of() : relations;
         }
     }
 
@@ -193,6 +195,8 @@ public class PublishedCriteria {
         var reads = file.putArray("reads");
         wanted.required()
                 .forEach(type -> reads.addObject().put("partType", type).put("required", true));
+        wanted.relations()
+                .forEach(type -> reads.addObject().put("relation", type).put("required", false));
         var question = file.putArray("criteria")
                 .addObject()
                 .put("key", "clear")

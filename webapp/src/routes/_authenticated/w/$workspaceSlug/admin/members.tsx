@@ -3,15 +3,15 @@ import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router
 import type { ComponentProps } from "react";
 import { z } from "zod";
 import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
-import { memberLabels } from "@/domain/items/member-labels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
+import { memberLabels } from "@/modules/organizations/membership/member-labels";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 import { useWorkspaceAccess, workspaceAdminState } from "@/app/access/use-workspace-access";
-import { githubTeams } from "@/areas/context/items/github/github-people-cache";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { githubTeams } from "@/modules/context/integrations/github/people/github-people-cache";
 import { workspaceMemberRows } from "@/modules/organizations/membership/workspace-members";
 import { WorkspaceMembersPage } from "@/modules/organizations/membership/WorkspaceMembersPage";
 import type { WorkspaceMembersTableView } from "@/modules/organizations/membership/WorkspaceMembersTable";

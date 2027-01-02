@@ -54,6 +54,19 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           AND e.updated_at<=:#{#reader.now()}
         """;
 
+    /** A published document of an enabled collection whose list of readers is withdrawn and not yet proven again. */
+    @NativeQuery("SELECT EXISTS (SELECT 1 " + IMPORTED + """
+          JOIN outline.collection c ON c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+            AND c.collection_id=d.collection_id
+        WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND i.id=:item
+          AND d.deleted_at IS NULL AND d.published_at IS NOT NULL
+          AND c.state='ENABLED' AND c.archived_at IS NULL
+          AND (c.readers_synced_at IS NULL OR c.id IS DISTINCT FROM d.reader_registration
+            OR c.proof_generation IS DISTINCT FROM d.reader_generation))
+        """)
+    boolean confirmsReaders(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("item") long item);
+
     /** Ask for the writers once. The second read refuses any new subject until it too has permission. */
     @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS
             + " UNION ALL SELECT d.connection_id, e.author_subject " + REVISIONS + ") w " + SELECTED

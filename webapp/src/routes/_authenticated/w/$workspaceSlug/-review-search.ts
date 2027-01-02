@@ -1,4 +1,4 @@
-import { reviewPlaceSearch } from "@/areas/reviews/runs/live-review/review-place";
+import { reviewPlaceSearch } from "@/modules/reviews/runs/review-place";
 
 import { reviewSearch } from "./-detail-address";
 

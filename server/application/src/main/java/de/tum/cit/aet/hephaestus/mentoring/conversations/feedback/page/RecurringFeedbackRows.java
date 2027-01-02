@@ -104,6 +104,22 @@ public class RecurringFeedbackRows {
                 .single();
     }
 
+    /** Lets one answer to this feedback wait for another. False when the person has no such feedback. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(long workspace, long account, UUID id) {
+        owners.keepWorkspaceJob(workspace);
+        return jdbc.sql("""
+                SELECT id FROM recurring_feedback
+                WHERE workspace_id=:workspace AND account_id=:account AND id=:id FOR NO KEY UPDATE
+                """)
+                .param("workspace", workspace)
+                .param("account", account)
+                .param("id", id)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+    }
+
     /** What no newer feedback replaced, newest first. */
     @Transactional
     public List<RecurringFeedback> current(long workspace, long account) {

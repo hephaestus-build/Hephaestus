@@ -1,8 +1,8 @@
-/** Routes and integration fixtures compose areas. Shared code cannot import a product area. */
+/** Routes compose modules. Shared code cannot import a module. */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { type ESTree, parseSync, Visitor } from "vite-plus";
-// oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its areas and pattern groups.
+// oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its modules and pattern groups.
 import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
 import { BASELINE_DIRECTORY, storeEntry } from "./lib/architecture-baselines.ts";
 import { moduleGraph } from "./lib/module-graph.ts";
@@ -20,14 +20,13 @@ const architecture = path.resolve(import.meta.dirname, "..", BASELINE_DIRECTORY)
 const moduleEdges = moduleGraph(
 	readFileSync(path.resolve(import.meta.dirname, "../architecture/modules.tsv"), "utf8"),
 );
-const areas = new Set(productAreas.map(({ id }) => id));
-const webOwners = new Set(
-	[...moduleEdges.keys()]
-		.filter((name) => name.startsWith("areas/"))
-		.map((name) => name.split("/")[1]),
-);
-if (areas.size !== webOwners.size || [...areas].some((area) => !webOwners.has(area))) {
-	throw new Error("The Storybook areas and architecture/modules.tsv must agree.");
+const products = new Set(productAreas.map(({ id }) => id));
+if (
+	products.size !== productAreas.length ||
+	products.size !== [...moduleEdges.keys()].filter((name) => !name.includes("/")).length ||
+	[...products].some((area) => !moduleEdges.has(area))
+) {
+	throw new Error("Storybook must list each product module once.");
 }
 
 export function upwardImport(owner: string, other: string) {
@@ -40,7 +39,7 @@ const level = new Map(
 		["components"],
 		["domain"],
 		["integrations"],
-		["areas", "modules", "site"],
+		["modules", "site"],
 		["app", "routes"],
 	].flatMap((layer, rank) => layer.map((tree) => [tree, rank] as const)),
 );
@@ -89,15 +88,12 @@ function modulePlacement(file: string) {
 	return null;
 }
 function placement(file: string) {
-	const [tree, owner = "", part = "", child] = file.split("/");
+	const [tree, owner = "", part = ""] = file.split("/");
 	if (!file.startsWith("../") && !trees.has(tree ?? "") && !rootFiles.has(file)) {
 		return `${file} has no source root`;
 	}
 	if (tree === "modules") {
 		return modulePlacement(file);
-	}
-	if (tree === "areas" && (child === undefined || !moduleEdges.has(`areas/${owner}/${part}`))) {
-		return `${file} has no area part`;
 	}
 	if (tree === "domain" && (!moduleEdges.has(`domain/${owner}`) || !part)) {
 		return `${file} has no domain owner`;
@@ -108,22 +104,16 @@ function placement(file: string) {
 	return null;
 }
 
-const connectionControl =
-	/^integrations\/[^/]+\/(?:setup\.ts$|connections\/|components\/FileSelection\.tsx$)/u;
-
 function wrongLayer(from: string, to: string) {
 	const [source = "", owner] = from.split("/");
 	const [target = "", other] = to.split("/");
 	if (source === "integrations" && target === "integrations") {
 		return owner !== other;
 	}
-	if (source === "areas" && target === "integrations") {
-		return !from.startsWith("areas/context/connections/") || !connectionControl.test(to);
-	}
 	if (source === "components" && target === "api") {
 		return true;
 	}
-	if (source === "areas" && target === "site") {
+	if (source === "modules" && target === "site") {
 		return true;
 	}
 	if (source === "routes" && target === "integrations") {
@@ -266,44 +256,13 @@ function toolOf(file: string, tools: Tools) {
 		: undefined;
 }
 
-/** The presentation rule distinguishes work items from connection management. */
-function parts(file: string) {
-	const [tree, first = "", second = "", ...rest] = file.split("/");
-	return tree === "areas" && first === "context" && rest.length > 0
-		? [tree, `${first}/${second}`, ...rest]
-		: file.split("/");
-}
-
-// These trees compose work from multiple tools. Connection management, account
-// processing, operations and project links have their own provider-specific contracts.
 function sharedPresentation(file: string) {
 	if (/(?:^|[/.-])(?:stories|test|spec|fixtures?|gen)(?:[/.]|$)|-examples\.tsx?$/u.test(file)) {
 		return false;
 	}
-	const [tree, area, ...folders] = parts(file);
-	const [feature, admin] =
-		area === "organizations" &&
-		["organization", "workspaces", "membership"].includes(folders[0] ?? "")
-			? folders.slice(1)
-			: folders;
+	const [tree, area, ...folders] = file.split("/");
 	if (tree === "modules") {
 		return area !== "context" || folders[0] !== "integrations";
-	}
-	if (tree === "areas") {
-		if (area === "organizations") {
-			if (feature === "admin") {
-				return admin === "onboarding" || admin === "members" || admin === "teams";
-			}
-			if (feature !== "create-workspace") {
-				return true;
-			}
-		}
-		if (area === "context/connections" || area === "accounts" || feature === "create-workspace") {
-			return /(?:Search|Picker|Selector|Choice|OverviewCard|WorkspacePage)\.tsx$/u.test(file);
-		}
-		return ["context/items", "mentoring", "profile", "reviews", "evaluation", "learning"].includes(
-			area ?? "",
-		);
 	}
 	if (tree === "routes") {
 		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(
@@ -339,25 +298,6 @@ function checkLayer(file: string) {
 	) {
 		throw new Error(`${SOURCE}/${file}: unknown pattern group "${group}".`);
 	}
-}
-
-/** Use the module and its part for import and cycle checks. */
-function ownerOf(file: string) {
-	const [tree, area, ...rest] = file.split("/");
-	if (tree === "components") {
-		checkLayer(file);
-	}
-	if (tree !== "areas") {
-		return { area: "base" };
-	}
-	if (area === undefined || !areas.has(area) || rest.length === 0) {
-		throw new Error(`${SOURCE}/${file}: unknown product area "${area ?? ""}".`);
-	}
-	const folders = rest.slice(0, -1);
-	if (folders.length === 0 || folders[0] === "hooks" || folders[0] === "lib") {
-		return { area };
-	}
-	return { area, folder: [area, ...folders.slice(0, folders[0] === "admin" ? 2 : 1)].join("/") };
 }
 
 function checkPresentation(file: string, source: string, program: ESTree.Program, tools: Tools) {
@@ -570,7 +510,7 @@ function routeRequests(from: string, parsed: ReturnType<typeof parseSync>, names
 function crossesModule(from: string, to: string, routes: ReadonlySet<string>) {
 	const [tree, owner = "", part = "", folder] = from.split("/");
 	const [target, other = "", destination = "", entry] = to.split("/");
-	if (tree === "modules" && (target === "areas" || target === "integrations")) {
+	if (tree === "modules" && target === "integrations") {
 		return true;
 	}
 	if (target !== "modules") {
@@ -583,7 +523,7 @@ function crossesModule(from: string, to: string, routes: ReadonlySet<string>) {
 	if (/^(?:stories|test|mocks)\//u.test(from) && examples.test(to)) {
 		return false;
 	}
-	if (tree !== "modules" && tree !== "areas") {
+	if (tree !== "modules") {
 		return true;
 	}
 	return forbiddenPart(owner, part, folder, other, destination, entry);
@@ -612,23 +552,15 @@ function forbiddenPart(
 	return upwardImport(`${owner}/${part}`, `${other}/${destination}`);
 }
 
-function forbidden(
-	from: string,
-	to: string,
-	importer: ReturnType<typeof ownerOf>,
-	imported: ReturnType<typeof ownerOf>,
-) {
+function forbidden(from: string, to: string) {
 	if (from.startsWith("modules/") && !examples.test(from) && examples.test(to)) {
 		return true;
 	}
 	if (from.startsWith("../")) {
-		return to.startsWith("areas/") || to.startsWith("modules/");
+		return to.startsWith("modules/");
 	}
 	if (from.startsWith("modules/") && to.startsWith("modules/")) {
 		return false;
-	}
-	if (imported.area !== "base" && !/^(?:routes|app|stories|test|mocks)\//u.test(from)) {
-		return importer.area !== imported.area;
 	}
 	if (
 		/\.(?:test|stories|spec)\.tsx?$/u.test(from) ||
@@ -709,16 +641,6 @@ export function project(root: string) {
 	const tools = integrationTools(dir, files);
 	const routes = registeredRoutes(dir, files);
 	const operations = operationOwners(root);
-	const folders = new Set(
-		[...files].flatMap((file) => [2, 3].map((depth) => file.split("/").slice(0, depth).join("/"))),
-	);
-	// A module owns all its operations. While old files are left in its area, only the parts that have moved own theirs.
-	const migrated = (part: string) => {
-		const [module = "", folder] = part.split("/");
-		return folders.has(`areas/${module}`)
-			? folder !== undefined && folders.has(`modules/${part}`)
-			: folders.has(`modules/${module}`);
-	};
 	function wrongOperation(from: string, to: string, names: ReadonlySet<string>) {
 		const ids = operationIds(to, names);
 		if (!ids || from.startsWith("api/")) {
@@ -727,7 +649,7 @@ export function project(root: string) {
 		const [tree, owner = "", part = ""] = from.split("/");
 		const owners = ids.map((id) => operations.get(id));
 		if (tree !== "modules") {
-			return owners.some((caller) => caller !== undefined && migrated(caller));
+			return owners.some((caller) => caller !== undefined);
 		}
 		return (
 			publicFile.test(from) ||
@@ -761,7 +683,9 @@ export function project(root: string) {
 	}
 	function inspect(from: string, source: string) {
 		const violations: string[] = [];
-		const importer = ownerOf(from);
+		if (from.startsWith("components/")) {
+			checkLayer(from);
+		}
 		const { result, shared, parsed, targets } = checkSource(from, source, violations);
 		const consumed = new Set<string>();
 		const published = publicExports(from, parsed, violations);
@@ -777,14 +701,16 @@ export function project(root: string) {
 			if (eager && eagerView(from, to)) {
 				violations.push(`${from} eagerly imports ${to}`);
 			}
-			const imported = ownerOf(to);
+			if (to.startsWith("components/")) {
+				checkLayer(to);
+			}
 			if (moduleRoute.test(from) && to.startsWith("api/")) {
 				violations.push(`${from} makes a request`);
 			} else if (
 				wrongOperation(from, to, names) ||
 				crossesModule(from, to, routes) ||
 				breaksIntegrationBoundary(from, to, tools, shared) ||
-				forbidden(from, to, importer, imported)
+				forbidden(from, to)
 			) {
 				violations.push(`${from} imports ${to}`);
 				continue;
@@ -796,7 +722,7 @@ export function project(root: string) {
 				}
 			}
 		}
-		return { violations, targets, consumed, published, importer };
+		return { violations, targets, consumed, published };
 	}
 	return { files, dir, inspect };
 }
@@ -821,19 +747,12 @@ export function measure(root: string) {
 		if (examples.test(from)) {
 			continue;
 		}
-		const { folder } = report.importer;
-		const edges = new Set<string>();
-		for (const to of report.targets) {
-			const other = ownerOf(to).folder;
-			if (folder !== undefined && other !== undefined && folder !== other) {
-				edges.add(other);
-			}
-			if (from.startsWith("modules/") && to.startsWith("modules/")) {
-				edges.add(to);
-			}
+		if (from.startsWith("modules/")) {
+			folders.set(
+				from,
+				new Set([...report.targets].filter((target) => target.startsWith("modules/"))),
+			);
 		}
-		const key = folder ?? from;
-		folders.set(key, new Set([...(folders.get(key) ?? []), ...edges]));
 	}
 	// Some tools keep production views beside their Storybook examples. Follow actual imports from each entry.
 	const production = new Set(

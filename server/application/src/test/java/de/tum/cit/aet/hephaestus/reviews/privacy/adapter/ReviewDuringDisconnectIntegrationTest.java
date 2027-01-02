@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStra
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
@@ -205,16 +206,17 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
     private Scenario discussion() {
         var source = connection();
         var discussion = data.onOtherWork(base, new ItemKind(ItemKind.GITHUB_DISCUSSION), randomId(), source.getId());
-        sql.sql("""
+        OrganizationJobs.workspace(workspace)
+                .run(() -> sql.sql("""
                 INSERT INTO github.discussion(workspace_id,connection_id,id,item_id,number,title,body,category_id,category,
                     answerable,closed,created_at,updated_at,observed_at,url)
                 VALUES (:workspace,:connection,'D',:item,8,'Plan','Words','C','Ideas',false,false,now(),now(),now(),
                     'https://github.com/plans/site/discussions/8')
                 """)
-                .param("workspace", workspace)
-                .param("connection", source.getId())
-                .param("item", discussion.item().getId())
-                .update();
+                        .param("workspace", workspace)
+                        .param("connection", source.getId())
+                        .param("item", discussion.item().getId())
+                        .update());
         return discussion;
     }
 

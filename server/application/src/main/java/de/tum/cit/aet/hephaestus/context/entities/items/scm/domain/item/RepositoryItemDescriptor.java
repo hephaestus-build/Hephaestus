@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -40,17 +38,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
     public ItemEvidence evidence() {
         // The pinned tree holds the repository contents.
         return ItemEvidence.record("contracts/items/scm/repository.schema.json", RepositoryTreeContentSource.KIND);
-    }
-
-    @Override
-    public ReviewCapabilities reviewCapabilities() {
-        return new ReviewCapabilities(
-                List.of(new ReviewLimitation(
-                        "RUNTIME_BEHAVIOR_NOT_OBSERVED",
-                        "Repository evidence does not establish behavior in a deployed runtime.")),
-                List.of(),
-                Set.of(),
-                Set.of());
     }
 
     @Override

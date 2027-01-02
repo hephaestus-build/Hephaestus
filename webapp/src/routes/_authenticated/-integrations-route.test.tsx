@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { workspaceConnections } from "@/areas/context/connections/hooks/connection-cache";
+import { workspaceConnections } from "@/modules/context/connections/connection-cache";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type {

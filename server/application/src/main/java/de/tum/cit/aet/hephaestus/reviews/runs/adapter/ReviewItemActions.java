@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.adapter;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

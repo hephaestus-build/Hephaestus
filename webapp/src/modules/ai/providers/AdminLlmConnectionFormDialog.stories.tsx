@@ -16,7 +16,7 @@ const mockConnection: LlmConnection = {
 	slug: "openai-production",
 	displayName: "OpenAI production",
 	authMode: "BEARER",
-	apiProtocol: "openai-responses",
+	apiProtocol: "openai-completions",
 
 	baseUrl: "https://openai-production.example.com/openai",
 	enabled: true,

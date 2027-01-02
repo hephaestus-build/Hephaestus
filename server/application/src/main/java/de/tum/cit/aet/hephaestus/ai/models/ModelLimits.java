@@ -5,7 +5,7 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * The token limits a model runs with, each with its source. For each limit, an admin's value wins over the provider's
- * metadata, and that wins over {@link ModelLimitCatalog}. The proxy bounds every generative call by {@link
+ * metadata, and that wins over {@link ModelLimitCatalog}. The server bounds every generative call by {@link
  * #maxOutputTokens()}, so a model without one cannot run.
  *
  * <p>A model whose context window is known, but whose maximum output is not, gets a derived maximum output: a quarter of
@@ -62,7 +62,7 @@ public record ModelLimits(
         return Math.min(contextWindow / DERIVED_OUTPUT_DIVISOR, DERIVED_OUTPUT_CAP);
     }
 
-    /** Whether the proxy can bound the model's calls: false means its calls are refused until an admin sets a limit. */
+    /** Whether the server can bound the model's calls: false means its calls are refused until an admin sets a limit. */
     public boolean bounded() {
         return maxOutputTokens != null;
     }

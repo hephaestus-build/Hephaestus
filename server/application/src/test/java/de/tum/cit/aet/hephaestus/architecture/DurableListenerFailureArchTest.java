@@ -107,7 +107,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                             Set.of(
                                     "context.entities.items.spi.ItemCaptureException",
                                     "reviews.runs.ReviewRequestRefused",
-                                    "reviews.runs.ReviewRequestRejected",
+                                    "reviews.review.ReviewRequestRejected",
                                     "reviews.runs.SessionReviews$QuestionEnded"),
                             "The walk sees only catches in this class. SessionReviews turns each of these into an"
                                     + " answer, and the listener ends with it")),
@@ -118,15 +118,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "mentoring.conversations.turn.exception.ConversationRefusedException",
                                     "platform.web.errors.EntityNotFoundException",
                                     "platform.web.errors.JournalPendingException",
-                                    "context.actions.egress.OutboundEgressSuppressedException",
-                                    "context.actions.spi.FeedbackDeliveryException"),
+                                    "context.actions.egress.OutboundEgressSuppressedException"),
                             "#5196: kept on purpose. JournalPendingException says that the copy of the"
                                     + " withdrawal is not stored yet, and the person gets the confirmation only after"
                                     + " it is. The walk sees only catches in this class: ConversationAdmission.refusal"
                                     + " settles a refused person. SlackMessageService turns a suppressed send into"
-                                    + " SlackSendException, which this listener catches. The walk also counts the"
-                                    + " FeedbackDeliveryException constructor that OutboundEgressSuppressedException"
-                                    + " calls. An account deleted between two reads is absent in the next attempt")));
+                                    + " SlackSendException, which this listener catches. An account deleted between two reads is absent in the next attempt")));
 
     private record Escape(Set<String> exceptions, String reason) {}
 

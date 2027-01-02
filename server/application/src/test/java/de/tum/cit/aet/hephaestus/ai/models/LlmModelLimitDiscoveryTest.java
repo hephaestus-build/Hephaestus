@@ -151,21 +151,6 @@ class LlmModelLimitDiscoveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreAnthropicsLimitsFromAllItsModelsInOneListing() throws Exception {
-        instance("", LlmApiProtocol.ANTHROPIC_MESSAGES, List.of("claude-opus-5-5", "claude-legacy"));
-        upstream.enqueue(
-                json(ProviderModelLimitsTest.fixture("anthropic-models.json").toString()));
-
-        discovery.probeInstanceConnection(5L);
-
-        assertThat(take().getTarget()).isEqualTo("/v1/models?limit=1000");
-        verify(models).recordDiscoveredLimits(5L, "claude-opus-5-5", 1_000_000, 128_000);
-        verify(models).recordDiscoveredLimits(5L, "claude-legacy", null, null);
-        // Anthropic lists every limit it has: there is nothing more to ask.
-        assertThat(upstream.getRequestCount()).isEqualTo(1);
-    }
-
-    @Test
     void shouldAskNoFurtherForACatalogModelAndStopAtTheFirstModelOllamaCannotShow() throws Exception {
         instance("/v1", LlmApiProtocol.OPENAI_COMPLETIONS, List.of("gpt-6.1-sol", "first", "second"));
         upstream.enqueue(json("{\"data\":[{\"id\":\"gpt-6.1-sol\"},{\"id\":\"first\"},{\"id\":\"second\"}]}"));

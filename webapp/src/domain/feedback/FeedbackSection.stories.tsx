@@ -1,8 +1,8 @@
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { useFeedbackRatings } from "@/app/feedback-ratings-example";
 import { Button } from "@/components/ui/button";
-import { useFeedbackRatings } from "@/stories/feedback-ratings";
 import { Stateful } from "@/stories/stateful";
 
 import { exampleCards } from "@/domain/feedback/feedback-card-examples";

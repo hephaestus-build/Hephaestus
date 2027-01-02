@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.evaluation.traces;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ItemTraceDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.TraceQuestionDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.ItemReviews;
+import de.tum.cit.aet.hephaestus.reviews.history.ItemReviews;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;

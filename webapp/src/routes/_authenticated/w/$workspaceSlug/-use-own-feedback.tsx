@@ -1,14 +1,14 @@
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
-import { feedbackCardEntries } from "@/areas/mentoring/conversations/feedback/feedback-card-entries";
-import type { FeedbackPageProps } from "@/areas/mentoring/conversations/feedback/FeedbackPage";
-import { OwnCopyContainer } from "@/areas/mentoring/conversations/feedback/OwnCopyContainer";
-import { usePracticePageFeedback } from "@/areas/mentoring/conversations/feedback/use-practice-page-feedback";
-import { useOwnReviewReadiness } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import type { FeedbackTab } from "@/domain/feedback/feedback-card-model";
 import { firstReviewLinks } from "@/domain/items/first-review-links";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
+import { feedbackCardEntries } from "@/modules/mentoring/conversations/feedback/feedback-card-entries";
+import type { FeedbackPageProps } from "@/modules/mentoring/conversations/feedback/FeedbackPage";
+import { OwnCopyContainer } from "@/modules/mentoring/conversations/feedback/OwnCopyContainer";
+import { usePracticePageFeedback } from "@/modules/mentoring/conversations/feedback/use-practice-page-feedback";
+import { useOwnReviewReadiness } from "@/modules/reviews/history/use-own-review-readiness";
 
 export interface OwnFeedbackRequest {
 	workspaceSlug: string;

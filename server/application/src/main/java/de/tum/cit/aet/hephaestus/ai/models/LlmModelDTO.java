@@ -43,6 +43,12 @@ public record LlmModelDTO(
         @Nullable @Schema(description = "Maximum output tokens an admin set; null leaves it to the provider's metadata")
         Integer maxOutputTokens,
 
+        @Nullable
+        @Schema(
+                description =
+                        "The most input tokens that the provider charges for one image; null for a model that gets no images")
+        Integer imageTokens,
+
         @NonNull @Schema(description = "Token limits the model runs with, each with its source")
         LlmModelLimitsDTO limits,
 
@@ -104,6 +110,7 @@ public record LlmModelDTO(
                 model.getForcedToolChoice(),
                 model.getContextWindow(),
                 model.getMaxOutputTokens(),
+                model.getImageTokens(),
                 LlmModelLimitsDTO.from(model.limits()),
                 model.getReasoningEffort(),
                 model.getDataHandling().getOperatedBy(),

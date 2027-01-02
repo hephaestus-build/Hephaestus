@@ -37,7 +37,7 @@ public record WorkTypeDTO(
             @Schema(description = "Which people of the item have the next step; absent if it waits for nobody")
             StateUse.@Nullable WaitsFor waitsFor) {
         static WorkStatusDTO from(StateUse status) {
-            return new WorkStatusDTO(status.code(), status.label(), status.open(), status.waitsFor());
+            return new WorkStatusDTO(status.state(), status.label(), status.open(), status.waitsFor());
         }
     }
 

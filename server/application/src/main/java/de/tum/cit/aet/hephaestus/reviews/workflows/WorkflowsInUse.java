@@ -52,6 +52,9 @@ public class WorkflowsInUse {
                   array(SELECT r.need->>'partType'
                     FROM jsonb_array_elements(cast(v.files->>'criteria.json' AS jsonb)->'reads') r(need)
                     WHERE r.need->>'required'='true' AND r.need->>'partType' IS NOT NULL) AS required,
+                  array(SELECT r.need->>'relation'
+                    FROM jsonb_array_elements(cast(v.files->>'criteria.json' AS jsonb)->'reads') r(need)
+                    WHERE r.need->>'relation' IS NOT NULL) AS relations,
                   array(SELECT DISTINCT k.responsible_role FROM reviews.workflow_version_criterion w
                     JOIN reviews.criterion k ON k.id=w.criterion_id AND k.workspace_id=w.workspace_id
                     WHERE w.workspace_id=v.workspace_id AND w.workflow_version_id=v.id
@@ -78,6 +81,7 @@ public class WorkflowsInUse {
                             row.getString("item_kind"),
                             Set.of((String[]) row.getArray("events").getArray()),
                             Set.of((String[]) row.getArray("required").getArray()),
+                            Set.of((String[]) row.getArray("relations").getArray()),
                             Arrays.stream((String[]) row.getArray("roles").getArray())
                                     .flatMap(role -> Stream.ofNullable(ROLES.get(role)))
                                     .collect(Collectors.toUnmodifiableSet()),

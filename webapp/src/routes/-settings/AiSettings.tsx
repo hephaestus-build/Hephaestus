@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { BrowserAssistantSetting } from "@/app/settings/BrowserAssistantSetting";
 import { useBrowserAssistantSetting } from "@/app/settings/use-browser-assistant-setting";
-import { ownReviewReadinessQueryScope } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import { panelState } from "@/lib/panel-state";
 import { PracticeFeedbackSetting } from "@/modules/accounts/account/PracticeFeedbackSetting";
 import { useUserSettings } from "@/modules/accounts/account/use-user-settings";
@@ -15,6 +14,7 @@ import { AiChoiceSection } from "@/modules/organizations/membership/AiChoiceSect
 import { memberSetupScope } from "@/modules/organizations/membership/member-setup-cache";
 import { useAiChoice } from "@/modules/organizations/membership/use-ai-choice";
 import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
+import { ownReviewReadinessQueryScope } from "@/modules/reviews/history/use-own-review-readiness";
 import type { SettingsPaneProps } from "./settings-pane";
 
 export function AiSettings({ returnTo }: SettingsPaneProps) {

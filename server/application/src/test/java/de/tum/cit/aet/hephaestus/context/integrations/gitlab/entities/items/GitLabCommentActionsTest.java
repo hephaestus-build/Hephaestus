@@ -197,10 +197,12 @@ class GitLabCommentActionsTest implements Requests.Transport, ActionsContract {
     void pinsALineToTheDiffIncludingTheOldPathAndRefusesAChangedHead() {
         var address = new ActionInput.Address("4", Optional.empty());
         var input = new ActionInput.Comment(address, Optional.of("limit.ts#L1"), "Explain the fallback.");
-        var posted = (ActionHandler.Performed) dispatcher.perform(action("comment", "one", input), client, guards::add);
+        var comment = action("comment", "one", input);
+        var posted = (ActionHandler.Performed) dispatcher.perform(comment, client, guards::add);
         assertThat(posted.locations()).containsExactly(new ActionHandler.Location("note:8", "8"));
         assertThat(positions)
                 .containsExactly(new GitLabNotes.Position("base", "start", "head", "old.ts", "limit.ts", 1));
+        assertThat(dispatcher.find(comment, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(posted));
         var absent = new ActionInput.Comment(address, Optional.of("other.ts#L1"), "Explain it.");
         assertThat(dispatcher.perform(action("comment", "absent", absent), client, guards::add))
                 .isEqualTo(ActionHandler.Failure.REFUSED);

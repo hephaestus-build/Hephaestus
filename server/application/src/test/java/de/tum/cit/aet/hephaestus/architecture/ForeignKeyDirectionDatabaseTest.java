@@ -55,7 +55,10 @@ class ForeignKeyDirectionDatabaseTest {
             """;
 
     private static final String FUNCTIONS = """
-            SELECT p.proname, coalesce(p.prosrc, '') || ' ' || coalesce(pg_get_function_sqlbody(p.oid), '')
+            SELECT p.proname, coalesce(p.prosrc, '') || ' ' || coalesce(pg_get_function_sqlbody(p.oid), ''),
+                   NOT p.prosecdef AND p.proowner = 'hephaestus_owner'::regrole
+                   AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp']
+                   AND NOT has_function_privilege('hephaestus_app', p.oid, 'EXECUTE')
             FROM pg_proc p WHERE p.pronamespace IN""" + OwnSchemas.OIDS + """
             AND p.prokind IN ('f', 'p')
               AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
@@ -85,6 +88,7 @@ class ForeignKeyDirectionDatabaseTest {
                 .toList();
         var schema = TableUses.Schema.of(applicationModules, production);
         var bodies = new TreeMap<String, String>();
+        var privateFunctions = new HashSet<String>();
         var triggers = new TreeMap<String, Set<String>>();
         var keys = new HashSet<ServerParts.Use>();
         try (var connection =
@@ -92,7 +96,12 @@ class ForeignKeyDirectionDatabaseTest {
                 var statement = connection.createStatement()) {
             try (var rows = statement.executeQuery(FUNCTIONS)) {
                 // Two functions can share a name with other parameters.
-                while (rows.next()) bodies.merge(rows.getString(1), rows.getString(2), (one, two) -> one + "; " + two);
+                while (rows.next()) {
+                    String name = rows.getString(1);
+                    if (rows.getBoolean(3) && !bodies.containsKey(name)) privateFunctions.add(name);
+                    else privateFunctions.remove(name);
+                    bodies.merge(name, rows.getString(2), (one, two) -> one + "; " + two);
+                }
             }
             try (var rows = statement.executeQuery(TRIGGERS)) {
                 while (rows.next())
@@ -105,17 +114,17 @@ class ForeignKeyDirectionDatabaseTest {
         var uses = new TreeMap<String, Set<ServerParts.Use>>(TableUses.inFunctions(
                 triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
+        var erasure = TableUses.erasure(bodies, modules, schema);
         // One violation must not hide the others.
         SoftAssertions.assertSoftly(all -> {
-            all.assertThat(TableUses.written(bodies.getOrDefault(TableUses.SHARED_ERASURE, ""), schema))
+            all.assertThat(erasure.violations())
+                    .as("Only a guarded entry point calls an erasure step. Each step uses only its module's tables")
+                    .isEmpty();
+            all.assertThat(erasure.steps())
                     .as(
-                            "%s writes the tables of TableUses.SHARED_ERASURE_WRITES. Add a new table there. If one is missing"
-                                    + " here, a migration lost it, or removed it on purpose: then remove its name",
-                            TableUses.SHARED_ERASURE)
-                    .containsExactlyInAnyOrderElementsOf(TableUses.SHARED_ERASURE_WRITES);
-            all.assertThat(TableUses.written(bodies.getOrDefault(TableUses.ORGANIZATION_ERASURE, ""), schema))
-                    .as("The final transaction can write only the declared organization erasure tables")
-                    .containsExactlyInAnyOrderElementsOf(TableUses.ORGANIZATION_ERASURE_WRITES);
+                            "Each step runs as the invoker with a pinned path, belongs to the owner and denies the application EXECUTE")
+                    .isSubsetOf(privateFunctions);
+            all.check(() -> everyChildOfAnOrganizationHasAnErasureDecision(erasure.organizationWrites()));
             all.assertThat(TableUses.wrongContracts(TableUses.CONTRACTS, bodies, modules, schema))
                     .as(
                             "A contract uses only its own tables. Its helpers use no table, call no other project function and run no dynamic SQL.")
@@ -206,8 +215,8 @@ class ForeignKeyDirectionDatabaseTest {
     }
 
     /** A new foreign key must not hide a new store of customer data behind a cascade. */
-    @Test
-    void everyChildOfAnOrganizationHasAnErasureDecision() throws SQLException, IOException {
+    private void everyChildOfAnOrganizationHasAnErasureDecision(Set<String> organizationWrites)
+            throws SQLException, IOException {
         var owned = new TreeSet<String>();
         try (var connection =
                         DriverManager.getConnection(MIGRATED.jdbcUrl(), MIGRATED.username(), MIGRATED.password());
@@ -224,7 +233,7 @@ class ForeignKeyDirectionDatabaseTest {
                 WHERE NOT child.relispartition AND child.relnamespace IN""" + OwnSchemas.OIDS)) {
             while (rows.next()) owned.add(rows.getString(1));
         }
-        owned.removeAll(TableUses.ORGANIZATION_ERASURE_WRITES);
+        owned.removeAll(organizationWrites);
         try (var stream =
                 Objects.requireNonNull(getClass().getResourceAsStream("/architecture/organization-erasure.txt"))) {
             var decisions = new String(stream.readAllBytes(), StandardCharsets.UTF_8)

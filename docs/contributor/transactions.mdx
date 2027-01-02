@@ -260,7 +260,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   If another transaction holds the fence, the opt-out commits without the conversation results.
   It deletes the person's outbox actions last.
   A turn that prepares an answer shares the fence, so this also occurs during an answer.
-  A listener of its stored publication then erases the results under the fence (`SlackPersonErasureService.onOptOutResultErasure`).
+  A listener of its stored publication then erases the results under the fence (`SlackPersonErasureService.onOptOutCheckErasure`).
   The registry retries the listener after a lock timeout.
   The publication keeps the person's Slack identity.
   A sign-in can absorb the account into another account before the listener runs.
@@ -300,7 +300,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The item before a new review.** The request of an event review locks the item before it inserts the review (`ReviewServiceImpl.request`), because the item lock orders the decisions about its occasions.
   It then locks no review that was there before, and no other transaction can see the new one until the commit.
   So the end of a review can wait for the request at the item, but the request never waits for a review.
-- **The captured version before the review.** A callback of a run holds the submitted version `FOR SHARE` after the memberships and before it locks the review (`RunAuthority.heldInScope`).
+- **The captured version before the review.** A callback of a run holds the submitted version `FOR SHARE` after the memberships and before it locks the review (`RunAuthority.held`).
   A workspace purge takes the two in the same order.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.

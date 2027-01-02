@@ -14,7 +14,7 @@ const openAi: WorkspaceLlmConnection = {
 	slug: "openai",
 	displayName: "OpenAI production",
 	authMode: "BEARER",
-	apiProtocol: "openai-responses",
+	apiProtocol: "openai-completions",
 
 	baseUrl: "https://api.openai.com/v1",
 	enabled: true,

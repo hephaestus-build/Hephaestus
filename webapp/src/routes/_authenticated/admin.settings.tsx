@@ -24,10 +24,6 @@ import { StartEmergencyAccessContainer } from "@/modules/organizations/workspace
 import { useReviewsAndMentoring } from "./-use-reviews-and-mentoring";
 
 import type { PublicAddress } from "@/api/types.gen";
-import {
-	addressChange,
-	publicAddressOptions,
-} from "@/areas/context/connections/public-address-cache";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -42,6 +38,10 @@ import {
 import { OperatorStatementContainer } from "@/modules/accounts/account/OperatorStatementContainer";
 import { PasskeySettings } from "@/modules/accounts/signin/PasskeySettings";
 import { useRecentSignIn } from "@/modules/accounts/signin/use-recent-sign-in";
+import {
+	addressChange,
+	publicAddressOptions,
+} from "@/modules/context/connections/public-address-cache";
 import { InstanceEmailContainer } from "@/modules/notifications/delivery/InstanceEmailContainer";
 import { InstancePublicUsageCard } from "@/modules/operations/installation/InstancePublicUsageCard";
 import {

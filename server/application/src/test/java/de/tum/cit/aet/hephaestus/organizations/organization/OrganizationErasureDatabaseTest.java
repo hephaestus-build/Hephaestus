@@ -33,7 +33,7 @@ class OrganizationErasureDatabaseTest {
             INSERT INTO config_audit_event(organization_id,workspace_id,actor_kind,entity_type,entity_id,action,changed_keys)
                 VALUES (2,22,'SYSTEM','WORKSPACE_ROLE','member','CREATED','{role}');
             INSERT INTO auth_event(organization_id,server_id,event_type,result)
-                VALUES (2,32,'ORGANIZATION_CHANGED','SUCCESS');
+                VALUES (1,31,'ORGANIZATION_CHANGED','SUCCESS'),(2,32,'ORGANIZATION_CHANGED','SUCCESS');
             INSERT INTO passkey_challenge(organization_id,id,expires_at,options_json,purpose,token_id,account_id)
                 VALUES (2,gen_random_uuid(),now(),'{}','REGISTER',gen_random_uuid(),12);
             INSERT INTO consent_decision(organization_id,purpose,granted,mechanism,notice_version,occurred_at)
@@ -76,6 +76,14 @@ class OrganizationErasureDatabaseTest {
             assertThat(jdbc.queryForObject(finish, Boolean.class)).isTrue();
             assertThat(jdbc.queryForObject(finish, Boolean.class)).isFalse();
             jdbc.execute("SET hephaestus.organization_id='1'");
+            String forget = "DELETE FROM auth_event WHERE organization_id=1";
+            assertThatThrownBy(() -> owner.execute(forget))
+                    .as("the owner of the table, without a finished erasure")
+                    .hasStackTraceContaining("auth_event is append-only");
+            jdbc.execute("SET hephaestus.erased_audit='organization:1'");
+            assertThatThrownBy(() -> jdbc.execute(forget))
+                    .as("the application, which names an organization itself")
+                    .hasStackTraceContaining("auth_event is append-only");
             for (String statement : new String[] {
                 "SELECT organization_id FROM organization_erasure",
                 "INSERT INTO organization_erasure(organization_id) VALUES (1)",

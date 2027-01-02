@@ -35,6 +35,10 @@ public interface CriterionAnswers {
     /** What became of the problems that something was written about, by its id. */
     Map<UUID, Course> courses(long workspaceId, long accountId, Collection<Written> written);
 
+    /** What this person says now against all of these problems, or null while they accept one of them. */
+    @Nullable
+    Disagreement disagreement(long workspaceId, long accountId, Set<UUID> problems);
+
     /**
      * This person disputes what explains these problems of their own work: each finding, or the answer itself where no
      * finding explains it. Everyone who can read the review sees who said it and why, so the form says so before. What

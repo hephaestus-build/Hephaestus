@@ -8,15 +8,6 @@ import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ReviewDetail, ReviewRequestOutcome, WorkAction } from "@/api/types.gen";
-import {
-	agentCall,
-	failedCall,
-	workflowCall,
-	threadCall,
-	answeredCall,
-	callJournal,
-	reviewCalls,
-} from "@/areas/evaluation/traces/review-call-fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { itemTrace } from "@/mocks/fixtures/review-items";
 import { practiceCounts } from "@/mocks/fixtures/review-overview";
@@ -26,6 +17,15 @@ import {
 	workspacePractices,
 } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
+import {
+	agentCall,
+	failedCall,
+	workflowCall,
+	threadCall,
+	answeredCall,
+	callJournal,
+	reviewCalls,
+} from "@/modules/evaluation/traces/review-call-fixtures";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
@@ -40,7 +40,7 @@ beforeAll(async () => {
 		"/w/acme/admin/practices/reviews/overview",
 	);
 	// The list of calls loads this when a reader opens a call, outside the route chunks.
-	await import("@/areas/evaluation/traces/ReviewCallDetail");
+	await import("@/modules/evaluation/traces/ReviewCallDetail");
 }, ROUTE_RENDER_WAIT.timeout);
 
 const REVIEWS = "/w/acme/admin/practices/reviews";

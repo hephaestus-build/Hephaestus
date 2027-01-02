@@ -41,10 +41,13 @@ class PracticeSchemaDatabaseTest {
                                 + " c.relname='uk_problem_subject' AND"
                                 + " i.indnullsnotdistinct"))
                 .containsExactly("true");
+        // Workspaces share these rows of a tool. github.project is a GitHub plan, which each workspace stores for
+        // itself.
         assertThat(PracticeDatabase.column(
                         database,
                         "SELECT count(*)::text FROM information_schema.columns WHERE table_schema IN ('github','gitlab') AND"
                                 + " table_name IN ('repository','project','issue','review','approval') AND"
+                                + " (table_schema, table_name) <> ('github','project') AND"
                                 + " column_name='workspace_id'"))
                 .containsExactly("0");
     }

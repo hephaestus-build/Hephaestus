@@ -2,13 +2,13 @@ import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 
 import type { Person } from "@/api/types.gen";
-import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { nonEmpty } from "@/lib/search-params";
 import { firstNonBlank } from "@/lib/text";
+import type { WorkSearch } from "@/modules/context/queries/activity/activity-search";
 
-import { facetStatus } from "@/areas/context/items/tool-filter";
-import { peopleRead, personDetails } from "@/areas/context/people/people-cache";
+import { peopleRead, personDetails } from "@/modules/context/queries/people/people-cache";
+import { facetStatus } from "@/modules/context/queries/work/tool-filter";
 
 /** The people of the workspace, for whose work the page shows. The list loads when it opens. */
 export function WorkPersonFilter({

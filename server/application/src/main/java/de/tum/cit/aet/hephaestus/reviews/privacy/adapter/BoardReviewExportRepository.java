@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviews;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;

@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * One person's own changes, and the programs that this person sees. Each call needs the person bound ({@code
- * OwnerScope.ofJob}). Without it, both show no row.
+ * OwnerScope.ofJob}).
  */
 @Transactional(readOnly = true)
 interface PlanStepRepository extends Repository<PlanStep, UUID> {

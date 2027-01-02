@@ -13,7 +13,7 @@ const openAi: WorkspaceLlmConnection = {
 	slug: "my-openai",
 	displayName: "My OpenAI account",
 	authMode: "BEARER",
-	apiProtocol: "openai-responses",
+	apiProtocol: "openai-completions",
 
 	baseUrl: "https://api.openai.com/v1",
 	enabled: true,
@@ -83,11 +83,9 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Your providers" })).toBeVisible();
 		const chat = within(canvas.getByRole("region", { name: "My OpenAI account" }));
-		await expect(chat.getByText("Responses API")).toBeVisible();
 		await expect(chat.getByText("Key ends in ab12")).toBeVisible();
 		await expect(chat.getByRole("table", { name: "Models on My OpenAI account" })).toBeVisible();
 		const onPremProvider = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
-		await expect(onPremProvider.getByText("Chat Completions API")).toBeVisible();
 		await expect(
 			onPremProvider.getByRole("cell", {
 				name: "This provider has no models yet.",

@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException
 import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.reviews.requests.PracticeReviewScopeSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettings;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettingsDTO;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettingsRepository;
 import de.tum.cit.aet.hephaestus.reviews.requests.UpdateReviewSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScopeDTO;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.traces.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.ItemReviews;
+import de.tum.cit.aet.hephaestus.reviews.history.ItemReviews;
 import java.util.List;
 import java.util.UUID;
 

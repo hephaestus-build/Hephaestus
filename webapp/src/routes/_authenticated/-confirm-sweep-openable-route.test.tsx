@@ -12,7 +12,7 @@ import { openablePageRoutes } from "@/test/confirm-sweep-routes";
 import { loadRouteCode, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 /** Buttons that a page must show, so that a sweep which finds no button does not pass. */
-const EXPECTED_BUTTONS = new Map([["Create practice (create-practice)", ["Create practice"]]]);
+const EXPECTED_BUTTONS = new Map([["Mentoring: Programs: Manage (programs)", ["Create program"]]]);
 
 const PAGES = openablePageRoutes().map((page) => ({
 	...page,

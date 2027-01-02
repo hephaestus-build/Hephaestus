@@ -64,7 +64,7 @@ class ApiSuccessStatusContractTest {
         "/admin/login-providers/{registrationId}, delete, 204, -",
         "/auth/logout, post, 204, -",
         "/mcp/oauth/authorize, get, 302, -",
-        "/user, delete, 204, -",
+        "/user, delete, 200, AccountDeletion",
         "/user/exports, post, 202, ExportCreated",
         "/user/sessions, delete, 204, -",
         "/user/sessions/{sessionId}, delete, 204, -",
@@ -76,7 +76,7 @@ class ApiSuccessStatusContractTest {
             String path, String method, String code, String schema) throws Exception {
         var responses = publishedResponses(path, method);
         assertThat(responses.has(code)).isTrue();
-        assertThat(responses.has("200")).isFalse();
+        assertThat(responses.has("200")).isEqualTo(code.equals("200"));
         var response = responses.path(code);
         if (schema.equals("-")) {
             assertThat(response.has("content")).isFalse();

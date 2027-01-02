@@ -170,7 +170,7 @@ class LearningEntriesDatabaseTest {
         var owner = NativeOrganization.bind(migrated);
         PracticeDatabase.execute(owner, """
             INSERT INTO item(id,workspace_id,kind,submission_id)
-            VALUES (979821,979801,'design.board',979821),(979822,979802,'design.board',979822);
+            VALUES (979821,979801,'figma.board',979821),(979822,979802,'figma.board',979822);
             INSERT INTO learning_entry(id,workspace_id,type,key,position)
             VALUES (1,979801,'COMPETENCY','testing',0),(2,979801,'PRACTICE','small-change',NULL),
                    (3,979801,'COMPETENCY','review',1),(4,979802,'PRACTICE','small-change',NULL),

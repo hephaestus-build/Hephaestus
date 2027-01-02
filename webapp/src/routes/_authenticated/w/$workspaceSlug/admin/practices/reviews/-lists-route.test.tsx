@@ -5,8 +5,8 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { refText } from "@/domain/items/ladder";
 
 import type { ReviewSummary } from "@/api/types.gen";
-import { developerLabel } from "@/areas/reviews/runs/admin/ReviewPerson";
 import { reviewDetailCompleted, reviewFeedback, reviews } from "@/mocks/fixtures/review-records";
+import { developerLabel } from "@/modules/reviews/history/shared/ReviewPerson";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 import { ownMembership } from "@/mocks/fixtures/workspaces";

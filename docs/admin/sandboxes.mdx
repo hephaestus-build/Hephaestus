@@ -27,7 +27,7 @@ Do not give the executor model credentials, a database connection or access to t
 
 Supply the [private runtime and evidence keys](./secret-custody#private-runtime-and-evidence) in the release Secret.
 The server and engine share the runtime token.
-The engine gets the model bindings and the credentials for workflow state.
+The engine gets the credentials for workflow state. No Secret gives it a provider key: the server sends the key with each permitted model call.
 The server gets the credentials for evidence.
 
 Keep the evidence and runtime credentials separate.

@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
@@ -57,7 +56,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
@@ -86,8 +84,8 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckSourceAuthorization;
@@ -178,9 +176,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemIndexService writer;
-
-    @Autowired
-    private ItemDescriptorRegistry descriptors;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -525,11 +520,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(pullSnapshot.label().label()).isEqualTo(type == IdentityProviderType.GITLAB ? "!7" : "#8");
         assertThat(issueSnapshot.state()).doesNotContainKey("baseBranch");
         assertThat(pullSnapshot.state()).containsEntry("baseBranch", "main");
-        // Practices match reviewOn.state against these keys, so every declared dimension carries a declared value.
         assertThat(pullSnapshot.state()).containsEntry("state", "OPEN").containsEntry("draftStatus", "NOT_DRAFT");
-        assertPublishesDeclaredState(issueSnapshot);
-        assertPublishesDeclaredState(pullSnapshot);
-        assertPublishesDeclaredState(pin(pullRef, null));
+        assertThat(issueSnapshot.state()).containsEntry("state", "OPEN");
         assertThat(pullSnapshot.label().noun())
                 .isEqualTo(type == IdentityProviderType.GITLAB ? "merge request" : "pull request");
         assertThat(pullSnapshot.roles()).anySatisfy(role -> {
@@ -2094,6 +2086,57 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(expired);
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldTellOnlyOpenWorkOfTheSameWorkspaceThatTheIssueItClosesWasEdited(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspace = fixture.workspace().getId();
+        var issue = progressIssue(fixture, 121, null);
+        var open = recordedPullRequest(fixture, 41);
+        var merged = recordedPullRequest(fixture, 42);
+        var closed = recordedPullRequest(fixture, 43);
+        var mentions = recordedPullRequest(fixture, 44);
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        change(jdbc, workOf(merged), Map.of("state", gitHub ? "MERGED" : "merged"));
+        change(jdbc, workOf(closed), Map.of("state", gitHub ? "CLOSED" : "closed"));
+        for (var change : List.of(open, merged, closed))
+            StoredWorkFixtures.closes(workspace, StoredWorkFixtures.mirrorId(change), issue.id());
+        long issueItem = StoredWorkFixtures.selected(workspace, issue.id()).itemId();
+        WorkspaceTestFixtures.inWorkspace(
+                WorkspaceTestFixtures.monitorJdbc(),
+                workspace,
+                rows -> rows.update("""
+                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,type,to_item_id,from_version,origin)
+                VALUES (?,?,?,'mentions',?,'fixture','TEXT')
+                """, workspace, mentions.connectionId(), mentions.itemId(), issueItem));
+        var second = connectedWorkspace(type, fixture.provider().getServerUrl(), "second-" + UUID.randomUUID());
+        connect(second.getId(), fixture.repository());
+        StoredWorkFixtures.closes(second.getId(), StoredWorkFixtures.mirrorId(open), issue.id());
+
+        publish(new ScmDomainEvent.IssueUpdated(
+                payloads().issue(issue.id()), Set.of("relationships"), progressContext(fixture, type)));
+        assertThat(toldOfAnEditedIssue(workspace)).isEmpty();
+
+        change(jdbc, issue, Map.of("title", "Tracked work, restated"));
+        publish(new ScmDomainEvent.IssueUpdated(
+                payloads().issue(issue.id()), Set.of("title"), progressContext(fixture, type)));
+        publish(new ScmDomainEvent.IssueUpdated(
+                payloads().issue(issue.id()), Set.of("title"), foundBySync(fixture, type)));
+        assertThat(toldOfAnEditedIssue(workspace)).containsExactly(open.itemId());
+        assertThat(toldOfAnEditedIssue(second.getId())).isEmpty();
+    }
+
+    private List<Long> toldOfAnEditedIssue(long workspace) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT item_id FROM item_event WHERE workspace_id=? AND name=?",
+                        Long.class,
+                        workspace,
+                        EventType.CLOSED_ISSUE_EDITED.wire());
+    }
+
     private static EventContext foundBySync(Fixture fixture, IdentityProviderType type) {
         return EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now());
     }
@@ -2702,19 +2745,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private Optional<ItemVersion> currentVersion(ItemRef item) {
         return OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.currentVersion(item));
-    }
-
-    private void assertPublishesDeclaredState(ItemSnapshot snapshot) {
-        var dimensions = descriptors
-                .descriptorFor(snapshot.item().kind())
-                .orElseThrow()
-                .reviewCapabilities()
-                .reviewOnStateDimensions();
-        assertThat(dimensions)
-                .isNotEmpty()
-                .allSatisfy(dimension -> assertThat(dimension.values())
-                        .extracting(ReviewStateValue::value)
-                        .contains(snapshot.state().get(dimension.key())));
     }
 
     private void assertUnavailable(ItemRef item, ItemCaptureCode code) {

@@ -504,7 +504,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[*].key")).containsSubsequence("GITHUB", "GITLAB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
         assertThat(keys(tools, "$[*].connected")).isEmpty();
-        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].kind")).contains("github.pull_request");
         assertThat(keys(tools, "$[*].updatedAt")).isEmpty();
         assertThat(keys(tools, "$[*].importing")).isEmpty();
         assertThat(keys(tools, "$[*].late")).isEmpty();
@@ -641,8 +641,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[?(@.connected==true)].key")).containsExactly("GITHUB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].name")).containsExactly("GitHub");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
-        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request", "github.issue");
-        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[?(@.key=='github.issue')].statuses[?(@.open==true)].code"))
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].kind")).contains("github.pull_request", "github.issue");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[?(@.kind=='github.issue')].statuses[?(@.open==true)].code"))
                 .containsExactly("no_reply", "open");
     }
 

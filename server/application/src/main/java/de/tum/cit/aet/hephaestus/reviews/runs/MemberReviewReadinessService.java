@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSe
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewReadinessBlocker;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

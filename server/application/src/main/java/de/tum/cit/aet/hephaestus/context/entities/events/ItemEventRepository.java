@@ -348,6 +348,24 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             nativeQuery = true)
     int deleteExpired(long workspaceId, Instant before, List<UUID> ids);
 
+    /** Only the connection that acts for the pull request says what it closes. An edit that arrived late starts nothing. */
+    @Query(value = """
+        SELECT DISTINCT closer.id FROM item_event e
+        JOIN item_relation r ON r.workspace_id=e.workspace_id AND r.to_item_id=e.item_id AND r.type='closes'
+        JOIN item_actor actor ON actor.workspace_id=r.workspace_id AND actor.item_id=r.from_item_id
+            AND actor.connection_id=r.connection_id AND actor.acting
+        JOIN item closer ON closer.workspace_id=r.workspace_id AND closer.id=r.from_item_id
+            AND closer.removed_at IS NULL
+        JOIN public.scm_work_row w ON w.kind=closer.kind AND w.server_id=closer.server_id
+            AND w.native_id=closer.native_number
+        WHERE e.workspace_id=:workspaceId AND e.id=:id AND e.stop_reason IS NULL
+          AND w.visible AND w.status NOT IN ('closed','merged')
+          AND EXISTS (SELECT FROM item_event_change c WHERE c.workspace_id=e.workspace_id AND c.event_id=e.id
+              AND c.field IN ('title','description'))
+        ORDER BY closer.id
+        """, nativeQuery = true)
+    List<Long> openWorkClosing(long workspaceId, UUID id);
+
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """

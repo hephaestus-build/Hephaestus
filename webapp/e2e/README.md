@@ -48,8 +48,8 @@ starts. The stand-in answers one question and leaves each other one in progress
 `conversation.live.spec.ts` checks that Hephaestus answers from a real model. It needs a server that is connected to a
 workflow runtime ([Local development](../../docs/contributor/local-development.mdx#port-map)). It is skipped unless
 `E2E_LLM_BASE_URL`, `E2E_LLM_KEY` and `E2E_MODEL` are set. It reads and provisions the model with the same
-code as `scripts/e2e-setup.ts` (`scripts/lib/e2e-llm.ts`), so `E2E_LLM_PROTOCOL` (default
-`openai-responses`) and `E2E_LLM_AUTH_MODE` (default `BEARER`) apply too:
+code as `scripts/e2e-setup.ts` (`scripts/lib/e2e-llm.ts`), so `E2E_LLM_AUTH_MODE` (default `BEARER`)
+applies too:
 
 ```bash
 E2E_LLM_BASE_URL=https://llm.example/v1 E2E_LLM_KEY=... E2E_MODEL=... \
@@ -57,7 +57,7 @@ E2E_LLM_BASE_URL=https://llm.example/v1 E2E_LLM_KEY=... E2E_MODEL=... \
 ```
 
 The live spec keeps one instance connection, `e2e-live-llm`. Each run sets its key again, so a rotated key
-takes effect. If its base URL, protocol or auth mode differ from the variables, the run stops and says so,
+takes effect. If its base URL or auth mode differ from the variables, the run stops and says so,
 because the server cannot change them. Delete the connection to switch providers. The live spec requires
 the synthetic account's seeded In-house choice and an empty Cloud slot in the `e2e` workspace.
 It assigns the provider model to Cloud and selects Cloud for the test account. When the run ends,

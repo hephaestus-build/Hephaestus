@@ -32,11 +32,10 @@ void test("module paths need a purpose and direct, previously declared dependenc
 	assert.ok(!upwardImport("context", "accounts"));
 });
 
-const guide = "areas/learning/competencies/Guide.tsx";
-const profile = "areas/profile/preferences/Profile.tsx";
-const editor = "areas/learning/material/Editor.tsx";
-const catalog = "areas/learning/catalog/index.ts";
-const useGuide = 'import { Guide } from "@/areas/learning/competencies/Guide";';
+const guide = "modules/learning/entry/Guide.tsx";
+const profile = "modules/profile/preferences/Profile.tsx";
+const catalog = "modules/learning/entry/catalog/index.ts";
+const useGuide = 'import { Guide } from "@/modules/learning/entry/Guide";';
 
 function violations(files: Record<string, string>, controllers: Record<string, string> = {}) {
 	const root = mkdtempSync(path.join(tmpdir(), "webapp-areas-"));
@@ -61,33 +60,32 @@ function violations(files: Record<string, string>, controllers: Record<string, s
 	}
 }
 
-void test("routes combine areas and features can import shared code and their own area", () => {
+void test("routes combine modules and features can import shared code and their own module", () => {
 	assert.deepEqual(
 		violations({
-			[guide]:
-				'import "@/components/ui/button"; import "@/areas/learning/competencies/hooks/use-guide";',
-			"areas/learning/competencies/hooks/use-guide.ts": "",
+			[guide]: 'import "@/components/ui/button"; import "@/modules/learning/entry/use-guide";',
+			"modules/learning/entry/use-guide.ts": "",
 			"components/ui/button.tsx": "",
 			[profile]: "",
-			"routes/index.tsx": `${useGuide}import "@/areas/profile/preferences/Profile";`,
-			"areas/.DS_Store": "",
+			"routes/index.tsx": `${useGuide}import "@/modules/profile/preferences/Profile";`,
+			"modules/.DS_Store": "",
 		}),
 		[],
 	);
 });
 
-void test("a dependency on another area is rejected in each form", () => {
+void test("a dependency on another module is rejected in each form", () => {
 	for (const source of [
 		useGuide,
-		'import type { Guide } from "@/areas/learning/competencies/Guide";',
-		'const load = () => import("@/areas/learning/competencies/Guide");',
-		'export { Guide } from "@/areas/learning/competencies/Guide";',
-		'export * from "../../learning/competencies/Guide";',
-		'type Props = import ("@/areas/learning/competencies/Guide").Props;',
-		'let guide: typeof import("../../learning/competencies/Guide");',
-		'const load = () => import(/* @vite-ignore */ "../../learning/competencies/Guide");',
-		"const load = () => import /* chunk */ (`@/areas/learning/competencies/Guide`);",
-		'import "@/areas/learning/competencies/Guide.js";',
+		'import type { Guide } from "@/modules/learning/entry/Guide";',
+		'const load = () => import("@/modules/learning/entry/Guide");',
+		'export { Guide } from "@/modules/learning/entry/Guide";',
+		'export * from "../../learning/entry/Guide";',
+		'type Props = import ("@/modules/learning/entry/Guide").Props;',
+		'let guide: typeof import("../../learning/entry/Guide");',
+		'const load = () => import(/* @vite-ignore */ "../../learning/entry/Guide");',
+		"const load = () => import /* chunk */ (`@/modules/learning/entry/Guide`);",
+		'import "@/modules/learning/entry/Guide.js";',
 	]) {
 		assert.deepEqual(
 			violations({ [guide]: "", [profile]: source }),
@@ -105,7 +103,7 @@ void test("the file path identifies violations even in stories, tests and module
 		"lib/name.test.ts",
 		"runtime/start.ts",
 		profile,
-		"areas/reviews/runs/Profile.tsx",
+		"modules/reviews/runs/Profile.tsx",
 	];
 	assert.deepEqual(
 		violations({ [guide]: "", ...Object.fromEntries(files.map((file) => [file, useGuide])) }),
@@ -117,49 +115,53 @@ void test("comments and strings are not imports", () => {
 	assert.deepEqual(
 		violations({
 			[guide]: "",
-			[profile]: `// ${useGuide}\nconst text = 'import("@/areas/learning/competencies/Guide")';`,
+			[profile]: `// ${useGuide}\nconst text = 'import("@/modules/learning/entry/Guide")';`,
 		}),
 		[],
 	);
 });
 
 void test("an index file, style sheet or image still has an owner", () => {
-	const css = "areas/learning/competencies/guide.module.css";
-	const svg = "areas/learning/competencies/icon.svg";
+	const css = "modules/learning/entry/guide.module.css";
+	const svg = "modules/learning/entry/icon.svg";
 	assert.deepEqual(
 		violations({
 			[css]: "",
 			[svg]: "",
 			[catalog]: "",
 			[profile]:
-				'import "@/areas/learning/catalog"; import "@/areas/learning/competencies/guide.module.css"; import icon from "../../learning/competencies/icon.svg?raw";',
+				'import "@/modules/learning/entry/catalog"; import "@/modules/learning/entry/guide.module.css"; import icon from "../../learning/entry/icon.svg?raw";',
 		}),
 		[catalog, css, svg].map((file) => `${profile} imports ${file}`),
 	);
 });
 
-void test("a production cycle can pass through several parts of an area", () => {
-	const useEditor = 'import "@/areas/learning/material/Editor";';
-	const useCatalog = 'import "@/areas/learning/catalog";';
-	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useEditor }), [
-		"Circular dependency: learning/competencies -> learning/material -> learning/competencies",
-	]);
-	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useCatalog, [catalog]: useEditor }), [
-		"Circular dependency: learning/catalog -> learning/material -> learning/competencies -> learning/catalog",
+void test("a cycle through production files fails, but a story is not production", () => {
+	const first = "modules/learning/entry/First.ts";
+	const second = "modules/learning/entry/Second.ts";
+	const third = "modules/learning/entry/Third.ts";
+	assert.deepEqual(violations({ [first]: 'import "./Second";', [second]: 'import "./First";' }), [
+		`Circular dependency: ${first} -> ${second} -> ${first}`,
 	]);
 	assert.deepEqual(
 		violations({
-			[editor]: useGuide,
-			[guide]: "",
-			"areas/learning/competencies/Guide.stories.tsx": useEditor,
+			[first]: 'import "./Second";',
+			[second]: 'import "./Third";',
+			[third]: 'import "./First";',
 		}),
+		[`Circular dependency: ${first} -> ${second} -> ${third} -> ${first}`],
+	);
+	assert.deepEqual(
+		violations({ [first]: "", "modules/learning/entry/First.stories.tsx": 'import "./First";' }),
 		[],
 	);
 });
 
 void test("reject an unknown area or a file that cannot be parsed", () => {
 	for (const area of ["base", "unknown"]) {
-		assert.throws(() => violations({ [`areas/${area}/New.tsx`]: "" }), /unknown product area/u);
+		assert.deepEqual(violations({ [`modules/${area}/New.tsx`]: "" }), [
+			`modules/${area}/New.tsx has no module part`,
+		]);
 	}
 	assert.throws(() => violations({ "lib/broken.ts": "import {" }), /lib\/broken\.ts/u);
 });
@@ -216,9 +218,9 @@ const quillroom = {
 void test("the integration declaration identifies the tool even in a route or shared integration", () => {
 	for (const from of [
 		"routes/_authenticated/w/$workspaceSlug/activity.tsx",
-		"areas/context/items/activity/Row.tsx",
-		"areas/organizations/membership/admin/onboarding/Start.tsx",
-		"areas/mentoring/conversations/Message.tsx",
+		"modules/context/queries/activity/Row.tsx",
+		"modules/organizations/membership/onboarding/Start.tsx",
+		"modules/mentoring/conversations/Message.tsx",
 		"domain/evidence/Excerpt.tsx",
 		profile,
 		guide,
@@ -274,7 +276,7 @@ void test("only the tool owns presentation, while routes, payloads and examples 
 			...quillroom,
 			"integrations/quillroom/Card.tsx": `import { Mark } from "./Mark";${example}`,
 			"domain/evidence/fixtures.ts": example,
-			"areas/context/items/activity/Row.stories.tsx": example,
+			"modules/context/queries/activity/Row.stories.tsx": example,
 			"routes/activity.test.tsx": example,
 			"api/types.gen.ts": example,
 			"routes/index.tsx": `
@@ -290,7 +292,7 @@ void test("only the tool owns presentation, while routes, payloads and examples 
 	);
 });
 
-void test("a domain view stays below areas and a pattern stays below domain and API types", () => {
+void test("a domain view stays below modules and a pattern stays below domain and API types", () => {
 	const item = "domain/items/Item.tsx";
 	const status = "components/patterns/status/Status.tsx";
 	const types = "api/types.gen.ts";
@@ -338,17 +340,16 @@ void test("a tool defers previews, including through re-exports", () => {
 
 void test("a new area folder and a new domain folder need an owner", () => {
 	assert.deepEqual(
-		violations({ "areas/accounts/hooks/example.ts": "", "domain/unknown/Example.tsx": "" }),
+		violations({ "modules/accounts/hooks/example.ts": "", "domain/unknown/Example.tsx": "" }),
 		[
-			"areas/accounts/hooks/example.ts has no area part",
 			"domain/unknown/Example.tsx has no domain owner",
+			"modules/accounts/hooks/example.ts has no module part",
 		],
 	);
 });
 
-void test("a module owns all its operations, and while its area has files only the parts that moved own theirs", () => {
+void test("an operation belongs to its module and part even if no screen has been added there yet", () => {
 	const java = "../../server/application/src/main/java/de/tum/cit/aet/hephaestus/learning";
-	const list = "areas/reviews/runs/Runs.ts";
 	const controllers = {
 		[`${java}/entry/EntryController.java`]: '@Operation(operationId = "getEntry")',
 		[`${java}/practice/PracticeController.java`]: '@Operation(operationId = "getPractice")',
@@ -356,29 +357,18 @@ void test("a module owns all its operations, and while its area has files only t
 		"api/sdk.gen.ts": "",
 	};
 	const read = 'import { getEntry } from "@/api/sdk.gen";';
-	const checks = "areas/reviews/checks/Checks.ts";
-	const moved = {
-		...controllers,
-		"modules/learning/entry/use-entry.ts": read,
-		[checks]: 'import { getPractice } from "@/api/sdk.gen";',
-		[list]: read,
-	};
-	assert.deepEqual(violations({ ...moved, "areas/learning/material/Old.ts": "" }), [
-		`${list} imports api/sdk.gen.ts`,
+	assert.deepEqual(violations({ ...controllers, "modules/learning/entry/use-entry.ts": read }), []);
+	for (const file of ["modules/reviews/runs/Runs.ts", "routes/list.tsx"]) {
+		for (const operation of ["getEntry", "getPractice", "getLearning"]) {
+			assert.deepEqual(
+				violations({ ...controllers, [file]: `import { ${operation} } from "@/api/sdk.gen";` }),
+				[`${file} imports api/sdk.gen.ts`],
+			);
+		}
+	}
+	assert.deepEqual(violations({ "areas/learning/material/Old.ts": "" }), [
+		"areas/learning/material/Old.ts has no source root",
 	]);
-	assert.deepEqual(violations(moved), [
-		`${checks} imports api/sdk.gen.ts`,
-		`${list} imports api/sdk.gen.ts`,
-	]);
-	assert.deepEqual(violations({ ...controllers, [list]: read }), []);
-	// An operation of no part stays free until the whole area has moved.
-	const whole = {
-		...controllers,
-		"modules/learning/entry/use-entry.ts": read,
-		[list]: 'import { getLearning } from "@/api/sdk.gen";',
-	};
-	assert.deepEqual(violations({ ...whole, "areas/learning/material/Old.ts": "" }), []);
-	assert.deepEqual(violations(whole), [`${list} imports api/sdk.gen.ts`]);
 });
 
 void test("only a route or the app can import another module past shared", () => {

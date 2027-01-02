@@ -15,7 +15,7 @@ const connection: LlmConnection = {
 	slug: "openai",
 	displayName: "OpenAI production",
 	baseUrl: "https://api.openai.com/v1",
-	apiProtocol: "openai-responses",
+	apiProtocol: "openai-completions",
 
 	authMode: "BEARER",
 	hasApiKey: true,

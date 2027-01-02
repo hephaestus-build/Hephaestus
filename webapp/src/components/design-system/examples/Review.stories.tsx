@@ -70,7 +70,8 @@ function groupOf({ title }: ReviewEntry) {
 	const [first = "", ...rest] = folders;
 	return {
 		root,
-		group: root === "areas" ? (productAreas.find(({ id }) => id === first)?.name ?? first) : first,
+		group:
+			root === "modules" ? (productAreas.find(({ id }) => id === first)?.name ?? first) : first,
 		rest: rest.join(" / "),
 	};
 }
@@ -206,7 +207,7 @@ export const Review = meta.story({
 		const member = within(canvas.getByRole("list", { name: "A member" }));
 		await expect(member.getByRole("link", { name: "Work Page" })).toHaveAttribute(
 			"href",
-			"./?path=/story/areas-context-items-workpage--workspace",
+			"./?path=/story/modules-context-queries-work-workpage--workspace",
 		);
 		await expect(member.getByRole("link", { name: "GitLab: Work Page" })).toHaveAttribute(
 			"href",
@@ -225,11 +226,11 @@ export const Review = meta.story({
 });
 
 const NEW_PAGE = {
-	file: "areas/context/items/NewPage",
-	title: "areas/context/items/NewPage",
+	file: "modules/context/queries/work/NewPage",
+	title: "modules/context/queries/work/NewPage",
 	name: "New Page",
-	docs: "areas-context-items-newpage--docs",
-	open: "areas-context-items-newpage--default",
+	docs: "modules-context-queries-work-newpage--docs",
+	open: "modules-context-queries-work-newpage--default",
 	stories: 3,
 };
 
@@ -240,11 +241,11 @@ export const PageWithoutAPlace = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Not placed yet" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "New Page" })).toHaveAttribute(
 			"href",
-			"./?path=/story/areas-context-items-newpage--default",
+			"./?path=/story/modules-context-queries-work-newpage--default",
 		);
 		await expect(canvas.getByRole("link", { name: "3 examples of New Page" })).toHaveAttribute(
 			"href",
-			"./?path=/docs/areas-context-items-newpage--docs",
+			"./?path=/docs/modules-context-queries-work-newpage--docs",
 		);
 	},
 });

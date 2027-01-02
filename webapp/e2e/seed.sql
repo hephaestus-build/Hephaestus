@@ -35,8 +35,12 @@ VALUES (2, 1, 'CONVERSATION', 2, true, 300, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 -- Model 3 is the only declared conversation model in the packaged suite. `scripts/e2e-runtime.ts` stands in for it.
+-- The server checks the address before each call. Nothing listens on this one: the engine sends to the stand-in.
+INSERT INTO llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode, enabled, created_at)
+VALUES (2, 'e2e-stand-in', 'E2E stand-in', 'http://127.0.0.1:9/v1', 'openai-completions', 'BEARER', true, now())
+ON CONFLICT (id) DO NOTHING;
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, operated_by, created_at)
-SELECT 3, 1, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now()
+SELECT 3, 2, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now()
 WHERE NOT EXISTS (SELECT FROM llm_model WHERE id = 3)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO workspace_model_assignment (id, workspace_id, purpose, data_handling_tier, instance_model_id, enabled, timeout_seconds, created_at, updated_at)

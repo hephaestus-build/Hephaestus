@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.disputes.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.disputes.model.CheckMark;
@@ -51,15 +50,21 @@ import de.tum.cit.aet.hephaestus.reviews.evidence.spi.CitationVerificationStatus
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedCheckSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
@@ -126,7 +131,6 @@ public class ReviewIntegrationData {
 
     private final FindingRepository findings;
     private final PublishedCriteria published;
-    private final LearningEntries learning;
 
     private final FixtureSql fixtureSql;
 
@@ -302,6 +306,7 @@ public class ReviewIntegrationData {
                 check.getRecordedAt(),
                 people);
         basedOnPractice(check, finding.getId());
+        quotesWriters(check, finding.getId());
         return seen;
     }
 
@@ -315,6 +320,28 @@ public class ReviewIntegrationData {
                     .query(Integer.class)
                     .single();
             return stored == 0 ? check.getId() : UUID.randomUUID();
+        });
+    }
+
+    /** The evidence of the Finding names the people whose words the check copied. */
+    private void quotesWriters(ReviewCheck check, UUID version) {
+        long ws = check.getWorkspaceId();
+        fixtureSql.write(rows -> {
+            owners.keepWorkspaceJob(ws);
+            JdbcClient.create(rows)
+                    .sql("""
+                    INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
+                    SELECT DISTINCT e.workspace_id,e.id,u.id FROM reviews.evidence e
+                    JOIN public.review_item_copied_identity c ON c.workspace_id=e.workspace_id AND c.review_id=:review
+                      AND c.practice_id=:practice AND c.item_id=e.item_id AND NOT c.only_named
+                    JOIN public.provider_user u ON u.server_id=c.server_id AND u.provider_user_key=c.subject
+                    WHERE e.workspace_id=:ws AND e.finding_version_id=:version
+                    """)
+                    .param("ws", ws)
+                    .param("review", check.getReviewId())
+                    .param("practice", check.getPracticeId())
+                    .param("version", version)
+                    .update();
         });
     }
 

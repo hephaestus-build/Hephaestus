@@ -207,7 +207,6 @@ All servers read the same rows, so take the maximum over the servers.
 `HephaestusReviewModelsUntested` in [Alert rules](./alert-rules.mdx) fires when the `unknown` count of a scope stays above 0 for an hour. The `unsupported` count has no alert, because the model itself rejects a required tool.
 
 `unknown` above zero means that at least one model has no finished test. [Test model tool choice](./ai-providers.mdx#test-model-tool-choice) explains the causes.
-Messages API (Anthropic) models always let the model decide, so the gauge does not count them.
 The gauge does not see a change of the model behind an alias.
 
 ## Person erasure metrics

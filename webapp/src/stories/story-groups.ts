@@ -19,21 +19,21 @@ export const productAreas = [
 		id: "context",
 		name: "Context",
 		task: "Connect a provider, check which data syncs and explore project activity.",
-		example: "connections-admin-integrations-WorkspaceConnectionList",
+		example: "connections-WorkspaceConnectionList",
 		link: "Integration status",
 	},
 	{
 		id: "learning",
 		name: "Learning",
-		task: "Define a practice and choose where feedback goes.",
-		example: "material-admin-PracticeDefinitionForm",
-		link: "Practice editor",
+		task: "Edit a learning entry and compare its versions.",
+		example: "entry-EntryManagePage",
+		link: "Learning entry editor",
 	},
 	{
 		id: "reviews",
 		name: "Reviews",
 		task: "Inspect evidence, review results and problems.",
-		example: "runs-admin-PracticeReviewOverviewPage",
+		example: "history-overview-PracticeReviewOverviewPage",
 		link: "Review overview",
 	},
 	{
@@ -46,9 +46,9 @@ export const productAreas = [
 	{
 		id: "mentoring",
 		name: "Mentoring",
-		task: "Discuss feedback, or open a practice profile.",
-		example: "conversations-feedback-PracticeProfilePage",
-		link: "Practices",
+		task: "Discuss feedback with Hephaestus.",
+		example: "sessions-ConversationTimeline",
+		link: "Conversation",
 	},
 	{
 		id: "plans",
@@ -129,7 +129,7 @@ export const rootLabels: Record<string, string> = {
 	domain: "Domain",
 	patterns: "Patterns",
 	integrations: "Integrations",
-	areas: "Areas",
+	modules: "Modules",
 	site: "Site",
 	app: "App",
 };

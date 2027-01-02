@@ -1,24 +1,24 @@
 import { useState } from "react";
-import { syncStopped as stopsSync } from "@/areas/context/connections/lib/live-connection";
+import { syncStopped as stopsSync } from "@/modules/context/connections/live-connection";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { pauseSetup } from "./-PauseSetup";
 import { ReviewSetup } from "./-ReviewSetup";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
-import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
-import { isActiveSyncJob } from "@/areas/context/connections/admin/integrations/sync-format";
-import { WorkspaceGitHubConnection } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubConnection";
-import { WorkspaceGitLabConnection } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabConnection";
-import { SYNC_HISTORY_ID } from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryConnection";
-import {
-	SCM_CONNECTION_HEADING_ID,
-	WorkspaceRepositoryTokenSettings,
-} from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
-import { useRepositoryConnection } from "@/areas/context/connections/hooks/use-repository-connection";
+import { useRepositoryConnection } from "@/app/connections/use-repository-connection";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/domain/integrations/tools";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { connectionName } from "@/modules/context/connections/connection-name";
+import { isActiveSyncJob } from "@/modules/context/connections/sync-format";
+import { SYNC_HISTORY_ID } from "@/modules/context/connections/WorkspaceRepositoryConnection";
+import {
+	SCM_CONNECTION_HEADING_ID,
+	WorkspaceRepositoryTokenSettings,
+} from "@/modules/context/connections/WorkspaceRepositoryTokenSettings";
+import { WorkspaceGitHubConnection } from "@/modules/context/integrations/github/connections/WorkspaceGitHubConnection";
+import { WorkspaceGitLabConnection } from "@/modules/context/integrations/gitlab/connections/WorkspaceGitLabConnection";
 import { useWorkspaceDetails } from "@/modules/organizations/workspaces/use-workspace-details";
 
 import {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -77,7 +78,16 @@ public record UpdateWorkspaceLlmModelRequestDTO(
         Boolean clearContextWindow,
 
         @Nullable @Schema(description = "True clears the admin's maximum output, so the provider's value applies")
-        Boolean clearMaxOutputTokens) {
+        Boolean clearMaxOutputTokens,
+
+        @Nullable
+        @Min(1)
+        @Max(LlmCatalogModel.MAX_IMAGE_TOKENS)
+        @Schema(description = "The most input tokens that the provider charges for one image")
+        Integer imageTokens,
+
+        @Nullable @Schema(description = "True clears the image tokens, so the model gets no images")
+        Boolean clearImageTokens) {
     /** The settings part of this request, which both catalogs apply the same way. */
     LlmModelSettingsChange settingsChange() {
         return new LlmModelSettingsChange(
@@ -86,6 +96,8 @@ public record UpdateWorkspaceLlmModelRequestDTO(
                 clearContextWindow,
                 maxOutputTokens,
                 clearMaxOutputTokens,
+                imageTokens,
+                clearImageTokens,
                 reasoningEffort,
                 clearReasoningEffort,
                 brand,

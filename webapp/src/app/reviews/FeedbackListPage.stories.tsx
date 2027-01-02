@@ -1,7 +1,7 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { STORY_PRACTICES } from "@/areas/reviews/runs/admin/story-scope-fixtures";
 import { sourceTool } from "@/domain/items/item-kinds";
+import { STORY_PRACTICES } from "@/modules/reviews/history/lists/story-scope-fixtures";
 
 import type { ReviewFeedback } from "@/api/types.gen";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
@@ -10,8 +10,8 @@ import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { FEEDBACK_PAGE_SIZE } from "@/areas/reviews/runs/admin/feedback-filter";
 import { reviewFeedback, selects } from "@/mocks/fixtures/review-records";
+import { FEEDBACK_PAGE_SIZE } from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
 import { type FeedbackSearch, feedbackQuery } from "./feedback-search";
 import { FeedbackListPage } from "./FeedbackListPage";
 

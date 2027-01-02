@@ -3,9 +3,9 @@ import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import type { SetupLink } from "@/domain/workspaces/setup-link";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
+import type { SetupLink } from "@/modules/organizations/membership/setup-link";
 
 import type { WorkspaceOnboardingSettings } from "@/api/types.gen";
 import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";

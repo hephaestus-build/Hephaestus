@@ -135,6 +135,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                                 PRICE.per1mCacheReadUsd(),
                                 PRICE.per1mCacheWriteUsd(),
                                 null,
+                                null,
                                 null))
                 .getId();
         bindings.upsertBinding(

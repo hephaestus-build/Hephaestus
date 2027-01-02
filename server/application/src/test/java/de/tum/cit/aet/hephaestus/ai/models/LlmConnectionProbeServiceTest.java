@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.platform.security.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
@@ -40,21 +39,6 @@ class LlmConnectionProbeServiceTest extends BaseUnitTest {
     @AfterEach
     void tearDown() throws IOException {
         upstream.close();
-    }
-
-    @Test
-    void shouldListNativeAnthropicModelsWithTheConnectionsKeyAndFixedVersion() throws Exception {
-        upstream.enqueue(jsonResponse("{\"data\":[{\"id\":\"review-alias\"}]}"));
-        var result = service.probeDraft(new ProbeLlmConnectionRequestDTO(
-                upstream.url("/").toString(), LlmApiProtocol.ANTHROPIC_MESSAGES, LlmAuthMode.API_KEY, "native-key"));
-        assertThat(result.reachable()).isTrue();
-        assertThat(result.models()).containsExactly("review-alias");
-        var sent = upstream.takeRequest(1, TimeUnit.SECONDS);
-        assertThat(sent).isNotNull();
-        assertThat(sent.getUrl().encodedPath()).isEqualTo("/v1/models");
-        assertThat(sent.getHeaders().get("x-api-key")).isEqualTo("native-key");
-        assertThat(sent.getHeaders().get("anthropic-version")).isEqualTo("2023-06-01");
-        assertThat(sent.getHeaders().get("Authorization")).isNull();
     }
 
     @Test

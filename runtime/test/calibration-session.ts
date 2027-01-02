@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempDisposableSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { granted, permission } from "./provider.ts";
 import { answered, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
@@ -83,15 +84,9 @@ async function respond(req: IncomingMessage, res: ServerResponse) {
 	}
 	let value;
 	if (op === "reserve") {
-		value = {
-			state: "granted",
-			lease: "lease",
-			expires: new Date(Date.now() + 60_000).toISOString(),
-			binding: { id: "instance:17", digest: createHash("sha256").update("test").digest("hex") },
-			maxOutput: 8192,
-		};
+		value = granted();
 	} else if (op === "dispatch") {
-		value = { state: "send" };
+		value = permission;
 	} else if (op === "settle") {
 		value = { recorded: true };
 	} else if (op === "trial") {
@@ -132,9 +127,6 @@ const open = async () =>
 		[`--external-addr=java=127.0.0.1:${addr.port}`, `--directory-path=do-storage=${disk.path}`],
 		{
 			HEPHAESTUS_RUNTIME_TOKEN: token,
-			MODEL_BINDINGS: JSON.stringify({
-				"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
-			}),
 		},
 	);
 let host = await open();

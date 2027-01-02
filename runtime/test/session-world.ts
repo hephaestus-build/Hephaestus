@@ -25,6 +25,7 @@ import type {
 	SubjectNow,
 } from "#src/reviews/workflows/contract/session.ts";
 import { Database, type Facts } from "./fake.ts";
+import { granted, permission } from "./provider.ts";
 
 import { answered, Workers } from "./workers.ts";
 
@@ -130,7 +131,7 @@ const always = new Map<string, object>([
 			gap: "incomplete",
 		},
 	],
-	["dispatch", { state: "send" }],
+	["dispatch", permission],
 	["settle", { recorded: true }],
 	["decided", { recorded: true }],
 	[
@@ -492,13 +493,10 @@ export class World extends AsyncDisposableStack {
 			}
 			case "reserve": {
 				this.reservations.push(z.number().parse(body.maxInput));
-				return {
-					state: "granted",
-					lease: "a",
-					expires: "2030-01-01T00:00:00Z",
-					binding: { id: "instance:17", digest: createHash("sha256").update("test").digest("hex") },
+				return granted({
 					maxOutput: 16_384,
-				};
+					...(this.imageTokens === undefined ? {} : { imageTokens: this.imageTokens }),
+				});
 			}
 			default: {
 				return this.other(op, owner, body);
@@ -668,13 +666,6 @@ export class World extends AsyncDisposableStack {
 			],
 			{
 				HEPHAESTUS_RUNTIME_TOKEN: this.token,
-				MODEL_BINDINGS: JSON.stringify({
-					"instance:17": {
-						model: "test",
-						imageTokens: this.imageTokens,
-						url: "https://provider/v1/chat/completions",
-					},
-				}),
 			},
 		);
 	}

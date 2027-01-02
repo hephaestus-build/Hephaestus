@@ -93,8 +93,8 @@ The fixture seeder creates synthetic sessions through the supported endpoint and
    It refuses a database with non-synthetic workspaces or accounts before it writes anything.
    It creates only the synthetic workspace and loopback identity provider, then links the synthetic memberships and identities.
 3. Run the seeder with `CAPACITY_SEED_MODE=models` to configure the fake model.
-4. Set `HEPHAESTUS_RUNTIME_MODEL_BINDINGS` in the lab Secret to the JSON the seeder prints. Restart the lab runtime.
-   The test renderer mounts a workerd configuration that sends provider requests to the replay Service.
+
+The test renderer mounts a workerd configuration that sends provider requests to the replay Service.
 
 A linked identity is required by the normal person-data write fence.
 The model and its binding must have the same declared privacy tier.

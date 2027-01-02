@@ -260,6 +260,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     int suspendPersonalSpace(@Param("id") long id);
 
+    /** Deletes the audit trail of a suspended personal space. The database refuses this for any other workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "SELECT 1 FROM (SELECT erase_personal_space_audit(:id)) erased", nativeQuery = true)
+    int erasePersonalSpaceAudit(@Param("id") long id);
+
     /** Ends a personal space once its cleanup owners removed what lives in it. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)

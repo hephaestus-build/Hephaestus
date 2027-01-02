@@ -16,14 +16,14 @@ import { recordRecentPage, useRecentPageIds } from "@/app/shell/commands/recent-
 import { isPlainKeyShortcut } from "@/app/shell/keyboard-shortcuts";
 import { useCommands } from "@/app/shell/use-commands";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
-import { usePlaces } from "@/areas/context/items/hooks/use-places";
-import { useLatestReviews } from "@/areas/reviews/checks/use-latest-reviews";
+import { usePlaces } from "@/app/work/use-places";
 import { useDetailDestination } from "@/components/patterns/details/detail-destination";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { formatDateTime } from "@/lib/dates";
 import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
 import { usePracticesInUse } from "@/modules/learning/resources/use-learning-resources";
+import { useLatestReviews } from "@/modules/reviews/history/use-latest-reviews";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 interface CommandPaletteContainerProps {

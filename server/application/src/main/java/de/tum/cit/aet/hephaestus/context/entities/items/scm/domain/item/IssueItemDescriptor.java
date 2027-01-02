@@ -8,10 +8,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,21 +49,6 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
                 Set.of(IssueContentSource.COMMENTS),
                 Set.of(),
                 Map.of(IssueContentSource.COMMENTS, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE));
-    }
-
-    @Override
-    public ReviewCapabilities reviewCapabilities() {
-        return new ReviewCapabilities(
-                List.of(new ReviewLimitation(
-                        "RUNTIME_BEHAVIOR_NOT_OBSERVED",
-                        "Repository evidence does not establish behavior in a deployed runtime.")),
-                List.of(new ReviewStateDimension(
-                        "state",
-                        "State",
-                        List.of(new ReviewStateValue("OPEN", "Open"), new ReviewStateValue("CLOSED", "Closed")),
-                        Set.of("OPEN", "CLOSED"))),
-                Set.of(),
-                Set.of());
     }
 
     @Override

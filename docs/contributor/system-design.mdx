@@ -92,7 +92,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Web API, through the port `/api` | `ConversationAdmission`, `ReviewService` | Conversation, review pipeline |
 | Provider events, through the port `/webhooks` | `EventHandler` | Integration adapters |
 | Integration adapters | `ConversationAdmission`, `ItemEventRecorded` (an event that sync publishes). Provider APIs, through a port. | Conversation, review pipeline |
-| Review pipeline | The provider SPI (`ItemDescriptor`, `SummaryCommentWriter`, `InlineCommentWriter`), `AgentActions`, `RuntimeClient` | Integration adapters, action outbox, runtime connection |
+| Review pipeline | The provider SPI (`ItemDescriptor`), `AgentActions`, `RuntimeClient` | Integration adapters, action outbox, runtime connection |
 | Conversation | `AgentActions`, `RuntimeClient` | Action outbox, runtime connection |
 | Action outbox | `ActionAdapter` | Review pipeline (feedback copies), integration adapters (Slack posts) |
 | Runtime connection, through the port `/internal/runtime` | `SessionCallbacks`. The runtime API, through a port. | Conversation |
@@ -103,7 +103,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | --- | --- | --- |
 | Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.signin`, `mentoring.sessions.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `context.sync.webhook`, `context.sync.inbox` |
-| Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemDescriptor`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | `context.integrations` |
+| Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemDescriptor`, and the writes as the actions of its `Integration`. Sync records item events and publishes `ItemEventRecorded`. | `context.integrations` |
 | Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemDescriptor`. The outbox sends each comment of a session and reads it back (`IntegrationOutbox`). | `learning`, `reviews`, `mentoring.conversations.feedback` |
 | Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.sessions`, `mentoring.sessions.web`, `profile` |
 | Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `platform.runtime`, `ai.providers.runtime`, `reviews.runs` |
@@ -435,7 +435,7 @@ Only the GitHub and GitLab adapters share the SCM mirror. Another module goes th
 ### Connection lifecycle
 
 The adapter checks the request and selects the connection flow.
-A tool can do what its adapter has a class for, such as a `WebhookSignatureVerifier`, a `TokenRenewal`, or a `SummaryCommentWriter`.
+A tool can do what its adapter has a class for, such as a `WebhookSignatureVerifier`, a `TokenRenewal`, or an `ActionHandler`.
 
 The `IntegrationManifest` of a tool declares each kind of item once, also while the tool is off.
 The declaration is an `ItemParts.Kind`: its name, help, parts, relations, events, roles of people, and states.

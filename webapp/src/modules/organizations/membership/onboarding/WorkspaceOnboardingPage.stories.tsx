@@ -10,8 +10,8 @@ import type {
 	WorkspaceOnboardingLink,
 } from "@/api/types.gen";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
-import { WorkspaceModelList } from "@/domain/ai/WorkspaceModelList";
-import { setupLinks } from "@/domain/items/setup-links";
+import { setupLinks } from "@/modules/organizations/membership/setup-links";
+import { WorkspaceModelList } from "@/modules/organizations/membership/WorkspaceModelList";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";

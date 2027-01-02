@@ -9,25 +9,6 @@ import type {
 	TestReport,
 	TestSide as TestSideView,
 } from "@/api/types.gen";
-import { AddTestCaseDialog } from "@/areas/evaluation/runs/calibration/AddTestCaseDialog";
-import type { ExpectedAnswer } from "@/areas/evaluation/runs/calibration/ExpectedAnswerForm";
-import { TestCaseLevel } from "@/areas/evaluation/runs/calibration/TestCaseLevel";
-import type {
-	TEST_LEVEL_KIND,
-	TestSide,
-	WorkflowTestRow,
-} from "@/areas/evaluation/runs/calibration/workflow-tests";
-import {
-	testCasePages,
-	testReportOptions,
-	estimateTests,
-	startTests,
-	saveTrialCase,
-	removeTrialCase,
-	changeExpectation,
-} from "@/areas/evaluation/runs/calibration/workflow-tests-cache";
-import { WorkflowTests } from "@/areas/evaluation/runs/calibration/WorkflowTests";
-import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
@@ -43,6 +24,25 @@ import { refText } from "@/domain/items/ladder";
 import { outcome } from "@/domain/reviews/run-state";
 import { formatDate } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
+import { AddTestCaseDialog } from "@/modules/evaluation/runs/calibration/AddTestCaseDialog";
+import type { ExpectedAnswer } from "@/modules/evaluation/runs/calibration/ExpectedAnswerForm";
+import { TestCaseLevel } from "@/modules/evaluation/runs/calibration/TestCaseLevel";
+import type {
+	TEST_LEVEL_KIND,
+	TestSide,
+	WorkflowTestRow,
+} from "@/modules/evaluation/runs/calibration/workflow-tests";
+import {
+	testCasePages,
+	testReportOptions,
+	estimateTests,
+	startTests,
+	saveTrialCase,
+	removeTrialCase,
+	changeExpectation,
+} from "@/modules/evaluation/runs/calibration/workflow-tests-cache";
+import { WorkflowTests } from "@/modules/evaluation/runs/calibration/WorkflowTests";
+import { reviewRefetchInterval } from "@/modules/reviews/review/shared/review-refetch-interval";
 import { aboutRoleLabel } from "@/modules/reviews/workflows/about-role-labels";
 import { loadedPages } from "@/runtime/tanstack-query/list-pages";
 

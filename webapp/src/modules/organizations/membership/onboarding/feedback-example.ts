@@ -8,8 +8,8 @@ import type {
 } from "@/api/types.gen";
 import type { PracticeFeedbackCardEntry } from "@/domain/feedback/feedback-card-model";
 import { text } from "@/domain/feedback/feedback-text";
-import { exampleChanges } from "@/domain/items/example-changes";
 import { getGroupVisual } from "@/domain/learning/group-visuals";
+import { exampleChanges } from "@/modules/organizations/membership/example-changes";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that

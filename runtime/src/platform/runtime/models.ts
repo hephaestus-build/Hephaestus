@@ -12,28 +12,32 @@ import { withImages, type ImageInput } from "./images.ts";
 import { id, type Start } from "./schema.ts";
 import { bounded, type Host, policy, sha, within } from "./transport.ts";
 
-const binding = z.strictObject({ id, digest: id });
 export const grant = z.union([
 	z.strictObject({
 		state: z.literal("granted"),
 		lease: id,
 		expires: z.iso.datetime(),
-		binding,
-		// The output maximum of the model that Java froze for this call.
+		// What Java froze for this call about its model.
 		maxOutput: z.int().positive(),
+		answerTool: z.boolean(),
+		imageTokens: z.int().positive().optional(),
 	}),
 	z.strictObject({ state: z.literal("waiting"), retryAt: z.iso.datetime() }),
 ]);
-const config = z.record(
-	id,
-	z.strictObject({
-		model: id,
-		url: z.url(),
-		key: z.string().optional(),
-		answerTool: z.boolean().optional(),
-		imageTokens: z.int().positive().max(512_000).optional(),
-	}),
-);
+const sendable = z.strictObject({
+	state: z.literal("send"),
+	// Java decides where a request may go, also whether plain HTTP is permitted: EgressPolicy.
+	url: z.url({ protocol: /^https?$/u }),
+	model: id,
+	key: z
+		.strictObject({ header: z.enum(["authorization", "api-key"]), value: z.string().min(1) })
+		.optional(),
+});
+const refused = z.strictObject({
+	ok: z.literal(false),
+	reason: z.enum(["unbound", "denied", "stale", "paused"]),
+});
+const allowed = z.strictObject({ ok: z.literal(true), value: z.unknown() });
 const count = z.int().nonnegative();
 const completion = z.object({
 	choices: z.tuple([
@@ -78,46 +82,44 @@ export function providerFailure(response: Response) {
 	return { end: "failed", reason: "PROVIDER_FAILED", cooldownMs } as const;
 }
 
-function configured(bindings: string): z.infer<typeof config> {
-	try {
-		return config.parse(JSON.parse(bindings));
-	} catch {
-		return {};
+/**
+ * The permission to send one request, with the address and the key of its provider. Use it for that request only: no
+ * step, storage, receipt, error or log may contain it.
+ */
+export type Permission = z.infer<typeof sendable>;
+export function permitted(answer: unknown): Permission {
+	const parsed = sendable.safeParse(answer);
+	if (!parsed.success) {
+		// The fault can quote the answer, so it does not leave this function.
+		throw new Error("Invalid response");
 	}
+	return parsed.data;
 }
-// Java selects the binding only after we reserve. Cover any eligible provider and the image label or gap.
-export function imageBudget(bindings: string, workspace: string, images: readonly ImageInput[]) {
-	if (images.length === 0) {
-		return 0;
-	}
-	let maximum = 0;
-	for (const [name, entry] of Object.entries(configured(bindings))) {
-		if (!name.includes("/") || name.startsWith(`${workspace}/workspace:`)) {
-			maximum = Math.max(maximum, entry.imageTokens ?? 0);
-		}
-	}
-	return images.length * (maximum + 256);
+// The engine must not follow a redirect: Java checked only this address.
+export function providerRequest({ key }: Permission, body: object, signal?: AbortSignal) {
+	return {
+		method: "POST",
+		redirect: "manual",
+		...(signal === undefined ? {} : { signal }),
+		headers: {
+			"content-type": "application/json",
+			...(key === undefined
+				? {}
+				: { [key.header]: key.header === "authorization" ? `Bearer ${key.value}` : key.value }),
+		},
+		body: JSON.stringify(body),
+	} satisfies RequestInit;
 }
-export async function resolveModel(
-	bindings: string,
-	workspace: string,
-	ref: z.infer<typeof binding>,
-) {
-	if (ref.id.includes("/")) {
-		return;
-	}
-	const list = configured(bindings);
-	const name = ref.id.startsWith("workspace:") ? `${workspace}/${ref.id}` : ref.id;
-	const m = Object.hasOwn(list, name) ? list[name] : undefined;
-	if (!m || (await sha(m.model)) !== ref.digest || new URL(m.url).protocol !== "https:") {
-		return;
-	}
-	return m;
-}
+
+// What the images of a review can cost, for the plan of its prompt. Java counts again when it reserves.
+export const imageBudget = (images: readonly ImageInput[], imageTokens = 0) =>
+	images.length * (imageTokens + 256);
+
 export async function purchase(
-	bindings: string,
-	workspace: string,
-	res: { binding: z.infer<typeof binding>; expires: string; maxOutput: number },
+	res: Pick<
+		Extract<z.infer<typeof grant>, { state: "granted" }>,
+		"maxOutput" | "answerTool" | "imageTokens"
+	>,
 	messages: readonly Message[],
 	authorize: () => Promise<unknown>,
 	send: (url: string, init: RequestInit) => Promise<Response>,
@@ -125,53 +127,34 @@ export async function purchase(
 	tool?: ResponseTool,
 	images: readonly ImageInput[] = [],
 ): Promise<z.infer<typeof reply>> {
-	const denied = replaying
-		? ({ state: "uncertain", reason: "UNCERTAIN" } as const)
-		: ({ state: "refused", reason: "MODEL_UNBOUND" } as const);
-	const m = await resolveModel(bindings, workspace, res.binding);
-	if (!m) {
-		return denied;
-	}
 	// A repeated dispatch must reconcile, even if the first reply was lost.
 	try {
-		const prompt = await withImages(messages, images, m.imageTokens);
+		const prompt = await withImages(messages, images, res.imageTokens);
 		const dispatch = await authorize();
-		const refusal = z
-			.strictObject({
-				ok: z.literal(false),
-				reason: z.enum(["unbound", "denied", "stale", "paused"]),
-			})
-			.safeParse(dispatch);
+		const refusal = refused.safeParse(dispatch);
 		if (refusal.success) {
+			if (replaying) {
+				return { state: "uncertain", reason: "UNCERTAIN" };
+			}
 			// An admin stopped the instance between the grant and this call, so nothing was sent.
-			return refusal.data.reason === "paused" && !replaying
-				? { state: "refused", reason: "STOPPED" }
-				: denied;
+			return {
+				state: "refused",
+				reason: refusal.data.reason === "paused" ? "STOPPED" : "MODEL_UNBOUND",
+			};
 		}
-		if (
-			!z
-				.strictObject({ ok: z.literal(true), value: z.strictObject({ state: z.literal("send") }) })
-				.safeParse(dispatch).success
-		) {
-			throw new Error("Invalid response");
-		}
+		const permission = permitted(allowed.parse(dispatch).value);
 		const started = Date.now();
-		const request = m.answerTool === true ? tool : undefined;
-		const r = await send(m.url, {
-			method: "POST",
-			redirect: "manual",
-			headers: {
-				"content-type": "application/json",
-				...(m.key === undefined ? {} : { authorization: `Bearer ${m.key}` }),
-			},
-			body: JSON.stringify({
-				model: m.model,
+		const request = res.answerTool ? tool : undefined;
+		const r = await send(
+			permission.url,
+			providerRequest(permission, {
+				model: permission.model,
 				messages: prompt,
 				...(request === undefined ? {} : { ...request, temperature: 0.2 }),
 				max_tokens: res.maxOutput,
 				stream: false,
 			}),
-		});
+		);
 		if (!r.ok) {
 			const { cooldownMs } = providerFailure(r);
 			return cooldownMs === undefined
@@ -196,12 +179,7 @@ export async function invocation(
 }
 // The server can be busy for a moment, for example when another writer holds the review. The provider has no request
 // yet, so asking again until the reservation ends cannot buy an answer twice.
-async function permission(
-	host: Host,
-	key: string,
-	info: Java["dispatch"]["request"],
-	expires: string,
-) {
+async function permit(host: Host, key: string, info: Java["dispatch"]["request"], expires: string) {
 	for (;;) {
 		try {
 			return await host.request("dispatch", key, info);
@@ -233,8 +211,7 @@ export async function model(
 	let number = 1;
 	let failed = false;
 	let lost = 0;
-	const maxInput =
-		inputBound(messages, tool) + imageBudget(host.env.MODELS, host.binding.workspace, images);
+	const maxInput = inputBound(messages, tool);
 	if (maxInput > 512_000) {
 		throw new WorkflowError("RESOURCE_LIMIT");
 	}
@@ -249,7 +226,13 @@ export async function model(
 		const res = await host.java(
 			"reserve",
 			`${key}-${i}`,
-			{ ...attempt, ...(version === undefined ? {} : { version }), role, maxInput },
+			{
+				...attempt,
+				...(version === undefined ? {} : { version }),
+				role,
+				maxInput,
+				...(images.length === 0 ? {} : { images: images.length }),
+			},
 			grant,
 		);
 		if (res.state === "waiting") {
@@ -267,11 +250,9 @@ export async function model(
 			return JSON.stringify(
 				await within(limit, async (signal) =>
 					purchase(
-						host.env.MODELS,
-						host.binding.workspace,
 						res,
 						messages,
-						async () => permission(host, key, info, res.expires),
+						async () => permit(host, key, info, res.expires),
 						async (url, init) => host.env.PROVIDER.fetch(url, { ...init, signal }),
 						ctx.attempt > 1,
 						tool,

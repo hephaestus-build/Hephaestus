@@ -385,7 +385,7 @@ This update states the rules, and changes decision 6 for the goal.
 
 A person says in private how they want feedback. A comment on their work follows it too.
 
-- **Who.** The shared session of an item gets the preferences of the author, of each person whom its feedback plan names, and of each person who wrote to Hephaestus there. The person must be a current member with a linked account of the tool. The AI choice of the person must allow the model of the session. `feedback_preferences_on_item` and `SessionProfile.java` check this.
+- **Who.** The shared session of an item gets the preferences of the author, of each person whom its feedback plan names, and of each person who wrote to Hephaestus there. The person must be a current member with a linked account of the tool. The AI choice of the person must allow the model of the session. `AddressedPeople.java` and `SessionProfile.java` check this.
 - **What.** It gets the words of the preference, and the practice that they are about. It gets no goal, no note and nothing of a private conversation. The preference changes how Hephaestus says something, never whether.
 - **No copy.** Java gives the words for each request to the model. The session does not write them to its transcript, so a change or a deletion counts from the next request. The instructions of the session forbid it to mention a preference. `runtime/test/session-preferences.ts` covers this.
 

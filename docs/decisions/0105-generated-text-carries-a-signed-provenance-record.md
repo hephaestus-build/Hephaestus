@@ -61,9 +61,7 @@ It must also hold for an operator who uses a hosted model API, which offers no c
 
 - `ProvenanceSignerTest`: a record verifies; a changed claim, another key, another issuer, another type and an unknown key do not. Old and new records verify after the system key rotates.
 - `ProvenanceKeysIntegrationTest`: two concurrent bootstraps make one key, and a reader who is not signed in gets the public keys only.
-- `ScmFeedbackFormatterTest`: comments carry the line, the words cannot start a provenance line, a copy posted before records existed is the same copy, and a withdrawal drops the line.
 - `FeedbackLedgerRecorderTest`: prepared feedback and each of its notes are signed before they are saved.
-- `GitHubLineNoteWriterTest` and `GitLabBulkPublicationTest`: each comment that is sent carries the record, and an edited one carries only the new record.
 - `GitHubCommentActionsTest` and `GitLabCommentActionsTest`: a reply of a session carries the record.
 
 ## Revisit trigger

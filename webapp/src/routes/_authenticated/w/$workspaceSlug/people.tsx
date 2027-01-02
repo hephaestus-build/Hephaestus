@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { chosenIn, peopleSearch } from "@/areas/context/people/people-address";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { chosenIn, peopleSearch } from "@/modules/context/entities/people/people-address";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { preloadPeople } from "./-people-read";

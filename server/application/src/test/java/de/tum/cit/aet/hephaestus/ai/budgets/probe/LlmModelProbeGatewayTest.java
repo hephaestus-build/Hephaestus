@@ -90,7 +90,7 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
     void shouldKeepTheProbeClosedDuringRecovery() {
         when(restore.heldForStart()).thenReturn(true);
         when(resolver.resolveProbeCredential(MODEL))
-                .thenReturn(new LlmModelResolver.ProxyCredential(
+                .thenReturn(new LlmModelResolver.ProviderCredential(
                         "https://model.invalid/v1",
                         LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
                         LlmAuthMode.BEARER,
@@ -108,7 +108,7 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
     @Test
     void shouldRefuseBeforeTheCallOpensWhenTheModelChangedAfterItsCredentialWasRead() {
         when(resolver.resolveProbeCredential(MODEL))
-                .thenReturn(new LlmModelResolver.ProxyCredential(
+                .thenReturn(new LlmModelResolver.ProviderCredential(
                         "https://model.invalid/v1",
                         LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
                         LlmAuthMode.BEARER,

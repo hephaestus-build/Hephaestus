@@ -1,10 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { linkedAccountLabels } from "@/domain/items/identity-labels";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
 import { AccountProfile } from "@/modules/accounts/account/AccountProfile";
 import { DeleteAccountSetting } from "@/modules/accounts/privacy/DeleteAccountSetting";
 import { ExportDataSetting } from "@/modules/accounts/privacy/ExportDataSetting";
+import { linkedAccountLabels } from "@/modules/accounts/privacy/identity-labels";
 import { LinkedAccountsSection } from "@/modules/accounts/privacy/LinkedAccountsSection";
 import { useAccountDeletion } from "@/modules/accounts/privacy/use-account-deletion";
 import { useDataExport } from "@/modules/accounts/privacy/use-data-export";

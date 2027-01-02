@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 import { MODEL_READINESS_DEFS } from "@/modules/ai/models/model-readiness-defs";
-import { LlmConnectionApi } from "@/modules/ai/providers/LlmConnectionApi";
 import { apiKeyLine } from "@/modules/ai/providers/LlmConnectionFields";
 import { LlmKeyRefusedAlert } from "@/modules/ai/providers/LlmKeyRefusedAlert";
 
@@ -251,7 +250,6 @@ function ProviderSection({
 			title={connection.displayName}
 			description={
 				<span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-					<LlmConnectionApi connection={connection} />
 					<span>{apiKeyLine(connection)}</span>
 				</span>
 			}
@@ -330,7 +328,6 @@ function ProviderSection({
 			)}
 			<WorkspaceLlmModelsTable
 				providerName={connection.displayName}
-				apiProtocol={connection.apiProtocol}
 				models={models}
 				mutatingIds={writingModelIds}
 				onEdit={onEditModel}

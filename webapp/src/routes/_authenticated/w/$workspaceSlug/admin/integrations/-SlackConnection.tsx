@@ -1,12 +1,12 @@
-import { reviewModelServes } from "@/domain/reviews/review-readiness";
 import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
+import { reviewModelServes } from "@/modules/reviews/triggers/review-readiness";
 
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
-import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
-import { WorkspaceSlackConnection } from "@/areas/context/connections/admin/integrations/WorkspaceSlackConnection";
-import { useSlackIntegration } from "@/areas/context/connections/hooks/use-slack-integration";
 import { toolSource } from "@/domain/integrations/tools";
+import { connectionName } from "@/modules/context/connections/connection-name";
+import { useSlackIntegration } from "@/modules/context/integrations/slack/connections/use-slack-integration";
+import { WorkspaceSlackConnection } from "@/modules/context/integrations/slack/connections/WorkspaceSlackConnection";
 import { useRefreshWorkspace } from "@/modules/organizations/workspaces/use-workspace-details";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 

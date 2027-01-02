@@ -34,7 +34,7 @@ import {
 	learningKeyProblem,
 	MAX_KEY_LENGTH,
 	proposeLearningKey,
-} from "@/domain/learning/learning-key";
+} from "@/modules/learning/entry/learning-key";
 import { MAX_NAME_LENGTH } from "./entry-limits";
 import { typeName, typeNoun } from "./entry-words";
 import { EntryChoice } from "./EntryLinksDialog";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { worldOverview } from "./world-overview";
+import { worldOverview } from "@/app/world-overview-example";
 import { findPlace } from "./world/world-api";
 import { buildWorld, type WorldItem } from "./world/world-model";
 import { need } from "./world/world-types";

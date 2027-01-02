@@ -48,6 +48,9 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     ReviewBatchRepository batches;
 
     @Autowired
+    ReviewBatchDriver driver;
+
+    @Autowired
     WebTestClient http;
 
     @Autowired
@@ -195,9 +198,14 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         for (int i = 0; i < 5; i++) seedBatch(data.scenario(), ReviewBatchStatus.PAUSED, at.minusSeconds(100 + i));
         var running = seedBatch(scenario, ReviewBatchStatus.RUNNING, at);
-        assertThat(batches.findByStatusOrderByUpdatedAtAscIdAsc(ReviewBatchStatus.RUNNING, PageRequest.ofSize(5)))
+        var laterPause = seedBatch(scenario, ReviewBatchStatus.PAUSED, at.plusSeconds(1));
+        var selected = driver.nextBatches();
+        assertThat(selected).hasSize(6);
+        assertThat(selected)
+                .filteredOn(batch -> batch.getStatus() == ReviewBatchStatus.RUNNING)
                 .extracting(ReviewBatch::getId)
                 .containsExactly(running.getId());
+        assertThat(selected).extracting(ReviewBatch::getId).doesNotContain(laterPause.getId());
     }
 
     /** A running batch older than a page of finished ones is still the first a page shows. */

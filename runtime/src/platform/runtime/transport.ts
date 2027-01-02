@@ -28,7 +28,6 @@ export interface Env {
 	/** The objects behind FLOW, whose class is part of workerd. */
 	INSTANCES: { getByName: (name: string) => { abort: () => Promise<void> } };
 	TOKEN: string;
-	MODELS: string;
 	JAVA: Fetcher;
 	PROVIDER: Fetcher;
 	EXECUTOR: Fetcher;
@@ -144,7 +143,14 @@ export async function javaRequest(
 	if (!r.ok) {
 		return { ok: false, reason: "denied" } as const;
 	}
-	const response = envelope.parse(await bounded(r, op === "open" ? 12_582_912 : 4_194_304));
+	let answer;
+	try {
+		answer = await bounded(r, op === "open" ? 12_582_912 : 4_194_304);
+	} catch (error) {
+		// The fault of a cut answer quotes it, and an answer can carry the key of a provider.
+		throw error instanceof SyntaxError ? new Error("unavailable") : error;
+	}
+	const response = envelope.parse(answer);
 	if (op === "open" && response.ok) {
 		stripImage(response.value, receive);
 	}
@@ -235,10 +241,21 @@ export class Host {
 		schema: z.ZodType<T>,
 	) {
 		const stable = await sha(JSON.stringify([op, key]));
-		const result = await this.step.do(`${op}-${stable}`, policy, async () =>
-			JSON.stringify(await this.request(op, stable, body)),
-		);
-		const r = envelope.parse(JSON.parse(result));
+		const ask = async (name: string) =>
+			envelope.parse(
+				JSON.parse(
+					await this.step.do(name, policy, async () =>
+						JSON.stringify(await this.request(op, stable, body)),
+					),
+				),
+			);
+		let r = await ask(`${op}-${stable}`);
+		// The tool reads again who can open the work. That takes a request for each document.
+		for (let i = 1; !r.ok && r.reason === "later" && i <= 20; i += 1) {
+			await this.step.sleep(`later-${stable}-${i}`, Math.min(500 * 2 ** i, 60_000));
+			await this.active();
+			r = await ask(`${op}-${stable}-${i}`);
+		}
 		if (!r.ok) {
 			const reasons = new Map<string, Reason>([
 				["budget", "BUDGET_REACHED"],
@@ -247,7 +264,9 @@ export class Host {
 				["denied", "WITHHELD"],
 				["conflict", "WORKFLOW_FAILED"],
 				["stale", "SUPERSEDED"],
+				["tooLarge", "RESOURCE_LIMIT"],
 				["gone", "UNAVAILABLE"],
+				["later", "UNAVAILABLE"],
 			] as const);
 			throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
 		}

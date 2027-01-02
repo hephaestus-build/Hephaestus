@@ -80,9 +80,8 @@ declaration: use `PRICED` with contract rates, or `NO_CHARGE` with `E2E_LLM_PRIC
 `E2E_PR_ID` to select a specific internal artifact ID. Otherwise, the script selects the newest MR or PR in the monitored repository. For GitLab, use the narrowest suitable group or subgroup because initial sync
 covers every project below that path.
 
-Other useful options are `--provider`, `--server-url`, and `--app-url`. The model connection uses
-the Responses API. Use `E2E_LLM_PROTOCOL=openai-completions` for an endpoint that serves Chat
-Completions alone, or `E2E_LLM_AUTH_MODE=API_KEY` when required by the provider.
+Other useful options are `--provider`, `--server-url`, and `--app-url`. The endpoint must serve the
+Chat Completions API. Set `E2E_LLM_AUTH_MODE=API_KEY` when the provider requires it.
 The script reuses existing resources only when their immutable SCM and model-routing fields match.
 
 For GitHub, create the workspace and [connect the GitHub App](/admin/github-integration#install-the-app) before you run the script.

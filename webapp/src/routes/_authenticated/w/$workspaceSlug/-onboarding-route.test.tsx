@@ -5,7 +5,6 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { deferred } from "@/test/async";
 
 import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
-import { ownReviewReadinessOptions } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import { AI_CHOICE_WORDING_VERSION } from "@/domain/accounts/member-ai-choice";
 import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -15,6 +14,7 @@ import {
 	memberSetupOptions,
 	memberSetupSettingsOptions,
 } from "@/modules/organizations/membership/member-setup-cache";
+import { ownReviewReadinessOptions } from "@/modules/reviews/history/use-own-review-readiness";
 import { authClient } from "@/runtime/auth/auth-client";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 

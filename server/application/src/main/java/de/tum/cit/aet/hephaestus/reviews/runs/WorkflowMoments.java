@@ -6,14 +6,14 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -35,7 +35,7 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 public class WorkflowMoments {
     private final AgreedMomentRepository moments;
-    private final ReviewRepository reviews;
+    private final Workspaces workspaces;
     private final ReviewRequestTransactions transactions;
     private final RunAuthority authority;
     private final RuntimeClient client;
@@ -153,19 +153,29 @@ public class WorkflowMoments {
     @OrganizationJob
     @Scheduled(fixedDelay = 2000)
     @SchedulerLock(name = "workflow-moments", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
-    @WorkspaceAgnostic("Each workflow deadline is claimed and acknowledged in its own workspace")
     public void dispatch() {
-        for (long workspace : reviews.unfinishedReviewWorkspaces()) {
-            var due = transactions.writeOfWorkspace(workspace, () -> moments.due(workspace, clock.instant()));
-            for (var workflow : due) {
-                try {
-                    deliver(workspace, workflow);
-                } catch (RuntimeException failure) {
-                    log.warn(
-                            "Workflow deadline pending for {} ({})",
-                            workflow,
-                            failure.getClass().getSimpleName());
-                }
+        for (long workspace : workspaces.idsOfOrganization()) {
+            try {
+                OrganizationJobs.workspace(workspace).run(() -> dispatch(workspace));
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not read workflow deadlines in workspace {} ({})",
+                        workspace,
+                        failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void dispatch(long workspace) {
+        var due = transactions.writeOfWorkspace(workspace, () -> moments.due(workspace, clock.instant()));
+        for (var workflow : due) {
+            try {
+                deliver(workspace, workflow);
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Workflow deadline pending for {} ({})",
+                        workflow,
+                        failure.getClass().getSimpleName());
             }
         }
     }

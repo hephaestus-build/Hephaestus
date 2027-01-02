@@ -1,9 +1,9 @@
 import { type ComponentType, lazy, type ReactElement, Suspense } from "react";
 
-import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import type { WorkPage } from "@/domain/integrations/contract/define-integration";
 import { byProvider } from "@/domain/integrations/registry";
+import type { ToolWorkProps } from "@/modules/context/queries/work/tool-work";
 
 const PAGES = {
 	documents: lazy(async () => import("./-DocumentsWork")),

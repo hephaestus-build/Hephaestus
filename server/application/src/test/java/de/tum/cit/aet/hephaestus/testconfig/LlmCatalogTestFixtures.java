@@ -90,7 +90,7 @@ public final class LlmCatalogTestFixtures {
      */
     public static ConversationLlmConfig admittedConversationConfig() {
         return new ConversationLlmConfig(
-                "openai-responses",
+                "openai-completions",
                 BASE_URL,
                 "test-model",
                 null,

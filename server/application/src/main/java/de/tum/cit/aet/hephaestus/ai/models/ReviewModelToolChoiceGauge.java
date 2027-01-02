@@ -63,8 +63,6 @@ public class ReviewModelToolChoiceGauge {
 
     private static Stream<UnforcedModel> unforced(
             boolean instance, List<WorkspaceModelAssignmentRepository.UnforcedModel> models) {
-        return models.stream()
-                .filter(model -> model.getApiProtocol().requiresToolChoiceTest())
-                .map(model -> new UnforcedModel(instance, model.getForcedToolChoice() == null));
+        return models.stream().map(model -> new UnforcedModel(instance, model.getForcedToolChoice() == null));
     }
 }

@@ -261,6 +261,17 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
+    public boolean confirmsReaders(Address address) {
+        return declared(address)
+                && reads.read(
+                        request(address),
+                        access -> access.permitted()
+                                        .map(ids -> ids.contains(address.item()))
+                                        .orElse(true)
+                                && source.confirmsReaders(access, address));
+    }
+
+    @Override
     public Optional<String> visibility(Address asked) {
         if (!declared(asked)) return Optional.empty();
         var address = provided(asked);

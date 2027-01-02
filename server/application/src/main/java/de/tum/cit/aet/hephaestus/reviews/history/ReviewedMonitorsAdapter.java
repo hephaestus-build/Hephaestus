@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewRepositorySelection;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsRepository;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettingsRepository;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;

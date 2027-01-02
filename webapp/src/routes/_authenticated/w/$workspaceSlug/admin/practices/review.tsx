@@ -2,25 +2,25 @@ import { noop, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/reac
 import { createFileRoute } from "@tanstack/react-router";
 
 import type { AccountRef } from "@/api/types.gen";
-import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
-import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
-import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
-import { useReviewedRepositories } from "@/areas/reviews/runs/use-reviewed-repositories";
 import { refText } from "@/domain/items/ladder";
 import { RefGroup } from "@/domain/items/RefGroup";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
-import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/review-settings-address";
 import { accountName } from "@/domain/people/account-name";
 import { readRetry } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
+import { workspaceSetup } from "@/modules/context/queries/setup/setup-cache";
 import { useUpdateWorkspaceFeatures } from "@/modules/organizations/workspaces/use-update-workspace-features";
 import {
 	memberPagesOptions,
 	workspaceDetailsOptions,
 } from "@/modules/organizations/workspaces/workspace-cache";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
+import { ReviewTabs } from "@/modules/reviews/history/lists/ReviewTabs";
+import { useReviewTabCounts } from "@/modules/reviews/history/lists/use-review-tab-counts";
+import { useReviewedRepositories } from "@/modules/reviews/history/use-reviewed-repositories";
+import { DEFAULT_REVIEW_SECTION } from "@/modules/reviews/requests/review-settings-address";
 import { AutomatedReviewContainer } from "@/modules/reviews/triggers/AutomatedReviewContainer";
 import { PastWorkContainer } from "@/modules/reviews/triggers/PastWorkContainer";
 import { reviewSearchSchema } from "@/modules/reviews/triggers/review-sections";

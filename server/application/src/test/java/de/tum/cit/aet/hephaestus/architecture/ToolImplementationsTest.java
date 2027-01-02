@@ -7,8 +7,6 @@ import static org.mockito.Mockito.mock;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.actions.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
@@ -44,10 +42,6 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
         assertThat(manifests.keySet())
                 .containsAll(oneClassEach(WebhookSignatureVerifier.class, WebhookSignatureVerifier::kind))
                 .containsAll(oneClassEach(TokenRenewal.class, TokenRenewal::kind));
-        assertThat(oneClassEach(SummaryCommentWriter.class, SummaryCommentWriter::kind))
-                .isEqualTo(delivering(CopyCapability.SUMMARY));
-        assertThat(oneClassEach(InlineCommentWriter.class, InlineCommentWriter::kind))
-                .isEqualTo(delivering(CopyCapability.LINE_NOTE));
         assertThat(delivering(CopyCapability.CONVERSATION))
                 .as("no writer posts a conversation on the work")
                 .isEmpty();
@@ -102,9 +96,9 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
                         "Renew its own access",
                         renewing,
                         "Post a review summary on the work",
-                        oneClassEach(SummaryCommentWriter.class, SummaryCommentWriter::kind),
+                        delivering(CopyCapability.SUMMARY),
                         "Post feedback on a line",
-                        oneClassEach(InlineCommentWriter.class, InlineCommentWriter::kind),
+                        delivering(CopyCapability.LINE_NOTE),
                         "Write messages",
                         Set.of(IntegrationKind.SLACK)));
     }

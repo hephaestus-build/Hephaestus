@@ -93,7 +93,6 @@ const meta = preview.meta({
 	args: {
 		connection: {
 			displayName: "OpenAI production",
-			apiProtocol: "openai-responses",
 		},
 		workspaceOptions: [
 			{ id: 10, displayName: "Teaching team", workspaceSlug: "teaching" },

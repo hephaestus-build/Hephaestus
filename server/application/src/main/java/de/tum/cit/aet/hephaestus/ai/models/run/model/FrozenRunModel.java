@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
  *
  * @param protocol the wire name of the protocol the sandbox speaks to the gateway
  * @param tier the tier slot of the assignment that supplied the model
+ * @param imageTokens the most input tokens that one image costs; null for a model that cannot read images
  * @param timeoutSeconds how long one attempt of the run may work
  */
 public record FrozenRunModel(
@@ -23,4 +24,5 @@ public record FrozenRunModel(
         @Nullable Integer maxOutputTokens,
         @Nullable ReasoningEffort reasoningEffort,
         boolean forcedToolChoice,
+        @Nullable Integer imageTokens,
         int timeoutSeconds) {}

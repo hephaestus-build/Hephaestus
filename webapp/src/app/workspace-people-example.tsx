@@ -1,13 +1,13 @@
 import { fn } from "storybook/test";
+import { memberAccount, membership } from "@/mocks/fixtures/members";
 import {
 	WorkspaceAutomationAccountsSettings,
 	type WorkspaceAutomationAccountsSettingsProps,
-} from "@/areas/context/people/WorkspaceAutomationAccountsSettings";
+} from "@/modules/context/access/people/WorkspaceAutomationAccountsSettings";
 import {
 	WorkspaceHiddenPeopleSettings,
 	type WorkspaceHiddenPeopleSettingsProps,
-} from "@/areas/context/people/WorkspaceHiddenPeopleSettings";
-import { memberAccount, membership } from "@/mocks/fixtures/members";
+} from "@/modules/context/access/people/WorkspaceHiddenPeopleSettings";
 import {
 	assignableWorkspaceRoles,
 	workspaceMemberRows,

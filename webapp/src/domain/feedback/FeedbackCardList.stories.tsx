@@ -2,10 +2,10 @@ import { useRef, useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { useFeedbackRatings } from "@/app/feedback-ratings-example";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { useFeedbackRatings } from "@/stories/feedback-ratings";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 

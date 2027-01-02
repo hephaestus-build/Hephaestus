@@ -69,7 +69,6 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		providerName: "My OpenAI account",
-		apiProtocol: "openai-completions",
 		models: mockModels,
 		mutatingIds: new Set<number>(),
 		onEdit: fn(),
@@ -158,16 +157,5 @@ export const ToolChoice = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expectStatuses(canvas, ["OffNot tested", "ReadyThe model decides", "Ready"]);
-	},
-});
-
-/** Reviews on the Messages API always let the model decide, so no row is marked as not tested. */
-export const ToolChoiceOnMessagesApi = meta.story({
-	args: {
-		apiProtocol: "anthropic-messages",
-		models: mockModels.map((model) => ({ ...model, forcedToolChoice: undefined })),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Not tested")).toBeNull();
 	},
 });

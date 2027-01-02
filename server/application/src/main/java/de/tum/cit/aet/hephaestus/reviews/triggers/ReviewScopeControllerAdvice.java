@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers;
 
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
-import de.tum.cit.aet.hephaestus.reviews.runs.InvalidReviewScopeException;
+import de.tum.cit.aet.hephaestus.reviews.requests.InvalidReviewScopeException;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

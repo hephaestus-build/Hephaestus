@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.history;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks.Correction;
 import de.tum.cit.aet.hephaestus.reviews.checks.FindingAnnouncements;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.disputes.ReviewDisputes.Ruling;
 import de.tum.cit.aet.hephaestus.reviews.disputes.dto.DisputeDecisionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.disputes.dto.DisputeRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewAnswersRepository.Disputed;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -97,6 +97,10 @@ public class ReviewAnswersService {
     /** Only a workspace admin decides, and only about work that this admin can open. */
     public void decide(long workspace, long admin, UUID dispute, DisputeDecisionRequestDTO said) {
         var target = open(workspace, admin, dispute, () -> rows.ofDispute(workspace, dispute));
+        if (target.check() && said.decision() == DisputeDecision.WITHDRAWN)
+            throw refused("You can withdraw a Finding. To change an answer, correct it.");
+        if (!target.check() && said.decision() == DisputeDecision.CRITERION_UNCLEAR)
+            throw refused("You can mark a question as unclear only in a dispute about a Check.");
         var ruling = new Ruling(
                 dispute,
                 said.decision().name(),

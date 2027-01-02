@@ -6,7 +6,7 @@ import {
 	type UntrustedMarkdownImage,
 } from "@/components/patterns/content/UntrustedMarkdown";
 
-import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "@/domain/learning/PracticeVisual";
+import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "@/modules/learning/entry/PracticeVisual";
 
 export interface EntryPageMarkdownProps {
 	/** The page of a competency or a practice, in Markdown. */

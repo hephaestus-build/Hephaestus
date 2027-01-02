@@ -6,24 +6,24 @@ import org.springframework.modulith.NamedInterface;
 /**
  * One state of a kind of item, in the words of its tool.
  *
- * @param code stable, for addresses and filters
+ * @param state stable, for addresses and filters
  * @param open whether work in this state is not finished
  * @param waitsFor which people of the item have the next step; null if it waits for nobody
  */
 @NamedInterface(name = "integrations", propagate = false)
 public record StateUse(
-        String code, String label, boolean open, @Nullable WaitsFor waitsFor) {
+        String state, String label, boolean open, @Nullable WaitsFor waitsFor) {
     public StateUse {
-        if (!code.matches("[a-z][a-z_]*") || label.isBlank() || (!open && waitsFor != null))
+        if (!state.matches("[a-z][a-z_]*") || label.isBlank() || (!open && waitsFor != null))
             throw new IllegalArgumentException("Invalid state");
     }
 
-    public static StateUse open(String code, String label, @Nullable WaitsFor waitsFor) {
-        return new StateUse(code, label, true, waitsFor);
+    public static StateUse open(String state, String label, @Nullable WaitsFor waitsFor) {
+        return new StateUse(state, label, true, waitsFor);
     }
 
-    public static StateUse finished(String code, String label) {
-        return new StateUse(code, label, false, null);
+    public static StateUse finished(String state, String label) {
+        return new StateUse(state, label, false, null);
     }
 
     public enum WaitsFor {

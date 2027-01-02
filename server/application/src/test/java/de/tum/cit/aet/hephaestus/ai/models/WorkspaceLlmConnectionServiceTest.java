@@ -206,7 +206,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
         void declaredConnectionPlatformCanBeChangedAndCleared() {
             WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
             connection.setId(5L);
-            connection.setApiProtocol(LlmApiProtocol.OPENAI_RESPONSES);
+            connection.setApiProtocol(LlmApiProtocol.OPENAI_COMPLETIONS);
             when(connectionRepository.findByIdAndWorkspaceIdForUpdate(5L, 1L)).thenReturn(Optional.of(connection));
             when(connectionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 

@@ -44,14 +44,9 @@ void test("a refused, changed, corrupt or missing image leaves a gap", async () 
 		assert.doesNotMatch(prompt, /image_url/u);
 	}
 });
-void test("reserve for all images before Java chooses an eligible model", () => {
-	const endpoint = { model: "a", url: "https://provider.invalid" };
-	const bindings = JSON.stringify({
-		"instance:1": { ...endpoint, imageTokens: 2048 },
-		"1/workspace:1": { ...endpoint, imageTokens: 4096 },
-		"2/workspace:2": { ...endpoint, imageTokens: 8192 },
-	});
-	assert.equal(imageBudget(bindings, "1", [input, input]), (4096 + 256) * 2);
-	assert.equal(imageBudget(bindings, "3", [input]), 2048 + 256);
-	assert.equal(imageBudget(bindings, "3", []), 0);
+void test("the plan of a prompt counts what each image can cost", () => {
+	assert.equal(imageBudget([input, input], 4096), (4096 + 256) * 2);
+	// A model that cannot read images gets a sentence in place of each image.
+	assert.equal(imageBudget([input]), 256);
+	assert.equal(imageBudget([], 4096), 0);
 });

@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
-import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,13 +25,11 @@ public class ReviewRequestTransactions {
 
     private final OwnerScope owners;
 
-    private final JdbcClient jdbc;
+    private final MaintenanceBarrierRepository maintenance;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean maintenanceBarrierLifted() {
-        return jdbc.sql("SELECT " + MaintenanceBarrier.LIFTED)
-                .query(Boolean.class)
-                .single();
+        return maintenance.lifted();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -414,55 +414,49 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         long stop = Objects.requireNonNull(
                 owner.queryForObject("SELECT public.audit_restore_hold('2026-06-02T10:00:00Z')", Long.class));
-        try {
-            var newest = auditPage(instanceAdmin, null);
-            assertThat(newest.at("/content/0/id").asLong()).isEqualTo(stop);
-            assertThat(newest.at("/content/0/eventType").asString()).isEqualTo("RESTORE_HOLD_RAISED");
-            assertThat(newest.at("/content/0/details").asString()).contains("heldSince");
-            assertThat(read(instanceAdmin, "/admin/audit?size=1").at("/content").size())
-                    .isOne();
-            var next = read(instanceAdmin, "/admin/audit?size=1&cursor={cursor}", cursorAfterTheFirst(instanceAdmin));
-            assertThat(next.at("/content/0/eventType").asString()).isEqualTo("LOGIN");
-            assertThat(read(instanceAdmin, "/admin/audit/count").at("/total").asLong())
-                    .isEqualTo(2);
-            assertThat(read(instanceAdmin, "/admin/audit/count?eventType=LOGIN")
-                            .at("/total")
-                            .asLong())
-                    .isOne();
-            assertThat(text(instanceAdmin, "/admin/audit/export")).contains("RESTORE_HOLD_RAISED");
+        var newest = auditPage(instanceAdmin, null);
+        assertThat(newest.at("/content/0/id").asLong()).isEqualTo(stop);
+        assertThat(newest.at("/content/0/eventType").asString()).isEqualTo("RESTORE_HOLD_RAISED");
+        assertThat(newest.at("/content/0/details").asString()).contains("heldSince");
+        assertThat(read(instanceAdmin, "/admin/audit?size=1").at("/content").size())
+                .isOne();
+        var next = read(instanceAdmin, "/admin/audit?size=1&cursor={cursor}", cursorAfterTheFirst(instanceAdmin));
+        assertThat(next.at("/content/0/eventType").asString()).isEqualTo("LOGIN");
+        assertThat(read(instanceAdmin, "/admin/audit/count").at("/total").asLong())
+                .isEqualTo(2);
+        assertThat(read(instanceAdmin, "/admin/audit/count?eventType=LOGIN")
+                        .at("/total")
+                        .asLong())
+                .isOne();
+        assertThat(text(instanceAdmin, "/admin/audit/export")).contains("RESTORE_HOLD_RAISED");
 
-            // Without the organization role, the instance admin reads the entries of the instance and no others.
-            Account instanceOnly = persist("Instance Admin Only", false);
-            instanceOnly.setAppRole(Account.AppRole.APP_ADMIN);
-            instanceOnly = accountRepository.save(instanceOnly);
-            assertThat(auditPage(instanceOnly, null).at("/content"))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row.at("/id").asLong()).isEqualTo(stop));
-            assertThat(read(instanceOnly, "/admin/audit/count").at("/total").asLong())
-                    .isOne();
-            assertThat(text(instanceOnly, "/admin/audit/export"))
-                    .contains("RESTORE_HOLD_RAISED")
-                    .doesNotContain("LOGIN");
+        // Without the organization role, the instance admin reads the entries of the instance and no others.
+        Account instanceOnly = persist("Instance Admin Only", false);
+        instanceOnly.setAppRole(Account.AppRole.APP_ADMIN);
+        instanceOnly = accountRepository.save(instanceOnly);
+        assertThat(auditPage(instanceOnly, null).at("/content"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.at("/id").asLong()).isEqualTo(stop));
+        assertThat(read(instanceOnly, "/admin/audit/count").at("/total").asLong())
+                .isOne();
+        assertThat(text(instanceOnly, "/admin/audit/export"))
+                .contains("RESTORE_HOLD_RAISED")
+                .doesNotContain("LOGIN");
 
-            assertThat(auditPage(organizationAdmin, null).toString())
-                    .contains("LOGIN")
-                    .doesNotContain("RESTORE_HOLD_RAISED");
-            assertThat(read(organizationAdmin, "/admin/audit/count")
-                            .at("/total")
-                            .asLong())
-                    .isOne();
-            assertThat(text(organizationAdmin, "/admin/audit/export")).doesNotContain("RESTORE_HOLD_RAISED");
-            // The database refuses the organization admin too, not only the service.
-            String rows = "SELECT count(*) FROM public.restore_hold_events(?)";
-            assertThat(fixtureSql.<Long>read(jdbc ->
-                            Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, organizationAdmin.getId()))))
-                    .isZero();
-            assertThat(fixtureSql.<Long>read(jdbc ->
-                            Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, instanceAdmin.getId()))))
-                    .isOne();
-        } finally {
-            owner.update("DELETE FROM auth_event WHERE organization_id IS NULL AND id = ?", stop);
-        }
+        assertThat(auditPage(organizationAdmin, null).toString())
+                .contains("LOGIN")
+                .doesNotContain("RESTORE_HOLD_RAISED");
+        assertThat(read(organizationAdmin, "/admin/audit/count").at("/total").asLong())
+                .isOne();
+        assertThat(text(organizationAdmin, "/admin/audit/export")).doesNotContain("RESTORE_HOLD_RAISED");
+        // The database refuses the organization admin too, not only the service.
+        String rows = "SELECT count(*) FROM public.restore_hold_events(?)";
+        assertThat(fixtureSql.<Long>read(jdbc ->
+                        Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, organizationAdmin.getId()))))
+                .isZero();
+        assertThat(fixtureSql.<Long>read(
+                        jdbc -> Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, instanceAdmin.getId()))))
+                .isOne();
     }
 
     private String cursorAfterTheFirst(Account admin) {

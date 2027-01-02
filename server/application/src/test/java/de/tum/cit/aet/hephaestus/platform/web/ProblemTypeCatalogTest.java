@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationRejectedExc
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
-import de.tum.cit.aet.hephaestus.reviews.runs.TrialRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialRefusal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;

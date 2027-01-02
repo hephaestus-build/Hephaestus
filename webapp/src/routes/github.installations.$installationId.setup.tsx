@@ -1,13 +1,13 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
+import { readRetry } from "@/lib/panel-state";
+import { problemDetailOf } from "@/lib/problem-detail";
 import {
 	GitHubInstallationSetupPage,
 	type GitHubInstallationSetupState,
-} from "@/areas/context/connections/github-setup/GitHubInstallationSetupPage";
-import { useClaimInstallation } from "@/areas/context/connections/hooks/use-claim-installation";
-import { readRetry } from "@/lib/panel-state";
-import { problemDetailOf } from "@/lib/problem-detail";
+} from "@/modules/context/integrations/github/connections/GitHubInstallationSetupPage";
+import { useClaimInstallation } from "@/modules/context/integrations/github/connections/use-claim-installation";
 import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import {
 	ownMembershipOptions,

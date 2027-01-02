@@ -7,25 +7,25 @@ import { noDirectQuoteRead, QUOTE_READS } from "./no-direct-quote-read.ts";
 import { WEBAPP_ROOT } from "./owned-interaction.ts";
 
 const at = (file: string) => path.join(WEBAPP_ROOT, file);
-const page = at("src/areas/reviews/checks/history/OwnCheckContainer.tsx");
+const page = at("src/modules/reviews/history/answers/ReviewAnswersContainer.tsx");
 
 ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 	valid: [
-		{ filename: page, code: "const read = useEvidenceRead(getOwnCheckOptions({ path }));" },
+		{ filename: page, code: "const read = useEvidenceRead(getReviewAnswersOptions({ path }));" },
 		{
 			filename: page,
-			code: "const read = useEvidenceRead({ ...getOwnCheckOptions({ path }), enabled: own });",
+			code: "const read = useEvidenceRead({ ...getReviewAnswersOptions({ path }), enabled: own });",
 		},
 		{
 			filename: page,
-			code: "const reads = useEvidenceReads(ids.map((checkId) => getReviewCheckOptions({ path: { checkId } })));",
+			code: "const reads = useEvidenceReads(ids.map((reviewId) => getReviewAnswersOptions({ path: { reviewId } })));",
 		},
 		// A key is no read.
 		{
 			filename: page,
-			code: "void queryClient.invalidateQueries({ queryKey: getOwnCheckQueryKey({ path }) });",
+			code: "void queryClient.invalidateQueries({ queryKey: getReviewAnswersQueryKey({ path }) });",
 		},
-		{ filename: page, code: "const list = useQuery(listOwnChecksOptions({ path }));" },
+		{ filename: page, code: "const list = useQuery(listMyReviewsOptions({ path }));" },
 	],
 	invalid: [
 		{
@@ -35,12 +35,12 @@ ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 		},
 		{
 			filename: page,
-			code: "const check = useQuery(getOwnCheckOptions({ path }));",
-			errors: [{ messageId: "direct", line: 1, column: 24 }],
+			code: "const answers = useQuery(getReviewAnswersOptions({ path }));",
+			errors: [{ messageId: "direct", line: 1, column: 26 }],
 		},
 		{
 			filename: page,
-			code: "const check = useSuspenseQuery({ ...getReviewCheckOptions({ path }), staleTime: 0 });",
+			code: "const answers = useSuspenseQuery({ ...getReviewAnswersOptions({ path }), staleTime: 0 });",
 			errors: [{ messageId: "direct" }],
 		},
 		{
@@ -51,7 +51,7 @@ ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 		},
 		{
 			filename: page,
-			code: "const checks = useQueries({ queries: ids.map((checkId) => getOwnCheckOptions({ path: { checkId } })) });",
+			code: "const answers = useQueries({ queries: ids.map((reviewId) => getReviewAnswersOptions({ path: { reviewId } })) });",
 			errors: [{ messageId: "direct" }],
 		},
 		{
@@ -68,7 +68,7 @@ ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 		{
 			// The hook as the callee of the read is no argument of it.
 			filename: page,
-			code: "const read = getOwnCheckOptions(useEvidenceRead)({ path });",
+			code: "const read = getReviewAnswersOptions(useEvidenceRead)({ path });",
 			errors: [{ messageId: "direct" }],
 		},
 	],
@@ -112,6 +112,6 @@ function readsWithAQuote() {
 
 it("names each read whose answer the generated types give a quote", () => {
 	const reads = readsWithAQuote();
-	expect(reads).toContain("getOwnCheck");
+	expect(reads).toContain("getReviewAnswers");
 	expect(reads.filter((read) => !QUOTE_READS.includes(read))).toStrictEqual([]);
 });

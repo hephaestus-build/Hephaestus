@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewedItems;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewSnapshotQuery;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;

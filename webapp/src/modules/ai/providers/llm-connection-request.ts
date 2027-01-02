@@ -6,6 +6,7 @@ import type {
 } from "@/api/types.gen";
 import type { AiConnectionPlatform } from "@/components/icons/ai-connection-platform-logos";
 
+import { LLM_API_PROTOCOL } from "./llm-provider-type";
 import type { LlmConnectionFieldsValue } from "./LlmConnectionFields";
 
 /** Both consoles send the same connection requests, so one body satisfies both generated types. */
@@ -17,7 +18,7 @@ export function connectionCreateBodyOf(fields: LlmConnectionFieldsValue): Connec
 	return {
 		displayName: fields.displayName.trim(),
 		baseUrl: fields.baseUrl.trim(),
-		apiProtocol: fields.apiProtocol,
+		apiProtocol: LLM_API_PROTOCOL,
 		authMode: fields.authMode,
 		connectionPlatform: fields.connectionPlatform,
 		apiKey: fields.apiKey.trim() || undefined,

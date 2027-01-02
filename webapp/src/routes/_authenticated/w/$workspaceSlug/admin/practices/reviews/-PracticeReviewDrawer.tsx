@@ -1,41 +1,41 @@
 import { Link } from "@tanstack/react-router";
 import type { ItemTrace, ReviewRequestOutcome, WorkAction } from "@/api/types.gen";
-import { TrialResultContainer } from "@/areas/evaluation/runs/TrialResultContainer";
-import { ReviewCalls } from "@/areas/evaluation/traces/ReviewCalls";
-import { useReviewCalls } from "@/areas/evaluation/traces/use-review-calls";
-import { useItemTrace } from "@/areas/evaluation/traces/use-traced-item";
-import { ReviewAnswersContainer } from "@/areas/reviews/checks/ReviewAnswersContainer";
-import {
-	type AcceptedReviewRequest,
-	useRequestPracticeReview,
-} from "@/areas/reviews/hooks/use-request-practice-review";
-import { FeedbackCountLinks } from "@/areas/reviews/runs/admin/FeedbackCountLinks";
-import { FeedbackLevelContainer } from "@/areas/reviews/runs/admin/FeedbackLevelContainer";
-import { levelFoldKey } from "@/areas/reviews/runs/admin/level-folds";
-import { REQUEST_BLOCKED } from "@/areas/reviews/runs/admin/RequestReviewAction";
-import { levelRecord } from "@/areas/reviews/runs/admin/review-layers";
-import type { PracticeReviewLevel } from "@/areas/reviews/runs/admin/review-levels";
-import { ReviewLevel } from "@/areas/reviews/runs/admin/ReviewLevel";
-import { ReviewPageWorkspace } from "@/areas/reviews/runs/admin/ReviewRecordLink";
-import { WorkLevel } from "@/areas/reviews/runs/admin/WorkLevel";
-import { RefusalFixLink } from "@/areas/reviews/runs/RefusalFixLink";
-import { ReviewRefusalAlert } from "@/areas/reviews/runs/ReviewRefusalAlert";
-import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
-import { useItemFacts } from "@/areas/reviews/runs/use-item-facts";
-import { useStaffRunStep } from "@/areas/reviews/runs/use-run-step";
-import { useWorkHasActiveReview, useWorkReviews } from "@/areas/reviews/runs/use-work-reviews";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { AlertRegion } from "@/components/ui/alert";
 import { useWorkOptions } from "@/domain/items/work-options";
-import { REVIEW_RECORD_LABELS } from "@/domain/reviews/review-records";
-import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
+import { TrialResultContainer } from "@/modules/evaluation/runs/TrialResultContainer";
+import { ReviewCalls } from "@/modules/evaluation/traces/ReviewCalls";
+import { useReviewCalls } from "@/modules/evaluation/traces/use-review-calls";
+import { useItemTrace } from "@/modules/evaluation/traces/use-traced-item";
+import { FeedbackCountLinks } from "@/modules/mentoring/conversations/feedback/delivery/FeedbackCountLinks";
+import { FeedbackLevelContainer } from "@/modules/mentoring/conversations/feedback/delivery/FeedbackLevelContainer";
+import { ReviewAnswersContainer } from "@/modules/reviews/history/answers/ReviewAnswersContainer";
+import { ReviewLevel } from "@/modules/reviews/history/detail/ReviewLevel";
+import { WorkLevel } from "@/modules/reviews/history/detail/WorkLevel";
+import { levelRecord } from "@/modules/reviews/history/review-layers";
+import type { PracticeReviewLevel } from "@/modules/reviews/history/review-levels";
+import { REVIEWABLE_ON_DEMAND } from "@/modules/reviews/history/review-runs";
+import { ReviewPageWorkspace } from "@/modules/reviews/history/ReviewRecordLink";
+import { levelFoldKey } from "@/modules/reviews/history/shared/level-folds";
+import { REVIEW_RECORD_LABELS } from "@/modules/reviews/history/shared/review-records";
+import { useItemFacts } from "@/modules/reviews/history/use-item-facts";
+import { useWorkHasActiveReview, useWorkReviews } from "@/modules/reviews/history/use-work-reviews";
+import { RefusalFixLink } from "@/modules/reviews/requests/RefusalFixLink";
+import { REQUEST_BLOCKED } from "@/modules/reviews/requests/RequestReviewAction";
+import { ReviewRequestedNotice } from "@/modules/reviews/requests/ReviewRequestedNotice";
+import { ReviewRefusalAlert } from "@/modules/reviews/requests/TraceRefusalAlert";
+import {
+	type AcceptedReviewRequest,
+	useRequestPracticeReview,
+} from "@/modules/reviews/runs/use-request-practice-review";
+import { useStaffRunStep } from "@/modules/reviews/runs/use-run-step";
 
 import { useReviewController } from "./-use-review-controller";
 

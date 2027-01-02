@@ -26,13 +26,12 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPeopleFixtures;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.Counter;
@@ -52,6 +51,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -65,6 +65,7 @@ import tools.jackson.databind.json.JsonMapper;
  * the HTTP handler it stands for, refuses what that handler refuses with the same reason, records the client on the
  * config audit row, and has a reverse. A grant without {@code practices:write} cannot call them.
  */
+@Import(RunCallFixtures.class)
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
@@ -81,7 +82,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     private McpClientGrants grants;
 
     @Autowired
-    private ReviewSummaryQueryService reviews;
+    private RunCallFixtures calls;
 
     @Autowired
     private ReviewIntegrationData reviewData;
@@ -421,25 +422,16 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .isEmpty();
 
-        MethodInterceptor endsTheRole = invocation -> {
-            var check = invocation.proceed();
-            if (invocation.getMethod().getName().equals("requireForTrialReader")) {
-                fixtureRows.update(
+        calls.duringTrialRead(
+                () -> fixtureRows.update(
                         "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
                         workspace.getId(),
-                        accountId);
-            }
-            return check;
-        };
-        var proxy = (Advised) reviews;
-        proxy.addAdvice(0, endsTheRole);
-        try {
-            var refused = answer(getCall(writeToken, trial, step));
-            assertThat(refused.at("/result/content/0/text").asString()).contains("Your role in this workspace");
-            assertThat(refused.toString()).doesNotContain(QUOTE);
-        } finally {
-            proxy.removeAdvice(endsTheRole);
-        }
+                        accountId),
+                () -> {
+                    var refused = answer(getCall(writeToken, trial, step));
+                    assertThat(refused.at("/result/content/0/text").asString()).contains("Your role in this workspace");
+                    assertThat(refused.toString()).doesNotContain(QUOTE);
+                });
     }
 
     @Test

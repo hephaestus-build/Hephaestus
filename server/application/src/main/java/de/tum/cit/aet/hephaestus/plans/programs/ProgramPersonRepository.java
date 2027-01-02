@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the tables show no row. */
+/** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the tables refuse the query. */
 @Transactional(readOnly = true)
 public interface ProgramPersonRepository extends JpaRepository<ProgramPerson, ProgramPerson.Id> {
     record Named(UUID programId, ProgramPerson.Role role, long accountId) {}

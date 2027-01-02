@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { beforeAll, assert, expect, it, onTestFinished, vi } from "vitest";
-import type { MainConversationContainerProps } from "@/areas/mentoring/conversations/MainConversationContainer";
-import { openSubject } from "@/areas/mentoring/conversations/question-subject";
+import type { MainConversationContainerProps } from "@/modules/mentoring/sessions/MainConversationContainer";
+import { openSubject } from "@/modules/mentoring/sessions/question-subject";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
@@ -20,7 +20,7 @@ beforeAll(async () => {
 }, ROUTE_RENDER_WAIT.timeout);
 
 const failure = vi.hoisted(() => ({ always: true }));
-vi.mock("@/areas/mentoring/conversations/MainConversationContainer", () => ({
+vi.mock("@/modules/mentoring/sessions/MainConversationContainer", () => ({
 	MainConversationContainer: ({ subject, threadActions }: MainConversationContainerProps) => {
 		if (failure.always) {
 			throw new Error("Conversation failed");
@@ -40,7 +40,7 @@ vi.mock("@/areas/mentoring/conversations/MainConversationContainer", () => ({
 		);
 	},
 }));
-vi.mock("@/areas/mentoring/conversations/ThreadConversationContainer", () => ({
+vi.mock("@/modules/mentoring/sessions/ThreadConversationContainer", () => ({
 	ThreadConversationContainer: ({ parentEntryId }: { parentEntryId: string }) => {
 		const [failed, setFailed] = useState(false);
 		if (failed) {

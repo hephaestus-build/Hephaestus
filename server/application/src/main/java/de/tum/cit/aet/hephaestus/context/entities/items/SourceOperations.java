@@ -16,6 +16,9 @@ public interface SourceOperations {
 
     boolean permits(Access access, String work, String revision, List<String> dependencies);
 
+    /** Whether the source of this work reads again who can open it. Until then it permits nothing, and that is no end. */
+    boolean confirmsReaders(Access access, String work, String revision);
+
     /** The copy for a saved case. {@link #permitsCase} answers for it after the work changed. */
     Optional<Snapshot> captureCase(Access access, String work, String revision);
 

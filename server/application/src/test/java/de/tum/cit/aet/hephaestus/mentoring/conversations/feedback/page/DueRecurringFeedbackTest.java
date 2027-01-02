@@ -30,8 +30,8 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Disagreemen
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Problem;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Written;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Duration;

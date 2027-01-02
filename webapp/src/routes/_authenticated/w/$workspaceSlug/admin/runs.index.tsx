@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { WorkflowRuns } from "@/areas/reviews/runs/admin/WorkflowRuns";
-import { useRunList } from "@/areas/reviews/runs/use-run-list";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
+import { useRunList } from "@/modules/reviews/runs/use-run-list";
+import { WorkflowRuns } from "@/modules/reviews/runs/WorkflowRunsPage";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/runs/")({
 	head: workspaceAdminHead(entryLabel("runs")),

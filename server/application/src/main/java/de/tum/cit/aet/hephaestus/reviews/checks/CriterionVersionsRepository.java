@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.workflows.contract.AnswerForm;
 import de.tum.cit.aet.hephaestus.reviews.workflows.contract.CriterionVersions;
-import de.tum.cit.aet.hephaestus.reviews.workflows.contract.CriterionVersions.Option;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;

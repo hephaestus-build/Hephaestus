@@ -21,10 +21,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.context.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.context.actions.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
@@ -56,11 +53,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
-    /** Package-private, so named here by its fully qualified name. */
-    private static final String GITLAB_NOTES_API =
-            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback.GitLabNotesApi";
-
-    /** Package-private, like the notes API. */
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
             call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
@@ -93,22 +85,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                     && call.getOrigin().getMethodCallsFromSelf().stream().noneMatch(ASKS));
 
     @Test
-    void shouldDeclareEveryScmWriterAsGateway() {
-        ArchRule rule = classes()
-                .that()
-                .areAssignableTo(SummaryCommentWriter.class)
-                .or()
-                .areAssignableTo(InlineCommentWriter.class)
-                .and()
-                .areNotInterfaces()
-                .should()
-                .beAnnotatedWith(OutboundEgressGateway.class)
-                .because("every SCM feedback writer must be inventoried as an enforced egress gateway");
-
-        rule.check(classes);
-    }
-
-    @Test
     void shouldRequireEveryGatewayToConsultSharedGuard() {
         ArchRule rule = classes()
                 .that()
@@ -131,17 +107,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(OutboundEgressGateway.class)
                 .should()
-                .beAssignableTo(SummaryCommentWriter.class)
-                .orShould()
-                .beAssignableTo(InlineCommentWriter.class)
-                .orShould()
-                .haveFullyQualifiedName(GITLAB_NOTES_API)
-                .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
-                .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, Slack and email client surfaces");
+                .because("gateway status is limited to the Slack and email client surfaces");
 
         rule.check(classes);
     }
@@ -464,28 +433,12 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .areNotAnnotatedWith(OutboundEgressGateway.class)
-                .and()
                 // Connections cannot use the annotation of Actions. The guard of this class asks the permit of the
                 // outbox, and the class throws the refusal of that permit itself.
                 .doNotHaveFullyQualifiedName(GitHubRequests.class.getName())
                 .should()
                 .callMethodWhere(TAKES_A_WRITING_GRAPHQL_CLIENT)
-                .because("only a declared delivery gateway may take a client that can send a mutation")
-                .check(classes);
-
-        classes()
-                .that(new DescribedPredicate<>("take a client that can send a mutation") {
-                    @Override
-                    public boolean test(JavaClass type) {
-                        return type.getMethodCallsFromSelf().stream().anyMatch(TAKES_A_WRITING_GRAPHQL_CLIENT);
-                    }
-                })
-                .and()
-                .doNotHaveFullyQualifiedName(GitHubRequests.class.getName())
-                .should()
-                .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
-                .because("a refused write must reach its record as held, not as a failed transport")
+                .because("only the client of the outbox may take a client that can send a mutation")
                 .check(classes);
     }
 

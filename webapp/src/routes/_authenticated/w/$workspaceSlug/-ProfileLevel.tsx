@@ -1,13 +1,6 @@
 import type { ReactElement } from "react";
 
 import type { LearningEntry, LearningOutcome, ReviewQuestions } from "@/api/types.gen";
-import {
-	type developmentAreas,
-	entryQuestions,
-	thingsToTry,
-} from "@/areas/profile/overview/development-areas";
-import { OpenFindingsContainer } from "@/areas/reviews/checks/OpenFindingsContainer";
-import { QuestionAnswersContainer } from "@/areas/reviews/checks/QuestionAnswersContainer";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { WorkLink } from "@/domain/items/WorkLink";
@@ -22,8 +15,15 @@ import { EntryPageMarkdown } from "@/modules/learning/entry/EntryPageMarkdown";
 import { useLearningEntry } from "@/modules/learning/entry/use-learning-entry";
 import { ResourceSource } from "@/modules/learning/resources/LearningResourcePage";
 import { placeHash } from "@/modules/learning/resources/work-place";
+import {
+	type developmentAreas,
+	entryQuestions,
+	thingsToTry,
+} from "@/modules/profile/insights/development-areas";
+import { OpenFindingsContainer } from "@/modules/reviews/checks/OpenFindingsContainer";
+import { QuestionAnswersContainer } from "@/modules/reviews/checks/QuestionAnswersContainer";
 
-import type { ProfileLevelKind } from "@/domain/navigation/profile-address";
+import type { ProfileLevelKind } from "@/modules/mentoring/sessions/profile-address";
 
 interface ProfileLevelProps {
 	workspaceSlug: string;

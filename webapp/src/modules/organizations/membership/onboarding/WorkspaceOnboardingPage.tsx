@@ -25,9 +25,9 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MemberAiChoice, memberAiChoiceTitle } from "@/domain/accounts/member-ai-choice";
-import { openRequiredLinks, type SetupLink } from "@/domain/workspaces/setup-link";
+import { openRequiredLinks, type SetupLink } from "@/modules/organizations/membership/setup-link";
 
-import { AiChoiceField } from "@/domain/ai/AiChoiceField";
+import { AiChoiceField } from "@/modules/organizations/membership/AiChoiceField";
 
 export type OnboardingAction = "save" | "continue";
 export type OnboardingSubmission =

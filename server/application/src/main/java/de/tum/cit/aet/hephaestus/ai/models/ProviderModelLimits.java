@@ -9,8 +9,6 @@ import tools.jackson.databind.JsonNode;
  * Reads a model's token limits from the metadata that its provider returns. Each provider names them differently:
  *
  * <ul>
- *   <li>Anthropic {@code GET /v1/models}: {@code max_input_tokens} and {@code max_tokens}
- *       (https://platform.claude.com/docs/en/api/models/list).
  *   <li>OpenRouter {@code GET /api/v1/models}: {@code context_length}, and {@code top_provider.context_length} and
  *       {@code top_provider.max_completion_tokens} (https://openrouter.ai/docs/api-reference/models/get-models).
  *   <li>vLLM {@code GET /v1/models}: {@code max_model_len}, the context window that the server runs with
@@ -48,21 +46,19 @@ final class ProviderModelLimits {
     }
 
     /** The limits of each model in a {@code /models} listing, by model id. A model with no limits is left out. */
-    static Map<String, Limits> fromModelList(LlmApiProtocol protocol, @Nullable JsonNode body) {
+    static Map<String, Limits> fromModelList(@Nullable JsonNode body) {
         Map<String, Limits> limits = new HashMap<>();
         if (body == null) return limits;
         for (JsonNode entry : body.path("data")) {
             String id = entry.path("id").asString("");
             if (id.isBlank()) continue;
-            Limits found = protocol == LlmApiProtocol.ANTHROPIC_MESSAGES
-                    ? new Limits(positive(entry.path("max_input_tokens")), positive(entry.path("max_tokens")))
-                    // OpenRouter may route a call to a provider other than its top one: the smaller window fits both.
-                    : new Limits(
-                                    min(
-                                            positive(entry.path("context_length")),
-                                            positive(entry.path("top_provider").path("context_length"))),
-                                    positive(entry.path("top_provider").path("max_completion_tokens")))
-                            .or(new Limits(positive(entry.path("max_model_len")), null));
+            // OpenRouter may route a call to a provider other than its top one: the smaller window fits both.
+            Limits found = new Limits(
+                            min(
+                                    positive(entry.path("context_length")),
+                                    positive(entry.path("top_provider").path("context_length"))),
+                            positive(entry.path("top_provider").path("max_completion_tokens")))
+                    .or(new Limits(positive(entry.path("max_model_len")), null));
             if (!found.empty()) limits.put(id, found);
         }
         return limits;
@@ -88,7 +84,7 @@ final class ProviderModelLimits {
      * The context window in an Ollama {@code /api/show} answer: the model's {@code num_ctx} parameter, at most its trained
      * context length. Without {@code num_ctx}, Ollama runs the model with its server's default window and silently drops
      * the start of a longer prompt, so the trained length alone is no usable window. Ollama reports no output limit; the
-     * proxy writes one into each call.
+     * runtime writes one into each call.
      */
     static Limits fromOllamaShow(@Nullable JsonNode body) {
         if (body == null) return Limits.NONE;

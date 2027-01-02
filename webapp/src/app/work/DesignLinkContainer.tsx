@@ -2,9 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { WorkLinkTarget } from "@/api/types.gen";
-import { useWorkLinkTarget } from "@/areas/context/items/items/use-work-link-target";
 import { DesignLink } from "@/integrations/figma/components/DesignLink";
 import { hasText } from "@/lib/text";
+import { useWorkLinkTarget } from "@/modules/context/queries/item/use-work-link-target";
 
 /** The address of the frame in Work. A target without a frame or its version opens nothing. */
 function frameOf({ kind, partType, partKey, version }: WorkLinkTarget) {

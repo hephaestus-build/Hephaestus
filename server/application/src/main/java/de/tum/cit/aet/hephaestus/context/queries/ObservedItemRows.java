@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
@@ -7,8 +8,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -22,6 +26,7 @@ class ObservedItemRows implements ObservedItems {
     private final JdbcClient jdbc;
     private final WorkspaceLocks workspaces;
     private final ConnectionLocks connections;
+    private final AccountIdentityQuery identities;
     private final WorkReferences references;
     private final IntegrationManifestRegistry manifests;
 
@@ -65,6 +70,22 @@ class ObservedItemRows implements ObservedItems {
     @Transactional(readOnly = true)
     public Optional<Selected> selected(long workspaceId, long itemId) {
         return tool(workspaceId, itemId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> linked(long workspaceId, long itemId, Set<Long> accounts) {
+        var server = jdbc.sql("SELECT server_id FROM item WHERE workspace_id=? AND id=? AND removed_at IS NULL")
+                .params(workspaceId, itemId)
+                .query((rs, n) -> Optional.ofNullable(rs.getObject(1, Long.class)))
+                .optional();
+        if (server.isEmpty()) return Set.of();
+        if (server.get().isEmpty()) return accounts;
+        var tool = server.get().get();
+        return identities.activeLinksForAccounts(accounts).entrySet().stream()
+                .filter(links -> links.getValue().stream().anyMatch(link -> tool.equals(link.serverId())))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
     }
 
     private Optional<Selected> tool(long workspaceId, long itemId) {

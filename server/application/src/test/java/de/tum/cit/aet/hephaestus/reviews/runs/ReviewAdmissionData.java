@@ -16,22 +16,24 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.findings.report.ProblemComparison;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckAdmission;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import java.time.Instant;
@@ -96,7 +98,30 @@ public class ReviewAdmissionData {
                         ? scenario.account().getId()
                         : null,
                 ReviewVersionKind.ITEM_REVISION,
-                DefaultAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM));
+                DefaultAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM),
+                json.createObjectNode());
+    }
+
+    /** A pending trial of a Workflow that asks about the practice of the scenario. A run can open it. */
+    @Transactional
+    public Pending trial(ReviewIntegrationData.Scenario scenario, long developerId) {
+        var workflow = published.use(
+                scenario.workspace().getId(),
+                PublishedCriteria.InUse.builder()
+                        .workflow("trial-" + scenario.practice().key())
+                        .item("pull_request")
+                        .basis(scenario.practice().key())
+                        .build());
+        return pending(
+                scenario,
+                Instant.now(),
+                developerId,
+                "item-version-" + UUID.randomUUID(),
+                ReviewOrigin.TRIAL,
+                scenario.account().getId(),
+                ReviewVersionKind.ITEM_REVISION,
+                DefaultAudience.of(ReviewKind.TRIAL),
+                json.createObjectNode().put("trialWorkflowVersion", workflow.version()));
     }
 
     /**
@@ -120,7 +145,8 @@ public class ReviewAdmissionData {
                         ? scenario.account().getId()
                         : null,
                 versionKind,
-                audience);
+                audience,
+                json.createObjectNode());
     }
 
     /** As above, about the work of {@code developerId}, so that the review may read it. */
@@ -134,7 +160,8 @@ public class ReviewAdmissionData {
                 ReviewOrigin.SCHEDULE,
                 null,
                 ReviewVersionKind.ITEM_REVISION,
-                audience);
+                audience,
+                json.createObjectNode());
     }
 
     private Pending pending(
@@ -145,7 +172,8 @@ public class ReviewAdmissionData {
             ReviewOrigin origin,
             @Nullable Long requestedBy,
             ReviewVersionKind versionKind,
-            ReviewAudience audience) {
+            ReviewAudience audience,
+            ObjectNode checks) {
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -161,6 +189,7 @@ public class ReviewAdmissionData {
                 .itemVersion(itemVersion)
                 .createdAt(now)
                 .orderedAt(orderedAt)
+                .checks(checks)
                 .build());
         var pin = scenario.practice();
         practices.saveAndFlush(ReviewPractice.builder()

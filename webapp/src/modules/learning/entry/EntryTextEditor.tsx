@@ -7,6 +7,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { hasText } from "@/lib/text";
 import {
 	figureDescription,
 	figureName,
@@ -14,11 +16,9 @@ import {
 	MAX_GUIDE_FIGURES,
 	MAX_GUIDE_LENGTH,
 	withoutFigure,
-} from "@/domain/learning/page-pictures";
-import { PracticeVisual } from "@/domain/learning/PracticeVisual";
-import { SvgFileInput } from "@/domain/learning/SvgFileInput";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { hasText } from "@/lib/text";
+} from "@/modules/learning/entry/page-pictures";
+import { PracticeVisual } from "@/modules/learning/entry/PracticeVisual";
+import { SvgFileInput } from "@/modules/learning/entry/SvgFileInput";
 import { EntryPageMarkdown } from "./EntryPageMarkdown";
 
 import { MAX_NAME_LENGTH, MAX_SUMMARY_LENGTH } from "./entry-limits";

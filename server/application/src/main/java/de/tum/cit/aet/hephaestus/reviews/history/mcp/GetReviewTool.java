@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewDetailController;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewDetailQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewDetailQueryService;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import java.util.UUID;

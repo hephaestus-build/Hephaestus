@@ -7,15 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWriters;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
@@ -38,7 +35,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -411,49 +407,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                             assertThat(quote.path("quote").isString()).isTrue();
                             assertThat(quote.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
                         }));
-    }
-
-    /** A comment about this Finding can show the words of a colleague whom it does not tell. */
-    @Test
-    void shouldNameEverybodyWhoseWordsATextAboutAFindingCanShow(@Autowired FindingWriters writers) {
-        wrote(check, "check_id=?", List.of("quoted"), WRITER_ACCOUNT);
-        copied("copied");
-        var findingIds = findingIds();
-        long workspace = check.getWorkspaceId();
-
-        assertThat(writersOf(writers, workspace, findingIds))
-                .isEqualTo(new Writers(
-                        Set.of(
-                                SourceDependencies.writer(new PersonIdentity(PROVIDER_ID, "quoted", null)),
-                                SourceDependencies.writer(
-                                        new PersonIdentity(Objects.requireNonNull(provider.getId()), "copied", null))),
-                        Set.of(WRITER_ACCOUNT)));
-        var nobody = new Writers(Set.of(), Set.of());
-        assertThat(writersOf(writers, workspace + 1, findingIds)).isEqualTo(nobody);
-        assertThat(writersOf(writers, workspace, List.of())).isEqualTo(nobody);
-    }
-
-    /** Who is only mentioned in the work wrote none of the words. */
-    @Test
-    void shouldNotNameAPersonWhomTheWorkOnlyMentions(@Autowired FindingWriters writers) {
-        named(check);
-        var findingIds = findingIds();
-
-        assertThat(writersOf(writers, check.getWorkspaceId(), findingIds).keys())
-                .doesNotContain(SourceDependencies.writer(
-                        new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)));
-    }
-
-    /** Asks as the workspace of the check, also about another one. */
-    private Writers writersOf(FindingWriters writers, long workspace, List<UUID> findings) {
-        return OrganizationJobs.workspace(check.getWorkspaceId()).call(() -> writers.of(workspace, findings));
-    }
-
-    private List<UUID> findingIds() {
-        return jdbc.query(
-                "SELECT id FROM finding WHERE check_id=?",
-                (row, _) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
-                check.getId());
     }
 
     /** The erasure deletes the newer check, because it copied the person. The older one is about somebody else. */

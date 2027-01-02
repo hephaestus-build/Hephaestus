@@ -1,30 +1,33 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
-import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
-import { listWithNumbers } from "@/areas/context/items/list-failure";
-import {
-	NO_SLACK_FILTER,
-	type SlackFilter,
-	slackFilterOf,
-	slackFilterSchema,
-} from "@/areas/context/items/slack/slack-filter";
-import {
-	slackInsights,
-	readableChannels,
-	slackThreads,
-} from "@/areas/context/items/slack/slack-thread-cache";
-import { ThreadFilters } from "@/areas/context/items/slack/ThreadFilters";
-import { ThreadNumbers } from "@/areas/context/items/slack/ThreadNumbers";
-import { ThreadTable } from "@/areas/context/items/slack/ThreadTable";
-import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { useNow } from "@/lib/hooks/use-now";
 import { panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
+import {
+	slackInsights,
+	readableChannels,
+	slackThreads,
+} from "@/modules/context/integrations/slack/work/slack-thread-cache";
+import { ThreadFilters } from "@/modules/context/integrations/slack/work/ThreadFilters";
+import { ThreadNumbers } from "@/modules/context/integrations/slack/work/ThreadNumbers";
+import { ThreadTable } from "@/modules/context/integrations/slack/work/ThreadTable";
+import {
+	periodFromSearch,
+	periodUtcDays,
+} from "@/modules/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/modules/context/queries/activity/activity-search";
+import { listWithNumbers } from "@/modules/context/queries/work/list-failure";
+import { readPerConnection } from "@/modules/context/queries/work/read-per-connection";
+import {
+	NO_SLACK_FILTER,
+	type SlackFilter,
+	slackFilterOf,
+	slackFilterSchema,
+} from "@/modules/context/queries/work/slack-filter";
+import type { ToolWorkProps } from "@/modules/context/queries/work/tool-work";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

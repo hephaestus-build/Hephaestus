@@ -1,10 +1,13 @@
--- The audit objects that only the prod context has. A dev or test database keeps auth_event and config_audit_event
--- writable, so tests can clean up their rows.
+-- The audit objects that only the prod context has. A dev database keeps auth_event and config_audit_event writable. The
+-- tests run with the prod context.
 CREATE FUNCTION public.auth_event_block_mutation() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF TG_OP='DELETE' THEN RAISE EXCEPTION 'auth_event is append-only'; END IF;
+ IF TG_OP='DELETE' THEN
+  IF public.erases_audit_of('organization', OLD.organization_id, TG_RELID) THEN RETURN OLD; END IF;
+  RAISE EXCEPTION 'auth_event is append-only';
+ END IF;
  IF (NEW.account_id IS NULL OR NEW.account_id IS NOT DISTINCT FROM OLD.account_id)
  AND (NEW.acting_account_id IS NULL OR NEW.acting_account_id IS NOT DISTINCT FROM OLD.acting_account_id)
  AND (NEW.identity_id IS NULL OR NEW.identity_id IS NOT DISTINCT FROM OLD.identity_id)

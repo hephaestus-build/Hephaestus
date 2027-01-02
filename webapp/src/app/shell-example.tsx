@@ -21,8 +21,6 @@ import { PublicHeader } from "@/app/shell/layout/PublicHeader";
 import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
 import { EnvironmentBadge } from "@/app/shell/sidebar/EnvironmentBadge";
 import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
-import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
-import { WorkPage } from "@/areas/context/items/WorkPage";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -35,12 +33,14 @@ import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useIsMobile } from "@/lib/hooks/use-mobile";
 import type { RunningBuild } from "@/lib/running-build";
 import { LoginDialog } from "@/modules/accounts/signin/LoginDialog";
+import { WorkCharts } from "@/modules/context/queries/overview/WorkCharts";
+import { WorkPage } from "@/modules/context/queries/work/WorkPage";
 import { LandingPage } from "@/site/landing/LandingPage";
 
+import { ada } from "@/app/activity-example";
+import { overviewOf } from "@/app/overview-example";
 import { SettingsExample } from "@/app/settings-example";
-import { ada } from "@/stories/activity-story-data";
-import { overviewOf } from "@/stories/overview-story-data";
-import { attentionExample, tableExample } from "@/stories/work-groups";
+import { attentionExample, tableExample } from "@/app/work-groups-example";
 
 export const ORBIT = {
 	displayName: "Orbit Labs",

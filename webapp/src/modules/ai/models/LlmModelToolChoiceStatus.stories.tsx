@@ -11,7 +11,6 @@ import { TOOL_CHOICE_DEFS } from "./tool-choice-defs";
 const meta = preview.meta({
 	component: LlmModelToolChoiceStatus,
 	parameters: { layout: "centered" },
-	args: { apiProtocol: "openai-completions" },
 });
 
 /** No test has finished: the server sends no value. */
@@ -32,14 +31,6 @@ export const ModelDecides = meta.story({
 /** The normal case draws nothing. */
 export const ReviewsRequireTheTool = meta.story({
 	args: { forcedToolChoice: true },
-	play: async ({ canvasElement }) => {
-		await expect(canvasElement.textContent).toBe("");
-	},
-});
-
-/** Reviews on the Messages API always let the model decide, so the test does not apply. */
-export const MessagesApi = meta.story({
-	args: { apiProtocol: "anthropic-messages" },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.textContent).toBe("");
 	},

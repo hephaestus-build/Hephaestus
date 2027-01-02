@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.ai.budgets.probe;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -15,16 +14,11 @@ class OutputLimitTest extends BaseUnitTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @ParameterizedTest
-    @CsvSource({
-        "ANTHROPIC_MESSAGES, max_tokens",
-        "OPENAI_COMPLETIONS, max_tokens",
-        "OPENAI_COMPLETIONS, max_completion_tokens",
-        "OPENAI_RESPONSES, max_output_tokens"
-    })
-    void shouldClampTheProtocolsFieldToTheLimitWhenTheRequestAsksForMore(LlmApiProtocol protocol, String field) {
+    @ValueSource(strings = {"max_tokens", "max_completion_tokens"})
+    void shouldClampAFieldToTheLimitWhenTheRequestAsksForMore(String field) {
         ObjectNode request = object("{\"" + field + "\":16384}");
 
-        assertThat(OutputLimit.clamp(request, protocol, 4096)).isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
 
         assertThat(request.toString()).isEqualTo("{\"" + field + "\":4096}");
     }
@@ -33,8 +27,7 @@ class OutputLimitTest extends BaseUnitTest {
     void shouldClampAnIntegerTooLargeForALongToTheLimit() {
         ObjectNode request = object("{\"max_tokens\":100000000000000000000}");
 
-        assertThat(OutputLimit.clamp(request, LlmApiProtocol.ANTHROPIC_MESSAGES, 4096))
-                .isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
         assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
     }
 
@@ -42,8 +35,7 @@ class OutputLimitTest extends BaseUnitTest {
     void shouldKeepALimitBelowTheModelsLimit() {
         ObjectNode request = object("{\"max_tokens\":100}");
 
-        assertThat(OutputLimit.clamp(request, LlmApiProtocol.OPENAI_COMPLETIONS, 4096))
-                .isEqualTo(100);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(100);
 
         assertThat(request.toString()).isEqualTo("{\"max_tokens\":100}");
     }
@@ -52,7 +44,7 @@ class OutputLimitTest extends BaseUnitTest {
     void shouldKeepAndClampMaxCompletionTokensWhenTheCallerSentIt() {
         ObjectNode request = object("{\"max_completion_tokens\":9000}");
 
-        OutputLimit.clamp(request, LlmApiProtocol.OPENAI_COMPLETIONS, 4096);
+        OutputLimit.clamp(request, 4096);
 
         assertThat(request.toString())
                 .as("no second field is written beside the caller's")
@@ -63,53 +55,38 @@ class OutputLimitTest extends BaseUnitTest {
     void shouldBoundTheLargestFieldWhenAChatCompletionsRequestNamesBoth() {
         ObjectNode request = object("{\"max_tokens\":300,\"max_completion_tokens\":9000}");
 
-        assertThat(OutputLimit.clamp(request, LlmApiProtocol.OPENAI_COMPLETIONS, 4096))
-                .isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
         assertThat(request.path("max_tokens").asLong()).isEqualTo(300);
         assertThat(request.path("max_completion_tokens").asLong()).isEqualTo(4096);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "ANTHROPIC_MESSAGES, max_tokens",
-        "OPENAI_COMPLETIONS, max_tokens",
-        "OPENAI_RESPONSES, max_output_tokens"
-    })
-    void shouldWriteTheLimitInTheProtocolsDefaultFieldWhenTheRequestNamesNone(LlmApiProtocol protocol, String field) {
+    @Test
+    void shouldWriteTheLimitInMaxTokensWhenTheRequestNamesNone() {
         ObjectNode request = object("{\"messages\":[]}");
 
-        assertThat(OutputLimit.clamp(request, protocol, 4096)).isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
 
-        assertThat(request.path(field).asLong()).isEqualTo(4096);
+        assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
         assertThat(request.properties()).hasSize(2);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "ANTHROPIC_MESSAGES, max_output_tokens, max_tokens",
-        "ANTHROPIC_MESSAGES, max_completion_tokens, max_tokens",
-        "OPENAI_COMPLETIONS, max_output_tokens, max_tokens",
-        "OPENAI_RESPONSES, max_tokens, max_output_tokens",
-        "OPENAI_RESPONSES, max_completion_tokens, max_output_tokens"
-    })
-    void shouldWriteTheProtocolsFieldWhenTheRequestNamesOnlyAForeignField(
-            LlmApiProtocol protocol, String foreign, String own) {
-        ObjectNode request = object("{\"" + foreign + "\":10}");
+    @Test
+    void shouldWriteMaxTokensWhenTheRequestNamesOnlyAForeignField() {
+        ObjectNode request = object("{\"max_output_tokens\":10}");
 
-        assertThat(OutputLimit.clamp(request, protocol, 4096)).isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
 
-        assertThat(request.path(own).asLong()).isEqualTo(4096);
-        assertThat(request.path(foreign).asLong())
+        assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
+        assertThat(request.path("max_output_tokens").asLong())
                 .as("a foreign field is left as it is")
                 .isEqualTo(10);
     }
 
     @Test
-    void shouldWriteTheProtocolsFieldWhenTheRequestNamesOnlyAGenerationConfigLimit() {
+    void shouldWriteMaxTokensWhenTheRequestNamesOnlyAGenerationConfigLimit() {
         ObjectNode request = object("{\"generationConfig\":{\"maxOutputTokens\":10}}");
 
-        assertThat(OutputLimit.clamp(request, LlmApiProtocol.OPENAI_COMPLETIONS, 4096))
-                .isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
         assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
     }
 
@@ -117,33 +94,29 @@ class OutputLimitTest extends BaseUnitTest {
     void shouldTreatANullFieldAsAbsent() {
         ObjectNode request = object("{\"max_tokens\":null}");
 
-        assertThat(OutputLimit.clamp(request, LlmApiProtocol.ANTHROPIC_MESSAGES, 4096))
-                .isEqualTo(4096);
+        assertThat(OutputLimit.clamp(request, 4096)).isEqualTo(4096);
         assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
 
         ObjectNode both = object("{\"max_tokens\":null,\"max_completion_tokens\":200}");
-        assertThat(OutputLimit.clamp(both, LlmApiProtocol.OPENAI_COMPLETIONS, 4096))
-                .isEqualTo(200);
+        assertThat(OutputLimit.clamp(both, 4096)).isEqualTo(200);
     }
 
     @ParameterizedTest
-    @CsvSource(
-            delimiter = '|',
-            value = {
-                "ANTHROPIC_MESSAGES | {\"max_tokens\":0}",
-                "OPENAI_COMPLETIONS | {\"max_completion_tokens\":-1}",
-                "OPENAI_COMPLETIONS | {\"max_tokens\":12.5}",
-                "OPENAI_RESPONSES | {\"max_output_tokens\":\"100\"}",
-                "ANTHROPIC_MESSAGES | {\"max_tokens\":-100000000000000000000}"
+    @ValueSource(
+            strings = {
+                "{\"max_tokens\":0}",
+                "{\"max_completion_tokens\":-1}",
+                "{\"max_tokens\":12.5}",
+                "{\"max_tokens\":\"100\"}",
+                "{\"max_tokens\":-100000000000000000000}"
             })
-    void shouldRefuseAProtocolFieldThatIsNotAPositiveWholeNumber(LlmApiProtocol protocol, String request) {
-        assertThatThrownBy(() -> OutputLimit.clamp(object(request), protocol, 4096L))
-                .isInstanceOf(OutputLimit.Refused.class);
+    void shouldRefuseAFieldThatIsNotAPositiveWholeNumber(String request) {
+        assertThatThrownBy(() -> OutputLimit.clamp(object(request), 4096L)).isInstanceOf(OutputLimit.Refused.class);
     }
 
     @Test
     void shouldIgnoreAForeignFieldThatIsNotAPositiveWholeNumber() {
-        assertThat(OutputLimit.clamp(object("{\"max_output_tokens\":-1}"), LlmApiProtocol.ANTHROPIC_MESSAGES, 4096L))
+        assertThat(OutputLimit.clamp(object("{\"max_output_tokens\":-1}"), 4096L))
                 .isEqualTo(4096);
     }
 

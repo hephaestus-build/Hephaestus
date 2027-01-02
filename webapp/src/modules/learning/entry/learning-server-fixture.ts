@@ -9,6 +9,7 @@ import type {
 	LearningDraft,
 	ManagedLearningEntry,
 	PublishLearningDraftRequest,
+	ReviewSettings,
 	SaveLearningDraftRequest,
 	SetLearningStateRequest,
 	WorkspaceMembership,
@@ -93,7 +94,26 @@ export const learningReads = [
 	// The page of a practice says whether a workflow checks work against it.
 	http.get("*/workspaces/acme/workflows", () => HttpResponse.json([])),
 	http.get("*/workspaces/acme/admin/review-settings", () =>
-		HttpResponse.json({ on: true, offForOrganization: false }),
+		HttpResponse.json({
+			etag: '"0"',
+			on: true,
+			offForOrganization: false,
+			generatedPaths: {},
+			reviewScope: {
+				people: "ALL",
+				repositories: "ALL",
+				accountIds: [],
+				selectedRepositories: [],
+			},
+			scopeSummary: {
+				monitoredRepositories: 0,
+				selectedRepositories: 0,
+				eligiblePeople: 0,
+				selectedPeople: 0,
+				recentReviewVolume: 0,
+				estimateWindowDays: 30,
+			},
+		} satisfies ReviewSettings),
 	),
 ];
 

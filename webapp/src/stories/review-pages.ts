@@ -40,15 +40,15 @@ export const reviewPages = [
 				"The public example of feedback: a card, what the review found, and the revised work.",
 			],
 			[
-				"areas/context/items/WorkPage",
+				"modules/context/queries/work/WorkPage",
 				"Work: the work from each connected tool, with filters and a period.",
 			],
 			[
-				"areas/context/items/overview/WorkOverview",
+				"modules/context/queries/overview/WorkOverview",
 				"The Overview of Work: the counts of each connected tool, then the charts.",
 			],
 			[
-				"areas/context/items/items/WorkItemDetails",
+				"modules/context/queries/item/WorkItemDetails",
 				"One piece of work, with the feedback that the reader can open.",
 			],
 			[
@@ -69,16 +69,8 @@ export const reviewPages = [
 			],
 			["integrations/figma/components/WorkPage", "A FigJam board with its notes by section."],
 			[
-				"areas/mentoring/conversations/feedback/PracticeProfilePage",
-				"The practice profile: how the reader's own work stands in each practice group, and the feedback on it.",
-			],
-			[
-				"areas/profile/overview/ProfilePage",
+				"modules/profile/insights/ProfilePage",
 				"The Profile: feedback from Hephaestus, what the reader chose to work on, and what reviews say about their work in each competency.",
-			],
-			[
-				"areas/reviews/checks/workspace/PracticesAcrossTheWorkspacePage",
-				"Practices across the workspace: the reader's figures beside the typical range.",
 			],
 			[
 				"modules/learning/outcomes/LearningOutcomesPage",
@@ -109,14 +101,14 @@ export const reviewPages = [
 				"The member's own programs, with their steps and due dates.",
 			],
 			[
-				"areas/mentoring/conversations/activity/HephaestusActivityPage",
+				"modules/mentoring/sessions/HephaestusActivityPage",
 				"Hephaestus activity: what Hephaestus did for the member, with its conversations, notes and tools.",
 			],
 			[
-				"areas/context/people/PeopleDirectory",
+				"modules/context/queries/people/PeopleDirectory",
 				"People: find a person by name or account, or open an organization, a group or a team of a connected tool.",
 			],
-			["areas/context/people/PersonPage", "One person: their linked accounts and roles."],
+			["modules/context/queries/people/PersonPage", "One person: their linked accounts and roles."],
 			[
 				"app/settings/SettingsDialog",
 				"The settings of the person, over the page that they are on.",
@@ -132,11 +124,11 @@ export const reviewPages = [
 		hint: "The pages under Admin in the sidebar of a workspace, and the pages where an admin confirms a connection, a client or a passkey.",
 		pages: [
 			[
-				"areas/context/connections/github-setup/GitHubInstallationSetupPage",
+				"modules/context/integrations/github/connections/GitHubInstallationSetupPage",
 				"Where GitHub sends a person after they install the GitHub App.",
 			],
 			[
-				"areas/context/connections/admin/integrations/IntegrationCallbackPage",
+				"modules/context/connections/IntegrationCallbackPage",
 				"Where a provider returns to after a connection, before Integrations confirms it.",
 			],
 			[
@@ -188,18 +180,16 @@ export const reviewPages = [
 				"Review settings: how feedback is sent and which work is reviewed.",
 			],
 			[
-				"areas/reviews/runs/admin/PracticeReviewOverviewPage",
+				"modules/reviews/history/overview/PracticeReviewOverviewPage",
 				"The home of practice reviews: what stops reviews, if something does, then the queue, what the reviews did, the delivery and the practices.",
 			],
-			["areas/reviews/runs/admin/ReviewsPage", "All reviews, with filters."],
-			["areas/reviews/runs/admin/ChecksListPage", "The Checks of all reviews."],
-			["areas/reviews/runs/admin/ProblemsListPage", "The Problems that reviews found."],
+			["modules/reviews/history/lists/ReviewsPage", "All reviews, with filters."],
 			[
 				"app/reviews/FeedbackListPage",
 				"The feedback that Hephaestus composed: delivered, waiting or withheld.",
 			],
 			[
-				"areas/reviews/workflows/admin/WorkflowPage",
+				"modules/reviews/workflows/WorkflowPage",
 				"One Workflow: its source, its versions and its tests.",
 			],
 			["modules/plans/programs/ProgramsPage", "Each program of the workspace."],

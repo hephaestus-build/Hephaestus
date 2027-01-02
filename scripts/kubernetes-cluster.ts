@@ -247,7 +247,6 @@ const stores = [
 
 export function testStorageSettings() {
 	return {
-		HEPHAESTUS_RUNTIME_MODEL_BINDINGS: "{}",
 		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "s3://runtime-state",
 		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: secretValue(32),
 		HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3: "http://runtime-state:9000",
@@ -2164,12 +2163,12 @@ async function startSignIn(name: string): Promise<void> {
 	}
 }
 
-async function replayRuntime(model: number | undefined) {
+async function replayRuntime(on: boolean) {
 	const name = "turn-replay";
 	const file = "engine.capnp";
 	const mountPath = "/app/dist/engine.capnp";
 	const metadata = { name, namespace: NAMESPACE };
-	if (model !== undefined) {
+	if (on) {
 		const engine = replayEngine(
 			await readFile(path.join(ROOT, "runtime", file), "utf8"),
 			ROLL_PROVIDER,
@@ -2179,33 +2178,13 @@ async function replayRuntime(model: number | undefined) {
 			JSON.stringify({ apiVersion: "v1", kind: "ConfigMap", metadata, data: { [file]: engine } }),
 		);
 	}
-	const volume = model === undefined ? { name, $patch: "delete" } : { name, configMap: { name } };
-	const mount =
-		model === undefined
-			? { mountPath, $patch: "delete" }
-			: { name, mountPath, subPath: file, readOnly: true };
-	const binding =
-		model === undefined
-			? {
-					value: null,
-					valueFrom: {
-						secretKeyRef: { name: `${RELEASE}-app`, key: "HEPHAESTUS_RUNTIME_MODEL_BINDINGS" },
-					},
-				}
-			: {
-					valueFrom: null,
-					value: JSON.stringify({
-						[`${ROLL_WORKSPACE_REF.id}/workspace:${model}`]: {
-							model: "capacity-replay",
-							url: "https://provider/v1/chat/completions",
-						},
-					}),
-				};
+	const volume = on ? { name, configMap: { name } } : { name, $patch: "delete" };
+	const mount = on
+		? { name, mountPath, subPath: file, readOnly: true }
+		: { mountPath, $patch: "delete" };
 	const spec = {
 		volumes: [volume],
-		containers: [
-			{ name: "engine", volumeMounts: [mount], env: [{ name: "MODEL_BINDINGS", ...binding }] },
-		],
+		containers: [{ name: "engine", volumeMounts: [mount] }],
 	};
 	const deployment = `deployment/${RELEASE}-runtime`;
 	await kubectl([
@@ -2218,7 +2197,7 @@ async function replayRuntime(model: number | undefined) {
 		JSON.stringify({ spec: { template: { spec } } }),
 	]);
 	await kubectl(["-n", NAMESPACE, "rollout", "status", deployment, "--timeout=5m"]);
-	if (model === undefined) {
+	if (!on) {
 		await kubectl(["-n", NAMESPACE, "delete", "configmap", name, "--ignore-not-found"]);
 	}
 }
@@ -2330,7 +2309,7 @@ async function withTurnDrill(
 		await psql(
 			await readFile(path.join(ROOT, "scripts", "capacity-bench", "seed-identities.sql"), "utf8"),
 		);
-		const model = await bindReplayModel(
+		await bindReplayModel(
 			syntheticApi(base, token),
 			ROLL_WORKSPACE,
 			`http://${host}:8080/v1`,
@@ -2338,7 +2317,7 @@ async function withTurnDrill(
 			900,
 		);
 		try {
-			await replayRuntime(model);
+			await replayRuntime(true);
 			await body({
 				base,
 				token,
@@ -2359,7 +2338,7 @@ async function withTurnDrill(
 			);
 			throw error;
 		} finally {
-			await replayRuntime(undefined);
+			await replayRuntime(false);
 		}
 	} finally {
 		forward?.stop();

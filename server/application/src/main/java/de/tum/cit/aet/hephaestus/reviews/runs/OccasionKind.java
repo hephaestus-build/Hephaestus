@@ -25,7 +25,8 @@ public enum OccasionKind {
             EventType.CI_COMPLETED,
             EventType.SETTLED,
             EventType.UNKNOWN_CHANGE,
-            EventType.CARRIED);
+            EventType.CARRIED,
+            EventType.CLOSED_ISSUE_EDITED);
 
     /** The names of the events after which an item is finished. An earlier occasion starts no review then. */
     static final List<String> ENDS =

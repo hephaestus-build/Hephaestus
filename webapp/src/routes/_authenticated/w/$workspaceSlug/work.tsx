@@ -4,19 +4,22 @@ import { createFileRoute, lazyRouteComponent, notFound, redirect } from "@tansta
 import type { ListWorkItemsData } from "@/api/types.gen";
 import { workspaceListGateOptions } from "@/app/access/workspace-gate";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
-import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
+import type { PageView } from "@/domain/navigation/navigation-entry";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useLazyComponent } from "@/lib/lazy-component";
+import { carriedSearchParams } from "@/lib/search-params";
+import {
+	periodFromSearch,
+	periodUtcDays,
+} from "@/modules/context/queries/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
 	WORK_SEARCH_DEFAULTS,
 	type WorkSearch,
 	workSearchSchema,
-} from "@/areas/context/items/activity/activity-search";
-import { workList } from "@/areas/context/items/work-cache";
-import { useAskAboutItem } from "@/areas/mentoring/conversations/question-subject";
-import type { PageView } from "@/domain/navigation/navigation-entry";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { useLazyComponent } from "@/lib/lazy-component";
-import { carriedSearchParams } from "@/lib/search-params";
+} from "@/modules/context/queries/activity/activity-search";
+import { workList } from "@/modules/context/queries/work/work-cache";
+import { useAskAboutItem } from "@/modules/mentoring/sessions/question-subject";
 import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 import { resolvePageView } from "@/modules/platform/navigation/shared/page-view";
 

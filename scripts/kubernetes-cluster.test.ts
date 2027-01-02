@@ -115,7 +115,6 @@ await test("the generated Secret holds every key that the chart reads", () => {
 	);
 	for (const key of [
 		"HEPHAESTUS_RUNTIME_TOKEN",
-		"HEPHAESTUS_RUNTIME_MODEL_BINDINGS",
 		"HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET",
 		"HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY",
 		"HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3",

@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook.Look;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;

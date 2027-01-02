@@ -9,18 +9,18 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewListSort;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewFilterParams;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewSignals;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewSummaryController;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewWorkflowDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFilterParams;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSignals;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewWorkflowState;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeStage;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewWorkflowDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueState;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflowState;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.Min;
@@ -57,8 +57,8 @@ class ListReviewsTool implements McpTool {
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
              "properties": {
-               "signal": {"type":"string","enum":["ATTEMPT","NO_CHECK","DISPUTED","MET","PARTLY_MET","NOT_MET","DOES_NOT_APPLY","COULD_NOT_DETERMINE","ANSWERED","DISAGREE","NOT_APPLICABLE","ADDRESSED","UNHELPFUL","HELPFUL"],
-                          "description":"Match questions in operational reviews. NO_CHECK means the review recorded why it did not answer. DISPUTED means an open dispute about an answer. Answer filters match only current answers open to admins."},
+               "signal": {"type":"string","enum":["ATTEMPT","NO_CHECK","DISPUTED","MET","PARTLY_MET","NOT_MET","DOES_NOT_APPLY","COULD_NOT_DETERMINE","ANSWERED","NOT_APPLICABLE","ADDRESSED","UNHELPFUL","HELPFUL"],
+                          "description":"Match questions in operational reviews. NO_CHECK means the review recorded why it did not answer. DISPUTED means an open dispute about the answer or about a finding that explains it. Answer filters match only current answers open to admins."},
                "criterionVersionId":{"type":"string","pattern":"^[1-9][0-9]*$","description":"The version of the question. Implies signal ATTEMPT."},
                "daily":{"type":"boolean","description":"Count the same matches by UTC day of review creation. Implies ATTEMPT without a signal. Only days with matches appear."},
                "reviewId":{"type":"string","format":"uuid","description":"One review. Implies signal ATTEMPT for its result IDs."},
@@ -105,8 +105,8 @@ class ListReviewsTool implements McpTool {
                         + " reason, outcome counts, model and how many Workflows have each state. Filter by status, queue state, item, practice,"
                         + " or time to find the reviews you need instead of paging through all of them: for"
                         + " example status FAILED for failures, or queueState WAITING for what waits now. Then call"
-                        + " get_review for each review. To investigate weak reviews, set signal to DISAGREE,"
-                        + " UNHELPFUL, DISPUTED or NO_CHECK. Open the review"
+                        + " get_review for each review. To investigate weak reviews, set signal to DISPUTED,"
+                        + " UNHELPFUL or NO_CHECK. Open the review"
                         + " with get_review. Use daily=true for counts with the same filters. Signal searches"
                         + " exclude trials and personal reviews. Attempts and daily counts include only work and evidence"
                         + " you can read. Narrow large searches with from and to."

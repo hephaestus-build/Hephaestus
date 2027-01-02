@@ -372,7 +372,7 @@ const server = createServer((request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 try {
-	await using runtime = await startCourseRuntime(example);
+	await using runtime = await startCourseRuntime(port, example);
 	await course();
 	runtime.verify();
 	assert.equal(failed, false);

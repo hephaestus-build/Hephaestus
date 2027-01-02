@@ -11,12 +11,14 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.boot.restclient.RestTemplateCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -36,6 +38,9 @@ final class ApplicationCourse {
 
     private static final String BUCKET = "evidence";
     private static final String TOKEN = "course-runtime-credential-for-an-isolated-test";
+    /** The key of the provider that each course saves: {@code runtime/test/provider.ts}. */
+    private static final String MODEL_KEY = "planted-provider-key-5d1c0f";
+
     private final CourseTrace trace = new CourseTrace();
     private PostgreSQLTestContainer.@Nullable TestDatabase courseDatabase;
     private final String name;
@@ -152,7 +157,8 @@ final class ApplicationCourse {
         env.put("HEPHAESTUS_E2E_RUNTIME_STATE", directory.toString());
         env.put("HEPHAESTUS_EVIDENCE_ENDPOINT", LOCAL + bucket);
         env.put("HEPHAESTUS_EVIDENCE_BUCKET", BUCKET);
-        try (var events = new LogCapture(ProviderEventConsumer.class)) {
+        try (var events = new LogCapture(ProviderEventConsumer.class);
+                var logs = new LogCapture(Logger.ROOT_LOGGER_NAME)) {
             var test = command.start();
             try {
                 assertThat(test.waitFor(5, TimeUnit.MINUTES))
@@ -162,6 +168,13 @@ final class ApplicationCourse {
                         .as("Provider event handlers must succeed without a failed attempt in the %s course", name)
                         .isEmpty();
                 assertThat(test.exitValue()).isZero();
+                // The runtime of the course searches its own stores and output for the key.
+                assertThat(tablesWith(MODEL_KEY))
+                        .as("Tables with the key of a provider")
+                        .isEmpty();
+                assertThat(logs.encoded().stream().filter(line -> line.contains(MODEL_KEY)))
+                        .as("Log records with the key of a provider")
+                        .isEmpty();
             } finally {
                 if (test.isAlive()) {
                     test.destroy();
@@ -176,5 +189,22 @@ final class ApplicationCourse {
             }
             throw failure;
         }
+    }
+
+    /** Every table of the application that holds this text: shared records, traces, exports and saved Cases. */
+    List<String> tablesWith(String words) {
+        var jdbc = database();
+        return jdbc
+                .queryForList(
+                        "SELECT quote_ident(schemaname) || '.' || quote_ident(tablename) FROM pg_tables"
+                                + " WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1",
+                        String.class)
+                .stream()
+                .filter(table -> Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS (SELECT FROM " + table + " one WHERE strpos(one::text, ?) > 0)",
+                        Boolean.class,
+                        words)))
+                .map(table -> table.replaceFirst("^public\\.", ""))
+                .toList();
     }
 }

@@ -33,6 +33,9 @@ import org.jspecify.annotations.Nullable;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public abstract class LlmCatalogModel {
 
+    /** The most input tokens of one call, which one image cannot exceed: {@code ck_llm_model_image_tokens}. */
+    public static final int MAX_IMAGE_TOKENS = 512_000;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @EqualsAndHashCode.Include
@@ -64,6 +67,11 @@ public abstract class LlmCatalogModel {
     @Nullable
     @Column(name = "discovered_max_output_tokens")
     private Integer discoveredMaxOutputTokens;
+
+    /** The most input tokens that the provider charges for one image; null for a model that cannot read images. */
+    @Nullable
+    @Column(name = "image_tokens")
+    private Integer imageTokens;
 
     /** Null until a probe establishes the model's forced tool-choice support. */
     @Nullable
@@ -128,6 +136,7 @@ public abstract class LlmCatalogModel {
         upstreamModelId = settings.upstreamModelId();
         contextWindow = settings.contextWindow();
         maxOutputTokens = settings.maxOutputTokens();
+        imageTokens = settings.imageTokens();
         reasoningEffort = settings.reasoningEffort();
         brand = settings.brand();
         dataHandling = DataHandlingFacts.of(settings.operatedBy(), settings.dataHandlingNote());
@@ -140,6 +149,8 @@ public abstract class LlmCatalogModel {
         else if (change.contextWindow() != null) contextWindow = change.contextWindow();
         if (Boolean.TRUE.equals(change.clearMaxOutputTokens())) maxOutputTokens = null;
         else if (change.maxOutputTokens() != null) maxOutputTokens = change.maxOutputTokens();
+        if (Boolean.TRUE.equals(change.clearImageTokens())) imageTokens = null;
+        else if (change.imageTokens() != null) imageTokens = change.imageTokens();
         if (Boolean.TRUE.equals(change.clearReasoningEffort())) reasoningEffort = null;
         else if (change.reasoningEffort() != null) reasoningEffort = change.reasoningEffort();
         if (Boolean.TRUE.equals(change.clearBrand())) brand = null;

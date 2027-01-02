@@ -21,7 +21,7 @@ async function probe() {
 		"/usr/local/bin/workerd",
 		["serve", "--experimental", "-I", "dist", "--control-fd=1", "dist/engine.capnp"],
 		{
-			env: { HEPHAESTUS_RUNTIME_TOKEN: token, MODEL_BINDINGS: "{}" },
+			env: { HEPHAESTUS_RUNTIME_TOKEN: token },
 			stdio: ["ignore", "pipe", "inherit"],
 		},
 	);

@@ -4,6 +4,7 @@ import { assert, describe, expect, it, vi } from "vitest";
 
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { server } from "@/mocks/server";
+import { learningReads } from "@/modules/learning/entry/learning-server-fixture";
 import { expectWholePage, readRoute, sweepEach } from "@/test/confirm-sweep";
 import { accountHandlers, workspaceHandlers } from "@/test/confirm-sweep-fixtures";
 import { MEMBER_ROUTES } from "@/test/confirm-sweep-routes";
@@ -22,12 +23,12 @@ vi.mock("@/components/ui/tooltip", async () => {
 const marked = (element: HTMLElement) => element.closest("[data-agent-hidden]") !== null;
 
 describe("the confirm sweep over a member's workspace pages", () => {
-	sweepEach(MEMBER_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
+	sweepEach(MEMBER_ROUTES, () => [...learningReads, ...accountHandlers, ...workspaceHandlers()]);
 
 	it("keeps other people's work and names out of page tools, including closed sections", async ({
 		signal,
 	}) => {
-		server.use(...accountHandlers, ...workspaceHandlers());
+		server.use(...learningReads, ...accountHandlers, ...workspaceHandlers());
 		const route = MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/work"];
 		const read = await readRoute(route, signal, async () => {
 			await screen.findAllByText(
@@ -54,7 +55,7 @@ describe("the confirm sweep over a member's workspace pages", () => {
 	});
 
 	it("leaves the conversation link with an unread answer to the person", async () => {
-		server.use(...accountHandlers, ...workspaceHandlers());
+		server.use(...learningReads, ...accountHandlers, ...workspaceHandlers());
 		renderRouteAt(MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/work"].url);
 		const link = await screen.findByRole(
 			"link",

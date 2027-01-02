@@ -122,7 +122,7 @@ The server exports these meters.
 | `practice.review.ended` | Reviews that ended, by `status` and `reason`. |
 | `practice.review.workflows.ended` | Workflows of ended reviews, by `state` and `reason`. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls that the instance cap refused. |
-| `practice.review.refused` | Work that could not enter a review, by `phase` and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. The reason `EVENT_HEAD_NOT_STORED` counts GitLab webhooks of a new comment that starts a discussion on a diff line. It counts only those that name another commit than the stored merge request has. |
+| `practice.review.refused` | Work that could not enter a review, by `phase` and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |
 
 ## Which runs an admin can see
 

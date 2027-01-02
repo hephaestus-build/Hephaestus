@@ -26,8 +26,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemCustody;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -42,8 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -76,12 +72,6 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private ReviewItemRepository members;
-
-    @Autowired
-    private ReviewItemCustody custodies;
-
-    @Autowired
     private PersonDataService service;
 
     @Autowired
@@ -95,9 +85,6 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documents;
-
-    @Autowired
-    private PlatformTransactionManager transactions;
 
     @Autowired
     @FixtureSql.Rows
@@ -309,24 +296,20 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         long workspaceId = check.getWorkspaceId();
 
         // The capture copied the Outline person under a team, as the copy custody records it.
-        var member = members.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        workspaceId, check.getReviewId(), check.getPracticeId(), check.getItemId())
-                .orElseThrow();
         UUID job = UUID.randomUUID();
-        member.setJobId(null);
-        var detail = json.createObjectNode();
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> custodies.record(
-                        member,
-                        detail,
-                        new HistoryCustody(
-                                true,
-                                false,
-                                List.of(new PersonCopyIdentity("OUTLINE", serverId, subject, COPY_TEAM)),
-                                List.of(),
-                                List.of(job))));
-        member.setDetail(detail);
-        members.saveAndFlush(member);
+        data.recordCustody(
+                check,
+                new HistoryCustody(
+                        true,
+                        false,
+                        List.of(new PersonCopyIdentity("OUTLINE", serverId, subject, COPY_TEAM)),
+                        List.of(),
+                        List.of(job)));
+        assertThat(count(
+                        "SELECT count(*) FROM review_item WHERE workspace_id=:ws AND review_id=CAST(:key AS uuid) AND job_id IS NULL",
+                        workspaceId,
+                        check.getReviewId().toString()))
+                .isOne();
 
         // An Outline document of the person in another team than the copy's.
         var connection = new Connection(workspaceId, IntegrationKind.OUTLINE, new OutlineConfig(origin, DOCUMENT_TEAM));

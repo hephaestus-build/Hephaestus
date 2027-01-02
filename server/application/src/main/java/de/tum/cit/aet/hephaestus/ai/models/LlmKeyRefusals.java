@@ -32,7 +32,7 @@ class LlmKeyRefusals {
      * now, because other calls can answer while this one waits for its turn. A call with a working key writes nothing.
      * The answer belongs to the caller: a failure here is logged, and the next answer tries again.
      */
-    void answered(LlmModelResolver.ConnectionRef ref, LlmModelResolver.ProxyCredential used, int status) {
+    void answered(LlmModelResolver.ConnectionRef ref, LlmModelResolver.ProviderCredential used, int status) {
         boolean refused = status == 401;
         boolean accepted = status >= 200 && status < 300;
         if (!refused && !accepted) return;
@@ -59,7 +59,7 @@ class LlmKeyRefusals {
 
     /** An answer to a key that an administrator replaced since says nothing about the stored one. */
     private void store(
-            LlmModelResolver.ConnectionRef ref, LlmModelResolver.ProxyCredential used, @Nullable Instant refusedAt) {
+            LlmModelResolver.ConnectionRef ref, LlmModelResolver.ProviderCredential used, @Nullable Instant refusedAt) {
         long id = Objects.requireNonNull(ref.connectionId());
         Long workspaceId = ref.workspaceId();
         if (ref.scope() == UsageFundingSource.INSTANCE) {

@@ -53,7 +53,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -153,51 +152,31 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "OPENAI_COMPLETIONS,false",
-        "ANTHROPIC_MESSAGES,false",
-        "OPENAI_RESPONSES,false",
-        "OPENAI_COMPLETIONS,true",
-        "ANTHROPIC_MESSAGES,true",
-        "OPENAI_RESPONSES,true"
-    })
-    void shouldTestADisabledModelInItsRealScopeAndRecordEachCall(LlmApiProtocol protocol, boolean byo)
-            throws Exception {
+    @ValueSource(booleans = {false, true})
+    void shouldTestADisabledModelInItsRealScopeAndRecordEachCall(boolean byo) throws Exception {
         try (var upstream = new MockWebServer()) {
             upstream.start();
-            String answer = switch (protocol) {
-                case ANTHROPIC_MESSAGES -> "{\"content\":[],\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}";
-                case OPENAI_COMPLETIONS -> "{\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}";
-                case OPENAI_RESPONSES -> "{\"output\":[],\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}";
-            };
             upstream.enqueue(new MockResponse.Builder()
                     .addHeader("Content-Type", "application/json")
-                    .body(answer)
+                    .body("{\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}")
                     .build());
             upstream.enqueue(new MockResponse.Builder()
                     .code(422)
                     .addHeader("Content-Type", "application/json")
                     .body("{}")
                     .build());
-            ConnectionRef ref = probeModel(upstream, protocol, byo);
+            ConnectionRef ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, byo);
             UUID probe = UUID.randomUUID();
             var body = objectMapper.createObjectNode().put("model", "stale-probe-alias");
             body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
-            String outputField = switch (protocol) {
-                case ANTHROPIC_MESSAGES -> "max_tokens";
-                case OPENAI_COMPLETIONS -> "max_completion_tokens";
-                case OPENAI_RESPONSES -> "max_output_tokens";
-            };
+            String outputField = "max_completion_tokens";
+            var protocol = LlmApiProtocol.OPENAI_COMPLETIONS;
             body.put(outputField, Integer.MAX_VALUE);
             assertThat(gateway.call(probe, ref, protocol, body).status()).isEqualTo(200);
             assertThat(gateway.call(probe, ref, protocol, body).status()).isEqualTo(422);
             var sent = Objects.requireNonNull(upstream.takeRequest(5, TimeUnit.SECONDS));
             assertThat(sent.getUrl().encodedPath()).isEqualTo(protocol.upstreamPath());
-            assertThat(sent.getHeaders().get("Authorization"))
-                    .isEqualTo(
-                            byo || protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? null : "Bearer synthetic-probe-key");
-            assertThat(sent.getHeaders().get("x-api-key"))
-                    .isEqualTo(!byo && protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? "synthetic-probe-key" : null);
+            assertThat(sent.getHeaders().get("Authorization")).isEqualTo(byo ? null : "Bearer synthetic-probe-key");
             var actualBody =
                     objectMapper.readTree(Objects.requireNonNull(sent.getBody()).utf8());
             assertThat(actualBody.path("model").asString()).isEqualTo("live-probe-model");

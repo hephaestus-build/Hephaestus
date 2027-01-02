@@ -34,7 +34,7 @@ const config :Workerd.Config = (
   (name="app",worker=(modules=[(name="recovery.js",esModule=embed "recovery.js")],
    compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    durableObjectNamespaces=[(className="Room",uniqueKey="room",enableSql=true),(className="Receiver",uniqueKey="receiver",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
-   bindings=[(name="IMAGE",json=${JSON.stringify(JSON.stringify(png))}),(name="PROVIDER",service="app"),(name="MODELS",text=${JSON.stringify(JSON.stringify({ "instance:17": { model: "test", imageTokens: 4096, url: "https://provider/v1/chat/completions" } }))}),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
+   bindings=[(name="IMAGE",json=${JSON.stringify(JSON.stringify(png))}),(name="PROVIDER",service="app"),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
  ]);`,
 );
 const start = async () => workers.serve(name, [`--directory-path=do-storage=${disk.path}`]);

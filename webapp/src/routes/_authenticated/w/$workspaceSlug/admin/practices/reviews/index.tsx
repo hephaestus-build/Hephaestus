@@ -1,23 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useReviewList } from "@/areas/reviews/runs/use-review-list";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useReviewList } from "@/modules/reviews/history/use-review-list";
 
-import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
-import { practiceFacet } from "@/areas/reviews/runs/admin/practice-facet";
-import {
-	parsePracticeReviewLevels,
-	practiceReviewsHead,
-} from "@/areas/reviews/runs/admin/review-levels";
+import { useSearchState } from "@/lib/search-params";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
 import {
 	REVIEW_PAGE_SIZE,
 	type ReviewsSearch,
 	reviewsQuery,
 	reviewsSearchSchema,
-} from "@/areas/reviews/runs/admin/review-search";
-import { ReviewsPage } from "@/areas/reviews/runs/admin/ReviewsPage";
-import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
-import { useSearchState } from "@/lib/search-params";
-import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
+} from "@/modules/reviews/history/lists/review-search";
+import { ReviewsPage } from "@/modules/reviews/history/lists/ReviewsPage";
+import { practiceFacet } from "@/modules/reviews/history/practice-facet";
+import {
+	parsePracticeReviewLevels,
+	practiceReviewsHead,
+} from "@/modules/reviews/history/review-levels";
+import { REVIEWABLE_ON_DEMAND } from "@/modules/reviews/history/review-runs";
+import { useRequestPracticeReview } from "@/modules/reviews/runs/use-request-practice-review";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";
 import { useScopeRecordFilter } from "./-use-selected-record";

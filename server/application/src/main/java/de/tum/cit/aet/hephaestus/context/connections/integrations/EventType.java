@@ -59,6 +59,12 @@ public record EventType(@JsonValue String wire) implements Comparable<EventType>
      */
     public static final EventType CARRIED = new EventType(OURS + "carried");
 
+    /**
+     * The words of an issue that this pull request closes changed. The tool sent nothing about the pull request, so
+     * Reviews records this. It starts the Workflows that read the relation.
+     */
+    public static final EventType CLOSED_ISSUE_EDITED = new EventType(OURS + "closed_issue_edited");
+
     private static final List<EventType> COMMON = List.of(
             OPENED,
             PUBLISHED,

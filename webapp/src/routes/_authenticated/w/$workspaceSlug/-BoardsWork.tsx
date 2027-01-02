@@ -1,21 +1,28 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { lazy, useState } from "react";
-import { filePages, boardPages, boardInsights } from "@/areas/context/items/figma/figma-work-cache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+	filePages,
+	boardPages,
+	boardInsights,
+} from "@/modules/context/integrations/figma/work/figma-work-cache";
 
-import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
-import { BoardNumbers } from "@/areas/context/items/figma/BoardNumbers";
-import { BoardTable } from "@/areas/context/items/figma/BoardTable";
-import { listWithNumbers } from "@/areas/context/items/list-failure";
-import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { useNow } from "@/lib/hooks/use-now";
 import { panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
+import { BoardNumbers } from "@/modules/context/integrations/figma/work/BoardNumbers";
+import { BoardTable } from "@/modules/context/integrations/figma/work/BoardTable";
+import {
+	periodFromSearch,
+	periodUtcDays,
+} from "@/modules/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/modules/context/queries/activity/activity-search";
+import { listWithNumbers } from "@/modules/context/queries/work/list-failure";
+import type { ToolWorkProps } from "@/modules/context/queries/work/tool-work";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireW
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewCallAccess;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewCallAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;

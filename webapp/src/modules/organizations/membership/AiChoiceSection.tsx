@@ -4,8 +4,8 @@ import type { PanelState } from "@/lib/panel-state";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
-import { AiChoiceField } from "@/domain/ai/AiChoiceField";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
+import { AiChoiceField } from "@/modules/organizations/membership/AiChoiceField";
 
 import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
 

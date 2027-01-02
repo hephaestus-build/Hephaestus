@@ -65,7 +65,6 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 .stream()
                 .filter(suite -> !(suite instanceof FixtureManifestContractTest))
                 .toList();
-        var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
         var deliveries =
                 discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
         var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
@@ -112,10 +111,6 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
             boolean delivers = !manifest.reviewContribution().delivers().isEmpty();
             if (delivers) {
                 assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
-                assertThat(inline)
-                        .filteredOn(test -> test.kind().equals(kind))
-                        .as("inline publication contract for %s", kind)
-                        .hasSize(1);
             }
             if (!manifest.reviewContribution().observes().isEmpty()) {
                 assertThat(suite).as("item reads for %s", kind).isInstanceOf(ItemReadContractTest.class);
