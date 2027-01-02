@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,12 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class LlmModelResolver implements RunModelNames {
     private final LlmModelRepository llmModelRepository;
     private final WorkspaceLlmModelRepository workspaceLlmModelRepository;
     private final LlmModelWorkspaceGrantRepository grantRepository;
     private final SystemSecrets secrets;
     private final LlmKeyRefusals keyRefusals;
+    private final OwnerScope owners;
 
     @Transactional(readOnly = true)
     public ResolvedLlmModel resolve(ModelBindingSource config) {
@@ -36,6 +39,7 @@ public class LlmModelResolver implements RunModelNames {
     @Override
     @Transactional(readOnly = true)
     public String recordedModelName(long workspaceId, String reference, @Nullable String recordedName) {
+        owners.keepWorkspaceJob(workspaceId);
         boolean hasRecordedName = recordedName != null && !recordedName.isBlank() && !recordedName.equals(reference);
         String fallback = hasRecordedName ? Objects.requireNonNull(recordedName) : "Model is no longer set up";
         var parts = reference.split(":", 2);
@@ -125,6 +129,7 @@ public class LlmModelResolver implements RunModelNames {
 
     @Transactional(readOnly = true)
     public Optional<DataHandlingTier> dataHandlingTier(ConnectionRef ref) {
+        bind(ref);
         if (ref.modelId() == null || ref.workspaceId() == null) return Optional.empty();
         if (ref.scope() == UsageFundingSource.INSTANCE) {
             return llmModelRepository.findById(ref.modelId()).map(LlmModel::getDataHandlingTier);
@@ -220,6 +225,7 @@ public class LlmModelResolver implements RunModelNames {
     /** Pool-lock rechecks must read the database even when the claim already loaded the model entity. */
     @Transactional(readOnly = true)
     public @Nullable Long resolveCallPool(ConnectionRef ref) {
+        bind(ref);
         Long modelId = ref.modelId();
         Long connectionId = ref.connectionId();
         if (modelId == null || connectionId == null) return null;
@@ -248,6 +254,7 @@ public class LlmModelResolver implements RunModelNames {
     }
 
     private @Nullable ProviderCredential credential(ConnectionRef ref) {
+        bind(ref);
         Long modelId = ref.modelId();
         if (modelId == null || ref.connectionId() == null) return null;
         if (ref.scope() == UsageFundingSource.INSTANCE && ref.workspaceId() == null) {
@@ -278,6 +285,12 @@ public class LlmModelResolver implements RunModelNames {
                     model.getCallPoolId());
         }
         return null;
+    }
+
+    /** The instance's own models have no workspace. */
+    private void bind(ConnectionRef ref) {
+        Long workspaceId = ref.workspaceId();
+        if (ref.scope() == UsageFundingSource.WORKSPACE && workspaceId != null) owners.keepWorkspaceJob(workspaceId);
     }
 
     /**

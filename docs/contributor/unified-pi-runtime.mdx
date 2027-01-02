@@ -287,8 +287,8 @@ When the item changed, its instructions say to tell the person, and to use the p
 Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
 
 - Its transcript, its opening and `messages` have only the messages of that direct message. The app conversation is not in them.
-- It gets no profile, no notes and no inbox.
-- The model has the tools `reply`, `end`, `messages` and `practices` (`allowed` in `runtime/src/mentoring/sessions/personal/kind.ts`). A call to another tool does not run.
+- It gets how the person wants feedback, but no goals, no notes and no inbox.
+- The model has the same tools as in the app. Its instructions (`directText` in `runtime/src/mentoring/sessions/session/session.ts`) say never to write feedback in the chat, and to give the link to Hephaestus.
 
 A turn in the app reads both parts. It gets each message of the direct message once.
 `runtime/test/session-door.ts` tests both directions.

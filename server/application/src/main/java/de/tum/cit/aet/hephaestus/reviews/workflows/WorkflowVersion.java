@@ -59,7 +59,7 @@ class WorkflowVersion {
     @Column(nullable = false, updatable = false)
     private int version;
 
-    /** The SHA-256 of the files ({@link WorkflowFiles}). */
+    /** The SHA-256 of the files and of the versions of the Learning entries that they name ({@link Criteria#digest}). */
     @Column(length = 64, nullable = false, updatable = false)
     private String digest;
 
@@ -83,7 +83,8 @@ class WorkflowVersion {
     @Column(name = "created_at", nullable = false, updatable = false)
     private @Nullable Instant createdAt;
 
-    WorkflowVersion(long ws, String key, int number, Map<String, String> authored, String hash, JsonNode compiled) {
+    WorkflowVersion(
+            long ws, String key, int number, Map<String, String> authored, String hash, @Nullable JsonNode compiled) {
         workspaceId = ws;
         workflowKey = key;
         version = number;
@@ -98,9 +99,10 @@ class WorkflowVersion {
             String key,
             int number,
             ShippedWorkflows.ForPractice made,
+            String hash,
             long learningEntryId,
             long learningEntryVersionId) {
-        this(ws, key, number, made.files(), WorkflowFiles.digest(made.files()), made.compiled());
+        this(ws, key, number, made.files(), hash, made.compiled());
         this.learningEntryId = learningEntryId;
         this.learningEntryVersionId = learningEntryVersionId;
     }

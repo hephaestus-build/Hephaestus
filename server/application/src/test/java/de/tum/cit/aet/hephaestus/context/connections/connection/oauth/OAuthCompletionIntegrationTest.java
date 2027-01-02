@@ -65,8 +65,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -97,9 +95,6 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate fixtureRows;
 
     @Autowired
-    private PlatformTransactionManager manager;
-
-    @Autowired
     private CredentialBundleConverter converter;
 
     @Autowired
@@ -127,6 +122,9 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void startAConnection() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        strategy = fixtureSql.asWorkspaceCaller(strategy);
+        callbacks = fixtureSql.asWorkspaceCaller(callbacks);
         ensureGitHubProvider();
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         String suffix = UUID.randomUUID().toString();
@@ -255,7 +253,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         holder = connections.saveAndFlush(holder);
         if (!otherWorkspace) owner = holder;
         var first = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "old"));
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             var edited = connections.findById(owner.getId()).orElseThrow();
             edited.setDisplayName("Changed while the provider answered");
             connections.saveAndFlush(edited);
@@ -495,7 +493,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNotConnectWhenTheConnectionEndedWhileSlackAnswered() {
         var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             Connection current = connections.findById(owner.getId()).orElseThrow();
             ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(current);

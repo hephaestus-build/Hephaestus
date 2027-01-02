@@ -330,7 +330,10 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> workspacesThatSet(Team team) {
-        return teams.findWorkspaceIdsWithSettings(team.getId());
+        return jdbc.query(
+                "SELECT workspace_id FROM github.workspace_team WHERE team_id = ? ORDER BY workspace_id",
+                (row, _) -> row.getLong(1),
+                team.getId());
     }
 
     private long askForAReview(Team team, Repository repository) {

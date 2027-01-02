@@ -47,6 +47,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -54,7 +55,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -115,9 +115,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
-    private PlatformTransactionManager transactions;
-
-    @Autowired
     private CredentialBundleConverter credentials;
 
     @Autowired
@@ -125,6 +122,24 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SyncRequests requests;
+
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        admin = fixtureSql.asWorkspaceCaller(admin);
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        service = fixtureSql.asWorkspaceCaller(service);
+        connectionLifecycle = fixtureSql.asWorkspaceCaller(connectionLifecycle);
+        tokens = fixtureSql.asWorkspaceCaller(tokens);
+        storeCredential = fixtureSql.asWorkspaceCaller(storeCredential);
+        connect = fixtureSql.asWorkspaceCaller(connect);
+        activeConnections = fixtureSql.asWorkspaceCaller(activeConnections);
+        connectionStatus = fixtureSql.asWorkspaceCaller(connectionStatus);
+        endedConnections = fixtureSql.asWorkspaceCaller(endedConnections);
+        monitors = fixtureSql.asWorkspaceCaller(monitors);
+        locks = fixtureSql.asWorkspaceCaller(locks);
+        requests = fixtureSql.asWorkspaceCaller(requests);
+    }
 
     /** What a caller says about its event proves nothing, also if it uses the words of a person's connect. */
     @ParameterizedTest
@@ -183,7 +198,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             monitors.deleteById(oldMonitor.getId());
         });
         assertThat(monitors.existsById(oldMonitor.getId())).isFalse();
-        var active = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+        var active = Objects.requireNonNull(in(original.getWorkspaceId()).execute(status -> {
             var row = current(original);
             row.setCredentials(new BearerToken("new-generation", null), credentials);
             return connectionLifecycle.connect(
@@ -284,7 +299,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNoTokenWhenADisconnectCommitsWhileItsReplacementWaits() throws Exception {
         var original = connection();
         var disconnect = HeldTransaction.holdIn(
-                new TransactionTemplate(transactions), jdbc, () -> disconnect(original, "disconnect-first"));
+                in(original.getWorkspaceId()), jdbc, () -> disconnect(original, "disconnect-first"));
 
         var replacement = CompletableFuture.supplyAsync(
                 OrganizationJobs.captureSupplier(() -> replaceToken(original, "too-late", original.fencingToken())));
@@ -299,7 +314,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     void shouldEndTheReplacedCredentialWhenADisconnectWaitsForItsReplacement() throws Exception {
         var original = connection();
         var replacement = HeldTransaction.holdIn(
-                new TransactionTemplate(transactions),
+                in(original.getWorkspaceId()),
                 jdbc,
                 () -> assertThat(replaceToken(original, "replacement", original.fencingToken()))
                         .isPresent());
@@ -320,7 +335,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         long entries = auditCount(stale);
 
-        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+        assertThatThrownBy(() -> in(stale.getWorkspaceId())
                         .executeWithoutResult(status -> storeCredential.store(
                                 stale, new BearerToken("from-a-stale-row", null), cause("TEST", null, "Stale"))))
                 .isInstanceOf(OptimisticLockingFailureException.class);
@@ -394,7 +409,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
         var group = new GitLabConfig("https://gitlab.example.test", 81L, null);
-        long id = Objects.requireNonNull(new TransactionTemplate(transactions)
+        long id = Objects.requireNonNull(in(workspaceId)
                 .execute(status -> connect.addSource(workspaceId, group, "course/group", "second", "add-group")));
 
         assertThat(WorkspaceTestFixtures.rolesConnection(
@@ -416,9 +431,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(
                 workspaces.findById(workspaceId).orElseThrow(), account, Membership.WorkspaceRole.ADMIN);
         var first = HeldTransaction.holdIn(
-                new TransactionTemplate(transactions),
-                jdbc,
-                () -> addGroup(workspaceId, "https://gitlab.example.test", "first", account));
+                in(workspaceId), jdbc, () -> addGroup(workspaceId, "https://gitlab.example.test", "first", account));
 
         var second = CompletableFuture.runAsync(OrganizationJobs.capture(
                 () -> addGroup(workspaceId, "https://gitlab.example.test", "second", account)));
@@ -452,7 +465,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
 
-        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+        assertThatThrownBy(() -> in(workspace.getId())
                         .executeWithoutResult(status -> connect.addSource(
                                 workspace.getId(),
                                 new GitLabConfig("https://gitlab.example.test", 81L, null),
@@ -474,7 +487,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean isHeld(Connection connection, ConnectionFencingToken fencingToken) {
-        return Boolean.TRUE.equals(new TransactionTemplate(transactions)
+        return Boolean.TRUE.equals(in(connection.getWorkspaceId())
                 .execute(status ->
                         locks.hold(connection.getWorkspaceId(), fencingToken).isPresent()));
     }
@@ -565,6 +578,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 String.class,
                 connection.getWorkspaceId(),
                 connection.getId());
+    }
+
+    private TransactionTemplate in(long workspace) {
+        return fixtureSql.transactionsOf(workspace);
     }
 
     private Connection current(Connection connection) {

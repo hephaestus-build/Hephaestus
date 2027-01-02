@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,7 +55,9 @@ public class ConnectionActivityRecorder {
         Long connectionId = event.connectionId();
         if (connectionId == null) return;
         try {
-            transactionTemplate.executeWithoutResult(status -> doRecord(event.workspaceId(), connectionId));
+            OrganizationJobs.workspace(event.workspaceId())
+                    .run(() -> transactionTemplate.executeWithoutResult(
+                            status -> doRecord(event.workspaceId(), connectionId)));
         } catch (Exception e) {
             log.warn(
                     "Failed to record connection activity: workspaceId={}, kind={}, eventType={}, error.type={}",

@@ -29,13 +29,14 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
     private final WorkspaceNamespaceErasure workspaces;
     private final RecordedConnections sources;
     private final ConnectionAccounts connections;
+    private final ConnectionsOfOrganization organization;
     private final ErasedNamespaces namespaces;
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new InstallationAccountPersonDataStore(
-                        mapper, people, providers, workspaces, sources, connections, namespaces),
+                        mapper, people, providers, workspaces, sources, connections, organization, namespaces),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -56,7 +57,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                                 "workspace_id,kind,issued_at,consumed_at,actor_account_id",
                                 "nonce",
                                 "")),
-                ActorStore.inOrganizations(
+                ActorStore.inWorkspaces(
                         places,
                         new JdbcPersonDataStore(
                                 jdbc,
@@ -64,11 +65,11 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                                 "connection_audit",
                                 "connection_audit",
                                 "t.actor_account_id = :account",
-                                "id,connection_id,event_type,from_state,to_state,actor_kind,actor_ref,actor_account_id,correlation_id,detail,occurred_at",
-                                "id",
+                                "id,workspace_id,connection_id,event_type,from_state,to_state,actor_kind,actor_ref,actor_account_id,correlation_id,detail,occurred_at",
+                                "id,workspace_id",
                                 "actor_account_id=NULL,actor_ref=NULL,detail=NULL")),
                 // The admin who paused a connection. The pause stays; only the attribution goes.
-                ActorStore.inOrganizations(
+                ActorStore.inWorkspaces(
                         places,
                         new LiveJdbcPersonDataStore(
                                 jdbc,
@@ -77,7 +78,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                                 "connection",
                                 "t.paused_by = :account",
                                 "id,workspace_id,kind,paused_at,paused_by",
-                                "id",
+                                "id,workspace_id",
                                 "paused_by=NULL")));
     }
 }

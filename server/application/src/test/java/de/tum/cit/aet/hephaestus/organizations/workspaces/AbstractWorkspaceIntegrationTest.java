@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -146,9 +147,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             @Nullable String avatarUrl) {
         var installation =
                 new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of(), null);
-        installationConnections.completeFirstConnection(
-                new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
-                new VerifiedInstallation(installation).completed(installationApp.appId()));
+        var attempt = new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace));
+        WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> installationConnections.completeFirstConnection(
+                        attempt, new VerifiedInstallation(installation).completed(installationApp.appId())));
         return installedWorkspaces.findById(workspace.getId()).orElseThrow();
     }
 

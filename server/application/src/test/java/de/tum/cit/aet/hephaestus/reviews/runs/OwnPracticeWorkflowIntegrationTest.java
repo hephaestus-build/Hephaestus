@@ -7,7 +7,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.learning.LearningState;
 import de.tum.cit.aet.hephaestus.learning.LearningType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import de.tum.cit.aet.hephaestus.reviews.workflows.OwnPracticeClient;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowInUse;
 import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
@@ -18,11 +21,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -122,6 +127,61 @@ class OwnPracticeWorkflowIntegrationTest extends BaseIntegrationTest {
                 .is2xxSuccessful()
                 .expectBody(Void.class);
         assertThat(own(workspace).versionId()).isEqualTo(first);
+    }
+
+    /** A run asks with the basis of the version in use, and each answer names the question version that has it. */
+    @Test
+    void shouldAskWithTheNewWordsWhenAnAdminChangesAPracticeThatAShippedWorkflowChecks(
+            @Autowired ApplicationEventPublisher events, @Autowired Criteria criteria, @Autowired OwnerScope owners) {
+        String practice = "closed-issue-outcome-recorded";
+        transactions.executeWithoutResult(status -> events.publishEvent(new WorkspaceCreatedEvent(workspace)));
+        String workflow = rows.sql("""
+                SELECT DISTINCT h.workflow_key FROM workflow_head h
+                JOIN reviews.workflow_version_criterion w ON w.workflow_version_id=h.active_version_id
+                JOIN reviews.criterion_basis b ON b.criterion_version_id=w.criterion_version_id
+                JOIN learning_entry e ON e.id=b.learning_entry_id
+                WHERE h.workspace_id=:workspace AND e.key=:practice
+                """)
+                .param("workspace", workspace)
+                .param("practice", practice)
+                .query(String.class)
+                .single();
+
+        admin.change(practice, 1, "Say in the issue what came of it.");
+
+        var asked = Objects.requireNonNull(transactions.execute(status -> {
+            long version = inUse.all(workspace).stream()
+                    .filter(one -> one.key().equals(workflow))
+                    .findFirst()
+                    .orElseThrow()
+                    .versionId();
+            owners.keepWorkspaceJob(workspace);
+            return criteria.of(workspace, version).orElseThrow().all();
+        }));
+        var about = asked.stream()
+                .filter(one -> rows.sql("""
+                        SELECT EXISTS (SELECT FROM reviews.criterion_basis b JOIN learning_entry e ON e.id=b.learning_entry_id
+                            WHERE b.criterion_version_id=:question AND e.key=:practice)
+                        """)
+                        .param("question", one.versionId())
+                        .param("practice", practice)
+                        .query(Boolean.class)
+                        .single())
+                .toList();
+        assertThat(about).isNotEmpty().allSatisfy(one -> {
+            assertThat(one.basis().toString()).contains("Say in the issue what came of it.");
+            assertThat(rows.sql("""
+                            SELECT b.learning_entry_version_id=e.current_version_id FROM reviews.criterion_basis b
+                            JOIN learning_entry e ON e.id=b.learning_entry_id
+                            WHERE b.criterion_version_id=:question AND e.key=:practice
+                            """)
+                            .param("question", one.versionId())
+                            .param("practice", practice)
+                            .query(Boolean.class)
+                            .list())
+                    .as("the record names the new version of the practice")
+                    .containsOnly(true);
+        });
     }
 
     @Test
@@ -234,6 +294,50 @@ class OwnPracticeWorkflowIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .value(status -> assertThat(status).isIn(403, 404))
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldGiveTheNewWordsToAWorkflowThatIsOffAndToItsDraftAndTakeTheEarlierVersionBack() {
+        String practice = "asked-by-hand";
+        published.practice(workspace, practice, "Words.");
+        long first = published
+                .publish(workspace, "by-hand", 1, """
+                {"name":"By hand","on":{"item":"issue","events":["opened"]},"reads":[],"criteria":[{"key":"it",
+                "question":"Is it?","expectation":"It is.","instructions":"Judge it.","form":"DECISION",
+                "basis":[{"kind":"PRACTICE","practice":"asked-by-hand"}],"options":[
+                {"key":"not_met","label":"No","description":"No.","interpretation":"NOT_MET"},
+                {"key":"met","label":"Yes","description":"Yes.","interpretation":"MET"}]}]}
+                """, "{\"graph\":{\"name\":\"By hand\"},\"roles\":[]}")
+                .version();
+        rows.sql("""
+                UPDATE workflow_head SET off_version_id=active_version_id,draft_version_id=active_version_id,
+                  active_version_id=NULL,turned_off_at=now()
+                WHERE workspace_id=:workspace AND workflow_key='by-hand'
+                """).param("workspace", workspace).update();
+
+        admin.change(practice, 1, "Other words.");
+        var second = placesOf("by-hand");
+        assertThat(second.get("active_version_id")).as("it stays off").isNull();
+        assertThat(second.get("off_version_id")).isNotEqualTo(first).isEqualTo(second.get("draft_version_id"));
+        assertThat(second.get("draft_revision")).isEqualTo(1L);
+
+        admin.change(practice, 2, "More words.");
+        admin.send(HttpMethod.POST, "/learning/entries/" + practice + "/versions/2/use", Map.of("currentVersion", 3))
+                .expectStatus()
+                .is2xxSuccessful()
+                .expectBody(Void.class);
+        assertThat(placesOf("by-hand").get("off_version_id")).isEqualTo(second.get("off_version_id"));
+    }
+
+    private Map<String, @Nullable Object> placesOf(String workflow) {
+        return rows.sql("""
+                SELECT active_version_id,off_version_id,draft_version_id,draft_revision FROM workflow_head
+                WHERE workspace_id=:workspace AND workflow_key=:workflow
+                """)
+                .param("workspace", workspace)
+                .param("workflow", workflow)
+                .query()
+                .singleRow();
     }
 
     private void saysItIsEditedByHand(boolean edited) {

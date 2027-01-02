@@ -65,8 +65,13 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private WorkspaceRepository workspaces;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channels) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private ConnectionRepository connections;

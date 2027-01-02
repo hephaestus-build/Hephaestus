@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -48,8 +49,13 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private ConnectedProjects connectedProjects;
 
-    @Autowired
     private ConnectedProjectRepository connected;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, ConnectedProjectRepository connected) {
+        this.connected = fixtures.asWorkspaceCaller(connected);
+    }
 
     @Autowired
     private ProjectRepository projects;
@@ -248,12 +254,14 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     /** Includes the project as a sync does, which also indexes an imported project. Returns its version. */
     private String include(Workspace workspace, long connectionId) {
-        long id = Objects.requireNonNull(transactions.execute(status -> connectedProjects
-                .add(workspace.getId(), connectionId, PATH, NATIVE_ID)
-                .orElseThrow()
-                .id()));
-        syncTargets.reconcileSyncTargetIdentity(id, NATIVE_ID, PATH);
-        return Long.toString(id);
+        return OrganizationJobs.workspace(workspace.getId()).call(() -> {
+            long id = Objects.requireNonNull(transactions.execute(status -> connectedProjects
+                    .add(workspace.getId(), connectionId, PATH, NATIVE_ID)
+                    .orElseThrow()
+                    .id()));
+            syncTargets.reconcileSyncTargetIdentity(id, NATIVE_ID, PATH);
+            return Long.toString(id);
+        });
     }
 
     private String version() {

@@ -69,8 +69,13 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     @Autowired
     private IdentityRepository identities;
 
-    @Autowired
     private SlackParticipantConsentRepository consents;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackParticipantConsentRepository consents) {
+        this.consents = fixtures.asWorkspaceCaller(consents);
+    }
 
     @Autowired
     private SlackParticipantConsentService consentService;

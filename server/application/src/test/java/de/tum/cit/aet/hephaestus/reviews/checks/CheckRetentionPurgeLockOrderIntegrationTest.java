@@ -82,19 +82,22 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             // A third transaction holds the last review, so retention stops after its other review locks.
-            var blocker = threads.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
-                holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                jdbc.queryForList(
-                        "SELECT id FROM review WHERE workspace_id=? AND id=? FOR UPDATE", ws, last.getReviewId());
-                held.countDown();
-                awaitRelease(release);
-            })));
+            var blocker = threads.submit(OrganizationJobs.capture(() -> OrganizationJobs.workspace(ws)
+                    .run(() -> transactions.executeWithoutResult(status -> {
+                        holder.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        jdbc.queryForList(
+                                "SELECT id FROM review WHERE workspace_id=? AND id=? FOR UPDATE",
+                                ws,
+                                last.getReviewId());
+                        held.countDown();
+                        awaitRelease(release);
+                    }))));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
             Future<?> expired;
             Future<?> purged;
             try {
-                expired = threads.submit(OrganizationJobs.capture(
-                        () -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1)))));
+                expired = threads.submit(OrganizationJobs.capture(() -> purgeExpired(ws)));
                 int retaining = awaitWaiter(expired, holder.get(), holder.get(), holder.get());
                 // The purge starts while retention holds its other review locks. The blocker lets go only once the
                 // purge waits too: if the two took reviews and checks in opposite orders, each would now wait for
@@ -148,22 +151,26 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         var ids = expired(scenario);
         HeapOrder.store("review_check", ids.reversed());
-        var blocker = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.queryForList(
-                        "SELECT id FROM review_check WHERE workspace_id=? AND id=? FOR UPDATE", ws, ids.get(1)));
+        var blocker = OrganizationJobs.workspace(ws)
+                .call(() -> HeldTransaction.holdIn(
+                        transactions,
+                        jdbc,
+                        () -> jdbc.queryForList(
+                                "SELECT id FROM review_check WHERE workspace_id=? AND id=? FOR UPDATE",
+                                ws,
+                                ids.get(1))));
 
         var expiry = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> purgeExpired(ws)));
         Awaitility.await().until(() -> !blocker.blockedStatements().isEmpty());
         var pid = new AtomicInteger();
-        var held = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> transactions.execute(status -> {
-            pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            // Without an index, PostgreSQL meets the rows as the table stores them.
-            jdbc.execute("SET LOCAL enable_indexscan = off");
-            jdbc.execute("SET LOCAL enable_bitmapscan = off");
-            return hold(ws, ids);
-        })));
+        var held = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> OrganizationJobs.workspace(ws)
+                .call(() -> transactions.execute(status -> {
+                    pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    // Without an index, PostgreSQL meets the rows as the table stores them.
+                    jdbc.execute("SET LOCAL enable_indexscan = off");
+                    jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                    return hold(ws, ids);
+                }))));
         blocker.commitAfter(held, () -> {
             if (held.isCompletedExceptionally()) held.join();
             Awaitility.await().until(() -> pid.get() != 0 && blocker.blocks(pid.get()));
@@ -185,13 +192,15 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     private String purgeExpired(long ws) {
-        retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1)));
+        OrganizationJobs.workspace(ws)
+                .run(() -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1))));
         return "purged";
     }
 
     private List<Checks.Held> hold(long ws, List<UUID> ids) {
-        return Objects.requireNonNull(transactions.<List<Checks.Held>>execute(
-                status -> List.copyOf(holds.hold(ws, ids).values())));
+        return OrganizationJobs.workspace(ws)
+                .call(() -> Objects.requireNonNull(transactions.<List<Checks.Held>>execute(
+                        status -> List.copyOf(holds.hold(ws, ids).values()))));
     }
 
     /** Waits until a backend other than {@code except} waits for a lock that one of the two holders holds. */

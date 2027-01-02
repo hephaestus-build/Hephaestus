@@ -38,7 +38,7 @@ class LlmModelResolverTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new LlmModelResolver(instanceModels, workspaceModels, grants, SECRETS, mock());
+        resolver = new LlmModelResolver(instanceModels, workspaceModels, grants, SECRETS, mock(), mock());
         connection = new LlmConnection();
         connection.setId(10L);
         connection.setSlug("primary");

@@ -9,8 +9,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.AwaitingErasure;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -25,6 +27,9 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-22T12:00:00Z");
 
     @Mock
+    private Workspaces workspaces;
+
+    @Mock
     private ConnectionRepository connections;
 
     @Mock
@@ -35,7 +40,13 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldReportAFailureAndEraseTheRestWhenOneErasureFails() {
-        when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1), due(2), due(3)));
+        when(workspaces.idsOfOrganization()).thenReturn(List.of(1L, 2L, 3L));
+        for (long workspace : List.of(1L, 2L, 3L)) {
+            when(connections.findDueErasures(workspace, NOW)).thenAnswer(call -> {
+                assertThat(OrganizationJobs.currentWorkspace()).contains(workspace);
+                return List.of(due(workspace));
+            });
+        }
         when(erasures.eraseDue(1, 1)).thenThrow(new IllegalStateException("still referenced"));
         when(erasures.eraseDue(2, 2)).thenReturn(ConnectionErasures.Outcome.DONE);
         when(erasures.eraseDue(3, 3)).thenReturn(ConnectionErasures.Outcome.SKIPPED);
@@ -47,13 +58,19 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldReportFailureWhenAnOwnerHasRowsLeft() {
-        when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1), due(2)));
+        when(workspaces.idsOfOrganization()).thenReturn(List.of(1L, 2L));
+        when(connections.findDueErasures(1L, NOW)).thenReturn(List.of(due(1)));
+        when(connections.findDueErasures(2L, NOW)).thenReturn(List.of(due(2)));
         when(erasures.eraseDue(1, 1)).thenReturn(ConnectionErasures.Outcome.MORE);
         when(erasures.eraseDue(2, 2)).thenReturn(ConnectionErasures.Outcome.DONE);
         var meters = new SimpleMeterRegistry();
 
         new ConnectionDataSweeper(
-                        connections, erasures, new PrivacyJobMetrics(meters), Clock.fixed(NOW, ZoneOffset.UTC))
+                        workspaces,
+                        connections,
+                        erasures,
+                        new PrivacyJobMetrics(meters),
+                        Clock.fixed(NOW, ZoneOffset.UTC))
                 .sweepNow();
 
         for (String outcome : List.of("success", "incomplete", "failure")) {
@@ -83,7 +100,8 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldReportSuccessWhenNothingIsDue() {
-        when(connections.findDueErasures(NOW)).thenReturn(List.of());
+        when(workspaces.idsOfOrganization()).thenReturn(List.of(1L));
+        when(connections.findDueErasures(1L, NOW)).thenReturn(List.of());
 
         sweeper().sweepNow();
 
@@ -92,7 +110,8 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldReportAFailureWhenItCannotReadWhatIsDue() {
-        when(connections.findDueErasures(NOW)).thenThrow(new IllegalStateException("database"));
+        when(workspaces.idsOfOrganization()).thenReturn(List.of(1L));
+        when(connections.findDueErasures(1L, NOW)).thenThrow(new IllegalStateException("database"));
         var sweeper = sweeper();
 
         assertThatThrownBy(sweeper::sweepNow).hasMessage("database");
@@ -101,7 +120,8 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
     }
 
     private ConnectionDataSweeper sweeper() {
-        return new ConnectionDataSweeper(connections, erasures, name -> cleanup, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new ConnectionDataSweeper(
+                workspaces, connections, erasures, name -> cleanup, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AwaitingErasure due(long id) {

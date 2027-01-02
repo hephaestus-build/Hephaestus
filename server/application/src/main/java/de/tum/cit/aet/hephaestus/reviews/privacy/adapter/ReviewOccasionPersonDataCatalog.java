@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -29,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ReviewOccasionPersonDataCatalog implements ReviewStores {
     private final WorkEvents work;
     private final OwnerScope owners;
+    private final ActorPlaces places;
     private final PlatformTransactionManager transactions;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -43,10 +45,7 @@ public class ReviewOccasionPersonDataCatalog implements ReviewStores {
 
             @Override
             public PersonDataSelection select(PersonScope person) {
-                var keys = work.attributedEvents(
-                        Objects.requireNonNullElse(person.accountId(), -1L),
-                        person.userIds().toArray(Long[]::new));
-                return new PersonDataSelection(keys.stream()
+                return new PersonDataSelection(attributed(person).stream()
                         .map(key -> new PersonDataSelection.RowKey(Map.of(
                                 "id",
                                 key.id().toString(),
@@ -69,6 +68,16 @@ public class ReviewOccasionPersonDataCatalog implements ReviewStores {
                 return 0;
             }
         });
+    }
+
+    private List<WorkEvents.Attribution> attributed(PersonScope person) {
+        var keys = new ArrayList<WorkEvents.Attribution>();
+        var accountId = Objects.requireNonNullElse(person.accountId(), -1L);
+        var users = person.userIds().toArray(Long[]::new);
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> places.inOwnWorkspaces(
+                        workspace -> keys.addAll(work.attributedEvents(workspace, accountId, users))));
+        return keys;
     }
 
     private List<JsonNode> decisions(PersonDataSelection selection) {

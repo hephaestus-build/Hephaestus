@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StoreCredential {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionChangeLogWriter history;
     private final CredentialBundleConverter converter;
     private final CredentialReader credentials;
@@ -75,10 +76,13 @@ public class StoreCredential {
     private void requireOneHolder(Connection connection, @Nullable CredentialBundle credential) {
         String digest = connection.digestOf(credential);
         if (digest == null) return;
-        boolean used = connections.findStoredTokens(connection.getKind().name()).stream()
-                .anyMatch(other -> !Objects.equals(other.getId(), connection.getId())
-                        && other.getOrigin().equals(connection.getOrigin())
-                        && digest.equals(credentials.tokenDigest(connection.getKind(), other)));
+        var kind = connection.getKind();
+        boolean used = organization.any(
+                kind,
+                workspace -> connections.findStoredTokens(workspace, kind.name()).stream()
+                        .anyMatch(other -> !Objects.equals(other.getId(), connection.getId())
+                                && other.getOrigin().equals(connection.getOrigin())
+                                && digest.equals(credentials.tokenDigest(kind, other))));
         if (used) throw new TokenInUseException(null);
     }
 }

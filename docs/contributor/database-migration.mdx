@@ -74,6 +74,23 @@ A uniqueness conflict or a refused deletion can reveal a private row even under 
 A reference from another module to `connection` refuses the deletion instead. The server never deletes a connection, so no user can see the refusal.
 `TableScopeIntegrationTest` checks the keys of mixed tables against the migrated schema.
 
+## Rules for each table
+
+Each rule has a source and a test. The test reads the catalog of the migrated database, so it also checks a new table.
+
+| Rule | Source | Test |
+|---|---|---|
+| Each table has a primary key | [Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-PRIMARY-KEYS) | `SchemaIndexIntegrationTest` |
+| An index starts with the columns of each foreign key | [Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK) | `SchemaIndexIntegrationTest` |
+| No index starts another index of the same table | [Multicolumn indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html) | `SchemaIndexIntegrationTest` |
+| A table with an owner has a row policy that refuses a query without an owner | [Row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) | `PersonTableRlsCompletenessTest`, `OrganizationPolicyDatabaseTest` |
+| A definer function pins its search path and checks the owner | [CREATE FUNCTION](https://www.postgresql.org/docs/current/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY) | `DefinerFunctionAllowlistDatabaseTest` |
+| A reference to a row of a workspace stays in that workspace | [Workspace column](#workspace-column) | `WorkspaceTableColumnIntegrationTest` |
+| A JSON column accepts one JSON type | [JSON columns](#json-columns) | `JsonColumnShapeIntegrationTest` |
+| An enum column accepts only the names of its enum | [Enum columns](#enum-columns) | `EnumColumnConstraintIntegrationTest` |
+
+If a test refuses your table, correct the table. Do not add an exception.
+
 ## Workspace column
 
 A new workspace table carries a `NOT NULL workspace_id`. `WorkspaceTableColumnIntegrationTest` checks every table of the migrated schema.
@@ -225,8 +242,24 @@ To add one:
    If only a trigger or another definer function uses it, revoke EXECUTE from `hephaestus_app` too.
 3. If the server calls it, add its schema-qualified signature to `DefinerFunctionAllowlistDatabaseTest`.
 
+A definer function bypasses the row policies, so it must check the owner itself:
+
+- Call `public.required_organization()` in the first statement.
+  It raises an error if the transaction is bound to no organization.
+  Without that error, the function finds no row, and its caller takes that for an answer.
+- Compare each table with `public.current_organization()`.
+- If the function takes a workspace, call `public.may_act_on_workspace` with it.
+  That function raises an error if the transaction is bound to another workspace.
+- If a job must find the owner first, return only the identifiers. Then the caller binds each owner.
+
 That test fails if the application role can call a definer function that the list does not name.
 It also fails if a listed function has another owner or another search path, or if `PUBLIC` can call it.
+It reads each function in the catalog and refuses one that does not check the organization or its workspace argument.
+
+It also calls each function with no organization bound, and the function must raise the error.
+If a function must run without an organization, give the reason in its comment:
+`COMMENT ON FUNCTION … IS 'Runs without an organization: <reason>'`.
+A trigger function needs neither, because it takes the owner from the changed row.
 
 ### Crossing owners
 

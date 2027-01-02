@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.math.BigDecimal;
@@ -75,6 +76,9 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private WorkspaceBudgets budgets;
 
     @Autowired
+    private ActorPlaces places;
+
+    @Autowired
     private ApplicationEventPublisher events;
 
     private LlmUsageService usageService;
@@ -94,7 +98,8 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 budgetService,
                 configAudit,
                 rates);
-        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, budgets, configAudit, rates, events);
+        adminService = new LlmUsageAdminService(
+                usageRepository, budgetRepository, budgets, places, configAudit, rates, events);
     }
 
     @Test
@@ -183,7 +188,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
         event.setOccurredAt(
                 CURRENT.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     private LocalDate seedTodaysRate() {

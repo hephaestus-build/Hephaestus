@@ -87,9 +87,6 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:documents AS bigint[]))
                 UNION ALL SELECT e.item_id, e.recorded_at FROM item_event e
                 WHERE e.workspace_id=:workspaceId AND e.actor_user_id=ANY(CAST(:users AS bigint[]))
-                UNION ALL SELECT i.id, v.captured_at FROM captured_version v
-                    JOIN item i ON i.workspace_id=v.workspace_id AND i.submission_id=v.work_id
-                WHERE v.workspace_id=:workspaceId AND v.account_id=:account
                 UNION ALL SELECT CAST(f.address->'address'->>'item' AS bigint), a.created_at FROM artifact a
                     JOIN artifact_reference f ON f.workspace_id=a.workspace_id AND f.artifact_id=a.id
                 WHERE a.workspace_id=:workspaceId AND jsonb_typeof(f.address->'address')='object'
@@ -100,6 +97,14 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             ) work GROUP BY work.item
             """)
     List<WorkRow> work(long workspaceId, @Nullable Long account, Long[] users, Long[] documents, String[] writers);
+
+    /** A captured version opens only for its account, so the caller binds both. */
+    @NativeQuery("""
+            SELECT i.id AS itemId, min(v.captured_at) AS since FROM captured_version v
+                JOIN item i ON i.workspace_id=v.workspace_id AND i.submission_id=v.work_id
+            WHERE v.workspace_id=:workspaceId AND v.account_id=:account GROUP BY i.id
+            """)
+    List<WorkRow> captured(long workspaceId, long account);
 
     String FIELDS = """
             SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,

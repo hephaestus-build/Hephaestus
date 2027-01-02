@@ -283,16 +283,19 @@ public final class StoredWorkFixtures {
 
     public static long connect(JdbcTemplate jdbc, long workspaceId, long connectionId, Place place) {
         WorkFixtures.registerServer(workspaceId, connectionId);
-        return inserted(
-                jdbc,
-                "INSERT INTO " + place.connectedTable() + " (workspace_id, connection_id, server_id, native_id, "
-                        + (place.gitHub() ? "name_with_owner" : "path_with_namespace")
-                        + ", generated_paths) VALUES (?, ?, ?, ?, ?, '{}') RETURNING id",
+        return WorkFixtures.inWorkspace(
                 workspaceId,
-                connectionId,
-                place.serverId(),
-                place.nativeId(),
-                place.path());
+                () -> inserted(
+                        jdbc,
+                        "INSERT INTO " + place.connectedTable()
+                                + " (workspace_id, connection_id, server_id, native_id, "
+                                + (place.gitHub() ? "name_with_owner" : "path_with_namespace")
+                                + ", generated_paths) VALUES (?, ?, ?, ?, ?, '{}') RETURNING id",
+                        workspaceId,
+                        connectionId,
+                        place.serverId(),
+                        place.nativeId(),
+                        place.path()));
     }
 
     /** Open work with a title and a description. A change has a base and a head commit. */

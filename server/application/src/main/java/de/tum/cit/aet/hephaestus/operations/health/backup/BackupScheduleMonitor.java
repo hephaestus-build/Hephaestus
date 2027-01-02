@@ -11,9 +11,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,21 +41,20 @@ public class BackupScheduleMonitor {
     private static final Logger log = LoggerFactory.getLogger(BackupScheduleMonitor.class);
 
     private final BackupSchedules schedules;
-    private final List<String> names;
-    private final Map<String, Instant> since = new ConcurrentHashMap<>();
+    private final List<Watched> watched;
     private final Counter failures;
 
     public BackupScheduleMonitor(
             BackupSchedules schedules, BackupScheduleProperties properties, Clock clock, MeterRegistry meters) {
         this.schedules = schedules;
-        this.names = List.copyOf(properties.cronJobs());
-        for (String name : names) {
-            Gauge.builder(CoreMetrics.DATABASE_BACKUP_AGE, since, anchors -> ageSeconds(anchors, name, clock))
+        this.watched = properties.cronJobs().stream().map(Watched::new).toList();
+        for (var one : watched) {
+            Gauge.builder(CoreMetrics.DATABASE_BACKUP_AGE, one, schedule -> schedule.ageSeconds(clock))
                     .description("Seconds since the newest successful backup of the schedule, or since its creation"
                             + " before the first; infinite before the first read, after a failed read and while the"
                             + " schedule is missing")
                     .baseUnit("seconds")
-                    .tag("cronjob", name)
+                    .tag("cronjob", one.name)
                     .register(meters);
         }
         this.failures = Counter.builder(CoreMetrics.DATABASE_BACKUP_SAMPLE_FAILURES)
@@ -67,15 +65,16 @@ public class BackupScheduleMonitor {
     @InstallationJob("The backup covers the database.")
     @Scheduled(fixedDelay = 5, initialDelay = 0, timeUnit = TimeUnit.MINUTES)
     public void sample() {
-        names.forEach(this::sample);
+        watched.forEach(this::sample);
     }
 
-    private void sample(String name) {
+    private void sample(Watched one) {
+        String name = one.name;
         try {
             var schedule = schedules.read(name);
             if (schedule.isPresent()) {
                 var success = schedule.get().lastSuccess();
-                since.put(name, success != null ? success : schedule.get().created());
+                one.since = success != null ? success : schedule.get().created();
                 return;
             }
             log.warn("Backup schedule missing, reporting an infinite age: schedule={}", name);
@@ -85,15 +84,25 @@ public class BackupScheduleMonitor {
                     name,
                     e.getClass().getName());
         }
-        since.remove(name);
+        one.since = null;
         failures.increment();
     }
 
-    private static double ageSeconds(Map<String, Instant> since, String name, Clock clock) {
-        Instant anchor = since.get(name);
-        if (anchor == null) {
-            return Double.POSITIVE_INFINITY;
+    /** One schedule of the configuration, and the moment from which its age counts. */
+    private static final class Watched {
+
+        private final String name;
+        private volatile @Nullable Instant since;
+
+        Watched(String name) {
+            this.name = name;
         }
-        return Math.max(0, Duration.between(anchor, clock.instant()).toMillis() / 1000.0);
+
+        double ageSeconds(Clock clock) {
+            Instant anchor = since;
+            return anchor == null
+                    ? Double.POSITIVE_INFINITY
+                    : Math.max(0, Duration.between(anchor, clock.instant()).toMillis() / 1000.0);
+        }
     }
 }

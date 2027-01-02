@@ -261,10 +261,7 @@ public class LearningEntryRepository {
         }
         var sent = json.writeValueAsString(rows);
         for (var step : ADD_SHIPPED)
-            jdbc.sql(SHIPPED + step)
-                    .param("workspace", workspace)
-                    .param("shipped", sent)
-                    .update();
+            jdbc.sql(step).param("workspace", workspace).param("shipped", sent).update();
         return jdbc.sql("""
                 UPDATE public.learning_entry e SET state='ACTIVE',current_version_id=v.id,catalog_key=e.key,
                     catalog_version_id=v.id
@@ -286,24 +283,24 @@ public class LearningEntryRepository {
         """;
 
     /** The published versions refuse a picture, so the pictures come first. */
-    private static final List<String> ADD_SHIPPED = List.of("""
+    private static final List<String> ADD_SHIPPED = List.of(SHIPPED + """
             INSERT INTO public.learning_entry(workspace_id,key,type,icon,color,position)
             SELECT :workspace,s.key,s.type,s.icon,s.color,CASE s.type WHEN 'COMPETENCY' THEN
                 (SELECT coalesce(max(e.position)+1,0) FROM public.learning_entry e WHERE e.workspace_id=:workspace)
                 +row_number() OVER (PARTITION BY s.type ORDER BY s.place)-1 END
             FROM shipped s
-            """, """
+            """, SHIPPED + """
             INSERT INTO public.learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,page,
                 done_when,minutes,source,web_address,from_catalog)
             SELECT e.workspace_id,e.id,e.type,1,s.name,s.summary,s.page,s."doneWhen",s.minutes,s.source,s."webAddress",true
             FROM shipped s JOIN public.learning_entry e ON e.key=s.key AND e.workspace_id=:workspace
-            """, """
+            """, SHIPPED + """
             INSERT INTO public.learning_entry_picture(workspace_id,learning_entry_version_id,file_name,svg)
             SELECT v.workspace_id,v.id,p.picture->>'fileName',p.picture->>'svg'
             FROM shipped s JOIN public.learning_entry e ON e.key=s.key AND e.workspace_id=:workspace
             JOIN public.learning_entry_version v ON v.learning_entry_id=e.id AND v.workspace_id=e.workspace_id
             CROSS JOIN LATERAL jsonb_array_elements(s.pictures) AS p(picture)
-            """, """
+            """, SHIPPED + """
             UPDATE public.learning_entry_version v SET published_at=now(),
                 revision=nextval('public.learning_draft_revision_seq')
             FROM shipped s JOIN public.learning_entry e ON e.key=s.key AND e.workspace_id=:workspace

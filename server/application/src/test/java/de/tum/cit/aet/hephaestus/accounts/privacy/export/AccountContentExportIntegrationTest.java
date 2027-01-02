@@ -295,6 +295,16 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .hasSize(2);
         assertThat(file.toString()).doesNotContain("Another member's board");
         assertThat(namedFields(file)).doesNotContain("An ended board", "A deleted board");
+
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
+                                scenario.workspace().getId(),
+                                account))
+                .isOne();
+        assertThat(mapper.treeToValue(export(account), Contents.class).boardReviewChecks())
+                .as("the person left the workspace")
+                .isEqualTo(bundle.boardReviewChecks());
     }
 
     @Test

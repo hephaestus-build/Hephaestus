@@ -49,10 +49,13 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(workspaces.findSupportResources(own.getId())).contains(TEXT);
         assertThat(workspaces.findSupportResources(other.getId())).isEmpty();
-        Map<String, @Nullable Object> row = jdbc.queryForMap(
-                "SELECT old_value, new_value, elevated_via_instance_admin FROM config_audit_event"
-                        + " WHERE entity_type = 'WORKSPACE_SUPPORT_RESOURCES' AND workspace_id = ?",
-                own.getId());
+        Map<String, @Nullable Object> row = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                own.getId(),
+                bound -> bound.queryForMap(
+                        "SELECT old_value, new_value, elevated_via_instance_admin FROM config_audit_event"
+                                + " WHERE entity_type = 'WORKSPACE_SUPPORT_RESOURCES' AND workspace_id = ?",
+                        own.getId()));
         assertThat((String) row.get("old_value")).contains("\"set\":false");
         assertThat((String) row.get("new_value")).contains("\"set\":true").doesNotContain("trusted contact");
         assertThat(row.get("elevated_via_instance_admin")).isEqualTo(false);
@@ -81,12 +84,15 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isOk()
                 .expectBody(Void.class);
 
-        assertThat(jdbc.queryForObject(
+        var elevated = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                own.getId(),
+                bound -> bound.queryForObject(
                         "SELECT elevated_via_instance_admin FROM config_audit_event"
                                 + " WHERE entity_type = 'WORKSPACE_SUPPORT_RESOURCES' AND workspace_id = ?",
                         Boolean.class,
-                        own.getId()))
-                .isTrue();
+                        own.getId()));
+        assertThat(elevated).isTrue();
     }
 
     @Test

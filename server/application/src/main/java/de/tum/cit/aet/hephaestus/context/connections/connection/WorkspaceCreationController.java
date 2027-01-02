@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -90,7 +91,9 @@ public class WorkspaceCreationController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
         workspaces.requireCreationPasskey();
-        WorkspaceDTO created = workspaceQueryService.workspaceById(workspaceCreation.create(request));
+        long workspace = workspaceCreation.create(request);
+        WorkspaceDTO created =
+                OrganizationJobs.workspace(workspace).call(() -> workspaceQueryService.workspaceById(workspace));
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.workspaceSlug()))
                 .body(created);
     }

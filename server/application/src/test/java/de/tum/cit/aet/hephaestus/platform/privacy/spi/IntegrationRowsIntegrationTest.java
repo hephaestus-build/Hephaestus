@@ -101,19 +101,19 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
                 FOREIGN KEY(workspace_id,connection_id,comment_id)
                     REFERENCES privacy_fixture.comment(workspace_id,connection_id,id) ON DELETE CASCADE);
             ALTER TABLE privacy_fixture.reader ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY workspace ON privacy_fixture.reader TO hephaestus_app
-                USING (workspace_id=public.required_workspace())
-                WITH CHECK (workspace_id=public.required_workspace());
+            CREATE POLICY reader_owner ON privacy_fixture.reader TO hephaestus_app
+                USING (workspace_id=(SELECT public.required_workspace()))
+                WITH CHECK (workspace_id=(SELECT public.required_workspace()));
             ALTER TABLE privacy_fixture.member ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY workspace ON privacy_fixture.member TO hephaestus_app
-                USING (workspace_id=public.required_workspace())
-                WITH CHECK (workspace_id=public.required_workspace());
+            CREATE POLICY member_owner ON privacy_fixture.member TO hephaestus_app
+                USING (workspace_id=(SELECT public.required_workspace()))
+                WITH CHECK (workspace_id=(SELECT public.required_workspace()));
             GRANT USAGE ON SCHEMA privacy_fixture TO hephaestus_app;
             GRANT SELECT,UPDATE,DELETE ON ALL TABLES IN SCHEMA privacy_fixture TO hephaestus_app;
             ALTER TABLE privacy_fixture.comment ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY workspace ON privacy_fixture.comment TO hephaestus_app
-                USING (workspace_id=public.required_workspace())
-                WITH CHECK (workspace_id=public.required_workspace());
+            CREATE POLICY comment_owner ON privacy_fixture.comment TO hephaestus_app
+                USING (workspace_id=(SELECT public.required_workspace()))
+                WITH CHECK (workspace_id=(SELECT public.required_workspace()));
             SELECT public.install_tool_person_policies('privacy_fixture','OUTLINE');
             """);
         provider = Objects.requireNonNull(providers
@@ -285,7 +285,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLimitTheDefinerToKeysOfRegisteredTablesAndRoles() {
         String keys = "SELECT * FROM public.tool_person_rows('privacy_fixture.comment','author_subject','OUTLINE')";
-        assertThat(fixtureRows.queryForList(keys)).isEmpty();
+        assertThatThrownBy(() -> fixtureRows.queryForList(keys)).hasStackTraceContaining("no organization is bound");
         assertThat(fixtureRows.queryForObject("""
             SELECT p.prosecdef AND 'search_path=pg_catalog, pg_temp'=ANY(p.proconfig)
               AND pg_get_userbyid(p.proowner)='hephaestus_owner'
@@ -298,6 +298,20 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             assertThat(fixtureRows.queryForList(keys))
                     .hasSize(2)
                     .allSatisfy(key -> assertThat(key).containsOnlyKeys("workspace_id", "connection_id", "id"));
+        });
+        String subjects = "SELECT * FROM public.tool_person_subjects('OUTLINE')";
+        assertThatThrownBy(() -> fixtureRows.queryForList(subjects))
+                .hasStackTraceContaining("no organization is bound");
+        tx.executeWithoutResult(status -> {
+            owners.ofPerson(null, List.of(new PersonIdentity(provider, subject, team)));
+            assertThat(fixtureRows.queryForList(subjects))
+                    .as("the connections of the person in each workspace")
+                    .hasSize(2);
+            fixtureRows.queryForObject(
+                    "SELECT set_config('hephaestus.organization_id', '9223372036854775807', true)", String.class);
+            assertThat(fixtureRows.queryForList(subjects))
+                    .as("the same person, asked from another organization")
+                    .isEmpty();
         });
         for (String invalid : List.of("public.account", "privacy_fixture.member")) {
             assertThatThrownBy(() -> tx.executeWithoutResult(status -> {

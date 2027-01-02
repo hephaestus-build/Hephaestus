@@ -256,8 +256,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         callerResolutions = fixtureSql.asCaller(resolutions);
-        callerPauses = fixtureSql.asCaller(pauses);
-        callerConnections = fixtureSql.asCaller(sourceConnections);
+        callerPauses = fixtureSql.asWorkspaceCaller(fixtureSql.asCaller(pauses));
+        callerConnections = fixtureSql.asWorkspaceCaller(fixtureSql.asCaller(sourceConnections));
         providers = fixtureSql.asCaller(providers);
         connections = fixtureSql.asCaller(connections);
         users = fixtureSql.asCaller(users);
@@ -289,10 +289,17 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config, String token) {
-        var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, config));
-        ConnectionFixtures.connect(connectionLifecycle, connection);
-        ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspace.getId(), kind, token);
-        connected.put(workspace.getId(), new RepositoryScopeProvider.Scope(workspace.getId(), connection.getId()));
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, config));
+            ConnectionFixtures.connect(connectionLifecycle, connection);
+            ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspace.getId(), kind, token);
+            connected.put(workspace.getId(), new RepositoryScopeProvider.Scope(workspace.getId(), connection.getId()));
+        });
+    }
+
+    private void storeToken(long workspaceId, IntegrationKind kind, String token) {
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspaceId, kind, token));
     }
 
     static Stream<Arguments> providerReplies() {
@@ -778,17 +785,18 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         scope, old.connectionId(), old.fencingToken().credentialGeneration()))
                 .contains(reset);
 
-        if (replaceToken) {
-            ConnectionFixtures.storeToken(
-                    tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
-        } else {
-            var previous = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
-            ConnectionFixtures.end(connectionLifecycle, previous);
-            var ended = connectionRows.findById(previous.getId()).orElseThrow();
-            ConnectionFixtures.connect(connectionLifecycle, ended);
-            ConnectionFixtures.storeToken(
-                    tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
-        }
+        OrganizationJobs.workspace(scope).run(() -> {
+            if (replaceToken) {
+                storeToken(scope, IntegrationKind.GITHUB, "new-test-token");
+            } else {
+                var previous =
+                        connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
+                ConnectionFixtures.end(connectionLifecycle, previous);
+                var ended = connectionRows.findById(previous.getId()).orElseThrow();
+                ConnectionFixtures.connect(connectionLifecycle, ended);
+                storeToken(scope, IntegrationKind.GITHUB, "new-test-token");
+            }
+        });
         var replacement = callerConnections.findForRequests(scope).orElseThrow();
         assertThat(replacement).isNotEqualTo(old);
         provider = question -> new Answer.Account(id(right), right.getNativeId());
@@ -830,8 +838,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         ExchangeFunction gitlab = request -> {
             int call = calls.incrementAndGet();
             if (call == rotateOnRequest) {
-                ConnectionFixtures.storeToken(
-                        tokenReplacement, connectionRows, scope, IntegrationKind.GITLAB, "new-test-token");
+                storeToken(scope, IntegrationKind.GITLAB, "new-test-token");
             }
             boolean refused =
                     call > 1 && "Bearer old-test-token".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION));
@@ -962,8 +969,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     second.connectionId(),
                     second.fencingToken().credentialGeneration(),
                     reset.plusSeconds(60));
-            ConnectionFixtures.storeToken(
-                    tokenReplacement, connectionRows, alternate, IntegrationKind.GITHUB, "healthy-replacement");
+            storeToken(alternate, IntegrationKind.GITHUB, "healthy-replacement");
         }
         var right = user("right");
         provider = question -> new Answer.Account(id(right), right.getNativeId());
@@ -1019,8 +1025,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(askedConnections).hasSize(3).endsWith(second, second);
 
         var expired = Timestamp.from(Instant.EPOCH);
-        fixtureRows.update(
-                "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
+        OrganizationJobs.workspace(scope)
+                .run(() -> fixtureRows.update(
+                        "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?",
+                        expired,
+                        scope));
         fixtureRows.update("UPDATE git.account_question SET deferred_until = ? WHERE commit_id = ?", expired, waiting);
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
@@ -1044,8 +1053,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var adapter = mock(CommitIdentityProvider.class);
         when(adapter.kind()).thenReturn(IntegrationKind.GITHUB);
         when(adapter.answer(any(), anyLong(), eq(scope), any(), any())).thenAnswer(call -> {
-            ConnectionFixtures.storeToken(
-                    tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "paused-replacement");
+            storeToken(scope, IntegrationKind.GITHUB, "paused-replacement");
             var replacement = callerConnections.findForRequests(scope).orElseThrow();
             var generation = CredentialGeneration.of(replacement.fencingToken());
             Instant reset = Instant.now().plus(Duration.ofHours(1));
@@ -1256,8 +1264,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         long alternate = workspace();
         if (change == Change.ROTATED_CREDENTIAL) {
-            ConnectionFixtures.storeToken(
-                    tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
+            storeToken(scope, IntegrationKind.GITHUB, "new-test-token");
         } else if (change == Change.NEW_MONITOR) {
             monitoredByDefault = List.of(scope, alternate);
         }
@@ -1437,8 +1444,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         .count())
                 .isEqualTo(reported ? 0 : passes);
 
-        ConnectionFixtures.storeToken(
-                tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
+        storeToken(scope, IntegrationKind.GITHUB, "new-test-token");
         provider = question -> new Answer.Account(id(right), right.getNativeId());
         run(50);
 
@@ -1516,10 +1522,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void report(long workspaceId, ConnectionProblemType problem) {
-        var connection =
-                connections.findActive(workspaceId, IntegrationKind.GITHUB).orElseThrow();
-        ConnectionFixtures.report(connection, problem, Instant.now());
-        connectionRows.saveAndFlush(connection);
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            var connection =
+                    connections.findActive(workspaceId, IntegrationKind.GITHUB).orElseThrow();
+            ConnectionFixtures.report(connection, problem, Instant.now());
+            connectionRows.saveAndFlush(connection);
+        });
     }
 
     @UnboundEntryPoint
@@ -2038,8 +2046,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     /** Moves every stored wait into the past, as time would. */
     private void endTheWait() {
         Timestamp expired = Timestamp.from(Instant.now().minusSeconds(1));
-        fixtureRows.update(
-                "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
+        OrganizationJobs.workspace(scope)
+                .run(() -> fixtureRows.update(
+                        "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?",
+                        expired,
+                        scope));
         fixtureRows.update(
                 "UPDATE git.account_question SET deferred_until = ? WHERE deferred_until > ?", expired, expired);
         job = null;
@@ -2158,9 +2169,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private void connectGitLab() {
         var workspace = workspaces.findById(scope).orElseThrow();
-        var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
-        ConnectionFixtures.end(connectionLifecycle, original);
-        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 1L, null), "old-test-token");
+        OrganizationJobs.workspace(scope).run(() -> {
+            var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
+            ConnectionFixtures.end(connectionLifecycle, original);
+            connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 1L, null), "old-test-token");
+        });
     }
 
     private Place repository(IdentityProvider provider) {

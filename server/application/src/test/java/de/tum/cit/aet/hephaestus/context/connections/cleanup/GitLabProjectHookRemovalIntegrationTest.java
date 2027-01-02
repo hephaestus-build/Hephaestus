@@ -151,7 +151,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private ProviderResourceCleanups cleanups;
     private WebhookRegistrar registrar;
     private ProviderResourceCleanupDispatcher dispatcher;
-    private TransactionTemplate transactions;
     private long groupId;
 
     @BeforeEach
@@ -185,18 +184,18 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         new InstanceWebhooksFixture(RECEIVER)),
                 changesWhen(() -> true),
                 Clock.systemUTC());
-        registrations = services.registrations;
         cleanups = services.cleanups;
         registrar = services.registrar();
         dispatcher = services.dispatcher(changesWhen(() -> true), new SimpleMeterRegistry());
-        transactions = new TransactionTemplate(manager);
+        registrations = fixtureSql.asWorkspaceCaller(services.registrations);
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        webhooks = fixtureSql.asWorkspaceCaller(webhooks);
     }
 
     @AfterEach
     void removeOwnFences() {
-        transactions.executeWithoutResult(status -> {
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
             for (UUID id : created) {
-                references.deleteAll(references.findByOperation_Id(id));
                 rows.deleteById(id);
             }
         });
@@ -220,16 +219,23 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connect(String slug, String origin) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                    slug + UUID.randomUUID().toString().substring(0, 8)));
-            Connection connection =
-                    new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(origin, groupId, null));
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                slug + UUID.randomUUID().toString().substring(0, 8)));
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> {
+                    Connection connection = new Connection(
+                            workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(origin, groupId, null));
 
-            connection.setCredentials(new BearerToken("project-hook-token-" + workspace.getId(), null), converter);
-            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-            return connections.saveAndFlush(connection);
-        }));
+                    connection.setCredentials(
+                            new BearerToken("project-hook-token-" + workspace.getId(), null), converter);
+                    ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+                    return connections.saveAndFlush(connection);
+                }));
+    }
+
+    private TransactionTemplate in(Connection owner) {
+        return fixtureSql.transactionsOf(owner.getWorkspaceId());
     }
 
     private Connection reload(Connection owner) {
@@ -244,7 +250,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     private void store(Connection owner, WebhookSet next) {
         ConnectionWebhookFixtures.store(
-                transactions, connections, webhooks, owner.toRef().workspaceId(), owner.getId(), next);
+                in(owner), connections, webhooks, owner.toRef().workspaceId(), owner.getId(), next);
     }
 
     private WebhookSet hooksOf(Connection owner) {
@@ -262,11 +268,12 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private record Captured(UUID id, ProviderResource resource) {}
 
     private List<Captured> operationsOf(Connection owner) {
-        var found = Objects.requireNonNull(transactions.execute(
-                status -> references.findByWorkspaceIdAndConnectionId(owner.getWorkspaceId(), owner.getId()).stream()
-                        .map(ProviderResourceOperationOwner::getOperation)
-                        .map(operation -> new Captured(operation.getId(), operation.resource()))
-                        .toList()));
+        var found = Objects.requireNonNull(in(owner)
+                .execute(status ->
+                        references.findByWorkspaceIdAndConnectionId(owner.getWorkspaceId(), owner.getId()).stream()
+                                .map(ProviderResourceOperationOwner::getOperation)
+                                .map(operation -> new Captured(operation.getId(), operation.resource()))
+                                .toList()));
         found.forEach(operation -> created.add(operation.id()));
         return found;
     }
@@ -350,7 +357,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     /** Another writer's change to the stored settings, without a new lifecycle or credential generation. */
     private void configure(Connection owner, UnaryOperator<GitLabConfig> update) {
-        transactions.executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection current = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
@@ -374,9 +381,10 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheHookOfEveryProjectOnDisconnect() {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
 
-        transactions.executeWithoutResult(status -> registrations.requestRemoval(connections
-                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
-                .orElseThrow()));
+        in(owner)
+                .executeWithoutResult(status -> registrations.requestRemoval(connections
+                        .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
+                        .orElseThrow()));
         List<Captured> pending = operationsOf(owner);
         pending.forEach(operation -> dispatcher.dispatch(operation.id()));
 
@@ -401,7 +409,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         gitlab.put(7L, new ConcurrentHashMap<>(Map.of(40L, live)));
         gitlab.put(8L, new ConcurrentHashMap<>(Map.of(41L, live)));
 
-        transactions.executeWithoutResult(status -> registrations.requestRemoval(reload(owner)));
+        in(owner).executeWithoutResult(status -> registrations.requestRemoval(reload(owner)));
         List<Captured> pending = operationsOf(owner);
         pending.forEach(operation -> dispatcher.dispatch(operation.id()));
 
@@ -439,7 +447,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(Map.of(7L, 40L, 8L, 40L));
         Connection neighbour = connect("project-hooks-", elsewhere);
         store(neighbour, ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(7L, 40L, hash))));
-        transactions.executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection stored = reload(owner);
             registrations.requestRemoval(stored);
             registrations.forgetHooks(stored);
@@ -472,7 +480,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(projectHooksOf(neighbour)).as("the other instance").containsExactly("7:40", "8:40");
 
         // The neighbour's own disconnect captures its webhooks, not those of the first instance.
-        transactions.executeWithoutResult(status -> registrations.requestRemoval(reload(neighbour)));
+        in(neighbour).executeWithoutResult(status -> registrations.requestRemoval(reload(neighbour)));
         assertThat(operationsOf(neighbour))
                 .extracting(Captured::resource)
                 .containsExactlyInAnyOrder(onOrigin(elsewhere, projectHook(7L, 40L)), theirs);
@@ -506,7 +514,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(Map.of(7L, 40L));
         WebhookSet read = hooksOf(owner);
         // The webhooks are the ones that the reconcile read, so only the generations tell the connections apart.
-        transactions.executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection current = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
@@ -618,11 +626,12 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(Map.of(7L, 40L));
         UUID intent = createNext(owner, 7L, 50L);
         ProviderResource late = projectHook(7L, 50L, nextHash);
-        transactions.executeWithoutResult(status -> Objects.requireNonNull(entities)
-                .createNativeQuery("DELETE FROM connection WHERE id = :id AND workspace_id = :workspaceId")
-                .setParameter("id", owner.getId())
-                .setParameter("workspaceId", owner.getWorkspaceId())
-                .executeUpdate());
+        in(owner)
+                .executeWithoutResult(status -> Objects.requireNonNull(entities)
+                        .createNativeQuery("DELETE FROM connection WHERE id = :id AND workspace_id = :workspaceId")
+                        .setParameter("id", owner.getId())
+                        .setParameter("workspaceId", owner.getWorkspaceId())
+                        .executeUpdate());
 
         assertThat(registrations.completeRegistration(
                         owner.getWorkspaceId(), owner.getId(), intent, late, held -> held))
@@ -649,9 +658,11 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.findById(owner.getWorkspaceId()).orElseThrow();
         long workspaceId = workspace.getId();
         long source = WorkspaceTestFixtures.sourceId(workspaceId);
-        connected.saveAllAndFlush(List.of(
-                ConnectedProjectFixtures.connected(workspaceId, source, "group/kept", 7L),
-                ConnectedProjectFixtures.connected(workspaceId, source, "group/stopped", 8L)));
+        fixtureSql
+                .asWorkspaceCaller(connected)
+                .saveAllAndFlush(List.of(
+                        ConnectedProjectFixtures.connected(workspaceId, source, "group/kept", 7L),
+                        ConnectedProjectFixtures.connected(workspaceId, source, "group/stopped", 8L)));
         when(client.listGroupWebhooks(anyLong(), anyLong(), anyLong()))
                 .thenThrow(WebClientResponseException.create(
                         404, "Not Found", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
@@ -815,7 +826,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotRecordOwnershipForAConnectionThatIsNoLongerActive() {
         Connection owner = releaseCandidateGroupHook();
-        transactions.executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection stored = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.toRef().workspaceId())
                     .orElseThrow();

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.ConnectionKey;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.RequestedCleanup;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
@@ -13,6 +13,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.function.Consumer;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -39,6 +40,7 @@ public class ConnectionProviderResourceCleanup {
 
     static final Duration WINDOW = Duration.ofHours(24);
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final CredentialBundleConverter converter;
     private final ProviderResourceAdoption adoption;
     private final ProviderResourceOperations operations;
@@ -48,6 +50,7 @@ public class ConnectionProviderResourceCleanup {
 
     public ConnectionProviderResourceCleanup(
             ConnectionRepository connections,
+            ConnectionsOfOrganization organization,
             CredentialBundleConverter converter,
             ProviderResourceAdoption adoption,
             ProviderResourceOperations operations,
@@ -55,6 +58,7 @@ public class ConnectionProviderResourceCleanup {
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.connections = connections;
+        this.organization = organization;
         this.converter = converter;
         this.adoption = adoption;
         this.operations = operations;
@@ -114,9 +118,14 @@ public class ConnectionProviderResourceCleanup {
     @SchedulerLock(name = "provider-resource-cleanup-expiry", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void expire() {
         Instant cutoff = clock.instant().minus(WINDOW);
-        for (ConnectionKey expired : connections.findCleanupsRequestedBefore(ConnectionState.DISCONNECTED, cutoff)) {
+        var requested = organization.collect(
+                workspace -> connections.findCleanupsRequestedBefore(workspace, ConnectionState.DISCONNECTED, cutoff));
+        // The most overdue credential is erased first.
+        for (RequestedCleanup expired : requested.stream()
+                .sorted(Comparator.comparing(RequestedCleanup::requestedAt))
+                .toList()) {
             try {
-                withPendingCleanup(expired.id(), expired.workspaceId(), connection -> {
+                withPendingCleanup(expired.connectionId(), expired.workspaceId(), connection -> {
                     // A reconnect and a new disconnect while this waited start the time again.
                     if (!Objects.requireNonNull(connection.getProviderResourceCleanupRequestedAt())
                             .isBefore(cutoff)) return;
@@ -125,7 +134,11 @@ public class ConnectionProviderResourceCleanup {
                 });
             } catch (RuntimeException failure) {
                 SweepRowFailures.skipUnlessTransient(
-                        log, "provider-resource-cleanup-expiry", expired.workspaceId(), expired.id(), failure);
+                        log,
+                        "provider-resource-cleanup-expiry",
+                        expired.workspaceId(),
+                        expired.connectionId(),
+                        failure);
             }
         }
     }

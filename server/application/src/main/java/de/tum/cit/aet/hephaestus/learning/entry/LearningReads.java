@@ -37,7 +37,7 @@ public class LearningReads {
     private final LearningEntryLinks links;
 
     /** An entry in its published words, as it is stored. {@link LearningPages} decides who gets its place. */
-    LearningEntryDTO stored(WorkspaceContext ctx, String key) {
+    public LearningEntryDTO stored(WorkspaceContext ctx, String key) {
         owners.ofWorkspaceJob(ctx.id());
         return reads.entry(ctx.id(), key).orElseThrow(() -> new EntityNotFoundException("Entry", key));
     }

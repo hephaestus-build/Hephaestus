@@ -111,6 +111,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @BeforeEach
     void setUp() {
+        connectionRepository = fixtureSql.asWorkspaceCaller(connectionRepository);
+        monitors = fixtureSql.asWorkspaceCaller(monitors);
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         organization = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
         login = "acme-" + organization;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -41,13 +42,15 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
                         active(ActiveConnectionFixtures.gitLab(12, 41, GITHUB)),
                         active(ActiveConnectionFixtures.gitHubToken(13, "https://github.example.org"))));
         when(sources.findAll(20)).thenReturn(List.of(active(ActiveConnectionFixtures.gitHubToken(10, GITHUB))));
+        var connections = mock(ConnectionRepository.class);
         var store = new InstallationAccountPersonDataStore(
                 JsonMapper.builder().build(),
                 List.of(people),
                 providers,
                 workspaces,
                 sources,
-                mock(ConnectionRepository.class),
+                connections,
+                organization(connections, 3L, 4L, 20L),
                 mock(ErasedNamespaces.class));
 
         var selection = store.select(person);

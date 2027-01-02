@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.ConfigAuditUnavailableExcep
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ public class LlmModelService {
     private final LlmConnectionRepository connectionRepository;
     private final LlmModelPriceRepository priceRepository;
     private final LlmModelWorkspaceGrantRepository grantRepository;
+    private final ModelWorkspaces modelWorkspaces;
     private final WorkspaceSummaryQuery workspaceSummaries;
     private final WorkspaceModelAssignmentRepository modelAssignmentRepository;
     private final PersonalModelAssignmentRepository personalModelAssignments;
@@ -81,7 +83,9 @@ public class LlmModelService {
         if (modelIds.isEmpty()) {
             return Map.of();
         }
-        return grantRepository.findByIdModelIdIn(modelIds).stream()
+        return modelWorkspaces
+                .collect(workspaceId -> grantRepository.findByIdWorkspaceIdAndIdModelIdIn(workspaceId, modelIds))
+                .stream()
                 .collect(Collectors.groupingBy(
                         grant -> grant.getId().getModelId(),
                         Collectors.mapping(grant -> grant.getId().getWorkspaceId(), Collectors.toList())));
@@ -89,9 +93,14 @@ public class LlmModelService {
 
     @Transactional(readOnly = true)
     public List<Long> grantedWorkspaceIds(Long modelId) {
-        return grantRepository.findByIdModelId(modelId).stream()
-                .map(grant -> grant.getId().getWorkspaceId())
-                .toList();
+        return granted(modelId);
+    }
+
+    private List<Long> granted(Long modelId) {
+        return modelWorkspaces.collect(
+                workspaceId -> grantRepository.existsByIdModelIdAndIdWorkspaceId(modelId, workspaceId)
+                        ? List.of(workspaceId)
+                        : List.of());
     }
 
     @Transactional(readOnly = true)
@@ -210,8 +219,10 @@ public class LlmModelService {
         // A personal assignment holds this row until it commits, so the check below sees it.
         LlmModel model =
                 modelRepository.findByIdForUpdate(id).orElseThrow(() -> new EntityNotFoundException("LlmModel", id));
-        if (modelAssignmentRepository.existsByInstanceModelId(id))
-            throw LlmModelInUseException.ofWorkspaceAssignment(id);
+        if (modelWorkspaces
+                .collect(workspaceId ->
+                        List.of(modelAssignmentRepository.existsByWorkspaceIdAndInstanceModelId(workspaceId, id)))
+                .contains(true)) throw LlmModelInUseException.ofWorkspaceAssignment(id);
         if (personalModelAssignments.existsByModelId(id)) throw LlmModelInUseException.ofPersonalSettings(id);
         modelRepository.delete(model);
         llmModelAudit.adminAction(new AdminAction.ModelDeleted(
@@ -318,49 +329,33 @@ public class LlmModelService {
                 .findByIdForUpdate(modelId)
                 .orElseThrow(() -> new EntityNotFoundException("LlmModel", modelId));
 
-        List<LlmModelWorkspaceGrant> existing = grantRepository.findByIdModelId(modelId);
-
-        if (request.visibility() == ModelVisibility.PUBLIC) {
-            if (!existing.isEmpty()) {
-                grantRepository.deleteAll(existing);
-            }
-        } else {
-            Set<Long> requested =
-                    request.workspaceIds() != null ? new LinkedHashSet<>(request.workspaceIds()) : Set.of();
-            assertWorkspacesExist(requested);
-
-            Set<Long> existingWorkspaceIds = existing.stream()
-                    .map(grant -> grant.getId().getWorkspaceId())
-                    .collect(Collectors.toSet());
-
-            List<LlmModelWorkspaceGrant> toRemove = existing.stream()
-                    .filter(grant -> !requested.contains(grant.getId().getWorkspaceId()))
-                    .toList();
-            if (!toRemove.isEmpty()) {
-                grantRepository.deleteAll(toRemove);
-            }
-
-            Instant now = Instant.now();
-            List<LlmModelWorkspaceGrant> toAdd = requested.stream()
-                    .filter(workspaceId -> !existingWorkspaceIds.contains(workspaceId))
-                    .map(workspaceId -> {
-                        LlmModelWorkspaceGrant grant = new LlmModelWorkspaceGrant(modelId, workspaceId);
-                        grant.setGrantedAt(now);
-                        return grant;
-                    })
-                    .toList();
-            if (!toAdd.isEmpty()) {
-                grantRepository.saveAll(toAdd);
-            }
-        }
+        Set<Long> requested = request.visibility() == ModelVisibility.GRANTED && request.workspaceIds() != null
+                ? new LinkedHashSet<>(request.workspaceIds())
+                : Set.of();
+        assertWorkspacesExist(requested);
+        Set<Long> existing = new HashSet<>(granted(modelId));
+        Instant now = Instant.now();
+        modelWorkspaces.visit(
+                existing.stream()
+                        .filter(workspaceId -> !requested.contains(workspaceId))
+                        .sorted()
+                        .toList(),
+                workspaceId -> grantRepository.deleteById(new LlmModelWorkspaceGrant.Id(modelId, workspaceId)));
+        modelWorkspaces.visit(
+                requested.stream()
+                        .filter(workspaceId -> !existing.contains(workspaceId))
+                        .sorted()
+                        .toList(),
+                workspaceId -> {
+                    var grant = new LlmModelWorkspaceGrant(modelId, workspaceId);
+                    grant.setGrantedAt(now);
+                    grantRepository.save(grant);
+                });
 
         model.setVisibility(request.visibility());
         LlmModel saved = modelRepository.save(model);
-        int workspaceCount = request.visibility() == ModelVisibility.GRANTED && request.workspaceIds() != null
-                ? new LinkedHashSet<>(request.workspaceIds()).size()
-                : 0;
         llmModelAudit.adminAction(new AdminAction.ModelSharingChanged(
-                modelId, saved.getVisibility().name(), workspaceCount));
+                modelId, saved.getVisibility().name(), requested.size()));
         return saved;
     }
 

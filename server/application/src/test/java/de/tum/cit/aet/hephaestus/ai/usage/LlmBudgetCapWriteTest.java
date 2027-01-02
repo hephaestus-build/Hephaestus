@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -84,8 +85,8 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 workspaces,
                 mock(Workspaces.class),
                 mock(OwnerScope.class));
-        adminService =
-                new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup, events);
+        adminService = new LlmUsageAdminService(
+                usageRepository, budgetRepository, choices, mock(ActorPlaces.class), configAudit, fxRateLookup, events);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),

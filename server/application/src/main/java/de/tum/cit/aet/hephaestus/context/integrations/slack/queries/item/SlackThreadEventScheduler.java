@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.thread.SlackThreadCandidateSource;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
@@ -44,6 +45,7 @@ public class SlackThreadEventScheduler {
     private static final int MIN_TURNS = 4;
     private static final int MIN_GROWTH = 2;
     private static final Duration QUIESCENCE = Duration.ofMinutes(10);
+    private final Workspaces directory;
     private final SlackThreadCandidateSource candidates;
     private final WorkspaceLocks workspaces;
     private final ConnectionLocks connections;
@@ -54,6 +56,7 @@ public class SlackThreadEventScheduler {
     private final Clock clock;
 
     public SlackThreadEventScheduler(
+            Workspaces directory,
             SlackThreadCandidateSource candidates,
             WorkspaceLocks workspaces,
             ConnectionLocks connections,
@@ -62,6 +65,7 @@ public class SlackThreadEventScheduler {
             ItemIndexService items,
             TransactionTemplate transactions,
             Clock clock) {
+        this.directory = directory;
         this.candidates = candidates;
         this.workspaces = workspaces;
         this.connections = connections;
@@ -81,16 +85,23 @@ public class SlackThreadEventScheduler {
     @OrganizationJob
     @Scheduled(cron = "0 */5 * * * *")
     @SchedulerLock(name = "conversation-thread-review", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
-    @WorkspaceAgnostic("Discovers Slack thread candidates globally and records each event with its workspace")
+    @WorkspaceAgnostic("Visits each workspace of the organization and binds it")
     public void sweep() {
         sweepNow();
     }
 
-    @WorkspaceAgnostic("Cross-workspace Slack source discovery writes an explicit workspace on every item and event")
+    @WorkspaceAgnostic("Visits each workspace of the organization and binds it")
     public long sweepNow() {
         Instant now = clock.instant();
         long offered = 0;
-        for (var candidate : candidates.settledCandidates(MIN_TURNS)) {
+        for (long workspace : directory.idsOfOrganization())
+            offered += OrganizationJobs.workspace(workspace).call(() -> offerSettled(workspace, now));
+        return offered;
+    }
+
+    private long offerSettled(long workspace, Instant now) {
+        long offered = 0;
+        for (var candidate : candidates.settledCandidates(workspace, MIN_TURNS)) {
             try {
                 Long connectionId = candidate.connectionId();
                 if (connectionId == null) continue;
@@ -110,36 +121,34 @@ public class SlackThreadEventScheduler {
                                         candidate.threadTs(),
                                         candidate.lastReviewedTs())
                                 < MIN_GROWTH) continue;
-                Boolean recorded = OrganizationJobs.workspace(candidate.workspaceId())
-                        .call(() -> transactions.execute(status -> {
-                            // Resolve the item only after the erasure and channel locks exclude a concurrent
-                            // withdrawal.
-                            workspaces.holdForErasure(List.of(candidate.workspaceId()));
-                            if (!connections.shareActive(candidate.workspaceId(), connectionId)
-                                    || channels.hold(candidate.workspaceId(), candidate.channelId())
-                                            .isEmpty()) return false;
-                            var current = candidates.itemId(candidate.workspaceId(), candidate.threadId());
-                            if (current.isEmpty()) return false;
-                            var item = new ItemRef(
-                                    candidate.workspaceId(), current.get(), ThreadEvents.THREAD, connectionId);
-                            ItemSnapshot pinned;
-                            try {
-                                pinned = source.pin(item, null);
-                            } catch (ItemCaptureException unavailable) {
-                                status.setRollbackOnly();
-                                return false;
-                            }
-                            items.record(new ItemEventInput(
-                                    candidate.workspaceId(),
-                                    item.itemId(),
-                                    EventType.SETTLED,
-                                    pinned.version().value(),
-                                    null,
-                                    FoundBy.SYNC,
-                                    null,
-                                    null));
-                            return true;
-                        }));
+                Boolean recorded = transactions.execute(status -> {
+                    // Resolve the item only after the erasure and channel locks exclude a concurrent
+                    // withdrawal.
+                    workspaces.holdForErasure(List.of(candidate.workspaceId()));
+                    if (!connections.shareActive(candidate.workspaceId(), connectionId)
+                            || channels.hold(candidate.workspaceId(), candidate.channelId())
+                                    .isEmpty()) return false;
+                    var current = candidates.itemId(candidate.workspaceId(), candidate.threadId());
+                    if (current.isEmpty()) return false;
+                    var item = new ItemRef(candidate.workspaceId(), current.get(), ThreadEvents.THREAD, connectionId);
+                    ItemSnapshot pinned;
+                    try {
+                        pinned = source.pin(item, null);
+                    } catch (ItemCaptureException unavailable) {
+                        status.setRollbackOnly();
+                        return false;
+                    }
+                    items.record(new ItemEventInput(
+                            candidate.workspaceId(),
+                            item.itemId(),
+                            EventType.SETTLED,
+                            pinned.version().value(),
+                            null,
+                            FoundBy.SYNC,
+                            null,
+                            null));
+                    return true;
+                });
                 if (Boolean.TRUE.equals(recorded)) offered++;
             } catch (RuntimeException failure) {
                 SweepRowFailures.skipUnlessTransient(

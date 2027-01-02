@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreference
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,16 +36,19 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     private final WorkspaceModelAssignmentRepository bindings;
     private final MemberAiPreferences preferences;
     private final LlmModelResolver models;
     private final WorkspaceQueries workspaces;
     private final Removals removals;
+    private final OwnerScope owners;
 
     @Transactional(readOnly = true)
     public Optional<WorkspaceModelAssignment> binding(
             long workspaceId, ModelPurpose purpose, @Nullable Long developerId) {
+        owners.keepWorkspaceJob(workspaceId);
         return route(workspaceId, purpose, developerId);
     }
 
@@ -55,12 +59,14 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
      */
     @Transactional(readOnly = true)
     public boolean isSharedWorkModel(long workspaceId, LlmModelResolver.ConnectionRef model) {
+        owners.keepWorkspaceJob(workspaceId);
         return sharedWorkModel(workspaceId, model);
     }
 
     /** {@link #isSharedWorkModel(long, LlmModelResolver.ConnectionRef)} of a binding. */
     @Transactional(readOnly = true)
     public boolean isSharedWorkModel(long workspaceId, WorkspaceModelAssignment binding) {
+        owners.keepWorkspaceJob(workspaceId);
         return sharedWorkModel(workspaceId, models.connectionRef(binding));
     }
 
@@ -75,12 +81,14 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     @Transactional(readOnly = true)
     public Optional<WorkspaceModelAssignment> bindingForPeople(
             long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
+        owners.keepWorkspaceJob(workspaceId);
         return routePeople(workspaceId, purpose, people);
     }
 
     /** Whether any assignment of the workspace for this purpose is ready, whoever it may serve. */
     @Transactional(readOnly = true)
     public boolean hasReadyModel(long workspaceId, ModelPurpose purpose) {
+        owners.keepWorkspaceJob(workspaceId);
         return bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
                 .anyMatch(this::ready);
     }
@@ -94,6 +102,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
      */
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
+        owners.keepWorkspaceJob(workspaceId);
         var named = people.stream().filter(Objects::nonNull).collect(Collectors.toSet());
         if (!removals.removedAccounts(named).isEmpty()) return false;
         if (routePeople(workspaceId, purpose, people).isPresent()) return false;
@@ -181,6 +190,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
      */
     @Transactional(readOnly = true)
     public Map<ModelPurpose, Map<DataHandlingTier, List<DataHandlingTier>>> servedTiers(long workspaceId) {
+        owners.keepWorkspaceJob(workspaceId);
         var rows = bindings.findByWorkspaceIdWithModels(workspaceId).stream()
                 .collect(Collectors.groupingBy(
                         WorkspaceModelAssignment::getPurpose,
@@ -220,12 +230,14 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     /** Whether {@code model} is within the person's own scope: their conversation or board review. */
     @Transactional(readOnly = true)
     public boolean allows(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
+        owners.keepWorkspaceJob(workspaceId);
         return permitsModel(workspaceId, developerId, model, AiModelScope.PERSON);
     }
 
     /** Whether a practice review job, or the mentor's work on its review, may put the person's work on {@code model}. */
     @Transactional(readOnly = true)
     public boolean allowsInReview(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
+        owners.keepWorkspaceJob(workspaceId);
         return permitsModel(workspaceId, developerId, model, reviewScope(workspaceId));
     }
 
@@ -254,6 +266,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     @Override
     @Transactional(readOnly = true)
     public List<Option> options(long workspaceId) {
+        owners.keepWorkspaceJob(workspaceId);
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         // Onboarding is a team workspace's page: one assignment runs its reviews, and In-house accepts only an In-house
         // one. The named models are those that answer the person's own questions.

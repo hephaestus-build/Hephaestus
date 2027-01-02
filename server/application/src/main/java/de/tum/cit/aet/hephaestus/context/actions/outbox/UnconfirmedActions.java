@@ -28,7 +28,8 @@ class UnconfirmedActions {
     private final ObjectMapper mapper;
 
     CursorPageDTO<UnconfirmedActionDTO> list(long workspaceId, long connectionId, @Nullable UUID after, int size) {
-        var rows = actions.unproven(workspaceId, connectionId, after, size + 1);
+        var start = after == null ? new UUID(0, 0) : after;
+        var rows = actions.unproven(workspaceId, connectionId, start, size + 1);
         List<UnconfirmedActionDTO> page = rows.stream()
                 .limit(size)
                 .map(row -> {

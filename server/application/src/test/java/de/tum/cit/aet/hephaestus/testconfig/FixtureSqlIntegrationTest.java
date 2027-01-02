@@ -99,8 +99,8 @@ class FixtureSqlIntegrationTest extends RealAuthIntegrationTest {
         fixtureSql.write(sql -> sql.update("INSERT INTO account (display_name) VALUES ('In the first organization')"));
         assertThat(rows.queryForObject(accounts, Long.class)).isOne();
         var other = new OrganizationContext(fixtureSql.first().id() + 1_000_000, "other.example.com", false);
-        assertThat(other.bind().call(() -> rows.queryForObject(accounts, Long.class)))
-                .isZero();
+        Long seen = other.bind().call(() -> fixtureSql.read(sql -> sql.queryForObject(accounts, Long.class)));
+        assertThat(seen).isZero();
     }
 
     @Test

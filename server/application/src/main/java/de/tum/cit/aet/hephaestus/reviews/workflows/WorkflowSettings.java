@@ -120,7 +120,7 @@ class WorkflowSettings {
                 .orElseThrow(() -> new InvalidInputException("Choose the kind of work that the practice applies to."));
     }
 
-    /** A new version of the practice gives a new version of its Workflow. A Review that runs keeps the earlier one. */
+    /** New words of a practice give each Workflow that asks by it a new version. A Review that runs keeps the earlier one. */
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void onLearningEntryChanged(LearningEntryChanged changed) {
@@ -132,6 +132,8 @@ class WorkflowSettings {
                 settings.use(workspaceId, one.workflow(), version, false);
             }
         }
+        for (var one : settings.outdated(workspaceId, changed.entryId()))
+            settings.replace(workspaceId, one, versions.renew(workspaceId, one.workflow(), one.version()));
     }
 
     private Setting require(long workspaceId, String workflow) {

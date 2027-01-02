@@ -36,9 +36,10 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -51,7 +52,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -71,9 +71,6 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private SyncRunRepository runs;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private SourceWrites writes;
@@ -96,14 +93,16 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
 
     private record Running(SyncJob job, UUID hold, ConnectionFencingToken source) {
         void run(Runnable body) {
-            SyncRunFence.run(job, source.lifecycleGeneration(), hold, body);
+            OrganizationJobs.workspace(job.getWorkspaceId())
+                    .run(() -> SyncRunFence.run(job, source.lifecycleGeneration(), hold, body));
         }
     }
 
     private Running start(Connection connection) {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var job = requests.request(
+        var job = OrganizationJobs.workspace(connection.getWorkspaceId())
+                .call(() -> requests.request(
                         new SyncJobRequest(
                                 connection.getWorkspaceId(),
                                 connection.getId(),
@@ -111,12 +110,14 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
                                 SyncJobType.RECONCILIATION,
                                 SyncJobTrigger.MANUAL,
                                 null),
-                        null)
+                        null))
                 .orElseThrow();
         long jobId = Objects.requireNonNull(job.getId());
         UUID hold = UUID.randomUUID();
-        transactions.executeWithoutResult(
-                status -> assertThat(jobs.markRunning(jobId, hold)).isOne());
+        fixtureSql
+                .transactionsOf(job.getWorkspaceId())
+                .executeWithoutResult(status -> assertThat(jobs.markRunning(jobId, hold, job.getWorkspaceId()))
+                        .isOne());
         return new Running(job, hold, connection.fencingToken());
     }
 
@@ -128,7 +129,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var first = start(new Connection(id, IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         var at = Instant.parse("2026-10-22T08:00:00Z");
         var page = HeldTransaction.holdIn(
-                transactions,
+                fixtureSql.transactionsOf(id),
                 jdbc,
                 () -> first.run(writes::checkWithConnection),
                 () -> first.run(() ->
@@ -140,7 +141,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         page.commitAfter(other, () -> assertThat(other).isCompleted());
         other.get(20, TimeUnit.SECONDS);
 
-        assertThat(states.times(id, first.source()).issueTypes()).isEqualTo(at);
+        assertThat(times(id, first.source()).issueTypes()).isEqualTo(at);
         assertThat(clock(id, first.source()).get("teams_synced_at")).isNotNull();
     }
 
@@ -152,16 +153,24 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var connection = new Connection(id, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var source = connections.saveAndFlush(connection).fencingToken();
-        targets.updateScopeSyncTimestamp(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now());
-        assertThat(states.times(id, source).issueTypes()).isNotNull();
+        OrganizationJobs.workspace(id)
+                .run(() -> targets.updateScopeSyncTimestamp(
+                        id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now()));
+        assertThat(times(id, source).issueTypes()).isNotNull();
         assertThat(OrganizationJobs.workspace(id).call(() -> lifecycle.purgeAgain(id)))
                 .isTrue();
 
-        targets.updateScopeSyncTimestamp(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now());
+        OrganizationJobs.workspace(id)
+                .run(() -> targets.updateScopeSyncTimestamp(
+                        id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now()));
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList("SELECT id FROM workspace_sync_state WHERE workspace_id = ?", Long.class, id))
                 .isEmpty();
+    }
+
+    private WorkspaceSyncStates.Times times(long workspace, ConnectionFencingToken source) {
+        return WorkFixtures.inWorkspace(workspace, () -> states.times(workspace, source));
     }
 
     private static Map<String, @Nullable Object> clock(long workspaceId, ConnectionFencingToken source) {
@@ -214,7 +223,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         long firstMonitor = project(id, first.source());
         long secondMonitor = project(id, second.source());
         var at = Instant.parse("2026-10-22T08:00:00Z");
-        assertThat(targets.getSyncSession(id, IntegrationKind.GITLAB)).isEmpty();
+        assertThat(WorkFixtures.inWorkspace(id, () -> targets.getSyncSession(id, IntegrationKind.GITLAB)))
+                .isEmpty();
 
         first.run(() -> {
             assertThat(targets.beginListing(id, IntegrationKind.GITLAB)).isEqualTo(first.source());
@@ -241,6 +251,23 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
                 .isNull();
     }
 
+    private boolean awaitsSync(long team) {
+        return Boolean.TRUE.equals(
+                fixtureSql.read(rows -> rows.queryForObject("SELECT github.team_awaits_sync(?)", Boolean.class, team)));
+    }
+
+    /** A team that the workspace hid, and whose organization is missing. */
+    private long teamWithoutOrganization(long workspace, long server, Instant since) {
+        long team = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO github.team (native_id, server_id, organization_missing_since) VALUES (9816, ?, ?) RETURNING id
+                """, Long.class, server, Timestamp.from(since)));
+        jdbc.update(
+                "INSERT INTO github.workspace_team (workspace_id, team_id, hidden) VALUES (?, ?, true)",
+                workspace,
+                team);
+        return team;
+    }
+
     @Test
     void shouldKeepPeerClocksCursorsAndRetentionWhenAJobLosesItsSource() {
         var owner = persistUser("clock-owner");
@@ -264,12 +291,13 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var other = start(new Connection(otherId, IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         long peerTarget = monitor(id, peer.source());
         long otherTarget = monitor(otherId, other.source());
-        assertThat(states.anyAwaitsTeamSync(List.of(id), provider, at.minusSeconds(1)))
-                .isTrue();
+        long team = teamWithoutOrganization(id, provider, at.minusSeconds(1));
+        assertThat(awaitsSync(team)).isTrue();
         peer.run(() -> {
             assertThat(targets.findSyncTargetById(oldTarget)).isEmpty();
             ended(() -> targets.updateRecentWindow(oldTarget, SyncCursorKind.ISSUE, new RecentWindow("wrong", at)));
-            ended(() -> targets.updateSyncTimestamp(otherTarget, SyncType.ISSUES, at));
+            // The run cannot see a monitor of the other workspace, so it changes nothing there. See the end.
+            targets.updateSyncTimestamp(otherTarget, SyncType.ISSUES, at);
             ended(() -> targets.updateScopeSyncTimestamp(otherId, other.source(), WorkspaceSyncStates.Part.TEAMS, at));
             targets.updateScopeSyncTimestamp(id, peer.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at);
             targets.updateSyncCursor(peerTarget, SyncCursorKind.ISSUE, "peer");
@@ -292,10 +320,9 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(clock(id, old.source())).isEqualTo(before);
         assertThat(clock(id, peer.source())).isEqualTo(peerBefore);
         assertThat(clock(otherId, other.source())).isEqualTo(otherBefore);
-        assertThat(states.anyAwaitsTeamSync(List.of(id), provider, at.minusSeconds(1)))
-                .isTrue();
-        assertThat(states.times(id, peer.source())).isEqualTo(new WorkspaceSyncStates.Times(at, null, null));
-        assertThat(states.times(otherId, other.source())).isEqualTo(new WorkspaceSyncStates.Times(null, null, at));
+        assertThat(awaitsSync(team)).isTrue();
+        assertThat(times(id, peer.source())).isEqualTo(new WorkspaceSyncStates.Times(at, null, null));
+        assertThat(times(otherId, other.source())).isEqualTo(new WorkspaceSyncStates.Times(null, null, at));
         assertThat(monitors.findById(oldTarget).orElseThrow().getIssueRecentCursor())
                 .isNull();
         assertThat(monitors.findById(peerTarget).orElseThrow().getIssueSyncCursor())
@@ -323,7 +350,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var current = connections.saveAndFlush(connection).fencingToken();
         assertThat(current.lifecycleGeneration()).isGreaterThan(run.source().lifecycleGeneration());
-        ended(() -> targets.updateScopeSyncTimestamp(id, run.source(), WorkspaceSyncStates.Part.TEAMS, at));
+        ended(() -> OrganizationJobs.workspace(id)
+                .run(() -> targets.updateScopeSyncTimestamp(id, run.source(), WorkspaceSyncStates.Part.TEAMS, at)));
         run.run(() -> {
             ended(() -> writes.begin(id, kind));
             ended(() -> targets.getSyncMetadata(id, current));
@@ -364,13 +392,15 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         long jobId = Objects.requireNonNull(job.getId());
         long targetId = target(kind, workspaceId, running.source());
         var rename = rename(kind, targetId);
-        var grant = writes.begin(workspaceId, kind);
+        var grant = WorkFixtures.inWorkspace(workspaceId, () -> writes.begin(workspaceId, kind));
         running.run(() -> writes.write(grant, () -> {
             targets.updateSyncCursor(targetId, SyncCursorKind.ISSUE, "saved");
             return null;
         }));
-        transactions.executeWithoutResult(
-                status -> assertThat(runs.release(jobId, hold)).isOne());
+        fixtureSql
+                .transactionsOf(workspaceId)
+                .executeWithoutResult(status ->
+                        assertThat(runs.release(jobId, hold, workspaceId)).isOne());
 
         running.run(() -> {
             refused(() -> writes.write(grant, rename));

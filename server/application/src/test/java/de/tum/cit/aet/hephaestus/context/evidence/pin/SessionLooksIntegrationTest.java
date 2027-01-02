@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import java.time.Instant;
@@ -131,6 +133,20 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
         assertThat(announced(worked)).containsExactly(FIRST);
     }
 
+    /** The database opens a handed-in version only to its account, also within a workspace that the step names. */
+    @Test
+    void shouldSelectTheSessionsThatCanHoldAVersionThatThePersonHandedIn() {
+        long board = handedIn(other, account, FIRST);
+        handedIn(other, positiveId(), FIRST);
+
+        assertThat(asPerson(store -> store.select(person)).rows())
+                .filteredOn(row -> row.equals(new PersonDataSelection.RowKey(Map.of(
+                        "workspace_id", Long.toString(other),
+                        "since", FIRST.toString(),
+                        "looked", Looked.item(board)))))
+                .hasSize(1);
+    }
+
     private <T> T asPerson(Function<PersonDataCatalog.Store, T> read) {
         return Objects.requireNonNull(transactions.execute(_ -> {
             owners.ofJob(account);
@@ -184,6 +200,23 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
                 VALUES (?,?,'CASE',?,'test',now(),jsonb_build_object('address',jsonb_build_object('item',?)))
                 """, workspace, id, UUID.randomUUID(), Long.toString(item)));
         return item;
+    }
+
+    /** One version of a board that this account handed in. Returns the board's item. */
+    private static long handedIn(long workspace, long reader, Instant captured) {
+        long board = BoardRows.board(workspace);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO captured_version(id,workspace_id,account_id,work_id,sequence_number,request_key,content,
+                    content_sha256,normalizer_id,normalizer_version,extent,captured_at,expires_at)
+                VALUES (gen_random_uuid(),?,?,?,1,gen_random_uuid(),'board'::bytea,
+                    encode(sha256('board'::bytea),'hex'),'test',1,'WHOLE_PAGE',?,now() + interval '30 days')
+                """, workspace, reader, board, captured.atOffset(ZoneOffset.UTC));
+        return Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO item(workspace_id,kind,submission_id) VALUES (?,'figma.board',?) RETURNING id",
+                Long.class,
+                workspace,
+                board));
     }
 
     private static long positiveId() {

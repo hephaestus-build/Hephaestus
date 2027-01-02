@@ -42,6 +42,8 @@ try {
 		await addProject({
 			id: "920001",
 			path: project,
+			// The admin of the seed has no account at GitLab and reads the project because it is public.
+			isPublic: true,
 			people,
 			mergeRequest: { id, number, head: `e2e1${String(number).padStart(36, "0")}` },
 		});

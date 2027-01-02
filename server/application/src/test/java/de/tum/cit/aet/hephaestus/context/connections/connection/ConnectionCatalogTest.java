@@ -562,7 +562,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         var row = active(IntegrationKind.GITLAB, false);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(row));
-        when(endingTokens.endsWith(row.id(), row.kind(), row.config())).thenReturn(true);
+        when(endingTokens.endsWith(1L, row.id(), row.kind(), row.config())).thenReturn(true);
         offer(IntegrationKind.GITLAB);
 
         assertThat(catalog.catalog(1L))

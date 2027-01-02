@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScope
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostPairingController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostWorkspaceController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.UserHostPairingController;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
@@ -521,6 +522,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                     || dependencies.contains("WorkspaceProviderAccounts")
                                     || dependencies.contains("WorkspaceRepository")
                                     || dependencies.contains("WorkspaceService")
+                                    || dependencies.contains("LedgerPlaces")
+                                    // A job that binds each workspace itself
+                                    || javaClass.getMethodCallsFromSelf().stream()
+                                            .anyMatch(call ->
+                                                    call.getTargetOwner().isEquivalentTo(OrganizationJobs.class)
+                                                            && call.getName().equals("workspace"))
                                     ||
                                     // Cache eviction schedulers are workspace-agnostic by design
                                     javaClass.getSimpleName().contains("Cache");

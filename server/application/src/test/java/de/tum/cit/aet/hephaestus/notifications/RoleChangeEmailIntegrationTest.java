@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -289,12 +290,15 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(recipients(accountId(member)))
                 .as("the first roster is silent even when a team sync already inserted the member")
                 .isEmpty();
-        assertThat(jdbc.queryForObject("""
+        var roleChanges = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForObject("""
                         SELECT count(*) FROM config_audit_event
                         WHERE workspace_id=? AND entity_type='WORKSPACE_ROLE' AND entity_id=?
                           AND action='UPDATED' AND changed_keys @> ARRAY['role']
-                        """, Integer.class, workspace.getId(), Long.toString(accountId(member))))
-                .isEqualTo(1);
+                        """, Integer.class, workspace.getId(), Long.toString(accountId(member))));
+        assertThat(roleChanges).isEqualTo(1);
         assertThat(recipients(accountId(newcomer)))
                 .as("the connection's initial roster import stays silent for a newly discovered member")
                 .isEmpty();

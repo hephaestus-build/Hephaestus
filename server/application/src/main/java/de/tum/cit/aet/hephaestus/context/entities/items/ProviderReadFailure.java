@@ -43,7 +43,7 @@ public final class ProviderReadFailure {
         switch (ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())) {
             case ProviderReply.Throttled limited -> throw new AwayException(limited.until(), failure);
             case ProviderReply.NotFound _, ProviderReply.Forbidden _ -> {}
-            // A status such as 410 is an answer about the work.
+            // A status such as 422 is an answer about the work.
             case ProviderReply.Failed failed when failed.kind() == ProviderReply.FailureKind.CLIENT -> {}
             case ProviderReply.AuthLost _, ProviderReply.Failed _, ProviderReply.Ok _ ->
                 throw new AwayException(null, failure);

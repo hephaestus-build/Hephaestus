@@ -1672,12 +1672,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .orElseThrow();
         assertThat(member.getRole()).isEqualTo(WorkspaceRole.MEMBER);
         assertThat(member.getRoleSource()).isEqualTo(Membership.RoleSource.PERSON);
-        assertThat(jdbc.queryForObject("""
+        var roleChanges = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspaceId,
+                bound -> bound.queryForObject("""
                         SELECT count(*) FROM config_audit_event
                         WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ?
                           AND action = 'UPDATED' AND changed_keys @> ARRAY['role']
-                        """, Integer.class, workspaceId, Long.toString(accountId)))
-                .isEqualTo(writer == ProviderWriter.SELECTION ? 0 : 2);
+                        """, Integer.class, workspaceId, Long.toString(accountId)));
+        assertThat(roleChanges).isEqualTo(writer == ProviderWriter.SELECTION ? 0 : 2);
     }
 
     @Test
@@ -1693,14 +1696,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         workspaceMembers.synced(original, course, true);
         assertThat(workspaceRoleOf(student)).isEmpty();
 
-        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace("other-course"),
-                "https://other.example.test");
-        var foreign = sources.findActive(other.getId(), IntegrationKind.GITLAB)
-                .orElseThrow()
-                .fencingToken();
+        var foreign = fixtureSql.anotherCaller(() -> {
+            var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                    workspaces,
+                    connections,
+                    WorkspaceTestFixtures.gitLabPatWorkspace("other-course"),
+                    "https://other.example.test");
+            return OrganizationJobs.workspace(other.getId())
+                    .call(() -> sources.findActive(other.getId(), IntegrationKind.GITLAB)
+                            .orElseThrow()
+                            .fencingToken());
+        });
         workspaceMembers.synced(foreign, course, true);
         assertThat(workspaceRoleOf(student)).isEmpty();
 

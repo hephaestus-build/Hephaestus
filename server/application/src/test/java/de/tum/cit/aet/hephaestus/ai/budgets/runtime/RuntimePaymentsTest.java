@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.ai.models.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerPlaces;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -111,6 +113,8 @@ class RuntimePaymentsTest {
     private final EgressPolicy egress = mock(EgressPolicy.class);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
+            mock(LedgerPlaces.class),
+            mock(TransactionTemplate.class),
             usage,
             mock(LlmBudgetService.class),
             pools,

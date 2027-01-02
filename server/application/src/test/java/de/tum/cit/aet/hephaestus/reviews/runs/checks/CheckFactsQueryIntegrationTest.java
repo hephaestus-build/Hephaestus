@@ -23,6 +23,7 @@ class CheckFactsQueryIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        query = fixtureSql.asWorkspaceCaller(query);
     }
 
     @Test

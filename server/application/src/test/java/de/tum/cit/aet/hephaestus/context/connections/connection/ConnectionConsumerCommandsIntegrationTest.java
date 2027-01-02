@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCon
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi.BindingGenerations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi.BindingGenerations.ActiveBinding;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -18,13 +19,13 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,7 +50,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate fixtureRows;
 
     @Autowired
-    private PlatformTransactionManager transactions;
+    private OwnerScope owners;
 
     @Autowired
     private InstallationConnections installations;
@@ -59,6 +60,16 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private BindingGenerations authorizations;
+
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        service = fixtureSql.asWorkspaceCaller(service);
+        installations = fixtureSql.asWorkspaceCaller(installations);
+        locks = fixtureSql.asWorkspaceCaller(locks);
+        authorizations = fixtureSql.asWorkspaceCaller(authorizations);
+    }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -76,7 +87,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldTheConnectionOfAGrantAndAnswerItsStoredVersion() {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         long workspaceId = mine.getWorkspaceId();
         long version = mine.getVersion();
         fixtureRows.update("UPDATE connection SET version = version + 1 WHERE id = ?", mine.getId());
@@ -89,7 +100,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseTheGrantOfAnotherWorkspaceOrKind() {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
         var foreign = activeConnection();
@@ -112,7 +123,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"lifecycle_generation", "credentials_generation"})
     void shouldRefuseTheGrantAfterAReconnectOrANewCredential(String generation) {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         long workspaceId = mine.getWorkspaceId();
         fixtureRows.update(
                 "UPDATE connection SET " + generation + " = " + generation + " + 1 WHERE id = ?", mine.getId());
@@ -128,7 +139,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldNoConnectionThatEndedDespiteTheCachedActiveState() {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         long workspaceId = mine.getWorkspaceId();
         fixtureRows.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", mine.getId());
 
@@ -145,9 +156,9 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldMakeTheEndOfAConnectionWaitForAWriterThatSharesItByNumber() throws Exception {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
-        var template = new TransactionTemplate(transactions);
-        assertThat(template.<Boolean>execute(
-                        status -> locks.shareActive(activeConnection().getWorkspaceId(), mine.getId())))
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
+        long other = activeConnection().getWorkspaceId();
+        assertThat(fixtureSql.transactionsOf(other).<Boolean>execute(status -> locks.shareActive(other, mine.getId())))
                 .as("the connection of another workspace")
                 .isFalse();
 
@@ -173,7 +184,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
-        var template = new TransactionTemplate(transactions);
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
 
         // The update runs last, so only the lock of the first hold can make the second one wait.
         var first = HeldTransaction.holdIn(
@@ -197,7 +208,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
-        var template = new TransactionTemplate(transactions);
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
 
         var ending = HeldTransaction.holdIn(
                 template,
@@ -231,7 +242,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
-        var template = new TransactionTemplate(transactions);
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
 
         var writer = HeldTransaction.holdIn(
                 template,
@@ -267,7 +278,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAdmitOnlyChangesOfStoredDataWhileTheWorkspaceIsSuspended() {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         long workspaceId = mine.getWorkspaceId();
         fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
 
@@ -279,7 +290,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAdmitOnlyChangesOfStoredDataUntilARemovedConnectionIsErased() {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         long workspaceId = mine.getWorkspaceId();
         var grant = mine.fencingToken();
         fixtureRows.update(
@@ -308,7 +319,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
         long held = table.equals("workspace") ? workspaceId : mine.getId();
-        var template = new TransactionTemplate(transactions);
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
 
         var ending = HeldTransaction.holdIn(
                 template,
@@ -332,7 +343,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldLetAWriterFinishWhenADisconnectBeginsDuringItsWrite(boolean stored) throws Exception {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
-        var template = new TransactionTemplate(transactions);
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
 
         var writer = HeldTransaction.holdIn(
                 template,
@@ -363,7 +374,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldTheAuthorizationOnlyOfTheActiveConnectionOfThisWorkspace() {
-        var mine = activeConnection();
+        var mine = selectedConnection();
         long workspaceId = mine.getWorkspaceId();
         long id = Objects.requireNonNull(mine.getId());
         long otherWorkspace = activeConnection().getWorkspaceId();
@@ -385,7 +396,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldAnswerBusyWithoutAWaitWhileAWriterHoldsTheConnection() throws Exception {
         var mine = activeConnection();
         long id = Objects.requireNonNull(mine.getId());
-        var template = new TransactionTemplate(transactions);
+        var template = fixtureSql.transactionsOf(mine.getWorkspaceId());
 
         var writer = HeldTransaction.holdIn(
                 template,
@@ -407,6 +418,13 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
     private static String providerAccountId(Connection connection) {
         return Objects.requireNonNull(connection.getProviderAccountId());
+    }
+
+    /** A connection whose workspace the transaction of the test carries from here on. */
+    private Connection selectedConnection() {
+        var connection = activeConnection();
+        owners.ofWorkspaceJob(connection.getWorkspaceId());
+        return connection;
     }
 
     private Connection activeConnection() {

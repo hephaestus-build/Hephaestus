@@ -104,8 +104,8 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filteredOn(table -> !table.equals("item_news_head") && !table.equals("feedback_delivery_problem"))
                 .allSatisfy(table -> {
                     for (String function : List.of("person_plan_rows", "erase_person_plan_rows")) {
-                        assertThatThrownBy(() -> jdbc.queryForObject(
-                                        "SELECT count(*) FROM " + function + "(?)", Long.class, table))
+                        assertThatThrownBy(() -> transactions.executeWithoutResult(_ -> jdbc.queryForObject(
+                                        "SELECT count(*) FROM " + function + "(?)", Long.class, table)))
                                 .as("%s of %s", function, table)
                                 .rootCause()
                                 .hasMessageContaining(function + ": no account is bound");

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -75,6 +76,26 @@ public class Criteria {
                 stored.stream()
                         .map(one -> new Criterion(one.criterionId(), one.versionId(), one.words(), one.basis()))
                         .toList()));
+    }
+
+    /**
+     * The identity of a version with these files: the same files ask something else when a practice that they name has
+     * other words.
+     */
+    String digest(long workspace, Map<String, String> files) {
+        var named = new TreeMap<String, Long>();
+        var file = files.get(WorkflowFiles.CRITERIA);
+        if (file != null)
+            rows.entries(
+                            workspace,
+                            keys(json.readTree(file)
+                                    .path("criteria")
+                                    .valueStream()
+                                    .toList()))
+                    .forEach((key, entry) -> {
+                        if (entry.versionId() != null) named.put(key, entry.versionId());
+                    });
+        return WorkflowFiles.digest(new TreeMap<>(files), named);
     }
 
     /** Whether the workspace uses every entry that this file names. */

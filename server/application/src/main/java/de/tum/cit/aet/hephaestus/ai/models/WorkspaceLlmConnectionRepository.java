@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
@@ -52,11 +51,10 @@ public interface WorkspaceLlmConnectionRepository extends JpaRepository<Workspac
     void setKeyRefusedAt(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId, @Param("at") @Nullable Instant at);
 
-    /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
+    /** For the system key rotation ({@code SystemKeyRotation}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @WorkspaceAgnostic("Seals the AI provider keys of every workspace again during a system key rotation")
-    @Query("SELECT x FROM WorkspaceLlmConnection x ORDER BY x.id")
-    List<WorkspaceLlmConnection> lockAllForKeyRotation();
+    @Query("SELECT x FROM WorkspaceLlmConnection x WHERE x.workspaceId = :workspaceId ORDER BY x.id")
+    List<WorkspaceLlmConnection> lockForKeyRotation(@Param("workspaceId") long workspaceId);
 
-    boolean existsByWorkspaceIdInAndSealedApiKeyIsNotNull(List<Long> workspaceIds);
+    boolean existsByWorkspaceIdAndSealedApiKeyIsNotNull(Long workspaceId);
 }

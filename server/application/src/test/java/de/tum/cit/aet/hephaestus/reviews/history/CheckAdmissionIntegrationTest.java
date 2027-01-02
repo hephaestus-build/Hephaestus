@@ -236,6 +236,12 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         executable = fixtureSql.asWorkspaceCaller(executable);
         now = fixtureSql.asWorkspaceCaller(now);
         freshness = fixtureSql.asWorkspaceCaller(freshness);
+        checks = fixtureSql.asWorkspaceCaller(checks);
+        findings = fixtureSql.asWorkspaceCaller(findings);
+        absences = fixtureSql.asWorkspaceCaller(absences);
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
+        service = fixtureSql.asWorkspaceCaller(service);
+        marks = fixtureSql.asWorkspaceCaller(marks);
         scenario = data.scenario();
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
     }
@@ -261,15 +267,13 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .getId();
         long person = Objects.requireNonNull(data.member(ws).getId());
 
-        assertThatThrownBy(() -> jdbc.sql("""
-                INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(:ws,:review,:person,'AUTHOR')
-                """)
-                        .param("ws", ws)
-                        .param("review", review)
-                        .param("person", person)
-                        .update())
+        assertThatThrownBy(() -> fixtureSql.write(rows -> rows.update(
+                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?,?,?,'AUTHOR')",
+                        ws,
+                        review,
+                        person)))
                 .rootCause()
-                .hasMessageContaining("row-level security");
+                .hasMessageContaining("no workspace is bound");
     }
 
     @Test
@@ -1146,6 +1150,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var detail = Objects.requireNonNull(member.getDetail());
         assertThat(detail.path("custody").has("copiedIdentities")).isFalse();
         new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
+            owners.keepWorkspaceJob(member.getWorkspaceId());
             assertThat(jdbcTemplate.queryForObject(
                             "SELECT count(*) FROM review_item_copied_identity WHERE workspace_id=? AND review_id=?"
                                     + " AND practice_id=? AND item_id=?",
@@ -1184,12 +1189,14 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var reader = mock(ReviewItemCopiedIdentityRepository.class, delegatesTo(copiedIdentities));
         Runnable erasure = () -> new TransactionTemplate(
                         transactions, new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW))
-                .executeWithoutResult(ignored -> jdbcTemplate.update(
-                        "DELETE FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                        member.getWorkspaceId(),
-                        member.getReviewId(),
-                        member.getPracticeId(),
-                        member.getItemId()));
+                .executeWithoutResult(ignored -> WorkFixtures.inWorkspace(
+                        workspaceId,
+                        () -> jdbcTemplate.update(
+                                "DELETE FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
+                                member.getWorkspaceId(),
+                                member.getReviewId(),
+                                member.getPracticeId(),
+                                member.getItemId())));
         doAnswer(call -> {
                     if (erasedBeforeTheRead) erasure.run();
                     var rows = delegatesTo(copiedIdentities).answer(call);
@@ -1200,7 +1207,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .findCustody(anyLong(), anyString());
 
         var read = new TransactionTemplate(transactions)
-                .execute(ignored -> new ReviewItemCustody(reader, json).read(member));
+                .execute(ignored ->
+                        WorkFixtures.inWorkspace(workspaceId, () -> new ReviewItemCustody(reader, json).read(member)));
 
         if (erasedBeforeTheRead) assertThat(read).isEmpty();
         else
@@ -1213,6 +1221,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private ReviewItem capturedMember(List<PersonCopyIdentity> copies) {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(ignored -> {
+            owners.keepWorkspaceJob(pending.review().getWorkspaceId());
             var member = memberRows
                     .lockAssignment(
                             scenario.workspace().getId(),

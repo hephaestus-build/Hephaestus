@@ -63,7 +63,7 @@ ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEX
 ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair before they change it
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a BOARD review the reader may not read
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
-ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews that the person requested, that name them, that have checks about them or that copied their work; ids only
+ReviewPersonalSources#inWorkspace ALL_ROWS NEVER_SERVED erasure and export find the reviews that the person requested, that name them, that have checks about them or that copied their work; ids only
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
 ReviewRepository#readCopies ALL_ROWS NEVER_SERVED the access check asks whether each earlier review stored a check; the answer holds only the ids of copies
 ReviewTargetRepository#receipts ALL_ROWS NEVER_SERVED source authorization reads the custody of the checks it holds; never shown
@@ -72,4 +72,5 @@ FindingRepository#findByWorkspaceIdAndCheckIdIn ALL_ROWS NEVER_SERVED no product
 FindingRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA DeliveredFeedback admits only the checks that CheckVisibilityPolicy.permitsShown permits and verifies the delivery and finding
 FindingRepository#findPlaced ONE_REVIEW the review being written computes where each problem of its own item stands. A board has its own item, so no board finding reaches another review
 FindingRepository#findSeen CHECKED_IN_JAVA problems of checks that the caller already admitted or writes: presentation, proofs, history, review lineage after findForStaff, the feedback that rests on them, the run that continues them
-UsageRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and checks; no review content
+UsageRepository#people ALL_ROWS AGGREGATE_NO_TEXT ReviewsAdapter counts the people once across workspaces for the public usage page; no id leaves it and the query leaves boards out
+UsageRepository#work ALL_ROWS AGGREGATE_NO_TEXT the public usage page counts the reviewed work of each workspace; no review content

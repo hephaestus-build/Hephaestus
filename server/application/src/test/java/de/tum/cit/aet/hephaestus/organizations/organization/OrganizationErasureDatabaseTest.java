@@ -49,7 +49,8 @@ class OrganizationErasureDatabaseTest {
                     .hasStackTraceContaining("permission denied");
             assertThatThrownBy(() -> jdbc.queryForList("SELECT * FROM organization_erasure"))
                     .hasStackTraceContaining("permission denied");
-            assertThat(jdbc.queryForObject(finish, Boolean.class)).isFalse();
+            assertThatThrownBy(() -> jdbc.queryForObject(finish, Boolean.class))
+                    .hasStackTraceContaining("no organization is bound");
             jdbc.execute("SET hephaestus.organization_id='1'");
             assertThat(jdbc.queryForObject(finish, Boolean.class)).isFalse();
             jdbc.execute("SET hephaestus.organization_id='2'");

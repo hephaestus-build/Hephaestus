@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -37,6 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -62,6 +64,12 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private LlmUsageRecorder recorder;
+
+    @Autowired
+    private ActorPlaces places;
+
+    @Autowired
+    private LedgerPlaces ledgerPlaces;
 
     @Autowired
     private LlmUsageEventRepository usage;
@@ -92,48 +100,58 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
             pools.waitForTurn(pool, first, wide);
             pools.waitForTurn(pool, first, next);
             pools.waitForTurn(pool, first, wide);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            assertThat(capacity(pool, first, wide).getTurn()).isTrue();
             jdbc.update(
                     "UPDATE llm_call_permit SET renewed_at=now()-interval '10 seconds' WHERE pool_id=? AND source_id=?",
                     pool,
                     wide);
             pools.waitForTurn(pool, first, wide);
-            assertThat(usage.runtimeCapacity(pool, first, next).getTurn()).isTrue();
+            assertThat(capacity(pool, first, next).getTurn()).isTrue();
             pools.leaveQueue(pool, first, next);
             pools.waitForTurn(pool, first, next);
             pools.waitForTurn(pool, second, other);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            assertThat(capacity(pool, first, wide).getTurn()).isTrue();
             pools.leaveQueue(pool, first, wide);
             grant(pool, first, wide);
             pools.waitForTurn(pool, first, wide);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
-            var capacity = usage.runtimeCapacity(pool, second, other);
+            assertThat(capacity(pool, first, wide).getTurn()).isFalse();
+            var capacity = capacity(pool, second, other);
             assertThat(capacity.getBusy()).isOne();
             assertThat(capacity.getTurn()).isTrue();
-            jdbc.update("UPDATE llm_usage_event SET call_state='ENDED' WHERE runtime_pool_id=?", pool);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
-            assertThat(usage.runtimeCapacity(pool, first, next).getTurn()).isFalse();
+            places.inOwnWorkspaces(
+                    List.of(first),
+                    bound -> jdbc.update(
+                            "UPDATE llm_usage_event SET call_state='ENDED' WHERE workspace_id=? AND runtime_pool_id=?",
+                            bound,
+                            pool));
+            assertThat(capacity(pool, first, wide).getTurn()).isFalse();
+            assertThat(capacity(pool, first, next).getTurn()).isFalse();
             pools.leaveQueue(pool, first, next);
             pools.leaveQueue(pool, second, other);
             grant(pool, second, other);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
-            assertThat(usage.runtimeCapacity(pool, first, next).getTurn()).isTrue();
+            assertThat(capacity(pool, first, wide).getTurn()).isTrue();
+            assertThat(capacity(pool, first, next).getTurn()).isTrue();
             pools.waitForTurn(pool, first, next);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
+            assertThat(capacity(pool, first, wide).getTurn()).isFalse();
             pools.leaveQueue(null, first, next);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            assertThat(capacity(pool, first, wide).getTurn()).isTrue();
             pools.waitForTurn(pool, first, next);
             jdbc.update("UPDATE llm_call_permit SET renewed_at=now()-interval '10 seconds' WHERE pool_id=?", pool);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            assertThat(capacity(pool, first, wide).getTurn()).isTrue();
             pools.expireWaiters();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM llm_call_permit WHERE pool_id=?", Long.class, pool))
                     .isZero();
-            jdbc.update(
-                    "UPDATE llm_usage_event SET occurred_at=now()-interval '29 minutes',"
-                            + " dispatched_at=now()-interval '29 minutes' WHERE runtime_pool_id=?",
-                    pool);
-            assertThat(usage.runtimeCapacity(pool, first, wide).getBusy()).isZero();
-            assertThat(openBounds(second)).isEqualByComparingTo(DIME);
+            places.inOwnWorkspaces(
+                    List.of(first, second),
+                    bound -> jdbc.update(
+                            "UPDATE llm_usage_event SET occurred_at=now()-interval '29 minutes',"
+                                    + " dispatched_at=now()-interval '29 minutes'"
+                                    + " WHERE workspace_id=? AND runtime_pool_id=?",
+                            bound,
+                            pool));
+            assertThat(capacity(pool, first, wide).getBusy()).isZero();
+            places.inOwnWorkspaces(
+                    List.of(second), bound -> assertThat(openBounds(bound)).isEqualByComparingTo(DIME));
         });
     }
 
@@ -161,7 +179,8 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 assertThat(waiters(pool, workspace)).containsExactly(waiting);
                 assertThat(waiters(pool, other)).containsExactly(stopped);
             }
-            assertThat(openBounds(workspace)).isEqualByComparingTo(DIME);
+            places.inOwnWorkspaces(
+                    List.of(workspace), bound -> assertThat(openBounds(bound)).isEqualByComparingTo(DIME));
         });
     }
 
@@ -187,14 +206,21 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         return pool;
     }
 
+    /** One transaction plays several workspaces here, so each step binds its own. */
+    private LlmUsageEventRepository.Capacity capacity(long pool, long workspace, UUID run) {
+        var read = new AtomicReference<LlmUsageEventRepository.Capacity>();
+        places.inOwnWorkspaces(List.of(workspace), bound -> read.set(usage.runtimeCapacity(pool, bound, run)));
+        return read.get();
+    }
+
     private void grant(long pool, long workspace, UUID run) {
-        jdbc.update("""
+        places.inOwnWorkspaces(List.of(workspace), bound -> jdbc.update("""
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,
                     model_kind,call_state,cost_bound_usd,started_at,occurred_at,runtime_pool_id,
                     runtime_expires_at,runtime_call,dispatched_at)
                 VALUES(gen_random_uuid(),?,'RUNTIME_SESSION','CONVERSATION_TURN',?,1,'CHAT','OPEN',?,
                     clock_timestamp(),clock_timestamp(),?,clock_timestamp()+interval '1 minute','call',clock_timestamp())
-                """, workspace, run, DIME, pool);
+                """, bound, run, DIME, pool));
     }
 
     @AfterEach
@@ -243,19 +269,21 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         var held = new CountDownLatch(1);
         var insert = new CountDownLatch(1);
         var holder = new AtomicInteger();
-        Future<LlmBudgetHold> first = threads.submit(OrganizationJobs.captureCall(() -> transactions.execute(tx -> {
-            holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            var verdict = budget.hold(
-                    workspace,
-                    UsageSourceType.MENTOR_ATTEMPT,
-                    UsageFundingSource.WORKSPACE,
-                    UsagePricingState.PRICED,
-                    bound);
-            held.countDown();
-            await(insert);
-            recorder.open(call(workspace, OWN_PROVIDER, bound, Instant.now().plusSeconds(600)));
-            return verdict;
-        })));
+        Future<LlmBudgetHold> first =
+                threads.submit(OrganizationJobs.captureCall(() -> LedgerCaller.in(workspace, transactions, () -> {
+                    holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    var verdict = budget.hold(
+                            workspace,
+                            UsageSourceType.MENTOR_ATTEMPT,
+                            UsageFundingSource.WORKSPACE,
+                            UsagePricingState.PRICED,
+                            bound);
+                    held.countDown();
+                    await(insert);
+                    recorder.open(
+                            call(workspace, OWN_PROVIDER, bound, Instant.now().plusSeconds(600)));
+                    return verdict;
+                })));
         assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
 
         Future<Opened> second =
@@ -274,12 +302,14 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         long workspace = workspace("hold-complete", null, "1.00");
         var first = Objects.requireNonNull(
                 open(workspace, OWN_PROVIDER, BigDecimal.ONE).call());
-        var completion = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> assertThat(
-                                recorder.complete(first, workspace, new LlmUsageEvent.CallUsage(50_000, 0, 0, 0, 0, 0)))
-                        .isTrue());
+        var completion = LedgerCaller.in(
+                workspace,
+                () -> HeldTransaction.holdIn(
+                        transactions,
+                        jdbc,
+                        () -> assertThat(recorder.complete(
+                                        first, workspace, new LlmUsageEvent.CallUsage(50_000, 0, 0, 0, 0, 0)))
+                                .isTrue()));
 
         var next = CompletableFuture.supplyAsync(
                 OrganizationJobs.captureSupplier(() -> open(workspace, OWN_PROVIDER, new BigDecimal("0.90"))), threads);
@@ -305,8 +335,10 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         long workspace = workspace("hold-purge", "1.00", null);
         UUID id = Objects.requireNonNull(open(workspace, SHARED, DIME).call());
         transactions.executeWithoutResult(tx -> budgets.deleteWorkspaceData(workspace));
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(1, 0, 0, 0, 0, 0)));
+        LedgerCaller.in(
+                workspace,
+                transactions,
+                () -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(1, 0, 0, 0, 0, 0)));
         assertThat(jdbc.queryForList("SELECT purse FROM public.llm_workspace_budgets(?, NULL)", workspace))
                 .isEmpty();
     }
@@ -315,8 +347,9 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldRefuseToReadOrLockAnotherWorkspacesBudget() {
         long first = workspace("hold-scope-a", "1.00", null);
         long second = workspace("hold-scope-b", "2.00", null);
-        assertThat(jdbc.queryForList("SELECT id FROM llm_budget WHERE workspace_id IN (?,?)", first, second))
-                .isEmpty();
+        assertThatThrownBy(() -> fixtureSql.read(rows ->
+                        rows.queryForList("SELECT id FROM llm_budget WHERE workspace_id IN (?,?)", first, second)))
+                .hasStackTraceContaining("no workspace is bound");
         transactions.executeWithoutResult(tx -> {
             jdbc.queryForObject(
                     "SELECT set_config('hephaestus.owner_workspace', ?, true)", String.class, Long.toString(first));
@@ -345,15 +378,20 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(LlmBudgetHold.HELD_BY_OPEN_CALLS);
 
         // 50,000 input tokens at $2.00 per million cost $0.10.
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(first, workspace, new LlmUsageEvent.CallUsage(50_000, 0, 0, 0, 0, 0)));
+        LedgerCaller.in(
+                workspace,
+                transactions,
+                () -> recorder.complete(first, workspace, new LlmUsageEvent.CallUsage(50_000, 0, 0, 0, 0, 0)));
         assertThat((BigDecimal) row(first).get("cost_usd")).isEqualByComparingTo("0.10");
         var second = open(workspace, OWN_PROVIDER, new BigDecimal("0.30"));
         assertThat(second.verdict()).isEqualTo(LlmBudgetHold.FITS);
 
         // The proxy ends a call that it refused before the send at zero.
-        transactions.executeWithoutResult(tx ->
-                recorder.complete(Objects.requireNonNull(second.call()), workspace, LlmUsageEvent.CallUsage.NONE));
+        LedgerCaller.in(
+                workspace,
+                transactions,
+                () -> recorder.complete(
+                        Objects.requireNonNull(second.call()), workspace, LlmUsageEvent.CallUsage.NONE));
         assertThat(open(workspace, OWN_PROVIDER, new BigDecimal("0.90")).verdict())
                 .isEqualTo(LlmBudgetHold.FITS);
     }
@@ -361,7 +399,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** Compare with the ledger while every charge of the month still has its call row. */
     private void assertCurrentSpend(long workspace) {
         var month = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
-        var retained = usage.aggregateSpend(workspace, month.from(), month.to());
+        var retained = LedgerCaller.in(workspace, () -> usage.aggregateSpend(workspace, month.from(), month.to()));
         assertThat(budgets.read(workspace).own().spent())
                 .isEqualByComparingTo(
                         retained.getOwnProviderConfirmedUsd().add(retained.getOwnProviderUpperBoundUsd()));
@@ -374,9 +412,9 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 open(workspace, OWN_PROVIDER, BigDecimal.ONE).call());
         assertCurrentSpend(workspace);
         var measured = new LlmUsageEvent.CallUsage(300_000, 0, 0, 0, 0, 0);
-        transactions.executeWithoutResult(tx -> recorder.complete(id, workspace, measured));
+        LedgerCaller.in(workspace, transactions, () -> recorder.complete(id, workspace, measured));
         assertCurrentSpend(workspace);
-        transactions.executeWithoutResult(tx -> recorder.complete(id, workspace, measured));
+        LedgerCaller.in(workspace, transactions, () -> recorder.complete(id, workspace, measured));
         assertCurrentSpend(workspace);
         assertThat(jdbc.update("DELETE FROM llm_usage_event WHERE workspace_id = ? AND id = ?", workspace, id))
                 .isOne();
@@ -400,8 +438,10 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(open(workspace, OWN_PROVIDER, DIME).verdict()).isEqualTo(LlmBudgetHold.FITS);
         assertCurrentSpend(workspace);
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(300_000, 0, 0, 0, 0, 0)));
+        LedgerCaller.in(
+                workspace,
+                transactions,
+                () -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(300_000, 0, 0, 0, 0, 0)));
         assertCurrentSpend(workspace);
         assertThat(open(workspace, OWN_PROVIDER, new BigDecimal("0.90")).verdict())
                 .isEqualTo(LlmBudgetHold.FITS);
@@ -412,10 +452,16 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldKeepTheBoundOfACallThatRecoverySettles() {
         long workspace = workspace("hold-crash", null, "1.00");
-        UUID crashed = Objects.requireNonNull(transactions.execute(tx -> recorder.open(call(
-                workspace, OWN_PROVIDER, new BigDecimal("0.80"), Instant.now().minusSeconds(1)))));
+        UUID crashed = LedgerCaller.in(
+                workspace,
+                transactions,
+                () -> recorder.open(call(
+                        workspace,
+                        OWN_PROVIDER,
+                        new BigDecimal("0.80"),
+                        Instant.now().minusSeconds(1))));
 
-        recorder.recoverInstanceCalls();
+        ledgerPlaces.visit(recorder::recoverInstanceCalls);
 
         assertThat(row(crashed)).containsEntry("call_state", "SETTLED");
         assertThat((BigDecimal) row(crashed).get("cost_bound_usd")).isEqualByComparingTo("0.80");
@@ -428,20 +474,30 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldRefuseEveryCallOfACappedPurseWhoseMonthHasACallOfUnknownCost() {
         long workspace = workspace("hold-unknown", null, "1.00");
         // A call of an unpriced model without a bound: nobody can say what it cost.
-        transactions.executeWithoutResult(tx -> recorder.open(new LlmUsageEvent.OpenCall(
+        LedgerCaller.in(
                 workspace,
-                "MODEL_CAPABILITY_PROBE",
-                UsageSourceType.PROBE,
-                UUID.randomUUID(),
-                0,
-                null,
-                ModelKind.CHAT,
-                null,
-                "unpriced-model",
-                new LlmPriceSnapshot(
-                        UsageFundingSource.WORKSPACE, UsagePricingState.UNPRICED, null, null, null, null, null, null),
-                null,
-                Instant.now().plusSeconds(600))));
+                transactions,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        workspace,
+                        "MODEL_CAPABILITY_PROBE",
+                        UsageSourceType.PROBE,
+                        UUID.randomUUID(),
+                        0,
+                        null,
+                        ModelKind.CHAT,
+                        null,
+                        "unpriced-model",
+                        new LlmPriceSnapshot(
+                                UsageFundingSource.WORKSPACE,
+                                UsagePricingState.UNPRICED,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null),
+                        null,
+                        Instant.now().plusSeconds(600))));
 
         assertThat(open(workspace, OWN_PROVIDER, new BigDecimal("0.01")).verdict())
                 .isEqualTo(LlmBudgetHold.UNVERIFIABLE);
@@ -494,10 +550,12 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isInstanceOf(IllegalArgumentException.class);
 
         MonthWindow month = MonthWindow.of(YearMonth.from(usage.databaseClock().atOffset(ZoneOffset.UTC)));
-        BigDecimal personal = usage.personalSpend(0L, month.from(), month.to()).getShared();
+        BigDecimal personal = LedgerCaller.in(null, () -> usage.personalSpend(0L, month.from(), month.to()))
+                .getShared();
         assertThat(open(workspace, SHARED, new BigDecimal("0.50")).verdict()).isEqualTo(LlmBudgetHold.FITS);
 
-        assertThat(usage.personalSpend(0L, month.from(), month.to()).getShared())
+        assertThat(LedgerCaller.in(null, () -> usage.personalSpend(0L, month.from(), month.to()))
+                        .getShared())
                 .as("a workspace's call never enters the personal purse")
                 .isEqualByComparingTo(personal);
     }
@@ -529,14 +587,14 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The hold, then the row, in one transaction. */
     private Opened open(long workspace, LlmPriceSnapshot price, BigDecimal bound) {
-        return Objects.requireNonNull(transactions.execute(tx -> {
+        return LedgerCaller.in(workspace, transactions, () -> {
             var verdict = budget.hold(
                     workspace, UsageSourceType.MENTOR_ATTEMPT, price.fundingSource(), price.pricingState(), bound);
             if (verdict != LlmBudgetHold.FITS) return new Opened(verdict, null);
             return new Opened(
                     verdict,
                     recorder.open(call(workspace, price, bound, Instant.now().plusSeconds(600))));
-        }));
+        });
     }
 
     private static LlmUsageEvent.OpenCall call(

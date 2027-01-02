@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.budgets;
 
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerPlaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -17,11 +18,12 @@ class InstanceCallRecovery {
     private static final String INTERVAL = "PT30S";
 
     private final LlmUsageRecorder recorder;
+    private final LedgerPlaces places;
 
     @OrganizationJob
     @Scheduled(fixedDelayString = INTERVAL, initialDelayString = "PT10S")
     @SchedulerLock(name = "llm-instance-call-recovery", lockAtMostFor = "PT5M", lockAtLeastFor = INTERVAL)
     public void recover() {
-        recorder.recoverInstanceCalls();
+        places.visit(recorder::recoverInstanceCalls);
     }
 }

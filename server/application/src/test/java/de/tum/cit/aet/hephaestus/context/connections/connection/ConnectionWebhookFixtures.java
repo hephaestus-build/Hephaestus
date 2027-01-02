@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
@@ -54,12 +56,15 @@ public final class ConnectionWebhookFixtures {
             long workspaceId,
             long connectionId,
             WebhookSet next) {
-        transactions.executeWithoutResult(status -> {
-            Connection owner = connections
-                    .findByIdAndWorkspaceId(connectionId, workspaceId)
-                    .orElseThrow();
-            webhooks.replace(owner, webhooks.of(owner), next);
-        });
+        WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    Connection owner = connections
+                            .findByIdAndWorkspaceId(connectionId, workspaceId)
+                            .orElseThrow();
+                    webhooks.replace(owner, webhooks.of(owner), next);
+                    return true;
+                })));
     }
 
     public static List<String> nativeIds(WebhookSet set) {

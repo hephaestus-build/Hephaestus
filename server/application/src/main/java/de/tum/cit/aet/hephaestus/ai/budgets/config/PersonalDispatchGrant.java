@@ -56,6 +56,7 @@ class PersonalDispatchGrant {
     private final LlmModelRepository models;
     private final LlmModelPriceRepository prices;
     private final LlmUsageEventRepository usage;
+    private final PersonalCalls ownCalls;
     private final LlmUsageRecorder recorder;
 
     @Transactional
@@ -100,7 +101,7 @@ class PersonalDispatchGrant {
         if (bound.compareTo(LlmPriceSnapshot.MAX_COST) > 0) return refused(PersonalGrant.Reason.UNBOUNDED);
         LlmUsageEvent reused = null;
         if (reuseCallId != null) {
-            reused = usage.lockCall(reuseCallId, null)
+            reused = ownCalls.lock(reuseCallId)
                     .filter(row -> reusable(row, credential))
                     .orElse(null);
             if (reused == null) return refused(PersonalGrant.Reason.UNBOUNDED);
@@ -123,7 +124,7 @@ class PersonalDispatchGrant {
                                 .isBefore(
                                         MonthWindow.of(thisMonth.minusMonths(1)).from())))
             return refused(PersonalGrant.Reason.UNBOUNDED);
-        var spend = usage.personalSpend(account, month.from(), month.to());
+        var spend = ownCalls.spend(account, month);
         // Nobody knows what such a call cost, so nothing bounds this month's spend until a trusted measurement prices
         // it
         // or the month ends.

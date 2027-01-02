@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -245,7 +246,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM review_item_copied_identity WHERE subject=?", SUBJECT))
                 .as("the record names the erased person no more")
                 .isZero();
-        var custody = authorization.custody(check.facts());
+        var custody = WorkFixtures.inWorkspace(check.getWorkspaceId(), () -> authorization.custody(check.facts()));
         assertThat(custody.complete())
                 .as("a reader still accepts the copy record")
                 .isTrue();
@@ -511,14 +512,17 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void wrote(ReviewCheck of, String quotesOfCheck, List<String> subjects, long account) {
-        asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE evidence SET writer_keys=string_to_array(?,','), writer_account_ids=ARRAY[?::bigint] WHERE "
-                        + quotesOfCheck,
-                subjects.stream()
-                        .map(subject -> SourceDependencies.writer(new PersonIdentity(PROVIDER_ID, subject, null)))
-                        .collect(Collectors.joining(",")),
-                account,
-                of.getId()));
+        asOwnerOfHistory(
+                of,
+                () -> jdbc.update(
+                        "UPDATE evidence SET writer_keys=string_to_array(?,','), writer_account_ids=ARRAY[?::bigint] WHERE "
+                                + quotesOfCheck,
+                        subjects.stream()
+                                .map(subject ->
+                                        SourceDependencies.writer(new PersonIdentity(PROVIDER_ID, subject, null)))
+                                .collect(Collectors.joining(",")),
+                        account,
+                        of.getId()));
     }
 
     private static PersonScope writer(@Nullable Long account, String subject) {
@@ -589,9 +593,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var recorded = anotherDevelopersCheck();
         var elsewhere = data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now());
         for (var each : List.of(check, recorded, elsewhere))
-            asOwnerOfHistory(() -> assertThat(jdbc.update(
-                            "UPDATE evidence SET quote=? WHERE ordinal=0 AND check_id=?", quote, each.getId()))
-                    .isOne());
+            asOwnerOfHistory(
+                    each,
+                    () -> assertThat(jdbc.update(
+                                    "UPDATE evidence SET quote=? WHERE ordinal=0 AND check_id=?", quote, each.getId()))
+                            .isOne());
         var person = sourcesOf(mirrored("merger-login", "Erika Muster"), tookPart);
 
         assertThat(export(person).get("review_check"))
@@ -809,12 +815,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void detail(ReviewCheck of, @Nullable UUID producedBy, String detail) {
-        asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE review_item SET job_id=?, detail=CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM review_check WHERE id=?)",
-                producedBy,
-                detail,
-                of.getWorkspaceId(),
-                of.getId()));
+        asOwnerOfHistory(
+                of,
+                () -> jdbc.update(
+                        "UPDATE review_item SET job_id=?, detail=CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM review_check WHERE id=?)",
+                        producedBy,
+                        detail,
+                        of.getWorkspaceId(),
+                        of.getId()));
     }
 
     private void copied(String subject) {
@@ -839,10 +847,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     /** A copy record of the check that names the person without their words or changes. */
     private void named(ReviewCheck by) {
         copied(by, SUBJECT);
-        asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE review_item_copied_identity SET only_named=true WHERE workspace_id=? AND review_id=?",
-                by.getWorkspaceId(),
-                by.getReviewId()));
+        asOwnerOfHistory(
+                by,
+                () -> jdbc.update(
+                        "UPDATE review_item_copied_identity SET only_named=true WHERE workspace_id=? AND review_id=?",
+                        by.getWorkspaceId(),
+                        by.getReviewId()));
     }
 
     /** The person with their provider profile and the names that the resolver reads from it. */
@@ -861,7 +871,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Writes rows that only an earlier release or the admission writes, past the triggers that guard them. */
     private void asOwnerOfHistory(Runnable write) {
-        transactions.executeWithoutResult(status -> {
+        asOwnerOfHistory(check, write);
+    }
+
+    private void asOwnerOfHistory(ReviewCheck of, Runnable write) {
+        fixtureSql.transactionsOf(of.getWorkspaceId()).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             write.run();
         });

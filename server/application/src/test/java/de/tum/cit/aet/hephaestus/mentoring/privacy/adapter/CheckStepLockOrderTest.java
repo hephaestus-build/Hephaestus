@@ -5,11 +5,13 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
@@ -26,6 +28,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,6 +45,9 @@ class CheckStepLockOrderTest {
         var jdbc = mock(NamedParameterJdbcTemplate.class);
         var context = mock(ConversationContextLocks.class);
         var checks = mock(CheckRepository.class);
+        var places = mock(JdbcOperations.class);
+        when(places.queryForList(contains("FROM public.workspace"), eq(Long.class)))
+                .thenReturn(List.of(4L, CHECKS));
         var step = new PracticesPersonDataCatalog(
                         jdbc,
                         JsonMapper.builder().build(),
@@ -55,7 +61,8 @@ class CheckStepLockOrderTest {
                         mock(SlackDeliveries.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         context,
-                        mock(OwnerScope.class))
+                        mock(OwnerScope.class),
+                        new InPlaceActorPlaces(places))
                 .contributors().stream()
                         .filter(store -> store.store().equals("review_check"))
                         .findFirst()

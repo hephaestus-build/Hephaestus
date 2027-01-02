@@ -628,9 +628,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         joins.enqueue(channel, requestId);
 
         assertPending(SlackConsentAnnouncement.idempotencyKey(workspaceId, requestId));
-        UUID join = repository
-                .findKeptByIdempotencyKey("slack_join:" + workspaceId + ":1:" + requestId)
-                .orElseThrow();
+        UUID join = kept("slack_join:" + workspaceId + ":1:" + requestId).getFirst();
         assertThat(row(join)).containsEntry("restore_outcome", null);
     }
 
@@ -651,8 +649,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 SlackMessageAdapter.NOTICE, workspace(), new RestoreScope.SourceTime(earlier), "found", null);
 
         assertThatThrownBy(() -> store.start(request, LEASE)).isInstanceOf(SendingHeldException.class);
-        assertThat(repository.findKeptByIdempotencyKey(request.idempotencyKey()))
-                .isEmpty();
+        assertThat(kept(request.idempotencyKey())).isEmpty();
     }
 
     @Test
@@ -1508,9 +1505,14 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                     """, Boolean.class, workspaceId, target, Timestamp.from(heldSince)));
     }
 
+    private List<UUID> kept(String key) {
+        return jdbc.queryForList("SELECT id FROM agent_action WHERE idempotency_key = ?", UUID.class, key).stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
     private void assertPending(String key) {
-        assertThat(row(repository.findKeptByIdempotencyKey(key).orElseThrow()))
-                .containsEntry("restore_outcome", "PENDING");
+        assertThat(row(kept(key).getFirst())).containsEntry("restore_outcome", "PENDING");
     }
 
     private UUID enqueueIn(long workspaceId, FeedbackSendAction operation, String lane, String n) {

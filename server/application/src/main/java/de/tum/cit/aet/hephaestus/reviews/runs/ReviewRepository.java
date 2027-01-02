@@ -159,13 +159,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         """, nativeQuery = true)
     List<UUID> unfinishedSince(long workspaceId, Instant at);
 
-    @WorkspaceAgnostic(
-            "Selects workspaces whose reviews can have expired results; each workspace is erased in its own scoped transaction")
-    @Query(value = """
-        SELECT DISTINCT workspace_id FROM review WHERE completed_at<=:cutoff ORDER BY workspace_id
-        """, nativeQuery = true)
-    List<Long> workspacesWithExpiredReviews(Instant cutoff);
-
     /**
      * Clears the report of each trial that ended at or before the cutoff: the report is what cites someone's work. The
      * trial's row stays, as every review's does, and job retention removes its jobs and runs. It locks the trials in id
@@ -332,12 +325,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         Long getRequestedById();
     }
 
-    /** The board reviews that the account asked for. */
-    @WorkspaceAgnostic("A person's export and erasure span workspaces")
+    /** The board reviews that the account asked for in the bound workspace. */
     @Query(
-            value = "SELECT v.id FROM review v WHERE v.requested_by_id = :accountId AND " + BoardReviews.REVIEW_V,
+            value =
+                    "SELECT v.id FROM review v WHERE v.workspace_id = (SELECT public.required_workspace()) AND v.requested_by_id = :accountId AND "
+                            + BoardReviews.REVIEW_V,
             nativeQuery = true)
-    List<UUID> findBoardReviewsOf(@Param("accountId") long accountId);
+    List<UUID> findBoardReviewsOf(long accountId);
 
     /** The review of the board; empty for any other review, as for an unknown one. */
     @Query(

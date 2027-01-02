@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -284,7 +283,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldConnectAVerifiedInstanceWithItsConfigAndNoStoredCredential() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
                 .thenReturn(List.of());
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
@@ -302,8 +301,8 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAnotherWorkspaceHoldsWithoutNamingIt() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
-                .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
+                .thenReturn(List.of(43L));
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(ConnectionCompletion.InstanceConnectedElsewhereException.class)
@@ -316,9 +315,9 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAConcurrentConnectBoundFirst() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
                 .thenReturn(List.of())
-                .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
+                .thenReturn(List.of(43L));
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection");
@@ -333,7 +332,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRethrowAViolationOfAnotherTable() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
                 .thenReturn(List.of());
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
@@ -454,19 +453,13 @@ class ConnectionCompletionTest extends BaseUnitTest {
     }
 
     private void givenActiveSlackTeam(Connection... active) {
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.SLACK, "T1", Set.of(ConnectionState.ACTIVE)))
-                .thenReturn(List.of(active));
+        when(connectionRepository.findActiveWorkspaceIds(IntegrationKind.SLACK.name(), "T1"))
+                .thenReturn(
+                        List.of(active).stream().map(Connection::getWorkspaceId).toList());
     }
-
-    private static final Set<ConnectionState> HOLDING_STATES = Set.of(ConnectionState.ACTIVE);
 
     private static ConnectFinalization.Completed verifiedInstance() {
         return new ConnectFinalization.Completed("4242", null, "acme", new TestTool.Settings("4242"));
-    }
-
-    private static Connection heldBy(long workspaceId, ConnectionState state) {
-        return newConnection(90L, workspaceId, TestTool.KIND, "4242", state);
     }
 
     private static Connection newConnection(

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStra
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
@@ -272,7 +273,18 @@ public class OAuthCallbackController {
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
         }
+        Map<String, String> params = allParams == null ? Map.of() : allParams;
+        // The address names no workspace, so the verified state binds it.
+        return OrganizationJobs.workspace(binding.workspaceId())
+                .call(() -> finish(strategy, binding, params, wantsJson));
+    }
 
+    private ResponseEntity<?> finish(
+            RedirectConnectionStrategy strategy,
+            ConnectAttempt binding,
+            Map<String, String> allParams,
+            boolean wantsJson) {
+        IntegrationKind kind = binding.kind();
         @Nullable Connection connection;
         try {
             // First, so that a person who may no longer connect learns nothing about the connection.
@@ -305,7 +317,7 @@ public class OAuthCallbackController {
                     wantsJson);
         }
         try {
-            callbackService.validateKnownCallbackTarget(binding, connection, allParams == null ? Map.of() : allParams);
+            callbackService.validateKnownCallbackTarget(binding, connection, allParams);
         } catch (IllegalStateException
                 | ConnectionCompletion.InstanceConnectedElsewhereException
                 | ConnectionDataKeptException refused) {
@@ -316,7 +328,7 @@ public class OAuthCallbackController {
 
         ConnectFinalization result;
         try {
-            Map<String, String> callbackParams = new HashMap<>(allParams == null ? Map.of() : allParams);
+            Map<String, String> callbackParams = new HashMap<>(allParams);
             callbackParams.remove("state");
             result = strategy.finalizeConnect(target, callbackParams);
         } catch (PublicAddressNotConfirmedException refused) {

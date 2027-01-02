@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -91,7 +93,9 @@ public class GitLabDeliveries {
         List<Discussion> threads;
         try {
             threads = client.send(GitLabNotes.DISCUSSIONS, work.subject());
-        } catch (WebClientResponseException.NotFound | WebClientResponseException.Gone gone) {
+        } catch (WebClientResponseException refusal) {
+            if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                    instanceof ProviderReply.NotFound)) throw refusal;
             // GitLab deleted the item after this comment.
             return;
         }

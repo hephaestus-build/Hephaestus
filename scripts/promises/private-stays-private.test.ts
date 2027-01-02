@@ -1,6 +1,6 @@
 /**
- * Private stays private: a question, a goal and the result of a personal review are in no answer to anybody else and in
- * no comment on the work (ADR 0202). Secrets stay secret: a saved key is in no answer at all. One test for both, because
+ * Private stays private: a question and a goal are in no answer to anybody else. Who can open the work reads what its
+ * review found, and only on the page of that review. No comment on the work has any of it (ADR 0202). Secrets stay secret: a saved key is in no answer at all. One test for both, because
  * each reads every route as each of the same people.
  */
 import { strict as assert } from "node:assert";
@@ -97,7 +97,13 @@ void test(
 					const has = answers.flatMap(({ route, text }) =>
 						found({ ...secrets, ...keys }, text).map((name) => `${route}: ${name}`),
 					);
-					assert.deepEqual([...new Set(has)].toSorted(), []);
+					// The instance admin is no member here, so they cannot open the work.
+					assert.deepEqual(
+						[...new Set(has)].toSorted(),
+						reader === instanceAdmin
+							? []
+							: [`${here}/practices/reviews/{reviewId}/answers: result`],
+					);
 				}),
 			),
 		]);

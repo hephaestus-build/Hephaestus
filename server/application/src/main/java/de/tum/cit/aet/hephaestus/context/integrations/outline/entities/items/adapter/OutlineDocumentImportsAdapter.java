@@ -15,7 +15,7 @@ public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImport
     private final JdbcClient jdbc;
 
     @Override
-    @WorkspaceAgnostic("Personal export and erasure follow the person's document ids across workspaces")
+    @WorkspaceAgnostic("The policy of the bound workspace limits the ids, which come from every workspace of a person")
     public List<Long> itemIds(Collection<Long> documentIds) {
         if (documentIds.isEmpty()) return List.of();
         // Another document adapter can use the same local numbers. A closed connection still owns its imports.

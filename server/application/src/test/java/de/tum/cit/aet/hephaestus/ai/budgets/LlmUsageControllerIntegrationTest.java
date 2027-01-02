@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerCaller;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageByJobTypeDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -76,11 +78,19 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private FxRateRepository fxRateRepository;
 
-    @Autowired
     private WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
 
-    @Autowired
     private WorkspaceLlmModelRepository workspaceLlmModelRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(
+            FixtureSql fixtures,
+            WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository,
+            WorkspaceLlmModelRepository workspaceLlmModelRepository) {
+        this.workspaceLlmConnectionRepository = fixtures.asWorkspaceCaller(workspaceLlmConnectionRepository);
+        this.workspaceLlmModelRepository = fixtures.asWorkspaceCaller(workspaceLlmModelRepository);
+    }
 
     @Autowired
     @FixtureSql.Rows
@@ -97,7 +107,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
-        usageRepository.save(pricedEvent(workspace, type, cost, month, day));
+        LedgerCaller.save(usageRepository, pricedEvent(workspace, type, cost, month, day));
     }
 
     private LlmUsageEvent pricedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
@@ -127,7 +137,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var event = pricedEvent(workspace, "RUNTIME_SESSION", cost, PREVIOUS, 5);
         event.setSourceType(UsageSourceType.CONVERSATION_TURN);
         event.setRuntimeAttempt(JsonNodeFactory.instance.objectNode().put("role", role));
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     private void seedByoEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
@@ -144,7 +154,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     private void seedUnpricedEvent(Workspace workspace, String type, YearMonth month, int day) {
@@ -161,7 +171,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     private void seedUnpricedByoEvent(Workspace workspace, String type, YearMonth month, int day) {
@@ -178,7 +188,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     /** A call whose provider reported no usage: unpriced, at its upper bound. */
@@ -199,7 +209,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     private UsageSourceType sourceType(String type) {
@@ -747,11 +757,12 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isNoContent()
                 .expectBody(Void.class);
 
-        ConfigAuditEvent row = configAuditEventRepository.findAll().stream()
-                .filter(e -> e.getEntityType() == ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET)
-                .filter(e -> workspace.getId().equals(e.getWorkspaceId()))
-                .findFirst()
-                .orElseThrow();
+        ConfigAuditEvent row =
+                OrganizationJobs.workspace(workspace.getId()).call(configAuditEventRepository::findAll).stream()
+                        .filter(e -> e.getEntityType() == ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET)
+                        .filter(e -> workspace.getId().equals(e.getWorkspaceId()))
+                        .findFirst()
+                        .orElseThrow();
         assertThat(row.changedKeyList()).contains("monthlyBudgetUsd");
         assertThat(row.getNewValue()).contains("12.5");
     }

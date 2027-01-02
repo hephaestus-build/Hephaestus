@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.annotation.PreDestroy;
 import java.io.Serial;
 import java.time.Clock;
@@ -208,12 +208,6 @@ public class ProviderEventConsumer {
         return true;
     }
 
-    private static Runnable bound(Runnable task) {
-        return OrganizationContext.current()
-                .<Runnable>map(owner -> () -> owner.bind().run(task))
-                .orElse(task);
-    }
-
     void handle(ProviderEventStore.Claimed claimed) {
         handle(
                 claimed,
@@ -222,6 +216,10 @@ public class ProviderEventConsumer {
     }
 
     void handle(ProviderEventStore.Claimed claimed, Function<Runnable, Future<?>> scheduleRenewal) {
+        InboxOwners.scope(claimed.workspaceId()).run(() -> handleBound(claimed, scheduleRenewal));
+    }
+
+    private void handleBound(ProviderEventStore.Claimed claimed, Function<Runnable, Future<?>> scheduleRenewal) {
         ProviderEvent event = claimed.event();
         metrics.received(event, claimed.attempt());
         AtomicReference<@Nullable Throwable> failure = new AtomicReference<>();
@@ -234,11 +232,11 @@ public class ProviderEventConsumer {
                 failure.set(thrown);
             }
         });
-        Future<?> renewal = scheduleRenewal.apply(bound(() -> renew(claimed)));
+        Future<?> renewal = scheduleRenewal.apply(OrganizationJobs.capture(() -> renew(claimed)));
         long start = System.nanoTime();
         try {
             try {
-                new BoundedRun(bound(handler)).await(claimed);
+                new BoundedRun(OrganizationJobs.capture(handler)).await(claimed);
             } finally {
                 renewal.cancel(false);
             }

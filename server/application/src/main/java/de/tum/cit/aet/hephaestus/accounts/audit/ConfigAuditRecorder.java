@@ -35,6 +35,7 @@ class ConfigAuditRecorder implements AuditLog {
     private final ElevatedAccess elevatedAccess;
     private final Optional<AdminActionRecorder> actions;
     private final Optional<WorkspaceElevationRecorder> elevations;
+    private final ConfigAuditScopes scopes;
 
     @Override
     public void elevatedAccess(long accountId, long workspaceId) {
@@ -71,7 +72,7 @@ class ConfigAuditRecorder implements AuditLog {
         }
 
         Long workspaceId = entry.workspaceId();
-        repository.save(ConfigAuditEvent.create(
+        var event = ConfigAuditEvent.create(
                 clock.instant(),
                 workspaceId,
                 caller.configurationActor(workspaceId == null ? null : elevatedAccess.grantId(workspaceId)),
@@ -80,7 +81,8 @@ class ConfigAuditRecorder implements AuditLog {
                 action,
                 changedKeys,
                 ConfigAuditSnapshotMapper.toJson(before),
-                ConfigAuditSnapshotMapper.toJson(after)));
+                ConfigAuditSnapshotMapper.toJson(after));
+        scopes.write(workspaceId, () -> repository.save(event));
     }
 
     /**

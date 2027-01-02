@@ -63,7 +63,8 @@ final class InboxServer implements AutoCloseable {
                 notifications,
                 context.getBean(PersonDataCopyFence.class),
                 subjects,
-                context.getBean(WorkspaceLocks.class));
+                context.getBean(WorkspaceLocks.class),
+                context.getBean(InboxOwners.class));
         // The proxy opens the transactions of the store, as in the server.
         var stored = (ProviderEventStore) context.getAutowireCapableBeanFactory()
                 .initializeBean(target, "inboxServerStore" + System.identityHashCode(target));

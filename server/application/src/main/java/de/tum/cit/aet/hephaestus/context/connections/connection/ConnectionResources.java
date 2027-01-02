@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.HookHolder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -29,17 +31,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConnectionResources implements RemovalCredentials {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionWebhooks webhooks;
     private final CredentialReader credentials;
     private final Map<IntegrationKind, HeldResources> held;
 
     public ConnectionResources(
             ConnectionRepository connections,
+            ConnectionsOfOrganization organization,
             ConnectionWebhooks webhooks,
             CredentialReader credentials,
             List<ConnectionSettingsType> connectable,
             List<HeldResources> held) {
         this.connections = connections;
+        this.organization = organization;
         this.webhooks = webhooks;
         this.credentials = credentials;
         this.held = held.stream().collect(Collectors.toUnmodifiableMap(HeldResources::kind, Function.identity()));
@@ -100,18 +105,19 @@ public class ConnectionResources implements RemovalCredentials {
                 .toList();
     }
 
-    /** The connections in any state and workspace that hold {@code hook}. */
-    List<Connection> hookOwners(ProviderResource hook) {
+    /** Whether the condition is true for a connection, in any state and workspace, that holds {@code hook}. */
+    boolean anyHookOwner(ProviderResource hook, Predicate<HookHolder> condition) {
         return hook.type().hookTarget().stream()
                 .flatMap(target -> webhooks.holders(target, hook.resourceId()).stream())
-                .flatMap(holder ->
-                        connections.findByIdAndWorkspaceId(holder.connectionId(), holder.workspaceId()).stream()
-                                .filter(owner -> owner.getKind().equals(hook.kind()))
+                .anyMatch(holder -> organization.in(
+                        holder.workspaceId(),
+                        () -> connections.findHookHolder(holder.workspaceId(), holder.connectionId()).stream()
+                                .filter(owner -> owner.kind().equals(hook.kind()))
                                 .filter(owner -> hookResource(
-                                                owner.getKind(), owner.getConfig(), WebhookSet.NONE, holder.hook())
+                                                owner.kind(), owner.config(), WebhookSet.NONE, holder.hook())
                                         .identity()
-                                        .equals(hook.identity())))
-                .toList();
+                                        .equals(hook.identity()))
+                                .anyMatch(condition)));
     }
 
     /** Whether a removal of {@code target} can take {@code owned} away. */
@@ -157,11 +163,14 @@ public class ConnectionResources implements RemovalCredentials {
     @Override
     public Optional<CredentialBundle> removalCredential(ProviderResource target, List<WorkspaceConnectionRef> owners) {
         return owners.stream()
-                .flatMap(
-                        owner -> connections.findByIdAndWorkspaceId(owner.connectionId(), owner.workspaceId()).stream())
-                .flatMap(owner -> held(target.kind())
-                        .removalCredential(
-                                target, owner.getConfig(), () -> Optional.ofNullable(retainedCredential(owner)))
+                .flatMap(ref -> organization
+                        .read(
+                                ref,
+                                owner -> held(target.kind())
+                                        .removalCredential(
+                                                target,
+                                                owner.getConfig(),
+                                                () -> Optional.ofNullable(retainedCredential(owner))))
                         .stream())
                 .findFirst();
     }

@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Counts monitored repositories by visibility class, proof state and proof reason, and measures how long the proof
@@ -49,6 +50,7 @@ public class RepositoryReadersMeter {
     private final RepositoryScopeFilter scopeFilter;
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionStatus sources;
+    private final TransactionTemplate transactions;
     private final MultiGauge readers;
 
     /** Seconds since the longest-waiting proof was last current; NaN when no proof exists. */
@@ -60,12 +62,14 @@ public class RepositoryReadersMeter {
             WorkspaceProviderAccounts accounts,
             ConnectionStatus sources,
             RepositoryScopeFilter scopeFilter,
+            TransactionTemplate transactions,
             MeterRegistry meterRegistry) {
         this.organizations = organizations;
         this.tools = tools;
         this.accounts = accounts;
         this.sources = sources;
         this.scopeFilter = scopeFilter;
+        this.transactions = transactions;
         this.readers = MultiGauge.builder(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                 .description("Monitored repositories by visibility class, proof state and proof reason")
                 .register(meterRegistry);
@@ -121,7 +125,13 @@ public class RepositoryReadersMeter {
     }
 
     private Measured read() {
-        var proofs = tools.stream().flatMap(tool -> tool.proofs().stream()).toList();
+        var proofs = Objects.requireNonNull(transactions.execute(status -> organizations.workspaces())).stream()
+                .flatMap(workspace -> OrganizationJobs.workspace(workspace)
+                        .call(() -> tools.stream()
+                                .flatMap(tool -> tool.proofs(workspace).stream())
+                                .toList())
+                        .stream())
+                .toList();
         var active =
                 accounts.activeSourceAccounts().stream().map(SourceAccount::id).collect(Collectors.toSet());
         var paths = sources.activeSourcePaths();

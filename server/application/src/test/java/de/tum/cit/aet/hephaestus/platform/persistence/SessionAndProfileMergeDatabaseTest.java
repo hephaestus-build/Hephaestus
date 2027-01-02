@@ -314,10 +314,12 @@ class SessionAndProfileMergeDatabaseTest {
         try (var connection = connect(PostgreSQLTestContainer.asApplication(SEEDED))) {
             connection.setAutoCommit(false);
             var app = jdbc(connection);
-            for (String table : List.of("session", "own_note", "feedback_preference", "plan_goal"))
-                assertThat(app.queryForObject("SELECT count(*) FROM " + table, Long.class))
+            for (String table : List.of("session", "own_note", "feedback_preference", "plan_goal")) {
+                assertThatThrownBy(() -> app.queryForObject("SELECT count(*) FROM " + table, Long.class))
                         .as("%s without a bound owner", table)
-                        .isZero();
+                        .hasStackTraceContaining("is bound");
+                connection.rollback();
+            }
             app.queryForObject("SELECT set_config('hephaestus.owner_account', '11', true)", String.class);
             assertThat(app.queryForList("SELECT address FROM session", String.class))
                     .containsExactly("personal:2/11");

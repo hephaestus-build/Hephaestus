@@ -121,7 +121,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private SyncJobService.Started claim(SyncJob job) {
-        return fixtureSql.read(jdbc -> Objects.requireNonNull(syncJobService.claim(job.getId(), 1L)));
+        return fixtureSql.read(
+                jdbc -> Objects.requireNonNull(syncJobService.claim(job.getWorkspaceId(), job.getId(), 1L)));
     }
 
     private SyncJobStatus status(SyncJob started) {
@@ -250,7 +251,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepTheSameRequestWhileAMigrationBlocksItsClaim() throws Exception {
         var reserved = request(reconciliation());
         try (var _ = RunningMigration.start(dataSource)) {
-            var blocked = transactions.execute(status -> syncJobService.claim(reserved.getId(), 1L));
+            var blocked = transactions.execute(
+                    status -> syncJobService.claim(reserved.getWorkspaceId(), reserved.getId(), 1L));
             assertThat(blocked).isNull();
             assertThat(status(reserved)).isEqualTo(SyncJobStatus.PENDING);
             assertThatThrownBy(() -> request(reconciliation())).isInstanceOf(MaintenanceInProgressException.class);
@@ -443,8 +445,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldCloseTheActiveJobAndLeaveARequestToStopWhenItsConnectionEnds() {
         SyncJob active = activeJob();
-        transactions.executeWithoutResult(status ->
-                assertThat(syncJobRepository.markRunning(active.getId(), HOLD)).isOne());
+        transactions.executeWithoutResult(
+                status -> assertThat(syncJobRepository.markRunning(active.getId(), HOLD, active.getWorkspaceId()))
+                        .isOne());
 
         ConnectionFixtures.end(connectionLifecycle, connection);
 
@@ -457,7 +460,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(closed.getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
         assertThat(closed.getFinishedAt()).isNotNull();
         assertThat(closed.getErrorSummary()).isEqualTo(SyncJobService.CONNECTION_ENDED);
-        assertThat(syncJobRepository.findCancelFlags(List.of(active.getId())))
+        assertThat(syncJobRepository.findCancelFlags(List.of(active.getId()), active.getWorkspaceId()))
                 .singleElement()
                 .satisfies(flag -> assertThat(flag.isCancelRequested()).isTrue());
     }
@@ -482,7 +485,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
                 null));
-        assertThat(syncJobRepository.markRunning(job.getId(), HOLD)).isEqualTo(1);
+        assertThat(syncJobRepository.markRunning(job.getId(), HOLD, job.getWorkspaceId()))
+                .isEqualTo(1);
 
         int completed = syncJobRepository.completeActiveJob(
                 job.getId(),
@@ -492,14 +496,23 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 3,
                 5,
                 Map.of("warnings", 1),
-                SyncJobStatus.ACTIVE);
+                SyncJobStatus.ACTIVE,
+                job.getWorkspaceId());
 
         assertThat(completed).isEqualTo(1);
         SyncJob persisted = syncJobRepository.findById(job.getId()).orElseThrow();
         assertThat(persisted.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(persisted.getProgress()).containsEntry("warnings", 1);
         assertThat(syncJobRepository.completeActiveJob(
-                        job.getId(), HOLD, SyncJobStatus.FAILED, "late writer", 0, 5, Map.of(), SyncJobStatus.ACTIVE))
+                        job.getId(),
+                        HOLD,
+                        SyncJobStatus.FAILED,
+                        "late writer",
+                        0,
+                        5,
+                        Map.of(),
+                        SyncJobStatus.ACTIVE,
+                        job.getWorkspaceId()))
                 .isZero();
         assertThat(syncJobRepository.findById(job.getId()).orElseThrow().getStatus())
                 .isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
@@ -522,11 +535,21 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
                 null));
-        assertThat(syncJobRepository.markRunning(job.getId(), HOLD)).isEqualTo(1);
-        assertThat(syncJobRepository.markCancelRequested(job.getId())).isEqualTo(1);
+        assertThat(syncJobRepository.markRunning(job.getId(), HOLD, job.getWorkspaceId()))
+                .isEqualTo(1);
+        assertThat(syncJobRepository.markCancelRequested(job.getId(), job.getWorkspaceId()))
+                .isEqualTo(1);
 
         int completed = syncJobRepository.completeActiveJob(
-                job.getId(), HOLD, SyncJobStatus.SUCCEEDED, null, 10, 10, Map.of(), SyncJobStatus.ACTIVE);
+                job.getId(),
+                HOLD,
+                SyncJobStatus.SUCCEEDED,
+                null,
+                10,
+                10,
+                Map.of(),
+                SyncJobStatus.ACTIVE,
+                job.getWorkspaceId());
 
         assertThat(completed).isEqualTo(1);
         SyncJob persisted = syncJobRepository.findById(job.getId()).orElseThrow();
@@ -551,11 +574,20 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
                 null));
-        assertThat(syncJobRepository.markRunning(job.getId(), HOLD)).isEqualTo(1);
+        assertThat(syncJobRepository.markRunning(job.getId(), HOLD, job.getWorkspaceId()))
+                .isEqualTo(1);
 
         // The real winner completes the row.
         assertThat(syncJobRepository.completeActiveJob(
-                        job.getId(), HOLD, SyncJobStatus.SUCCEEDED, null, 8, 8, Map.of(), SyncJobStatus.ACTIVE))
+                        job.getId(),
+                        HOLD,
+                        SyncJobStatus.SUCCEEDED,
+                        null,
+                        8,
+                        8,
+                        Map.of(),
+                        SyncJobStatus.ACTIVE,
+                        job.getWorkspaceId()))
                 .isEqualTo(1);
 
         // A stale/late writer tries to complete the same row again — it must not match, and must not
@@ -568,7 +600,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 8,
                 Map.of("late", true),
-                SyncJobStatus.ACTIVE);
+                SyncJobStatus.ACTIVE,
+                job.getWorkspaceId());
 
         assertThat(lateWrite)
                 .as("a late completion must not match an already-terminal row")

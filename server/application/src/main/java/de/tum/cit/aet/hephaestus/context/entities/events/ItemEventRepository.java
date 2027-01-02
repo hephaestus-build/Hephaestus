@@ -327,10 +327,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @WorkspaceAgnostic(
             "Pages through old events in the order in which they were recorded before each workspace checks its references")
     @Query(value = """
-        SELECT workspace_id AS workspaceId, id, recorded_at AS recordedAt FROM item_event
-        WHERE recorded_at < :before
-          AND (CAST(:afterTime AS timestamptz) IS NULL OR (recorded_at, id) > (:afterTime, :afterId))
-        ORDER BY recorded_at, id LIMIT :limit
+        SELECT workspace_id AS "workspaceId", id, recorded_at AS "recordedAt"
+        FROM public.item_event_page(:afterTime, :afterId, :before, false, :limit)
+        ORDER BY recorded_at, id
         """, nativeQuery = true)
     List<RetentionCandidate> expiredPage(
             Instant before, @Nullable Instant afterTime, @Nullable UUID afterId, int limit);
@@ -378,13 +377,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Work retries only unresolved versions and publishes each request with its workspace.")
     @Query(value = """
-        WITH due AS MATERIALIZED (
-            SELECT id FROM item_event WHERE pin_due_at <= :now AND recorded_at > :cutoff
-            ORDER BY pin_due_at,id FOR UPDATE SKIP LOCKED LIMIT :batch
-        ), claimed AS (
-            UPDATE item_event e SET pin_due_at=:next FROM due WHERE e.id=due.id
-            RETURNING e.workspace_id,e.id,e.item_id
-        ) SELECT workspace_id AS "workspaceId",id AS "eventId",item_id AS "itemId" FROM claimed
+        SELECT workspace_id AS "workspaceId", event_id AS "eventId", item_id AS "itemId"
+        FROM public.claim_item_pins(:now, :cutoff, :next, :batch)
         """, nativeQuery = true)
     List<PendingPin> requestPins(Instant now, Instant cutoff, Instant next, int batch);
 

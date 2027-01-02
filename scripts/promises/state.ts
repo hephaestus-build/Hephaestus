@@ -183,6 +183,22 @@ async function selectItem(
 	return String(selected.item_id);
 }
 
+/** The server of this tool at `address`, which all workspaces of the organization share. */
+async function serverOf(workspaceId: string, type: "GITHUB" | "GITLAB", address: string) {
+	await query(
+		`INSERT INTO integration_server (organization_id, type, server_url, created_at)
+		SELECT organization_id, $3, $1, now() FROM workspace WHERE id = $2
+		ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING`,
+		[address, workspaceId, type],
+	);
+	const [server] = await query(
+		`SELECT id FROM integration_server WHERE type = $3 AND server_url = $1 AND workspace_id IS NULL
+			AND organization_id = (SELECT organization_id FROM workspace WHERE id = $2)`,
+		[address, workspaceId, type],
+	);
+	return String(server?.id);
+}
+
 /** An active workspace that follows one GitLab project, with these people in it. */
 export async function teamWorkspace(
 	gitlab: string,
@@ -197,16 +213,7 @@ export async function teamWorkspace(
 	);
 	await query("INSERT INTO review_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	const native = String(100_000_000 + Number(id));
-	await query(
-		`INSERT INTO integration_server (organization_id, type, server_url, created_at) SELECT organization_id, 'GITLAB', $1, now() FROM workspace WHERE id=$2
-		ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING`,
-		[gitlab, id],
-	);
-	const [provider] = await query(
-		"SELECT id FROM integration_server WHERE type = 'GITLAB' AND server_url = $1 AND workspace_id IS NULL AND organization_id=(SELECT organization_id FROM workspace WHERE id=$2)",
-		[gitlab, id],
-	);
-	const serverId = String(provider?.id);
+	const serverId = await serverOf(id, "GITLAB", gitlab);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
 			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version, server_id)
@@ -497,12 +504,13 @@ export async function useGitHubApp(workspace: TeamWorkspace, installation: numbe
 	await query("UPDATE connection SET state = 'DISCONNECTED' WHERE id = $1", [
 		workspace.connectionId,
 	]);
+	const serverId = await serverOf(workspace.id, "GITHUB", "https://github.com");
 	await query(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
-			github_app_id, github_installation_id, config, created_at, updated_at, version)
+			github_app_id, github_installation_id, config, created_at, updated_at, version, server_id)
 		VALUES ($1, 'GITHUB', $2::bigint::text, 'ACTIVE', 'https://github.com', 'https://github.com',
-			1, $2::bigint, '{"mode":"GITHUB_APP"}'::jsonb, now(), now(), 0)`,
-		[workspace.id, installation],
+			1, $2::bigint, '{"mode":"GITHUB_APP"}'::jsonb, now(), now(), 0, $3)`,
+		[workspace.id, installation, serverId],
 	);
 }
 
@@ -889,6 +897,54 @@ export async function storedRun(result: string, marker: string) {
 	return { run: String(found.run), target: String(found.target), detail, text: marker };
 }
 
+/**
+ * The run of a trial that ended without a result, with the evidence that one of its targets read. The stand-in for the
+ * model answers no review, so the server may not have ended the trial yet.
+ */
+export async function storedTrialRun(trial: string) {
+	const text = "Trial.";
+	const closure = JSON.stringify({ kind: "result", coverage: [], missing: [], evidence: [] });
+	return together(async (ask) => {
+		await ask("SELECT FROM review WHERE id = $1 FOR UPDATE", [trial]);
+		await ask(
+			`UPDATE review SET status = 'FAILED', stop_reason = 'EXECUTION_FAILED', completed_at = now()
+			WHERE id = $1 AND completed_at IS NULL`,
+			[trial],
+		);
+		await ask(
+			`INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies, queued_at, last_position)
+			SELECT workspace_id, id, gen_random_uuid(), $2::jsonb, '[]', now(), 0 FROM review
+			WHERE id = $1 AND NOT EXISTS (SELECT FROM review_assignment WHERE review_id = $1)`,
+			[trial, JSON.stringify({ id: "1", workflow: "default", digest: sha256("default") })],
+		);
+		await ask(
+			"UPDATE review_assignment SET ended_at = coalesce(ended_at, now()) WHERE review_id = $1",
+			[trial],
+		);
+		const [target] = await ask(
+			`INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id, item_id, closed_at,
+				closure, closure_digest)
+			SELECT gen_random_uuid(), r.workspace_id, r.id, run.run_id, p.practice_version_id, p.practice_id, r.item_id, now(),
+				$2::jsonb, $3
+			FROM review r
+			CROSS JOIN LATERAL (SELECT run_id FROM review_assignment WHERE review_id = r.id ORDER BY queued_at LIMIT 1) run
+			CROSS JOIN LATERAL (SELECT practice_id, practice_version_id FROM review_practice WHERE review_id = r.id
+				ORDER BY practice_id LIMIT 1) p
+			WHERE r.id = $1 RETURNING id, run_id`,
+			[trial, closure, sha256(closure)],
+		);
+		if (target === undefined) {
+			throw new Error(`the trial ${trial} names no practice`);
+		}
+		return {
+			run: String(target.run_id),
+			target: String(target.id),
+			detail: sha256(randomUUID()),
+			text,
+		};
+	});
+}
+
 /** The length-prefixed fields of CanonicalDigest, used by EvidenceKeys and AdmittedSourceOperations. */
 function fields(...parts: (string | number)[]): string {
 	const digest = createHash("sha256");
@@ -949,7 +1005,7 @@ export async function makeRunReadable(
 	const account = await accountOf(reader);
 	const ws = workspace.id;
 	const [row] = await query(
-		`SELECT r.id, r.audience, r.item_id, r.item_version, r.item_kind, r.runtime_pin
+		`SELECT r.id, r.kind, r.audience, r.item_id, r.item_version, r.item_kind, r.runtime_pin
 		FROM review_assignment a JOIN review r ON r.id = a.review_id AND r.workspace_id = a.workspace_id
 		WHERE a.workspace_id = $1 AND a.run_id = $2`,
 		[ws, run],
@@ -967,22 +1023,41 @@ export async function makeRunReadable(
 	const audience = String(row.audience);
 	const work = String(row.item_id);
 	const revision = String(row.item_version);
-	const binding = fields(
-		"gitlab.gitlab.merge_request.read",
-		"3.5.0",
-		"AUTOMATED_PRACTICE_REVIEW",
-		ws,
-		work,
-		workspace.connectionId,
-		row.item_kind,
-		revision,
-		account,
-		"1",
-		audience,
-		"review",
-	);
-	const dependencies = [binding, fields("seal", 1, binding)];
-	const authority = fields(ws, review, audience, account, "1");
+	// A review for the admins reads as the system. Every other one reads as the person who asked for it.
+	const person = row.kind === "ITEM" && audience === "OPERATIONAL" ? null : account;
+	const keys =
+		person === null
+			? [
+					fields("context.evidence", "item", ws, work),
+					fields("context.evidence", "connection", ws, workspace.connectionId, "gitlab"),
+					fields("context.evidence", "item", ws, workspace.repositoryId),
+					fields(
+						row.item_kind,
+						"item",
+						revision,
+						`gitlab:${workspace.projectRow}:item`,
+						audience,
+						"1",
+					),
+				]
+			: [
+					fields(
+						"gitlab.gitlab.merge_request.read",
+						"3.5.0",
+						"AUTOMATED_PRACTICE_REVIEW",
+						ws,
+						work,
+						workspace.connectionId,
+						row.item_kind,
+						revision,
+						person,
+						"1",
+						audience,
+						"review",
+					),
+				];
+	const dependencies = [...keys, fields("seal", keys.length, ...keys)];
+	const authority = fields(ws, review, audience, person ?? "0", "1");
 	const objects: { id: string; version: string; authority: string }[] = [];
 	async function store(
 		id: string,
@@ -1003,7 +1078,7 @@ export async function makeRunReadable(
 				RETURNING workspace_id, id
 			)
 			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
-			SELECT workspace_id, id, -1, $7::bigint, NULL FROM saved
+			SELECT workspace_id, id, -1, $7::bigint, NULL FROM saved WHERE $7::bigint IS NOT NULL
 			UNION ALL SELECT workspace_id, id, n, NULL, key FROM saved
 				CROSS JOIN unnest($8::text[]) WITH ORDINALITY AS d(key,n)`,
 			[
@@ -1013,7 +1088,7 @@ export async function makeRunReadable(
 				request,
 				sealed.key,
 				JSON.stringify({ ...metadata, bytes: Buffer.byteLength(body) }),
-				account,
+				person,
 				dependencies,
 			],
 		);
@@ -1037,7 +1112,7 @@ export async function makeRunReadable(
 			asOf,
 			expiresAt: new Date(Date.now() + 60_000).toISOString(),
 			dependencies,
-			accounts: [Number(account)],
+			accounts: person === null ? [] : [Number(person)],
 			receipt: sha256(text),
 			sections: [
 				{
@@ -1083,8 +1158,8 @@ export async function makeRunReadable(
 		}
 		if (row.runtime_pin === null) {
 			await ask(
-				"UPDATE review SET requested_by_id = $3, runtime_manifest_id = $4, runtime_pin = $5 WHERE workspace_id = $1 AND id = $2",
-				[ws, review, account, manifest, JSON.stringify(pin)],
+				"UPDATE review SET requested_by_id = $3::bigint, runtime_manifest_id = $4, runtime_pin = $5 WHERE workspace_id = $1 AND id = $2",
+				[ws, review, person, manifest, JSON.stringify(pin)],
 			);
 		}
 	});
@@ -1131,10 +1206,13 @@ export interface PlannedComment {
 export async function planned(comment: PlannedComment): Promise<number> {
 	const { workspaceId, itemId, problemId, accountId } = comment;
 	return together(async (ask) => {
+		// The server can have started the number of the item already, and it starts without a version.
 		await ask(
 			`INSERT INTO item_news_head (item_id, workspace_id, n, revision)
 			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM review_check
-			WHERE id IN (SELECT check_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
+			WHERE id IN (SELECT check_id FROM finding WHERE problem_id = $1)
+			ON CONFLICT (item_id) DO UPDATE SET n = item_news_head.n + 1, revision = excluded.revision
+			WHERE item_news_head.revision = ''`,
 			[problemId],
 		);
 		await ask(

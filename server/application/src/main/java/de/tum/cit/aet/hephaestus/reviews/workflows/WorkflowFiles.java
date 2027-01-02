@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -24,11 +25,22 @@ final class WorkflowFiles {
     }
 
     static String digest(SortedMap<String, String> files) {
+        return digest(files, new TreeMap<>());
+    }
+
+    /** @param entries the version of each Learning entry that the files name, by its key */
+    static String digest(SortedMap<String, String> files, SortedMap<String, Long> entries) {
         try {
             var sha = MessageDigest.getInstance("SHA-256");
             files.forEach((path, text) -> {
                 add(sha, path);
                 add(sha, text);
+            });
+            entries.forEach((key, version) -> {
+                // No file has an empty path, so an entry is never taken for a file.
+                add(sha, "");
+                add(sha, key);
+                add(sha, version.toString());
             });
             return HexFormat.of().formatHex(sha.digest());
         } catch (NoSuchAlgorithmException impossible) {

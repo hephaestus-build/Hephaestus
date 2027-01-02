@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -29,6 +30,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +60,17 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
+
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        teams = fixtureSql.asWorkspaceCaller(teams);
+        history = fixtureSql.asWorkspaceCaller(history);
+        activeConnections = fixtureSql.asWorkspaceCaller(activeConnections);
+        stored = fixtureSql.asWorkspaceCaller(stored);
+        syncConnections = fixtureSql.asWorkspaceCaller(syncConnections);
+    }
 
     @Test
     void shouldReadWorkspaceMetadataAcrossStatesWithoutReadingAnotherWorkspace() {
@@ -189,12 +202,14 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(ended);
         Connection active = slackConnection(workspaceId, "T-NEW-" + suffix);
         var manager = Objects.requireNonNull(entityManager);
-        manager.createNativeQuery(
-                        "UPDATE connection SET config = config || '{\"retentionDays\": \"many\"}' WHERE id = :id"
-                                + " AND workspace_id = :workspaceId")
-                .setParameter("id", ended.getId())
-                .setParameter("workspaceId", workspaceId)
-                .executeUpdate();
+        WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> manager.createNativeQuery(
+                                "UPDATE connection SET config = config || '{\"retentionDays\": \"many\"}' WHERE id = :id"
+                                        + " AND workspace_id = :workspaceId")
+                        .setParameter("id", ended.getId())
+                        .setParameter("workspaceId", workspaceId)
+                        .executeUpdate());
         manager.clear();
 
         assertThat(stored.findActive(workspaceId, IntegrationKind.SLACK)
@@ -267,7 +282,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindEachWorkspaceThatEverHadAConnectionToATeam() {
+    void shouldFindEachWorkspaceThatEverHadAConnectionToATeam(@Autowired MessageHistory history) {
         String team = "T-" + UUID.randomUUID();
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ever-" + UUID.randomUUID()));
         var former = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("former-" + UUID.randomUUID()));

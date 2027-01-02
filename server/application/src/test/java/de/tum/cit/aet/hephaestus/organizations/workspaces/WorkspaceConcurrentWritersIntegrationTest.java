@@ -261,6 +261,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         if (rejoining) grant(fixture, null, false);
 
         Future<Throwable> provider = whileFirstWriterHoldsItsTransaction(
+                fixtureSql.transactionsOf(fixture.workspace().getId()),
                 () -> assignRole(fixture, Membership.WorkspaceRole.ADMIN),
                 () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster));
 
@@ -275,6 +276,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         var fixture = memberFixture();
 
         Future<Throwable> manual = whileFirstWriterHoldsItsTransaction(
+                fixtureSql.transactionsOf(fixture.workspace().getId()),
                 () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster),
                 () -> assignRole(fixture, Membership.WorkspaceRole.MEMBER));
 
@@ -289,6 +291,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         var fixture = memberFixture();
 
         Future<Throwable> provider = whileFirstWriterHoldsItsTransaction(
+                fixtureSql.transactionsOf(fixture.workspace().getId()),
                 () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster),
                 () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster));
 
@@ -569,20 +572,25 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .getId());
         Integer before = memberCount(fixture);
 
-        int added = Objects.requireNonNull(transactions.execute(status -> {
-            var sync = providerSyncLocks
-                    .lockUsers(fixture.workspace().getId(), List.of())
-                    .orElseThrow();
-            providerMembers.apply(
-                    sync,
-                    WorkspaceTestFixtures.connectionOf(sync.workspace()),
-                    new ProviderMembers.Complete(Map.of(
-                            fixture.userId(), ProviderMembers.Role.ADMIN, newcomer, ProviderMembers.Role.MEMBER)));
-            return providerMembers.apply(
-                    sync,
-                    WorkspaceTestFixtures.connectionOf(sync.workspace()),
-                    new ProviderMembers.Incomplete(Set.of(newcomer), Set.of(newcomer)));
-        }));
+        int added = Objects.requireNonNull(fixtureSql
+                .transactionsOf(fixture.workspace().getId())
+                .execute(status -> {
+                    var sync = providerSyncLocks
+                            .lockUsers(fixture.workspace().getId(), List.of())
+                            .orElseThrow();
+                    providerMembers.apply(
+                            sync,
+                            WorkspaceTestFixtures.connectionOf(sync.workspace()),
+                            new ProviderMembers.Complete(Map.of(
+                                    fixture.userId(),
+                                    ProviderMembers.Role.ADMIN,
+                                    newcomer,
+                                    ProviderMembers.Role.MEMBER)));
+                    return providerMembers.apply(
+                            sync,
+                            WorkspaceTestFixtures.connectionOf(sync.workspace()),
+                            new ProviderMembers.Incomplete(Set.of(newcomer), Set.of(newcomer)));
+                }));
 
         assertThat(added).isZero();
         var member = workspaceMembershipRepository
@@ -819,10 +827,14 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private @Nullable Integer departures(MemberFixture fixture) {
-        return jdbc.queryForObject("""
+        return WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                fixture.workspace().getId(),
+                bound -> bound.queryForObject(
+                        """
                 SELECT count(*) FROM config_audit_event
                 WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ? AND action = 'DELETED'
-                """, Integer.class, fixture.workspace().getId(), Long.toString(fixture.accountId()));
+                """, Integer.class, fixture.workspace().getId(), Long.toString(fixture.accountId())));
     }
 
     /** Waits until {@code contender} is done, or a session waits for the session {@code blocker}. */
@@ -860,7 +872,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void grant(MemberFixture fixture, ProviderMembers.@Nullable Role role, boolean fullRoster) {
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(fixture.workspace().getId()).executeWithoutResult(status -> {
             var sync = providerSyncLocks
                     .lockUsers(fixture.workspace().getId(), List.of(fixture.userId()))
                     .orElseThrow();
@@ -893,17 +905,25 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void assertRoleChanges(MemberFixture fixture, int expected) {
-        assertThat(jdbc.queryForObject(
+        var roleChanges = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                fixture.workspace().getId(),
+                bound -> bound.queryForObject(
                         """
                         SELECT count(*) FROM config_audit_event
                         WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ?
                           AND action = 'UPDATED' AND changed_keys @> ARRAY['role']
-                        """, Integer.class, fixture.workspace().getId(), Long.toString(fixture.accountId())))
-                .isEqualTo(expected);
+                        """, Integer.class, fixture.workspace().getId(), Long.toString(fixture.accountId())));
+        assertThat(roleChanges).isEqualTo(expected);
     }
 
     /** Runs {@code first} in a transaction that commits only after {@code second} waits on its lock; returns its failure. */
     private Future<Throwable> whileFirstWriterHoldsItsTransaction(Runnable first, Runnable second) throws Exception {
+        return whileFirstWriterHoldsItsTransaction(transactions, first, second);
+    }
+
+    private Future<Throwable> whileFirstWriterHoldsItsTransaction(
+            TransactionTemplate transactions, Runnable first, Runnable second) throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         CompletableFuture<Integer> written = new CompletableFuture<>();
         Future<?> firstWriter = threads.submit(() -> {

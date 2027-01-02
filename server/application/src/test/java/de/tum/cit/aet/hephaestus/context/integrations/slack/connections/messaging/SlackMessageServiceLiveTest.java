@@ -14,9 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialReaders;
-import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
@@ -74,8 +72,7 @@ class SlackMessageServiceLiveTest {
 
         var credentials = CredentialReaders.storedCredentials(
                 connections, converter, WorkspaceSummaryFixtures.active(workspaceId));
-        var grants =
-                new SlackGrants(new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)), credentials);
+        var grants = new SlackGrants(CredentialReaders.storedConnections(connections), credentials);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.
         assertThat(credentials
                         .require(workspaceId, connection.fencingToken(), ConnectionPurpose.WORK)

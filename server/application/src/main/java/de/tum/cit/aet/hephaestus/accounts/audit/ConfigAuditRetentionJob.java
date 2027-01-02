@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.audit;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -31,16 +30,17 @@ public class ConfigAuditRetentionJob {
     private static final Logger log = LoggerFactory.getLogger(ConfigAuditRetentionJob.class);
 
     private final ConfigAuditEventRepository repository;
+    private final ConfigAuditScopes scopes;
 
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 20 0 * * *")
     @SchedulerLock(name = "config-audit-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
-    @WorkspaceAgnostic("Retention ages out rows across every workspace; there is no single tenant to scope it to")
     @Transactional
     public void sweep() {
-        int deleted = repository.deleteOlderThan(RETENTION_DAYS);
-        if (deleted > 0) {
-            log.info("config.audit: retention removed {} rows older than {} days", deleted, RETENTION_DAYS);
+        long[] deleted = {0};
+        scopes.visit(workspace -> deleted[0] += repository.deleteOlderThan(workspace, RETENTION_DAYS));
+        if (deleted[0] > 0) {
+            log.info("config.audit: retention removed {} rows older than {} days", deleted[0], RETENTION_DAYS);
         }
     }
 }

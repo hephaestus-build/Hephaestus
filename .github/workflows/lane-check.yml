@@ -1,0 +1,46 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (test)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  tests:
+    name: Named tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: de11e13c7d142f72b180e0bd0f24867c0f3d8ab1
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Run the named tests
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:databaseTest --tests de.tum.cit.aet.hephaestus.accounts.audit.AccountAuditDeletionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.AccountExportFenceDatabaseTest --tests de.tum.cit.aet.hephaestus.context.actions.outbox.ActionScopeDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventPartitionMaintenanceDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ConnectionRoutesDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ConnectionWebhookDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DatabaseRolesDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DefinerFunctionAllowlistDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.EmergencyAccessDatabaseTest --tests de.tum.cit.aet.hephaestus.architecture.ForeignKeyDirectionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.GitLabProjectObservationDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.GuardTriggerTimingDatabaseTest --tests de.tum.cit.aet.hephaestus.ai.usage.InstallationSpendDatabaseTest --tests de.tum.cit.aet.hephaestus.context.connections.integrations.NotebookDatabaseTest --tests de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.OrganizationBindingDatabaseTest --tests de.tum.cit.aet.hephaestus.organizations.organization.OrganizationErasureDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.signin.oauth.OrganizationIsolationDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.OrganizationPolicyDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.OwnerFunctionsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PersonalSpaceAuditErasureDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.schema.ProductionSchemaContractIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.persistence.SessionAndProfileMergeDatabaseTest --tests de.tum.cit.aet.hephaestus.architecture.SqlAgainstSchemaDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.identities.provider.WorkspaceAppsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceSettingsDatabaseTest :application:integrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRetentionIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountHardDeleteSweeperIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.ActorStoresIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.audit.AuditedRequestCheckIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthAuditControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditProducerIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.ConnectionProjectControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTokenReplacementIntegrationTest --tests de.tum.cit.aet.hephaestus.evaluation.cases.ExpectationsIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubUninstallProviderResourceCleanupIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GitLabMembershipReconciliationIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabWorkspaceEventRoutingIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.host.HostBoardReviewControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationRowsIntegrationTest --tests de.tum.cit.aet.hephaestus.context.entities.items.IntegrationTextIntegrationTest --tests de.tum.cit.aet.hephaestus.context.entities.items.item.ItemIndexServiceIntegrationTest --tests de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpPasskeyConsentIntegrationTest --tests de.tum.cit.aet.hephaestus.evaluation.runs.mcp.McpWriteToolsIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.ai.usage.NewWorkspaceBudgetIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.OrganizationErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConnectionAdminControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.OwnerAppointmentIntegrationTest --tests de.tum.cit.aet.hephaestus.context.queries.activity.PersonSettingsIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PersonTableRlsCompletenessTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceErasureScopeIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlanRowSecurityIntegrationTest --tests de.tum.cit.aet.hephaestus.plans.ProgramRoutesIntegrationTest --tests de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationDeletionIntegrationTest --tests de.tum.cit.aet.hephaestus.context.sync.RepositorySyncRunFenceIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.notifications.RoleChangeEmailIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.SupportResourcesWriteIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceConcurrentWritersIntegrationTest --tests de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeIntegrationTest --tests de.tum.cit.aet.hephaestus.ai.usage.WorkspacePurseHoldIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceTransitionsIntegrationTest :application:test --tests de.tum.cit.aet.hephaestus.accounts.audit.AdminActionTest --tests de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditElevationTest --tests de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRecorderTest :application:architectureTest --tests de.tum.cit.aet.hephaestus.architecture.ConfigAuditSnapshotArchTest --tests de.tum.cit.aet.hephaestus.architecture.OwnerBindingArchitectureTest --tests de.tum.cit.aet.hephaestus.architecture.PilotRoleCoverageTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn

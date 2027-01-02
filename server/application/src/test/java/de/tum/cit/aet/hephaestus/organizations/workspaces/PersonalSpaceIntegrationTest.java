@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMembershi
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -178,9 +179,11 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(workspaces.findAllByKind(WorkspaceKind.TEAM))
                 .as("startup activation")
                 .noneMatch(workspace -> workspace.getId() == spaceId);
-        assertThat(usage.aggregateByWorkspace(Instant.EPOCH, Instant.now().plusSeconds(60)))
+        assertThat(OrganizationJobs.workspace(spaceId)
+                        .call(() -> usage.aggregateWorkspace(
+                                spaceId, Instant.EPOCH, Instant.now().plusSeconds(60))))
                 .as("instance LLM usage report")
-                .noneMatch(row -> row.getWorkspaceId() == spaceId);
+                .isEmpty();
         assertThat(summaries.findTeamIds(Set.of(spaceId))).as("model sharing").isEmpty();
     }
 
@@ -260,20 +263,29 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a new personal space never draws the address")
                 .isTrue();
         assertThat(reserved(teamSlug)).isTrue();
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, spaceTrail))
-                .isZero();
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, teamTrail))
-                .isOne();
+        var spaceEvents = WorkspaceTestFixtures.readInWorkspace(
+                fixtureRows,
+                spaceId,
+                bound -> bound.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, spaceTrail));
+        assertThat(spaceEvents).isZero();
+        var teamEvents = WorkspaceTestFixtures.readInWorkspace(
+                fixtureRows,
+                team.getId(),
+                bound -> bound.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, teamTrail));
+        assertThat(teamEvents).isOne();
     }
 
     private long auditRow(long workspaceId) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys)"
-                        + " VALUES (?, 'SYSTEM', 'WORKSPACE_ROLE', 'member', 'CREATED', '{role}') RETURNING id",
-                Long.class,
-                workspaceId));
+        return Objects.requireNonNull(WorkspaceTestFixtures.readInWorkspace(
+                fixtureRows,
+                workspaceId,
+                bound -> bound.queryForObject(
+                        "INSERT INTO config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys)"
+                                + " VALUES (?, 'SYSTEM', 'WORKSPACE_ROLE', 'member', 'CREATED', '{role}') RETURNING id",
+                        Long.class,
+                        workspaceId)));
     }
 
     private boolean reserved(String reservation) {

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackLin
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackParticipants;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
@@ -70,8 +71,13 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channels) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private SlackChannelLocks locks;

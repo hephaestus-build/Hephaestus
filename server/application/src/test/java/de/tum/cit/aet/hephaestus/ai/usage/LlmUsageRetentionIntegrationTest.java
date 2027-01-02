@@ -14,8 +14,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,6 +32,9 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private TransactionTemplate transactionTemplate;
 
     @Autowired
+    private LedgerPlaces places;
+
+    @Autowired
     private LlmUsageService reports;
 
     @Autowired
@@ -46,15 +49,15 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         LlmUsageEvent atCutoff = event(first, cutoff);
         LlmUsageEvent afterCutoff = event(first, cutoff.plusSeconds(1));
         LlmUsageEvent expiredSecond = event(second, cutoff.minusSeconds(1));
-        repository.saveAllAndFlush(List.of(expiredFirst, atCutoff, afterCutoff, expiredSecond));
+        LedgerCaller.save(repository, expiredFirst, atCutoff, afterCutoff, expiredSecond);
 
         assertThat(deleteExpired(cutoff, 500)).isEqualTo(2);
 
-        assertThat(repository.findAllById(List.of(expiredFirst.getId(), expiredSecond.getId())))
-                .isEmpty();
-        assertThat(repository.findAllById(List.of(atCutoff.getId(), afterCutoff.getId())))
-                .extracting(LlmUsageEvent::getId)
+        assertThat(LedgerCaller.stored(
+                        repository, first.getId(), expiredFirst.getId(), atCutoff.getId(), afterCutoff.getId()))
                 .containsExactlyInAnyOrder(atCutoff.getId(), afterCutoff.getId());
+        assertThat(LedgerCaller.stored(repository, second.getId(), expiredSecond.getId()))
+                .isEmpty();
     }
 
     @Test
@@ -67,13 +70,14 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var workspaceCall = event(charged, start);
         workspaceCall.setPricingState(UsagePricingState.PRICED);
         workspaceCall.setCostUsd(BigDecimal.TEN);
-        repository.saveAllAndFlush(List.of(previous, current, workspaceCall));
+        LedgerCaller.save(repository, previous, current, workspaceCall);
 
         deleteExpired(start.plusSeconds(1), 500);
 
-        assertThat(repository.findAllById(List.of(previous.getId(), current.getId(), workspaceCall.getId())))
-                .extracting(LlmUsageEvent::getId)
+        assertThat(LedgerCaller.stored(repository, null, previous.getId(), current.getId()))
                 .containsExactly(current.getId());
+        assertThat(LedgerCaller.stored(repository, charged.getId(), workspaceCall.getId()))
+                .isEmpty();
         var month = YearMonth.now(ZoneOffset.UTC);
         var report = reports.getWorkspaceReport(charged.getId(), month);
         assertThat(report.byDay()).isEmpty();
@@ -90,17 +94,19 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("usage-retention-batched");
         LlmUsageEvent first = event(workspace, cutoff.minusSeconds(2));
         LlmUsageEvent second = event(workspace, cutoff.minusSeconds(1));
-        repository.saveAllAndFlush(List.of(first, second));
+        LedgerCaller.save(repository, first, second);
 
         assertThat(deleteExpired(cutoff, 1)).isEqualTo(1);
 
-        assertThat(repository.findAllById(List.of(first.getId(), second.getId())))
+        assertThat(LedgerCaller.stored(repository, workspace.getId(), first.getId(), second.getId()))
                 .hasSize(1);
     }
 
     private int deleteExpired(Instant cutoff, int batchSize) {
-        Integer deleted = transactionTemplate.execute(status -> repository.deleteExpired(cutoff, batchSize));
-        return deleted != null ? deleted : 0;
+        var deleted = new AtomicInteger();
+        places.visit(workspaceId -> transactionTemplate.executeWithoutResult(
+                status -> deleted.addAndGet(repository.deleteExpired(workspaceId, cutoff, batchSize))));
+        return deleted.get();
     }
 
     private Workspace workspace(String slug) {

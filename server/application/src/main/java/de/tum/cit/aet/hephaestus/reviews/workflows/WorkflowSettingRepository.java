@@ -156,6 +156,52 @@ class WorkflowSettingRepository {
                 .list();
     }
 
+    /** A version in use, or a draft, whose questions ask by earlier words of a practice. */
+    record Outdated(String workflow, long version) {}
+
+    /**
+     * The versions that an admin wrote or that came with the release, also those of a Workflow that is off. A Workflow
+     * that was made from a practice has words of it in its files, so {@link #following} names it or an admin edited it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Outdated> outdated(long workspaceId, long entry) {
+        return jdbc.sql("""
+                SELECT DISTINCT h.workflow_key,w.workflow_version_id
+                FROM workflow_head h
+                JOIN reviews.workflow_version_criterion w ON w.workspace_id=h.workspace_id AND w.workflow_key=h.workflow_key
+                  AND w.workflow_version_id IN (h.active_version_id,h.off_version_id,h.draft_version_id)
+                JOIN reviews.criterion_basis b ON b.workspace_id=w.workspace_id
+                  AND b.criterion_version_id=w.criterion_version_id
+                JOIN public.learning_entry_view e ON e.workspace_id=b.workspace_id AND e.id=b.learning_entry_id
+                WHERE h.workspace_id=:workspace AND e.id=:entry AND b.learning_entry_version_id<>e.current_version_id
+                  AND NOT EXISTS (SELECT FROM workflow_version m WHERE m.workspace_id=h.workspace_id
+                    AND m.workflow_key=h.workflow_key AND m.learning_entry_id IS NOT NULL)
+                ORDER BY h.workflow_key,w.workflow_version_id
+                """)
+                .param("workspace", workspaceId)
+                .param("entry", entry)
+                .query((row, _) -> new Outdated(row.getString("workflow_key"), row.getLong("workflow_version_id")))
+                .list();
+    }
+
+    /** Puts a version in each place of the earlier one. A change of the draft makes an open edit of it start again. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void replace(long workspaceId, Outdated earlier, long version) {
+        jdbc.sql("""
+                UPDATE workflow_head SET
+                  active_version_id=CASE active_version_id WHEN :earlier THEN :version ELSE active_version_id END,
+                  off_version_id=CASE off_version_id WHEN :earlier THEN :version ELSE off_version_id END,
+                  draft_version_id=CASE draft_version_id WHEN :earlier THEN :version ELSE draft_version_id END,
+                  draft_revision=draft_revision+CASE draft_version_id WHEN :earlier THEN 1 ELSE 0 END
+                WHERE workspace_id=:workspace AND workflow_key=:workflow
+                """)
+                .param("earlier", earlier.version())
+                .param("version", version)
+                .param("workspace", workspaceId)
+                .param("workflow", earlier.workflow())
+                .update();
+    }
+
     /** The key of the Workflow that was made from this practice, also after an admin edited it by hand. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> madeFrom(long workspaceId, long entry) {

@@ -89,6 +89,9 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        webhooks = fixtureSql.asWorkspaceCaller(webhooks);
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        lifecycle = fixtureSql.asWorkspaceCaller(lifecycle);
         databaseTestUtils.cleanDatabase();
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hooks-a"));
         other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hooks-b"));
@@ -194,7 +197,7 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         var connection = gitlab(workspace, ConnectionState.ACTIVE);
         var proof = reference(connection);
         var write = HeldTransaction.holdIn(
-                transactions, jdbc, () -> assertThat(deliveries.holds(proof)).isTrue());
+                in(connection), jdbc, () -> assertThat(deliveries.holds(proof)).isTrue());
         var disconnect = CompletableFuture.runAsync(
                 OrganizationJobs.capture(() -> move(connection, ConnectionState.DISCONNECTED)),
                 Thread::startVirtualThread);
@@ -204,7 +207,7 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindTheHoldersOfANativeIdInEachWorkspaceAndState() {
+    void shouldFindTheHoldersOfANativeIdInEachWorkspaceAndState(@Autowired ConnectionWebhooks unbound) {
         Connection mine = outline(workspace, ConnectionState.ACTIVE);
         Connection theirs = outline(other, ConnectionState.DISCONNECTED);
         Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
@@ -212,16 +215,16 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         store(theirs, subscription("sub-shared", "key/route-b"));
         store(gitlab, groupHook(73L, HASH));
 
-        assertThat(webhooks.holders(Target.SUBSCRIPTION, "sub-shared"))
+        assertThat(unbound.holders(Target.SUBSCRIPTION, "sub-shared"))
                 .extracting(Holder::workspaceId, Holder::connectionId, Holder::route)
                 .containsExactlyInAnyOrder(
                         tuple(workspace.getId(), mine.getId(), "key/route-a"),
                         tuple(other.getId(), theirs.getId(), "key/route-b"));
-        assertThat(webhooks.holders(Target.SUBSCRIPTION, "sub-forged")).isEmpty();
-        assertThat(webhooks.holders(Target.GROUP, "73"))
+        assertThat(unbound.holders(Target.SUBSCRIPTION, "sub-forged")).isEmpty();
+        assertThat(unbound.holders(Target.GROUP, "73"))
                 .extracting(Holder::connectionId)
                 .containsExactly(gitlab.getId());
-        assertThat(webhooks.holders(Target.PROJECT, "73")).isEmpty();
+        assertThat(unbound.holders(Target.PROJECT, "73")).isEmpty();
     }
 
     /** The server that asked is gone, so the next one has only the database. */
@@ -338,12 +341,17 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private void move(Connection connection, ConnectionState state) {
-        transactions.executeWithoutResult(status -> ConnectionFixtures.reachState(
-                connections
-                        .findByIdAndWorkspaceId(
-                                connection.getId(), connection.toRef().workspaceId())
-                        .orElseThrow(),
-                state));
+        in(connection)
+                .executeWithoutResult(status -> ConnectionFixtures.reachState(
+                        connections
+                                .findByIdAndWorkspaceId(
+                                        connection.getId(), connection.toRef().workspaceId())
+                                .orElseThrow(),
+                        state));
+    }
+
+    private TransactionTemplate in(Connection connection) {
+        return fixtureSql.transactionsOf(connection.getWorkspaceId());
     }
 
     private long version(Connection connection) {
@@ -357,7 +365,7 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebhookRegistrar startedServer() {
-        return beans.createBean(WebhookRegistrar.class);
+        return fixtureSql.asWorkspaceCaller(beans.createBean(WebhookRegistrar.class));
     }
 
     private static Waiting waitOf(Connection connection) {
@@ -366,8 +374,13 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean admits(Connection connection, UUID registration, Hook hook) {
-        return Boolean.TRUE.equals(transactions.execute(status -> webhooks.admits(
-                connection.toRef().workspaceId(), connection.getId(), registration, hook.id(), hook.projectId())));
+        return Boolean.TRUE.equals(in(connection)
+                .execute(status -> webhooks.admits(
+                        connection.toRef().workspaceId(),
+                        connection.getId(),
+                        registration,
+                        hook.id(),
+                        hook.projectId())));
     }
 
     private Event.Connection reference(Connection connection) {
@@ -381,6 +394,7 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean holds(Event.Connection proof) {
-        return Boolean.TRUE.equals(transactions.execute(status -> deliveries.holds(proof)));
+        return Boolean.TRUE.equals(
+                fixtureSql.transactionsOf(workspace.getId()).execute(status -> deliveries.holds(proof)));
     }
 }

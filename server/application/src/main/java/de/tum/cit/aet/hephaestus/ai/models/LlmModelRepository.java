@@ -45,8 +45,8 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
     Optional<LlmModel> findByIdForUpdate(@Param("id") Long id);
 
     /**
-     * Both {@code llm_model} and {@code llm_model_workspace_grant} are global tables, so
-     * {@code :workspaceId} is a plain filter here, not a tenancy predicate.
+     * The models of the instance that the workspace may use. {@code llm_model} is a table of the instance; the grants
+     * are rows of the workspace, which the caller binds.
      */
     @Query("SELECT m FROM LlmModel m JOIN FETCH m.connection c " + "WHERE m.enabled = true AND c.enabled = true "
             + "AND (m.visibility = de.tum.cit.aet.hephaestus.ai.models.ModelVisibility.PUBLIC "

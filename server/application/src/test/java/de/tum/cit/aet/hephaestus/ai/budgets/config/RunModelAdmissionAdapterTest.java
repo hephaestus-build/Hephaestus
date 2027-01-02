@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.budgets.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -97,7 +98,7 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        models = new RunModelAdmissionAdapter(assignments, resolver, admission, mapper);
+        models = new RunModelAdmissionAdapter(assignments, resolver, admission, mapper, mock());
     }
 
     private void assignmentResolves() {

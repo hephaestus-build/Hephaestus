@@ -266,7 +266,8 @@ class AdminActionTest extends BaseUnitTest {
                 Clock.systemUTC(),
                 _ -> null,
                 Optional.of(actions),
-                Optional.empty());
+                Optional.empty(),
+                mock(ConfigAuditScopes.class));
         var data = ArgumentCaptor.forClass(AuthEventData.class);
         switch (entry.write()) {
             case INDEPENDENT -> when(writer.write(data.capture())).thenReturn(true);

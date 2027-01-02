@@ -5,15 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -82,19 +77,22 @@ class SchemaIndexIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldIndexEveryForeignKeyOutsideTheShrinkingList() throws IOException {
-        Set<String> unindexed = Set.copyOf(query(UNINDEXED_FOREIGN_KEYS));
-        Set<String> listed = allowlist();
-
-        assertThat(unindexed)
-                .filteredOn(key -> !listed.contains(key))
-                .as("A new foreign key needs an index whose leading columns are the key, so that a delete or update of"
-                        + " the parent row does not scan the child table. Add the index in the same change set")
+    void shouldIndexEveryForeignKey() {
+        assertThat(query(UNINDEXED_FOREIGN_KEYS))
+                .as("A foreign key needs an index whose leading columns are the key, so that a delete or update of the"
+                        + " parent row does not scan the child table. Add the index in the same change set")
                 .isEmpty();
-        assertThat(listed)
-                .filteredOn(key -> !unindexed.contains(key))
-                .as("These foreign keys now have an index, or no longer exist. Remove them from"
-                        + " src/test/resources/db/unindexed-foreign-keys.txt")
+    }
+
+    @Test
+    void shouldGiveEveryTableAPrimaryKey() {
+        assertThat(query("""
+                SELECT c.oid::regclass::text FROM pg_class c
+                WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relname <> 'databasechangelog' -- Liquibase creates it, and no migration may change it.
+                AND NOT EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid = c.oid AND k.contype = 'p')
+                """))
+                .as("Without a primary key nothing names one row, and logical replication refuses its changes")
                 .isEmpty();
     }
 
@@ -102,13 +100,5 @@ class SchemaIndexIntegrationTest extends BaseIntegrationTest {
         return jdbc.queryForList(sql, String.class).stream()
                 .map(Objects::requireNonNull)
                 .toList();
-    }
-
-    private static Set<String> allowlist() throws IOException {
-        String text = new ClassPathResource("db/unindexed-foreign-keys.txt").getContentAsString(StandardCharsets.UTF_8);
-        return text.lines()
-                .map(String::strip)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                .collect(Collectors.toUnmodifiableSet());
     }
 }

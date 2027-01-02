@@ -51,6 +51,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -65,7 +66,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -117,6 +117,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
     @BeforeEach
     void setUp() {
+        connectionRepository = fixtureSql.asWorkspaceCaller(connectionRepository);
+        recorder = fixtureSql.asWorkspaceCaller(recorder);
         PublicAddressRows.belongTo(jdbcTemplate, publicApiUrls);
         team = "T" + System.nanoTime();
         when(slackOAuthClient.botIdentity(any()))
@@ -215,8 +217,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst(
-            @Autowired ConnectionCompletion completion, @Autowired TransactionTemplate transactions) throws Exception {
+    void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst(@Autowired ConnectionCompletion completion)
+            throws Exception {
         ProviderUser stranger = accountHolder("target-owner");
         ProviderUser owner = accountHolder("source-owner");
         Workspace source = workspaceOwnedBy(owner, "Staging");
@@ -224,27 +226,30 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Workspace target = workspaceOwnedBy(stranger, "Intro Course");
         String issued = state(target, stranger);
         long admin = accountId(owner);
+        // The callback is a request of its own, so it has nothing of the workspace that holds the transaction.
+        Supplier<ProblemDetail> request = OrganizationJobs.captureSupplier(() -> jsonCallback(issued, 409));
         // The apps differ. Only a real completion takes the team identity lock shared by both apps.
-        var loser = Objects.requireNonNull(transactions.execute(status -> {
-            completion.completeConnection(
-                    racing,
-                    new ConnectFinalization.Completed(
-                            team, new BearerToken("winning-token", null), "Staging", racing.getConfig()),
-                    admin);
-            var backend = Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            var callback =
-                    CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> jsonCallback(issued, 409)));
-            await().atMost(Duration.ofSeconds(30)).until(() -> {
-                assertThat(callback)
-                        .as("callback finished without waiting for the concurrent install")
-                        .isNotDone();
-                return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                        "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid)))",
-                        Boolean.class,
-                        backend));
-            });
-            return callback;
-        }));
+        var loser =
+                Objects.requireNonNull(fixtureSql.transactionsOf(source.getId()).execute(status -> {
+                    completion.completeConnection(
+                            racing,
+                            new ConnectFinalization.Completed(
+                                    team, new BearerToken("winning-token", null), "Staging", racing.getConfig()),
+                            admin);
+                    var backend = Objects.requireNonNull(
+                            jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    var callback = CompletableFuture.supplyAsync(request);
+                    await().atMost(Duration.ofSeconds(30)).until(() -> {
+                        assertThat(callback)
+                                .as("callback finished without waiting for the concurrent install")
+                                .isNotDone();
+                        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                                "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                backend));
+                    });
+                    return callback;
+                }));
 
         ProblemDetail problem = loser.get(30, TimeUnit.SECONDS);
         assertThat(problem.getDetail()).isEqualTo(GENERIC_CONFLICT);

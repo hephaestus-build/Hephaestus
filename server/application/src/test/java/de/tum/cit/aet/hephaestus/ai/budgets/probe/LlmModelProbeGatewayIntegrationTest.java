@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -115,6 +116,9 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
     private LlmUsageRecorder usageRecorder;
 
     @Autowired
+    private ActorPlaces places;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -148,6 +152,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 // With the model egress guard, so each test also proves the gateway's mark.
                 WebClient.builder().filter(ModelEgressConfig.webClientGuard()),
                 objectMapper,
+                places,
                 transactionManager);
     }
 
@@ -209,11 +214,11 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
             if (byo) {
                 assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
                         .isEqualTo(LlmBudgetBlockReason.NONE);
-                var aggregate = usageEvents
-                        .aggregateByJobType(
+                var aggregate = OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> usageEvents.aggregateByJobType(
                                 workspace.getId(),
                                 Instant.now().minusSeconds(60),
-                                Instant.now().plusSeconds(60))
+                                Instant.now().plusSeconds(60)))
                         .stream()
                         .filter(row -> row.getJobType().equals("MODEL_CAPABILITY_PROBE"))
                         .findFirst()
