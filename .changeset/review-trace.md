@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Workspace admins can now read one review as a single answer: what started it, each planned practice with its result or the reason why it has none, the feedback that came from it, and the comments on the work. API clients use `GET /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}`. For a review of a person's own work, the answer has only its state and its day. How a person reacted to feedback is never part of it.
+Workspace admins can now read the trace of a review in one response. It shows what started the review and each planned practice’s result or the reason it has none. It also shows feedback and comments on the work. API clients use `GET /workspaces/{workspaceSlug}/evaluation/traces/reviews/{reviewId}`. For a personal review, admins see only its state and day. The trace never shows how a person reacted to feedback.
