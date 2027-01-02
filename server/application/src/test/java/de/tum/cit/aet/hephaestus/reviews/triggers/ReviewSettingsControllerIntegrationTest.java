@@ -48,7 +48,9 @@ class ReviewSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .exists("ETag")
                 .expectBody()
                 .jsonPath("$.reviewScope.people")
-                .isEqualTo("ALL");
+                .isEqualTo("ALL")
+                .jsonPath("$.on")
+                .isEqualTo(true);
     }
 
     @Test

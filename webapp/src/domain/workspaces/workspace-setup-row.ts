@@ -2,13 +2,7 @@ import type { ReactNode } from "react";
 
 import type { WorkspaceSetupStatus } from "./workspace-setup-status-defs";
 
-export type WorkspaceSetupRowId =
-	| "sources"
-	| "practiceReviews"
-	| "practices"
-	| "reviewModel"
-	| "feedbackMode"
-	| "firstReview";
+export type WorkspaceSetupRowId = "sources" | "practiceReviews" | "reviewModel" | "firstReview";
 
 export interface WorkspaceSetupRow {
 	id: WorkspaceSetupRowId;

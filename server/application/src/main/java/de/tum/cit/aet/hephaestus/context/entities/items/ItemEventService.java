@@ -324,6 +324,12 @@ public class ItemEventService {
         return row.getRetained() ? retained(row) : RetainedEvidence.missing(RetainedEvidence.NOT_RETAINED);
     }
 
+    /** The open pull requests that close the issue of this event, if the event edited the words of the issue. */
+    @Transactional(readOnly = true)
+    public List<Long> openWorkClosing(long workspaceId, UUID eventId) {
+        return repository.openWorkClosing(workspaceId, eventId);
+    }
+
     /** The source key of a follow-up occasion ({@link EventType#CARRIED}) that a review's own occasion asked for. */
     public static String carriedFrom(UUID occasion) {
         return CARRIED_FROM + occasion;

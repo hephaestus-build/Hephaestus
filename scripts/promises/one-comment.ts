@@ -28,9 +28,6 @@ export const readyToSend = async () => {
 			problemId: review.problemId,
 			accountId: ids.accountId,
 		},
-		/** The feedback of an earlier release, and where the developer answers it. */
-		earlier: review.onWorkId,
-		response: `${place}/practices/feedback/${review.onWorkId}/response`,
 	};
 };
 

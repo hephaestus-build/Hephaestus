@@ -19,7 +19,6 @@ import type {
 	ConnectionRepositoryList,
 	ConnectionSyncStatus,
 	ConnectionCollection,
-	FeedbackModeRollup,
 	IntegrationCatalogEntry,
 	ModelAssignment,
 	Workspace,
@@ -35,20 +34,13 @@ import type {
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import {
-	practiceSettings,
-	reviewBatch,
-	reviewSchedule,
-	reviewSettings,
-} from "@/areas/learning/catalog/adoption/admin/review/fixtures";
-import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { mockMemberships, mockTeams } from "@/mocks/fixtures/members";
 import {
 	practiceReviewTiming,
-	deliveredByLocationCounts,
+	deliveredByDestinationCounts,
 	practiceReviewOverview,
 	withheldByReasonCounts,
 } from "@/mocks/fixtures/review-overview";
@@ -56,11 +48,7 @@ import {
 	feedbackDetail,
 	idleReviewQueue,
 	monitoredRepository,
-	practiceGroups,
 	reviewFeedback,
-	reviewProblems,
-	reviewChecks,
-	checkDetail,
 	reviewDetail,
 	reviews,
 	workspacePractices,
@@ -80,18 +68,13 @@ import {
 	VERSIONS,
 } from "@/modules/plans/programs/program-examples";
 import { OWN_PROGRAM } from "@/modules/plans/steps/own-program-examples";
+import {
+	reviewBatch,
+	reviewSchedule,
+	reviewSettings,
+} from "@/modules/reviews/triggers/review-settings-fixtures";
 import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
-import {
-	groupStandings,
-	OVERVIEW_FIXTURE,
-	practiceStandings,
-} from "@/stories/practice-profile-story-mock-data";
-import {
-	ACROSS_WORKSPACE,
-	ACROSS_WORKSPACE_TILES,
-} from "@/stories/practices-across-the-workspace-story-data";
-import { openProfileReviewDetail, profileReviews } from "@/stories/profile-reviews-story-mock-data";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { connectionsOf } from "@/test/connections";
 import { ConversationFake } from "@/test/conversation-server";
@@ -574,23 +557,6 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 	} satisfies ModelAssignment;
 }
 
-// `query` cuts its result at 100 entries, and the review settings page gives each practice a row of
-// controls. The sweep leaves out errors-carry-context, whose row only repeats the group of
-// thin-controllers and the mode of product-language, so that page fits and every kind of row stays.
-const sweptPractices = workspacePractices.filter(
-	(practice) => practice.slug !== "errors-carry-context",
-);
-
-const feedbackModes = {
-	defaultMode: "AUTOMATIC",
-	defaultModeChosen: true,
-	defaultWorkCopyEnabled: false,
-	automatic: 2,
-	automaticWorkCopyOff: 0,
-	onRequest: 1,
-	off: 0,
-} satisfies FeedbackModeRollup;
-
 const onboarding = {
 	enabled: true,
 	requiredConnectionIds: [],
@@ -1001,25 +967,14 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
-		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
-		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
-			HttpResponse.json(practiceGroups),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
-			HttpResponse.json(mockDefinitionOptions),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", () =>
-			HttpResponse.json(feedbackModes),
+		http.get("*/workspaces/:workspaceSlug/learning/entries", () =>
+			HttpResponse.json(workspacePractices),
 		),
 		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/mentoring-settings", () =>
 			HttpResponse.json(mentoringSettings),
-		),
-		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
-			HttpResponse.json(practiceSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/review-schedules", () =>
 			HttpResponse.json([reviewSchedule()]),
@@ -1030,17 +985,14 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items", () =>
 			HttpResponse.json(page([monitoredRepository])),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", () =>
-			HttpResponse.json(deliveredByLocationCounts),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/destinations", () =>
+			HttpResponse.json(deliveredByDestinationCounts),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", () =>
 			HttpResponse.json(withheldByReasonCounts),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
-			HttpResponse.json(checkDetail(String(params.checkId))),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
 			HttpResponse.json(page(reviewFeedback)),
@@ -1054,17 +1006,14 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/queue", () =>
 			HttpResponse.json(idleReviewQueue),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks", () =>
-			HttpResponse.json(page(reviewChecks)),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", () =>
-			HttpResponse.json(page(reviewProblems)),
+		http.get("*/workspaces/:workspaceSlug/reviews/findings", () =>
+			HttpResponse.json({ content: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
 			HttpResponse.json({
 				reviews: reviews.length,
-				checks: reviewChecks.length,
-				problems: reviewProblems.length,
+				checks: 0,
+				findings: 0,
 				feedback: reviewFeedback.length,
 			}),
 		),
@@ -1078,8 +1027,8 @@ export function workspaceHandlers() {
 					: reviewDetail(String(params.reviewId)),
 			),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
-			HttpResponse.json(page(profileReviews)),
+		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback", () =>
+			HttpResponse.json([]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/plans/programs`, () =>
 			HttpResponse.json([{ ...OWN_PROGRAM, contactName: "Ada Lovelace", youAreContact: true }]),
@@ -1111,16 +1060,13 @@ export function workspaceHandlers() {
 			return HttpResponse.json({ content: shown ? [WORK_OF_BOB] : [] });
 		}),
 		http.get("*/workspaces/:workspaceSlug/work/counts", () => HttpResponse.json(WORK_COUNTS)),
-		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
+		http.get("*/workspaces/:workspaceSlug/reviews/readiness", () =>
+			HttpResponse.json({ blocker: null, events: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/reviews/questions", () =>
+			HttpResponse.json({ questions: [], entries: [], otherFindings: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
-			HttpResponse.json(practiceStandings),
-		),
-		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
-			HttpResponse.json(Object.values(groupStandings)),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () =>
 			HttpResponse.json([
 				{
@@ -1135,21 +1081,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/explain-the-change/guidance", () =>
 			HttpResponse.json({ practiceSlug: "explain-the-change", guide: null, visual: null }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practice-profile/reviews/:reviewId", () =>
-			HttpResponse.json(openProfileReviewDetail),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/checks/:checkId/evidence/HEADER", () =>
-			HttpResponse.json({ kind: "UNAVAILABLE" }),
-		),
 		...directoryHandlers,
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/workspace-overview", () =>
-			HttpResponse.json(ACROSS_WORKSPACE),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
-			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
 		http.get("*/user/plans/goals", () => HttpResponse.json([GOAL])),
 		http.get("*/user/profile", () =>

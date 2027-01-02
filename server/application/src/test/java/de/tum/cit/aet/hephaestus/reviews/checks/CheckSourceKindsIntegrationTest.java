@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import java.sql.Array;
 import java.time.Instant;
 import java.util.Arrays;
@@ -57,11 +55,8 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PlatformTransactionManager transactions;
 
-    @Autowired
-    SqlStatementCounter statements;
-
     @Test
-    void shouldRecordTheSourceKindsOnceAndReadAHistoryWithoutItsEvidence() throws Exception {
+    void shouldRecordTheSourceKindsOnce() throws Exception {
         var scenario = data.scenario();
         long workspaceId = scenario.workspace().getId();
         var pending =
@@ -78,7 +73,6 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                                                 null,
                                                 null,
                                                 null,
-                                                null,
                                                 CapturedTextProbe.NONE,
                                                 new PinnedEvidence.Reads(
                                                         Set.of(), Set.of(new SourceKind("work.part")))),
@@ -88,16 +82,6 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
         var recorded = queries.findById(id).orElseThrow();
         assertThat(recorded.getItemKind()).isEqualTo(scenario.item().getKind().value());
         assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
-        var read = Objects.requireNonNull(OrganizationJobs.workspace(workspaceId)
-                .call(() -> new TransactionTemplate(transactions)
-                        .execute(status -> statements.measure(() -> history(workspaceId, pending.developerId())))));
-        // The light row says what the full record says.
-        assertThat(read.value()).isEqualTo(queries.findById(id).orElseThrow().facts());
-        assertThat(read.value().sourceKinds()).containsExactly(KIND, "work.part");
-        // One statement, and it reads no quote.
-        assertThat(read.sql())
-                .singleElement()
-                .satisfies(sql -> assertThat(sql).doesNotContainPattern("\\b(evidence|finding)\\b"));
 
         // Recorded kinds never change.
         assertThatThrownBy(() -> jdbc.update(
@@ -106,20 +90,6 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                         id))
                 .isInstanceOf(DataAccessException.class);
         assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
-
-        // An unknown dependency must stay unknown in history so that disclosure fails closed.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SELECT set_config('session_replication_role', 'replica', true)");
-            jdbc.update("UPDATE review_check SET source_kinds = NULL WHERE workspace_id=? AND id=?", workspaceId, id);
-        });
-        assertThat(history(workspaceId, pending.developerId()).sourceKinds()).isNull();
-    }
-
-    private CheckFacts history(long workspaceId, @Nullable Long developerId) {
-        Objects.requireNonNull(developerId);
-        var rows = queries.forDevelopersSince(workspaceId, List.of(developerId), Instant.EPOCH, false);
-        assertThat(rows).hasSize(1);
-        return rows.getFirst();
     }
 
     private @Nullable List<String> kinds(long workspaceId, UUID id) {

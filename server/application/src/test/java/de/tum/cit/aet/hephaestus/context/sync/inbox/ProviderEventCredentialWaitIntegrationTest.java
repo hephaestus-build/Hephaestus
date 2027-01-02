@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -389,7 +390,8 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                        1, now(), now() - interval '1 day', now() - interval '1 day' FROM generate_series(1, 3000) n
                 """, busy.getWorkspaceId(), busy.getId());
         refuse(busy);
-        fixtureRows.execute("ANALYZE provider_event");
+        // Only the owner of a table can tell the planner its size. PostgreSQL ignores ANALYZE from another role.
+        PostgreSQLTestContainer.ownerJdbc().execute("ANALYZE provider_event");
         LoggerFactory.getLogger(getClass())
                 .info(
                         "Claim plan with waiting events\n{}",

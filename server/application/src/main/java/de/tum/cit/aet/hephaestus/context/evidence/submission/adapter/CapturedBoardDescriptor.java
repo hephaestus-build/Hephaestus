@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -47,20 +45,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         return new ItemEvidence("contracts/items/design/board.schema.json", SourceKind.BOARD_ELEMENTS, Set.of());
-    }
-
-    @Override
-    public ReviewCapabilities reviewCapabilities() {
-        return new ReviewCapabilities(
-                List.of(
-                        new ReviewLimitation(
-                                "LIVE_WORK_NOT_OBSERVED",
-                                "The review reads the board as a member sent it, not the board in its tool now."),
-                        new ReviewLimitation(
-                                "AUTHORSHIP_NOT_OBSERVED", "The board does not show who made which part of it.")),
-                List.of(),
-                Set.of(),
-                Set.of());
     }
 
     @Override

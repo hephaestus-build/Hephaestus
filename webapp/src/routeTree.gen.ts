@@ -59,7 +59,7 @@ import { Route as AuthenticatedWWorkspaceSlugConversationRouteImport } from './r
 import { Route as AuthenticatedWWorkspaceSlugMyReviewsRouteImport } from './routes/_authenticated/w/$workspaceSlug/my-reviews'
 import { Route as AuthenticatedWWorkspaceSlugOnboardingRouteImport } from './routes/_authenticated/w/$workspaceSlug/onboarding'
 import { Route as AuthenticatedWWorkspaceSlugPeopleRouteImport } from './routes/_authenticated/w/$workspaceSlug/people'
-import { Route as AuthenticatedWWorkspaceSlugPracticesRouteImport } from './routes/_authenticated/w/$workspaceSlug/practices'
+import { Route as AuthenticatedWWorkspaceSlugProfileRouteImport } from './routes/_authenticated/w/$workspaceSlug/profile'
 import { Route as AuthenticatedWWorkspaceSlugWorkRouteImport } from './routes/_authenticated/w/$workspaceSlug/work'
 import { Route as AuthenticatedWorkspacesNewIndexRouteImport } from './routes/_authenticated/workspaces/new/index'
 import { Route as GithubDotinstallationsDotinstallationIdDotsetupRouteImport } from './routes/github.installations.$installationId.setup'
@@ -69,7 +69,6 @@ import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsRouteImport } from
 import { Route as AuthenticatedWWorkspaceSlugAdminMembersRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/members'
 import { Route as AuthenticatedWWorkspaceSlugAdminModelsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/models'
 import { Route as AuthenticatedWWorkspaceSlugAdminOnboardingRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/onboarding'
-import { Route as AuthenticatedWWorkspaceSlugAdminPracticesRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices'
 import { Route as AuthenticatedWWorkspaceSlugAdminSettingsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/settings'
 import { Route as AuthenticatedWWorkspaceSlugAdminSetupRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/setup'
 import { Route as AuthenticatedWWorkspaceSlugAdminUsageRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/usage'
@@ -85,7 +84,6 @@ import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRouteI
 import { Route as modulesLearningEntryManageDotrouteRouteImport } from './modules/learning/entry/manage.route'
 import { Route as modulesLearningEntryCatalogDotrouteRouteImport } from './modules/learning/entry/catalog.route'
 import { Route as modulesLearningEntryReleasesDotrouteRouteImport } from './modules/learning/entry/releases.route'
-import { Route as AuthenticatedWWorkspaceSlugAdminPracticesIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/index'
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/review'
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews'
 import { Route as AuthenticatedWWorkspaceSlugAdminRunsDotindexRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/runs.index'
@@ -109,10 +107,11 @@ import { Route as modulesPlansProgramsProgramDotrouteRouteImport } from './modul
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index'
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks'
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback'
+import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings'
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview'
-import { Route as AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems'
 import { Route as AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run'
 import { Route as AuthenticatedWWorkspaceSlugMyReviews_DotreviewDotrunsDotrunRouteImport } from './routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run'
+import { Route as appPracticeReviewsDotrouteRouteImport } from './app/practice-reviews.route'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -402,10 +401,10 @@ const AuthenticatedWWorkspaceSlugPeopleRoute =
     path: '/people',
     getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
   } as any)
-const AuthenticatedWWorkspaceSlugPracticesRoute =
-  AuthenticatedWWorkspaceSlugPracticesRouteImport.update({
-    id: '/practices',
-    path: '/practices',
+const AuthenticatedWWorkspaceSlugProfileRoute =
+  AuthenticatedWWorkspaceSlugProfileRouteImport.update({
+    id: '/profile',
+    path: '/profile',
     getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugWorkRoute =
@@ -460,12 +459,6 @@ const AuthenticatedWWorkspaceSlugAdminOnboardingRoute =
   AuthenticatedWWorkspaceSlugAdminOnboardingRouteImport.update({
     id: '/onboarding',
     path: '/onboarding',
-    getParentRoute: () => routesAuthenticatedWWorkspaceSlugAdminRouteRoute,
-  } as any)
-const AuthenticatedWWorkspaceSlugAdminPracticesRoute =
-  AuthenticatedWWorkspaceSlugAdminPracticesRouteImport.update({
-    id: '/practices',
-    path: '/practices',
     getParentRoute: () => routesAuthenticatedWWorkspaceSlugAdminRouteRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugAdminSettingsRoute =
@@ -558,23 +551,17 @@ const modulesLearningEntryReleasesDotrouteRoute =
     path: '/learning/releases',
     getParentRoute: () => routesAuthenticatedWWorkspaceSlugAdminRouteRoute,
   } as any)
-const AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute =
-  AuthenticatedWWorkspaceSlugAdminPracticesIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesRoute,
-  } as any)
 const AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute =
   AuthenticatedWWorkspaceSlugAdminPracticesReviewRouteImport.update({
-    id: '/review',
-    path: '/review',
-    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesRoute,
+    id: '/practices/review',
+    path: '/practices/review',
+    getParentRoute: () => routesAuthenticatedWWorkspaceSlugAdminRouteRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute =
   AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteImport.update({
-    id: '/reviews',
-    path: '/reviews',
-    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesRoute,
+    id: '/practices/reviews',
+    path: '/practices/reviews',
+    getParentRoute: () => routesAuthenticatedWWorkspaceSlugAdminRouteRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute =
   AuthenticatedWWorkspaceSlugAdminRunsDotindexRouteImport.update({
@@ -702,16 +689,16 @@ const AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute =
     path: '/feedback',
     getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute,
   } as any)
+const AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute =
+  AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRouteImport.update({
+    id: '/findings',
+    path: '/findings',
+    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute,
+  } as any)
 const AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute =
   AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRouteImport.update({
     id: '/overview',
     path: '/overview',
-    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute,
-  } as any)
-const AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute =
-  AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRouteImport.update({
-    id: '/problems',
-    path: '/problems',
     getParentRoute: () => AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute =
@@ -728,6 +715,12 @@ const AuthenticatedWWorkspaceSlugMyReviews_DotreviewDotrunsDotrunRoute =
       getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
     } as any,
   )
+const appPracticeReviewsDotrouteRoute =
+  appPracticeReviewsDotrouteRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => modulesLearningResourcesManageResourceDotrouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -778,7 +771,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/my-reviews': typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   '/w/$workspaceSlug/onboarding': typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   '/w/$workspaceSlug/people': typeof AuthenticatedWWorkspaceSlugPeopleRoute
-  '/w/$workspaceSlug/practices': typeof AuthenticatedWWorkspaceSlugPracticesRoute
+  '/w/$workspaceSlug/profile': typeof AuthenticatedWWorkspaceSlugProfileRoute
   '/w/$workspaceSlug/work': typeof AuthenticatedWWorkspaceSlugWorkRoute
   '/github/installations/$installationId/setup': typeof GithubDotinstallationsDotinstallationIdDotsetupRoute
   '/w/$workspaceSlug/': typeof AuthenticatedWWorkspaceSlugIndexRoute
@@ -790,7 +783,6 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/admin/members': typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
   '/w/$workspaceSlug/admin/models': typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   '/w/$workspaceSlug/admin/onboarding': typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
-  '/w/$workspaceSlug/admin/practices': typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren
   '/w/$workspaceSlug/admin/settings': typeof AuthenticatedWWorkspaceSlugAdminSettingsRoute
   '/w/$workspaceSlug/admin/setup': typeof AuthenticatedWWorkspaceSlugAdminSetupRoute
   '/w/$workspaceSlug/admin/usage': typeof AuthenticatedWWorkspaceSlugAdminUsageRoute
@@ -815,7 +807,6 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/admin/workflows/$workflow': typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute
   '/w/$workspaceSlug/work/items/$itemId': typeof AuthenticatedWWorkspaceSlugWork_DotitemsDotitemIdRoute
   '/w/$workspaceSlug/admin/integrations/': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsIndexRoute
-  '/w/$workspaceSlug/admin/practices/': typeof AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute
   '/w/$workspaceSlug/admin/runs/': typeof AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute
   '/w/$workspaceSlug/admin/workflows/': typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotindexRoute
   '/w/$workspaceSlug/admin/learning/activities/': typeof modulesLearningActivitiesManageActivitiesDotrouteRoute
@@ -824,15 +815,16 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/admin/plans/programs/': typeof modulesPlansProgramsProgramsDotrouteRoute
   '/w/$workspaceSlug/admin/learning/activities/$key': typeof modulesLearningActivitiesManageActivityDotrouteRoute
   '/w/$workspaceSlug/admin/learning/outcomes/$key': typeof modulesLearningOutcomesManageOutcomeDotrouteRoute
-  '/w/$workspaceSlug/admin/learning/resources/$key': typeof modulesLearningResourcesManageResourceDotrouteRoute
+  '/w/$workspaceSlug/admin/learning/resources/$key': typeof modulesLearningResourcesManageResourceDotrouteRouteWithChildren
   '/w/$workspaceSlug/admin/plans/programs/$programId': typeof modulesPlansProgramsProgramDotrouteRoute
   '/w/$workspaceSlug/admin/practices/reviews/checks': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRoute
   '/w/$workspaceSlug/admin/practices/reviews/feedback': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute
+  '/w/$workspaceSlug/admin/practices/reviews/findings': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute
   '/w/$workspaceSlug/admin/practices/reviews/overview': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute
-  '/w/$workspaceSlug/admin/practices/reviews/problems': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute
   '/w/$workspaceSlug/admin/runs/$reviewId/$run': typeof AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute
   '/w/$workspaceSlug/my-reviews/$review/runs/$run': typeof AuthenticatedWWorkspaceSlugMyReviews_DotreviewDotrunsDotrunRoute
   '/w/$workspaceSlug/admin/practices/reviews/': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute
+  '/w/$workspaceSlug/admin/learning/resources/$key/': typeof appPracticeReviewsDotrouteRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -879,7 +871,7 @@ export interface FileRoutesByTo {
   '/w/$workspaceSlug/my-reviews': typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   '/w/$workspaceSlug/onboarding': typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   '/w/$workspaceSlug/people': typeof AuthenticatedWWorkspaceSlugPeopleRoute
-  '/w/$workspaceSlug/practices': typeof AuthenticatedWWorkspaceSlugPracticesRoute
+  '/w/$workspaceSlug/profile': typeof AuthenticatedWWorkspaceSlugProfileRoute
   '/w/$workspaceSlug/work': typeof AuthenticatedWWorkspaceSlugWorkRoute
   '/github/installations/$installationId/setup': typeof GithubDotinstallationsDotinstallationIdDotsetupRoute
   '/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugIndexRoute
@@ -913,7 +905,6 @@ export interface FileRoutesByTo {
   '/w/$workspaceSlug/admin/workflows/$workflow': typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute
   '/w/$workspaceSlug/work/items/$itemId': typeof AuthenticatedWWorkspaceSlugWork_DotitemsDotitemIdRoute
   '/w/$workspaceSlug/admin/integrations': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsIndexRoute
-  '/w/$workspaceSlug/admin/practices': typeof AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute
   '/w/$workspaceSlug/admin/runs': typeof AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute
   '/w/$workspaceSlug/admin/workflows': typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotindexRoute
   '/w/$workspaceSlug/admin/learning/activities': typeof modulesLearningActivitiesManageActivitiesDotrouteRoute
@@ -922,15 +913,15 @@ export interface FileRoutesByTo {
   '/w/$workspaceSlug/admin/plans/programs': typeof modulesPlansProgramsProgramsDotrouteRoute
   '/w/$workspaceSlug/admin/learning/activities/$key': typeof modulesLearningActivitiesManageActivityDotrouteRoute
   '/w/$workspaceSlug/admin/learning/outcomes/$key': typeof modulesLearningOutcomesManageOutcomeDotrouteRoute
-  '/w/$workspaceSlug/admin/learning/resources/$key': typeof modulesLearningResourcesManageResourceDotrouteRoute
   '/w/$workspaceSlug/admin/plans/programs/$programId': typeof modulesPlansProgramsProgramDotrouteRoute
   '/w/$workspaceSlug/admin/practices/reviews/checks': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRoute
   '/w/$workspaceSlug/admin/practices/reviews/feedback': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute
+  '/w/$workspaceSlug/admin/practices/reviews/findings': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute
   '/w/$workspaceSlug/admin/practices/reviews/overview': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute
-  '/w/$workspaceSlug/admin/practices/reviews/problems': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute
   '/w/$workspaceSlug/admin/runs/$reviewId/$run': typeof AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute
   '/w/$workspaceSlug/my-reviews/$review/runs/$run': typeof AuthenticatedWWorkspaceSlugMyReviews_DotreviewDotrunsDotrunRoute
   '/w/$workspaceSlug/admin/practices/reviews': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute
+  '/w/$workspaceSlug/admin/learning/resources/$key': typeof appPracticeReviewsDotrouteRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -983,7 +974,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/my-reviews': typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   '/_authenticated/w/$workspaceSlug/onboarding': typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   '/_authenticated/w/$workspaceSlug/people': typeof AuthenticatedWWorkspaceSlugPeopleRoute
-  '/_authenticated/w/$workspaceSlug/practices': typeof AuthenticatedWWorkspaceSlugPracticesRoute
+  '/_authenticated/w/$workspaceSlug/profile': typeof AuthenticatedWWorkspaceSlugProfileRoute
   '/_authenticated/w/$workspaceSlug/work': typeof AuthenticatedWWorkspaceSlugWorkRoute
   '/github/installations/$installationId/setup': typeof GithubDotinstallationsDotinstallationIdDotsetupRoute
   '/_authenticated/w/$workspaceSlug/': typeof AuthenticatedWWorkspaceSlugIndexRoute
@@ -995,7 +986,6 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/admin/members': typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
   '/_authenticated/w/$workspaceSlug/admin/models': typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   '/_authenticated/w/$workspaceSlug/admin/onboarding': typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
-  '/_authenticated/w/$workspaceSlug/admin/practices': typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren
   '/_authenticated/w/$workspaceSlug/admin/settings': typeof AuthenticatedWWorkspaceSlugAdminSettingsRoute
   '/_authenticated/w/$workspaceSlug/admin/setup': typeof AuthenticatedWWorkspaceSlugAdminSetupRoute
   '/_authenticated/w/$workspaceSlug/admin/usage': typeof AuthenticatedWWorkspaceSlugAdminUsageRoute
@@ -1020,7 +1010,6 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/admin/workflows/$workflow': typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute
   '/_authenticated/w/$workspaceSlug/work_/items/$itemId': typeof AuthenticatedWWorkspaceSlugWork_DotitemsDotitemIdRoute
   '/_authenticated/w/$workspaceSlug/admin/integrations/': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsIndexRoute
-  '/_authenticated/w/$workspaceSlug/admin/practices/': typeof AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute
   '/_authenticated/w/$workspaceSlug/admin/runs/': typeof AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute
   '/_authenticated/w/$workspaceSlug/admin/workflows/': typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotindexRoute
   '/_authenticated/w/$workspaceSlug/admin/learning/activities/': typeof modulesLearningActivitiesManageActivitiesDotrouteRoute
@@ -1029,15 +1018,16 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/admin/plans/programs/': typeof modulesPlansProgramsProgramsDotrouteRoute
   '/_authenticated/w/$workspaceSlug/admin/learning/activities/$key': typeof modulesLearningActivitiesManageActivityDotrouteRoute
   '/_authenticated/w/$workspaceSlug/admin/learning/outcomes/$key': typeof modulesLearningOutcomesManageOutcomeDotrouteRoute
-  '/_authenticated/w/$workspaceSlug/admin/learning/resources/$key': typeof modulesLearningResourcesManageResourceDotrouteRoute
+  '/_authenticated/w/$workspaceSlug/admin/learning/resources/$key': typeof modulesLearningResourcesManageResourceDotrouteRouteWithChildren
   '/_authenticated/w/$workspaceSlug/admin/plans/programs/$programId': typeof modulesPlansProgramsProgramDotrouteRoute
   '/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRoute
   '/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute
+  '/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute
   '/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute
-  '/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute
   '/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run': typeof AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute
   '/_authenticated/w/$workspaceSlug/my-reviews_/$review/runs/$run': typeof AuthenticatedWWorkspaceSlugMyReviews_DotreviewDotrunsDotrunRoute
   '/_authenticated/w/$workspaceSlug/admin/practices/reviews/': typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute
+  '/_authenticated/w/$workspaceSlug/admin/learning/resources/$key/': typeof appPracticeReviewsDotrouteRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1090,7 +1080,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/my-reviews'
     | '/w/$workspaceSlug/onboarding'
     | '/w/$workspaceSlug/people'
-    | '/w/$workspaceSlug/practices'
+    | '/w/$workspaceSlug/profile'
     | '/w/$workspaceSlug/work'
     | '/github/installations/$installationId/setup'
     | '/w/$workspaceSlug/'
@@ -1102,7 +1092,6 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/admin/members'
     | '/w/$workspaceSlug/admin/models'
     | '/w/$workspaceSlug/admin/onboarding'
-    | '/w/$workspaceSlug/admin/practices'
     | '/w/$workspaceSlug/admin/settings'
     | '/w/$workspaceSlug/admin/setup'
     | '/w/$workspaceSlug/admin/usage'
@@ -1127,7 +1116,6 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/admin/workflows/$workflow'
     | '/w/$workspaceSlug/work/items/$itemId'
     | '/w/$workspaceSlug/admin/integrations/'
-    | '/w/$workspaceSlug/admin/practices/'
     | '/w/$workspaceSlug/admin/runs/'
     | '/w/$workspaceSlug/admin/workflows/'
     | '/w/$workspaceSlug/admin/learning/activities/'
@@ -1140,11 +1128,12 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/admin/plans/programs/$programId'
     | '/w/$workspaceSlug/admin/practices/reviews/checks'
     | '/w/$workspaceSlug/admin/practices/reviews/feedback'
+    | '/w/$workspaceSlug/admin/practices/reviews/findings'
     | '/w/$workspaceSlug/admin/practices/reviews/overview'
-    | '/w/$workspaceSlug/admin/practices/reviews/problems'
     | '/w/$workspaceSlug/admin/runs/$reviewId/$run'
     | '/w/$workspaceSlug/my-reviews/$review/runs/$run'
     | '/w/$workspaceSlug/admin/practices/reviews/'
+    | '/w/$workspaceSlug/admin/learning/resources/$key/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1191,7 +1180,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/my-reviews'
     | '/w/$workspaceSlug/onboarding'
     | '/w/$workspaceSlug/people'
-    | '/w/$workspaceSlug/practices'
+    | '/w/$workspaceSlug/profile'
     | '/w/$workspaceSlug/work'
     | '/github/installations/$installationId/setup'
     | '/w/$workspaceSlug'
@@ -1225,7 +1214,6 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/admin/workflows/$workflow'
     | '/w/$workspaceSlug/work/items/$itemId'
     | '/w/$workspaceSlug/admin/integrations'
-    | '/w/$workspaceSlug/admin/practices'
     | '/w/$workspaceSlug/admin/runs'
     | '/w/$workspaceSlug/admin/workflows'
     | '/w/$workspaceSlug/admin/learning/activities'
@@ -1234,15 +1222,15 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/admin/plans/programs'
     | '/w/$workspaceSlug/admin/learning/activities/$key'
     | '/w/$workspaceSlug/admin/learning/outcomes/$key'
-    | '/w/$workspaceSlug/admin/learning/resources/$key'
     | '/w/$workspaceSlug/admin/plans/programs/$programId'
     | '/w/$workspaceSlug/admin/practices/reviews/checks'
     | '/w/$workspaceSlug/admin/practices/reviews/feedback'
+    | '/w/$workspaceSlug/admin/practices/reviews/findings'
     | '/w/$workspaceSlug/admin/practices/reviews/overview'
-    | '/w/$workspaceSlug/admin/practices/reviews/problems'
     | '/w/$workspaceSlug/admin/runs/$reviewId/$run'
     | '/w/$workspaceSlug/my-reviews/$review/runs/$run'
     | '/w/$workspaceSlug/admin/practices/reviews'
+    | '/w/$workspaceSlug/admin/learning/resources/$key'
   id:
     | '__root__'
     | '/'
@@ -1294,7 +1282,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/my-reviews'
     | '/_authenticated/w/$workspaceSlug/onboarding'
     | '/_authenticated/w/$workspaceSlug/people'
-    | '/_authenticated/w/$workspaceSlug/practices'
+    | '/_authenticated/w/$workspaceSlug/profile'
     | '/_authenticated/w/$workspaceSlug/work'
     | '/github/installations/$installationId/setup'
     | '/_authenticated/w/$workspaceSlug/'
@@ -1306,7 +1294,6 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/admin/members'
     | '/_authenticated/w/$workspaceSlug/admin/models'
     | '/_authenticated/w/$workspaceSlug/admin/onboarding'
-    | '/_authenticated/w/$workspaceSlug/admin/practices'
     | '/_authenticated/w/$workspaceSlug/admin/settings'
     | '/_authenticated/w/$workspaceSlug/admin/setup'
     | '/_authenticated/w/$workspaceSlug/admin/usage'
@@ -1331,7 +1318,6 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/admin/workflows/$workflow'
     | '/_authenticated/w/$workspaceSlug/work_/items/$itemId'
     | '/_authenticated/w/$workspaceSlug/admin/integrations/'
-    | '/_authenticated/w/$workspaceSlug/admin/practices/'
     | '/_authenticated/w/$workspaceSlug/admin/runs/'
     | '/_authenticated/w/$workspaceSlug/admin/workflows/'
     | '/_authenticated/w/$workspaceSlug/admin/learning/activities/'
@@ -1344,11 +1330,12 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/admin/plans/programs/$programId'
     | '/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks'
     | '/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback'
+    | '/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings'
     | '/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview'
-    | '/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems'
     | '/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run'
     | '/_authenticated/w/$workspaceSlug/my-reviews_/$review/runs/$run'
     | '/_authenticated/w/$workspaceSlug/admin/practices/reviews/'
+    | '/_authenticated/w/$workspaceSlug/admin/learning/resources/$key/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1723,11 +1710,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugPeopleRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
     }
-    '/_authenticated/w/$workspaceSlug/practices': {
-      id: '/_authenticated/w/$workspaceSlug/practices'
-      path: '/practices'
-      fullPath: '/w/$workspaceSlug/practices'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugPracticesRouteImport
+    '/_authenticated/w/$workspaceSlug/profile': {
+      id: '/_authenticated/w/$workspaceSlug/profile'
+      path: '/profile'
+      fullPath: '/w/$workspaceSlug/profile'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugProfileRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
     }
     '/_authenticated/w/$workspaceSlug/work': {
@@ -1791,13 +1778,6 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/w/$workspaceSlug/admin/onboarding'
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminOnboardingRouteImport
-      parentRoute: typeof routesAuthenticatedWWorkspaceSlugAdminRouteRoute
-    }
-    '/_authenticated/w/$workspaceSlug/admin/practices': {
-      id: '/_authenticated/w/$workspaceSlug/admin/practices'
-      path: '/practices'
-      fullPath: '/w/$workspaceSlug/admin/practices'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugAdminRouteRoute
     }
     '/_authenticated/w/$workspaceSlug/admin/settings': {
@@ -1905,26 +1885,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof modulesLearningEntryReleasesDotrouteRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugAdminRouteRoute
     }
-    '/_authenticated/w/$workspaceSlug/admin/practices/': {
-      id: '/_authenticated/w/$workspaceSlug/admin/practices/'
-      path: '/'
-      fullPath: '/w/$workspaceSlug/admin/practices/'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesIndexRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesRoute
-    }
     '/_authenticated/w/$workspaceSlug/admin/practices/review': {
       id: '/_authenticated/w/$workspaceSlug/admin/practices/review'
-      path: '/review'
+      path: '/practices/review'
       fullPath: '/w/$workspaceSlug/admin/practices/review'
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesRoute
+      parentRoute: typeof routesAuthenticatedWWorkspaceSlugAdminRouteRoute
     }
     '/_authenticated/w/$workspaceSlug/admin/practices/reviews': {
       id: '/_authenticated/w/$workspaceSlug/admin/practices/reviews'
-      path: '/reviews'
+      path: '/practices/reviews'
       fullPath: '/w/$workspaceSlug/admin/practices/reviews'
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesRoute
+      parentRoute: typeof routesAuthenticatedWWorkspaceSlugAdminRouteRoute
     }
     '/_authenticated/w/$workspaceSlug/admin/runs/': {
       id: '/_authenticated/w/$workspaceSlug/admin/runs/'
@@ -2073,18 +2046,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute
     }
+    '/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings': {
+      id: '/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings'
+      path: '/findings'
+      fullPath: '/w/$workspaceSlug/admin/practices/reviews/findings'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute
+    }
     '/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview': {
       id: '/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview'
       path: '/overview'
       fullPath: '/w/$workspaceSlug/admin/practices/reviews/overview'
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRouteImport
-      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute
-    }
-    '/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems': {
-      id: '/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems'
-      path: '/problems'
-      fullPath: '/w/$workspaceSlug/admin/practices/reviews/problems'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute
     }
     '/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run': {
@@ -2100,6 +2073,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/w/$workspaceSlug/my-reviews/$review/runs/$run'
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugMyReviews_DotreviewDotrunsDotrunRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
+    }
+    '/_authenticated/w/$workspaceSlug/admin/learning/resources/$key/': {
+      id: '/_authenticated/w/$workspaceSlug/admin/learning/resources/$key/'
+      path: '/'
+      fullPath: '/w/$workspaceSlug/admin/learning/resources/$key/'
+      preLoaderRoute: typeof appPracticeReviewsDotrouteRouteImport
+      parentRoute: typeof modulesLearningResourcesManageResourceDotrouteRoute
     }
   }
 }
@@ -2190,8 +2170,8 @@ const AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren =
 interface AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteChildren {
   AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRoute
   AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute
+  AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute
   AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute
-  AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute
   AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute
 }
 
@@ -2201,10 +2181,10 @@ const AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteChildren: Authenticat
       AuthenticatedWWorkspaceSlugAdminPracticesReviewsChecksRoute,
     AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute:
       AuthenticatedWWorkspaceSlugAdminPracticesReviewsFeedbackRoute,
+    AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute:
+      AuthenticatedWWorkspaceSlugAdminPracticesReviewsFindingsRoute,
     AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute:
       AuthenticatedWWorkspaceSlugAdminPracticesReviewsOverviewRoute,
-    AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute:
-      AuthenticatedWWorkspaceSlugAdminPracticesReviewsProblemsRoute,
     AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute:
       AuthenticatedWWorkspaceSlugAdminPracticesReviewsIndexRoute,
   }
@@ -2214,25 +2194,18 @@ const AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteWithChildren =
     AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteChildren,
   )
 
-interface AuthenticatedWWorkspaceSlugAdminPracticesRouteChildren {
-  AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute
-  AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteWithChildren
-  AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute
+interface modulesLearningResourcesManageResourceDotrouteRouteChildren {
+  appPracticeReviewsDotrouteRoute: typeof appPracticeReviewsDotrouteRoute
 }
 
-const AuthenticatedWWorkspaceSlugAdminPracticesRouteChildren: AuthenticatedWWorkspaceSlugAdminPracticesRouteChildren =
+const modulesLearningResourcesManageResourceDotrouteRouteChildren: modulesLearningResourcesManageResourceDotrouteRouteChildren =
   {
-    AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute:
-      AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute,
-    AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute:
-      AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteWithChildren,
-    AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute:
-      AuthenticatedWWorkspaceSlugAdminPracticesIndexRoute,
+    appPracticeReviewsDotrouteRoute: appPracticeReviewsDotrouteRoute,
   }
 
-const AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren =
-  AuthenticatedWWorkspaceSlugAdminPracticesRoute._addFileChildren(
-    AuthenticatedWWorkspaceSlugAdminPracticesRouteChildren,
+const modulesLearningResourcesManageResourceDotrouteRouteWithChildren =
+  modulesLearningResourcesManageResourceDotrouteRoute._addFileChildren(
+    modulesLearningResourcesManageResourceDotrouteRouteChildren,
   )
 
 interface routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren {
@@ -2241,7 +2214,6 @@ interface routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren {
   AuthenticatedWWorkspaceSlugAdminMembersRoute: typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
   AuthenticatedWWorkspaceSlugAdminModelsRoute: typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   AuthenticatedWWorkspaceSlugAdminOnboardingRoute: typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
-  AuthenticatedWWorkspaceSlugAdminPracticesRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren
   AuthenticatedWWorkspaceSlugAdminSettingsRoute: typeof AuthenticatedWWorkspaceSlugAdminSettingsRoute
   AuthenticatedWWorkspaceSlugAdminSetupRoute: typeof AuthenticatedWWorkspaceSlugAdminSetupRoute
   AuthenticatedWWorkspaceSlugAdminUsageRoute: typeof AuthenticatedWWorkspaceSlugAdminUsageRoute
@@ -2249,6 +2221,8 @@ interface routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren {
   modulesLearningEntryManageDotrouteRoute: typeof modulesLearningEntryManageDotrouteRoute
   modulesLearningEntryCatalogDotrouteRoute: typeof modulesLearningEntryCatalogDotrouteRoute
   modulesLearningEntryReleasesDotrouteRoute: typeof modulesLearningEntryReleasesDotrouteRoute
+  AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute
+  AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteWithChildren
   AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute: typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute
   AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute: typeof AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute
   AuthenticatedWWorkspaceSlugAdminWorkflowsDotindexRoute: typeof AuthenticatedWWorkspaceSlugAdminWorkflowsDotindexRoute
@@ -2258,7 +2232,7 @@ interface routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren {
   modulesPlansProgramsProgramsDotrouteRoute: typeof modulesPlansProgramsProgramsDotrouteRoute
   modulesLearningActivitiesManageActivityDotrouteRoute: typeof modulesLearningActivitiesManageActivityDotrouteRoute
   modulesLearningOutcomesManageOutcomeDotrouteRoute: typeof modulesLearningOutcomesManageOutcomeDotrouteRoute
-  modulesLearningResourcesManageResourceDotrouteRoute: typeof modulesLearningResourcesManageResourceDotrouteRoute
+  modulesLearningResourcesManageResourceDotrouteRoute: typeof modulesLearningResourcesManageResourceDotrouteRouteWithChildren
   modulesPlansProgramsProgramDotrouteRoute: typeof modulesPlansProgramsProgramDotrouteRoute
   AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute: typeof AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute
 }
@@ -2275,8 +2249,6 @@ const routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren: routesAuthentica
       AuthenticatedWWorkspaceSlugAdminModelsRoute,
     AuthenticatedWWorkspaceSlugAdminOnboardingRoute:
       AuthenticatedWWorkspaceSlugAdminOnboardingRoute,
-    AuthenticatedWWorkspaceSlugAdminPracticesRoute:
-      AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren,
     AuthenticatedWWorkspaceSlugAdminSettingsRoute:
       AuthenticatedWWorkspaceSlugAdminSettingsRoute,
     AuthenticatedWWorkspaceSlugAdminSetupRoute:
@@ -2291,6 +2263,10 @@ const routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren: routesAuthentica
       modulesLearningEntryCatalogDotrouteRoute,
     modulesLearningEntryReleasesDotrouteRoute:
       modulesLearningEntryReleasesDotrouteRoute,
+    AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute:
+      AuthenticatedWWorkspaceSlugAdminPracticesReviewRoute,
+    AuthenticatedWWorkspaceSlugAdminPracticesReviewsRoute:
+      AuthenticatedWWorkspaceSlugAdminPracticesReviewsRouteWithChildren,
     AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute:
       AuthenticatedWWorkspaceSlugAdminWorkflowsDotworkflowRoute,
     AuthenticatedWWorkspaceSlugAdminRunsDotindexRoute:
@@ -2310,7 +2286,7 @@ const routesAuthenticatedWWorkspaceSlugAdminRouteRouteChildren: routesAuthentica
     modulesLearningOutcomesManageOutcomeDotrouteRoute:
       modulesLearningOutcomesManageOutcomeDotrouteRoute,
     modulesLearningResourcesManageResourceDotrouteRoute:
-      modulesLearningResourcesManageResourceDotrouteRoute,
+      modulesLearningResourcesManageResourceDotrouteRouteWithChildren,
     modulesPlansProgramsProgramDotrouteRoute:
       modulesPlansProgramsProgramDotrouteRoute,
     AuthenticatedWWorkspaceSlugAdminRunsDotreviewIdDotrunRoute:
@@ -2329,7 +2305,7 @@ interface routesAuthenticatedWWorkspaceSlugRouteRouteChildren {
   AuthenticatedWWorkspaceSlugMyReviewsRoute: typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   AuthenticatedWWorkspaceSlugOnboardingRoute: typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   AuthenticatedWWorkspaceSlugPeopleRoute: typeof AuthenticatedWWorkspaceSlugPeopleRoute
-  AuthenticatedWWorkspaceSlugPracticesRoute: typeof AuthenticatedWWorkspaceSlugPracticesRoute
+  AuthenticatedWWorkspaceSlugProfileRoute: typeof AuthenticatedWWorkspaceSlugProfileRoute
   AuthenticatedWWorkspaceSlugWorkRoute: typeof AuthenticatedWWorkspaceSlugWorkRoute
   AuthenticatedWWorkspaceSlugIndexRoute: typeof AuthenticatedWWorkspaceSlugIndexRoute
   modulesLearningEntryLearningDotrouteRoute: typeof modulesLearningEntryLearningDotrouteRoute
@@ -2362,8 +2338,8 @@ const routesAuthenticatedWWorkspaceSlugRouteRouteChildren: routesAuthenticatedWW
       AuthenticatedWWorkspaceSlugOnboardingRoute,
     AuthenticatedWWorkspaceSlugPeopleRoute:
       AuthenticatedWWorkspaceSlugPeopleRoute,
-    AuthenticatedWWorkspaceSlugPracticesRoute:
-      AuthenticatedWWorkspaceSlugPracticesRoute,
+    AuthenticatedWWorkspaceSlugProfileRoute:
+      AuthenticatedWWorkspaceSlugProfileRoute,
     AuthenticatedWWorkspaceSlugWorkRoute: AuthenticatedWWorkspaceSlugWorkRoute,
     AuthenticatedWWorkspaceSlugIndexRoute:
       AuthenticatedWWorkspaceSlugIndexRoute,

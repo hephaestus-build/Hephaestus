@@ -24,9 +24,9 @@ import type {
 	ListHostBoardReviewsData,
 	ListHostBoardReviewsErrors,
 	ListHostBoardReviewsResponses,
-	ListHostPracticesData,
-	ListHostPracticesErrors,
-	ListHostPracticesResponses,
+	ListHostWorkflowsData,
+	ListHostWorkflowsErrors,
+	ListHostWorkflowsResponses,
 	ListHostWorkspacesData,
 	ListHostWorkspacesErrors,
 	ListHostWorkspacesResponses,
@@ -227,7 +227,7 @@ export const listHostBoardReviews = <ThrowOnError extends boolean = false>(
 /**
  * Read a review of a board
  *
- * The review with its feedback and its checks. A review of another board is unknown here.
+ * The review with its feedback, its checks and its findings. A review of another board is unknown here.
  */
 export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostBoardReviewData, ThrowOnError>,
@@ -267,28 +267,6 @@ export const getBoardEvidence = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the practices for a review of a board
- *
- * The practices of the workspace that Hephaestus can review a captured board with now. Empty when the workspace has none.
- */
-export const listHostPractices = <ThrowOnError extends boolean = false>(
-	options: Options<ListHostPracticesData, ThrowOnError>,
-): RequestResult<ListHostPracticesResponses, ListHostPracticesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListHostPracticesResponses, ListHostPracticesErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "hostSession",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/host/practices",
-			...options,
-		},
-	);
-
-/**
  * Preview a board captured for a review
  *
  * Reads the draft as a submission would and stores nothing.
@@ -319,7 +297,7 @@ export const previewHostCapture = <ThrowOnError extends boolean = false>(
 /**
  * Ask for a review of a board you sent
  *
- * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
+ * Asks for the review of a version that the member submitted here, with the Workflows that the member chose. Each version has one review for each set of Workflow versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
 export const requestHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestHostBoardReviewData, ThrowOnError>,
@@ -371,3 +349,25 @@ export const submitHostCapture = <ThrowOnError extends boolean = false>(
 			...options.headers,
 		},
 	});
+
+/**
+ * List the Workflows for a review of a board
+ *
+ * The Workflows of the workspace that can review a captured board now. Empty when the workspace has none.
+ */
+export const listHostWorkflows = <ThrowOnError extends boolean = false>(
+	options: Options<ListHostWorkflowsData, ThrowOnError>,
+): RequestResult<ListHostWorkflowsResponses, ListHostWorkflowsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListHostWorkflowsResponses, ListHostWorkflowsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "hostSession",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/host/workflows",
+			...options,
+		},
+	);

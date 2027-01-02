@@ -34,7 +34,7 @@ function holdDeliveryRetry() {
 	let delivered = 0;
 	let partlyDelivered = 0;
 	server.use(
-		http.get("*/workspaces/acme/practices/reviews/feedback/locations", async ({ request }) => {
+		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", async ({ request }) => {
 			if (new URL(request.url).searchParams.has("partlyDelivered")) {
 				partlyDelivered += 1;
 				return HttpResponse.json([]);
@@ -82,17 +82,17 @@ function serveWithheldDelivery() {
 				feedback: { ...rangeOverview.feedback, delivered: null },
 			}),
 		),
-		http.get("*/workspaces/acme/practices/reviews/feedback/locations", ({ request }) =>
+		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", ({ request }) =>
 			HttpResponse.json(
 				new URL(request.url).searchParams.has("partlyDelivered")
 					? []
-					: [{ reason: "GITHUB", description: "On GitHub", count: 1 }],
+					: [{ destination: "ON_WORK", tool: "GITHUB", count: 1 }],
 			),
 		),
 	);
 }
 
-it("uses the overview's withheld delivery count even when the location read returns a count", async () => {
+it("uses the overview's withheld delivery count even when the destination read returns a count", async () => {
 	serveWithheldDelivery();
 	renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 	const card = within(

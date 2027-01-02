@@ -13,7 +13,7 @@ import {
 	withheldReviewOverview,
 	reviewOverviewScope,
 } from "@/mocks/fixtures/review-overview";
-import { feedbackCounts } from "@/mocks/fixtures/review-records";
+import { checkCounts, feedbackCounts } from "@/mocks/fixtures/review-records";
 import type { PreviousReviewPeriodState } from "./overview-section";
 import { REVIEW_STAGES } from "./pipeline-stages";
 import type { OverviewRegionState } from "./review-states";
@@ -22,7 +22,7 @@ import { ReviewPipeline } from "./ReviewPipeline";
 const PREVIOUS: ReviewOverview = {
 	...quietPracticeReviewOverview,
 	reviews: { complete: 30, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
-	checks: { met: 40, notMet: 30, doesNotApply: 5, couldNotDetermine: 3 },
+	checks: { ...checkCounts([]), met: 40, notMet: 30, doesNotApply: 5, couldNotDetermine: 3 },
 	feedback: { ...feedbackCounts([]), delivered: 30 },
 };
 
@@ -123,10 +123,10 @@ export const Default = meta.story({
 			"1 replaced by newer",
 		]);
 		await expect(
-			within(canvas.getByRole("list", { name: "Checks reviewed by an admin" })).getByRole(
+			within(canvas.getByRole("list", { name: "Checks that somebody disputes" })).getByRole(
 				"listitem",
 			),
-		).toHaveTextContent("3 marked incorrect");
+		).toHaveTextContent("3 disputed");
 	},
 });
 

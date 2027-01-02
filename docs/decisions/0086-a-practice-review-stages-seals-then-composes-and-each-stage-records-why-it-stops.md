@@ -67,9 +67,9 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
 14. **Each composition stop is recorded.** A destination that is not composed records `NOT_COMPOSED` or a more specific reason on its feedback row. If no attempt confirms every destination, the review closes Partial with `COMPOSITION_UNCONFIRMED`.
     Enforced by: `AgentOrphanRecoveryIntegrationTest#shouldCloseAnAdmittedReviewAsPartialWhenEveryAttemptIsLost`.
 15. **Delivery checks again.** The check refuses an entry whose result is no longer current. At send, the [delivery check](../contributor/practice-review-pipeline.mdx) withholds feedback and records changes to the sources, the practice or both. A missing proof withholds it with `UNCORROBORATED` and never says that the work changed.
-    Enforced by: `FeedbackGateIntegrationTest#shouldWithholdUnavailableCurrentProofWithoutClaimingTheWorkChanged`.
+    Enforced by: `FeedbackGateIntegrationTest#shouldNameUnreadableWorkInsteadOfItsUnverifiableVersion` and `#shouldRefuseWorkThatChangedSinceTheReview`.
 16. **Some work gets private feedback only.** A submitted pull request review gets no feedback on the work. A draft, merged work and closed work get feedback on the practice page and in conversation only. When a draft becomes ready, that milestone reviews every practice again.
-    Enforced by: `PublicReviewEligibilityTest#shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport` for submitted reviews, and `FeedbackGateIntegrationTest#shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinations`, `#shouldPostNoFeedbackOnMergedWork` and `#shouldWithholdFeedbackOnADraftEvenWhenThePracticeAsksForNoStateAndPostFeedbackOnceItIsNoLongerADraft`.
+    Enforced by: `PublicReviewEligibilityTest#shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport` for submitted reviews, and `FeedbackGateIntegrationTest#shouldCommentOnlyOnOpenWorkThatIsNoDraft` for the other work.
 17. **The review command is a request.** `/hephaestus review` goes through the request service with the checks of **Request review**. Only a new comment that is exactly the command counts. A redelivered comment starts no second review.
     Enforced by: `ReviewCommandListenerTest#shouldNotTellThatNoReviewStartedWhenTheCommentAlreadyStartedOne` and `ScmEventReviewIntegrationTest#shouldNotSayThatNoReviewStartedWhenTheSameCommandNoteArrivesTwiceAtOnce` for a comment that is delivered again, and `GitHubReviewCommandTest#shouldNotAskWhenTheCommentSaysMoreThanTheCommand` for a comment that holds more than the command.
 18. **Tools check facts, and a model never checks its own facts.** A rubric critique pass is decided and ships off. It turns on only when the composition eval shows a gain.
@@ -103,7 +103,6 @@ The guide's [resume rules](../contributor/practice-review-pipeline.mdx#resuming-
 ## Confirmation
 
 Each decision names its test. Decisions 18 and 19 are not enforced, and code review catches a change to them.
-Decision 16 is enforced for submitted reviews only. The prepared change adds `FeedbackGateIntegrationTest` cases for drafts and merged work.
 
 ## Revisit trigger
 

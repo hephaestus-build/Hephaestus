@@ -1,7 +1,9 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { ReviewWorkflows } from "@/areas/reviews/runs/ReviewWorkflows";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/lib/hooks/use-now";
@@ -39,8 +41,8 @@ export interface LiveReviewProps {
 }
 
 /**
- * One Hephaestus review while it runs and after it: the work, the checks by practice and
- * workflow, the comments on the work, and the workflow runs with their steps.
+ * One Hephaestus review while it runs and after it: the work, whether each workflow has its answer,
+ * the comments on the work, and the workflow runs with their steps. A test has checks by practice.
  * The same body serves a level of the drawer stack and a page.
  */
 export function LiveReview({
@@ -99,6 +101,29 @@ export function LiveReview({
 			)}
 			<div className="grid min-w-0 items-start gap-6 @5xl/review:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 				<div className={cn("grid min-w-0 gap-6", open && "@max-5xl/review:hidden")}>
+					{review.workflows.length > 0 && (
+						<Section title="Workflows" level={2}>
+							<ReviewWorkflows
+								workflows={review.workflows}
+								own={review.personal}
+								name={({ key, name }) => {
+									const run = review.runs.find(({ workflow }) => workflow === key);
+									return (
+										run && (
+											<Button
+												variant="ghost"
+												size="inline"
+												className="min-w-0 shrink justify-start text-start"
+												onClick={() => onSelect({ kind: "run", id: run.id })}
+											>
+												{name}
+											</Button>
+										)
+									);
+								}}
+							/>
+						</Section>
+					)}
 					{review.checks.length > 0 && (
 						<Section title="Review checks" level={2}>
 							<ReviewChecks review={review} selected={selected} onSelect={onSelect} />

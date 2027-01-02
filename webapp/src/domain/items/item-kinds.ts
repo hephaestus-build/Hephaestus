@@ -32,6 +32,11 @@ export function isKnownItemKind(kind: string | null | undefined): kind is KnownI
 	return ITEM_KIND_VALUES.some((known) => known === kind);
 }
 
+/** The provider of the tool that holds the work, as the server names it. No tool holds a sent board. */
+export function sourceTool(kind: string): string | undefined {
+	return kind === ITEM_KIND.board ? undefined : kind.split(".")[0]?.toUpperCase();
+}
+
 /** URL values share the server's ItemKind grammar. A retired kind stays removable. */
 export const workKindFilter = z
 	.string()

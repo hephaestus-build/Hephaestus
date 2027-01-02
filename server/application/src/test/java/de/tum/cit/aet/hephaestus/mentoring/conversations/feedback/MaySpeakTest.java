@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.MaySpeak.LateFact;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer.EndReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer.WaitReason;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -30,54 +28,118 @@ import org.junit.jupiter.params.provider.MethodSource;
 class MaySpeakTest {
     private static final ServingAnswer GO = new ServingAnswer.Go(Set.of(DataHandlingTier.values()));
 
+    /** A fact that can cost a read. */
+    private enum Late {
+        WORKSPACE_OFF,
+        PERSON_REMOVED,
+        WORK,
+        VERSION,
+        TAKES_COMMENTS,
+        RESTORE_HOLD
+    }
+
     /** Facts in the order of the refusals, each with its reason. The cases that are not here have their own tests. */
     private enum Stop {
         REVIEW_CANCELLED(FeedbackStopReason.REVIEW_CANCELLED),
         BACKFILL(FeedbackStopReason.BACKFILL_QUIET),
-        WORKSPACE_OFF(FeedbackStopReason.WORKSPACE_DISABLED, LateFact.WORKSPACE_OFF),
-        PAUSED_SINCE_REVIEW(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED),
+        WORKSPACE_OFF(FeedbackStopReason.WORKSPACE_DISABLED, Late.WORKSPACE_OFF),
+        SHARED_OFF_SINCE_REVIEW(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED),
         OUT_OF_SCOPE(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
-        PERSON_REMOVED(FeedbackStopReason.PERSON_SUPPRESSED, LateFact.PERSON_REMOVED),
+        PERSON_REMOVED(FeedbackStopReason.PERSON_SUPPRESSED, Late.PERSON_REMOVED),
         PERSON_BLOCKED(FeedbackStopReason.RECIPIENT_UNAVAILABLE),
         COMMENTS_OFF(FeedbackStopReason.DELIVERY_OFF),
-        PRACTICE_STOPPED(FeedbackStopReason.PRACTICE_STOPPED, LateFact.PRACTICE_STOPPED),
-        PRACTICE_OFF(FeedbackStopReason.FEEDBACK_OFF, LateFact.PRACTICE_OFF),
-        PRACTICE_ON_REQUEST(FeedbackStopReason.FEEDBACK_ON_REQUEST, LateFact.PRACTICE_ON_REQUEST),
-        WORK_COPY_OFF(FeedbackStopReason.WORK_COPY_OFF, LateFact.WORK_COPY_OFF),
-        MARKED_INCORRECT(FeedbackStopReason.CHECK_MARKED_INCORRECT),
-        WORK_UNREADABLE(FeedbackStopReason.CONSENT_WITHHELD),
-        WORK_CHANGED(FeedbackStopReason.WORK_CHANGED),
-        UNVERIFIABLE(FeedbackStopReason.UNCORROBORATED),
-        WORK_CLOSED(FeedbackStopReason.ITEM_CLOSED),
-        WORK_IS_DRAFT(FeedbackStopReason.ITEM_STATE_INELIGIBLE),
-        WORK_STATE_NOT_ACCEPTED(FeedbackStopReason.ITEM_STATE_INELIGIBLE, LateFact.WORK_STATE_NOT_ACCEPTED),
-        EVIDENCE_NOT_PERMITTED(FeedbackStopReason.EVIDENCE_NOT_PERMITTED),
-        SENDING_PAUSED(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED),
-        RESTORE_HOLD(FeedbackStopReason.INSTANCE_SILENCED, LateFact.RESTORE_HOLD);
+        WORK_UNREADABLE(FeedbackStopReason.CONSENT_WITHHELD, Late.WORK),
+        WORK_CHANGED(FeedbackStopReason.WORK_CHANGED, Late.VERSION),
+        UNVERIFIABLE(FeedbackStopReason.UNCORROBORATED, Late.VERSION),
+        WORK_CLOSED(FeedbackStopReason.ITEM_CLOSED, Late.WORK),
+        WORK_IS_DRAFT(FeedbackStopReason.ITEM_STATE_INELIGIBLE, Late.WORK),
+        NO_COMMENTS_THERE(FeedbackStopReason.ITEM_STATE_INELIGIBLE, Late.TAKES_COMMENTS),
+        SHARED_OFF(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED),
+        RESTORE_HOLD(FeedbackStopReason.INSTANCE_SILENCED, Late.RESTORE_HOLD);
 
         private final FeedbackStopReason reason;
-        private final @Nullable LateFact late;
+        private final @Nullable Late late;
 
         Stop(FeedbackStopReason reason) {
             this(reason, null);
         }
 
-        Stop(FeedbackStopReason reason, @Nullable LateFact late) {
+        Stop(FeedbackStopReason reason, @Nullable Late late) {
             this.reason = reason;
             this.late = late;
+        }
+    }
+
+    /** What the reads find, and which of them were asked for. */
+    private static final class Found implements MaySpeak.Reads {
+        private final Set<Stop> stops;
+        private final Set<Late> asked = EnumSet.noneOf(Late.class);
+        private boolean refusedForNow;
+        private MaySpeak.Work work;
+
+        private Found(Set<Stop> stops) {
+            this.stops = stops;
+            var state = new HashMap<>(Map.of("state", stops.contains(Stop.WORK_CLOSED) ? "CLOSED" : "OPEN"));
+            if (stops.contains(Stop.WORK_IS_DRAFT)) state.put("draftStatus", "DRAFT");
+            work = stops.contains(Stop.WORK_UNREADABLE)
+                    ? new MaySpeak.Work.Unavailable(FeedbackStopReason.CONSENT_WITHHELD)
+                    : new MaySpeak.Work.Read(state);
+        }
+
+        @Override
+        public boolean workspaceOff() {
+            return read(Late.WORKSPACE_OFF, Stop.WORKSPACE_OFF);
+        }
+
+        @Override
+        public boolean personRemoved() {
+            return read(Late.PERSON_REMOVED, Stop.PERSON_REMOVED);
+        }
+
+        @Override
+        public MaySpeak.Work work() {
+            asked.add(Late.WORK);
+            return work;
+        }
+
+        @Override
+        public Currentness version() {
+            asked.add(Late.VERSION);
+            if (stops.contains(Stop.WORK_CHANGED)) return Currentness.STALE;
+            return stops.contains(Stop.UNVERIFIABLE) ? Currentness.UNVERIFIABLE : Currentness.CURRENT;
+        }
+
+        @Override
+        public boolean workRefusedForNow() {
+            return refusedForNow;
+        }
+
+        @Override
+        public boolean takesComments() {
+            return !read(Late.TAKES_COMMENTS, Stop.NO_COMMENTS_THERE);
+        }
+
+        @Override
+        public boolean restoreHold() {
+            return read(Late.RESTORE_HOLD, Stop.RESTORE_HOLD);
+        }
+
+        private boolean read(Late fact, Stop stop) {
+            asked.add(fact);
+            return stops.contains(stop);
         }
     }
 
     @ParameterizedTest
     @EnumSource(Stop.class)
     void shouldGiveTheReasonOfTheFactThatIsTrue(Stop stop) {
-        assertThat(onWork(EnumSet.of(stop))).isEqualTo(stop.reason);
+        assertThat(refusal(EnumSet.of(stop))).isEqualTo(stop.reason);
     }
 
     @ParameterizedTest
     @MethodSource("neighbours")
     void shouldGiveTheFirstReasonWhenTwoFactsAreTrue(Stop first, Stop second) {
-        assertThat(onWork(EnumSet.of(first, second))).isEqualTo(first.reason);
+        assertThat(refusal(EnumSet.of(first, second))).isEqualTo(first.reason);
     }
 
     static Stream<Arguments> neighbours() {
@@ -85,42 +147,33 @@ class MaySpeakTest {
         return IntStream.range(1, stops.length).mapToObj(next -> Arguments.of(stops[next - 1], stops[next]));
     }
 
-    @ParameterizedTest
-    @EnumSource(FeedbackDestination.class)
-    void shouldLetFeedbackGoToEachDestinationWhenNothingStopsIt(FeedbackDestination destination) {
-        assertThat(refusal(destination, GO, EnumSet.noneOf(Stop.class))).isNull();
+    @Test
+    void shouldLetFeedbackGoToTheWorkAfterEachReadWhenNothingStopsIt() {
+        var found = new Found(Set.of());
+
+        assertThat(MaySpeak.refusal(facts(GO, Set.of()), found)).isNull();
+        assertThat(found.asked).isEqualTo(EnumSet.complementOf(EnumSet.of(Late.WORKSPACE_OFF)));
     }
 
     /** A late fact can cost a read. */
     @ParameterizedTest
     @EnumSource(Stop.class)
     void shouldAskForNoFactAfterTheFirstReason(Stop stop) {
-        var asked = EnumSet.noneOf(LateFact.class);
+        var found = new Found(EnumSet.of(stop));
 
-        MaySpeak.refusal(facts(FeedbackDestination.ON_WORK, answer(EnumSet.of(stop)), EnumSet.of(stop)), fact -> {
-            asked.add(fact);
-            return fact == stop.late;
-        });
+        MaySpeak.refusal(facts(answer(EnumSet.of(stop)), EnumSet.of(stop)), found);
 
-        assertThat(EnumSet.range(stop, Stop.RESTORE_HOLD))
-                .filteredOn(each -> each != stop && each.late != null && asked.contains(each.late))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldAskForEachLateFactThatCanStopFeedbackOnTheWorkWhenNothingStopsIt() {
-        var asked = EnumSet.noneOf(LateFact.class);
-
-        MaySpeak.refusal(facts(FeedbackDestination.ON_WORK, GO, EnumSet.noneOf(Stop.class)), fact -> !asked.add(fact));
-
-        assertThat(asked)
-                .isEqualTo(EnumSet.complementOf(EnumSet.of(LateFact.WORKSPACE_OFF, LateFact.WORK_REFUSED_FOR_NOW)));
+        // One read of the work answers for two stops, and the version is asked between them.
+        var before = EnumSet.range(Stop.values()[0], stop).stream()
+                .map(each -> each.late)
+                .toList();
+        assertThat(found.asked).allSatisfy(asked -> assertThat(before).contains(asked));
     }
 
     @ParameterizedTest
     @MethodSource("answers")
     void shouldGiveTheReasonOfTheAnswerForTheDeveloper(ServingAnswer answer, @Nullable FeedbackStopReason expected) {
-        assertThat(refusal(FeedbackDestination.ON_WORK, answer, EnumSet.noneOf(Stop.class)))
+        assertThat(MaySpeak.refusal(facts(answer, Set.of()), new Found(Set.of())))
                 .isEqualTo(expected);
     }
 
@@ -132,6 +185,8 @@ class MaySpeakTest {
                 Arguments.of(new ServingAnswer.Ended(EndReason.WORKSPACE_GONE), FeedbackStopReason.WORKSPACE_DISABLED),
                 Arguments.of(new ServingAnswer.Ended(EndReason.SWITCHED_OFF), FeedbackStopReason.WORKSPACE_DISABLED),
                 Arguments.of(new ServingAnswer.Ended(EndReason.BOARD_REVIEWS_OFF), FeedbackStopReason.NO_AI),
+                Arguments.of(new ServingAnswer.Ended(EndReason.NO_AI), FeedbackStopReason.NO_AI),
+                Arguments.of(new ServingAnswer.Ended(EndReason.CHOOSE_FIRST), FeedbackStopReason.NO_AI),
                 Arguments.of(new ServingAnswer.Ended(EndReason.PERSON_GONE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_ACTIVE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_A_MEMBER), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
@@ -140,102 +195,34 @@ class MaySpeakTest {
                         new ServingAnswer.Ended(EndReason.NOT_REVIEWED), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE));
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "CHOOSE_FIRST, ON_WORK, NO_AI",
-        "CHOOSE_FIRST, PRACTICE_PAGE,",
-        "CHOOSE_FIRST, CONVERSATION,",
-        "NO_AI, ON_WORK, NO_AI",
-        "NO_AI, PRACTICE_PAGE, NO_AI",
-        "NO_AI, CONVERSATION, NO_AI"
-    })
-    void shouldKeepWhatOnlyTheDeveloperSeesWhenTheyHaveMadeNoChoice(
-            EndReason reason, FeedbackDestination destination, @Nullable FeedbackStopReason expected) {
-        var answer = new ServingAnswer.Ended(reason);
-
-        assertThat(refusal(destination, answer, EnumSet.noneOf(Stop.class))).isEqualTo(expected);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "false, false, REVIEWED_VERSION_CHANGED",
-        "true, false, WORK_CHANGED",
-        "false, true, PRACTICE_CHANGED",
-        "true, true, WORK_AND_PRACTICE_CHANGED"
-    })
-    void shouldNameWhatChangedSinceTheReview(boolean work, boolean practice, FeedbackStopReason expected) {
-        var facts = with(new MaySpeak.Basis(true, work, practice, true), null);
-
-        assertThat(MaySpeak.refusal(facts, fact -> false)).isEqualTo(expected);
-    }
-
     @Test
     void shouldNameWorkThatItsToolRefusesNowInsteadOfMissingProof() {
-        var facts = with(new MaySpeak.Basis(false, false, false, true), null);
+        var found = new Found(Set.of(Stop.UNVERIFIABLE));
+        found.refusedForNow = true;
 
-        assertThat(MaySpeak.refusal(facts, fact -> fact == LateFact.WORK_REFUSED_FOR_NOW))
-                .isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        assertThat(MaySpeak.refusal(facts(GO, Set.of()), found)).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
     }
 
     @Test
     void shouldNameMergedWorkBeforeADraft() {
-        var merged = new MaySpeak.Work.Read(Map.of("state", "MERGED", "draftStatus", "DRAFT"));
-        var facts = with(new MaySpeak.Basis(false, false, false, false), merged);
+        var found = new Found(Set.of());
+        found.work = new MaySpeak.Work.Read(Map.of("state", "MERGED", "draftStatus", "DRAFT"));
 
-        assertThat(MaySpeak.refusal(facts, fact -> false)).isEqualTo(FeedbackStopReason.ITEM_MERGED);
+        assertThat(MaySpeak.refusal(facts(GO, Set.of()), found)).isEqualTo(FeedbackStopReason.ITEM_MERGED);
     }
 
     @Test
     void shouldTreatAMissingReviewAsCancelledAndAMissingPolicyAsADisabledWorkspace() {
-        var basis = new MaySpeak.Basis(false, false, false, false);
         var review = new MaySpeak.Review(ReviewStatus.COMPLETE, ReviewOrigin.REQUEST, GO);
 
-        assertThat(MaySpeak.refusal(
-                        new MaySpeak.Facts(
-                                FeedbackDestination.ON_WORK,
-                                null,
-                                true,
-                                false,
-                                true,
-                                true,
-                                false,
-                                basis,
-                                null,
-                                true,
-                                false),
-                        fact -> false))
+        assertThat(MaySpeak.refusal(new MaySpeak.Facts(null, true, false, true, true, false), new Found(Set.of())))
                 .isEqualTo(FeedbackStopReason.REVIEW_CANCELLED);
-        assertThat(MaySpeak.refusal(
-                        new MaySpeak.Facts(
-                                FeedbackDestination.ON_WORK,
-                                review,
-                                false,
-                                true,
-                                false,
-                                false,
-                                false,
-                                basis,
-                                null,
-                                true,
-                                false),
-                        fact -> false))
+        assertThat(MaySpeak.refusal(new MaySpeak.Facts(review, false, true, false, false, false), new Found(Set.of())))
                 .isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = FeedbackDestination.class, names = "ON_WORK", mode = EnumSource.Mode.EXCLUDE)
-    void shouldShowPrivateFeedbackInRestoreHold(FeedbackDestination destination) {
-        assertThat(refusal(destination, GO, EnumSet.of(Stop.RESTORE_HOLD))).isNull();
-    }
-
-    private static @Nullable FeedbackStopReason onWork(Set<Stop> stops) {
-        return refusal(FeedbackDestination.ON_WORK, answer(stops), stops);
-    }
-
-    private static @Nullable FeedbackStopReason refusal(
-            FeedbackDestination destination, ServingAnswer answer, Set<Stop> stops) {
-        return MaySpeak.refusal(
-                facts(destination, answer, stops), fact -> stops.stream().anyMatch(stop -> stop.late == fact));
+    private static @Nullable FeedbackStopReason refusal(Set<Stop> stops) {
+        return MaySpeak.refusal(facts(answer(stops), stops), new Found(stops));
     }
 
     private static ServingAnswer answer(Set<Stop> stops) {
@@ -243,41 +230,16 @@ class MaySpeakTest {
         return stops.contains(Stop.WORKSPACE_OFF) ? new ServingAnswer.Wait(WaitReason.PAUSED) : GO;
     }
 
-    private static MaySpeak.Facts with(MaySpeak.Basis basis, MaySpeak.@Nullable Work work) {
+    private static MaySpeak.Facts facts(ServingAnswer answer, Set<Stop> stops) {
         return new MaySpeak.Facts(
-                FeedbackDestination.ON_WORK,
-                new MaySpeak.Review(ReviewStatus.COMPLETE, ReviewOrigin.REQUEST, GO),
-                true,
-                false,
-                true,
-                true,
-                false,
-                basis,
-                work,
-                true,
-                false);
-    }
-
-    private static MaySpeak.Facts facts(FeedbackDestination destination, ServingAnswer answer, Set<Stop> stops) {
-        var state = new HashMap<>(Map.of("state", stops.contains(Stop.WORK_CLOSED) ? "CLOSED" : "OPEN"));
-        if (stops.contains(Stop.WORK_IS_DRAFT)) state.put("draftStatus", "DRAFT");
-        boolean changed = stops.contains(Stop.WORK_CHANGED);
-        return new MaySpeak.Facts(
-                destination,
                 new MaySpeak.Review(
                         stops.contains(Stop.REVIEW_CANCELLED) ? ReviewStatus.CANCELLED : ReviewStatus.COMPLETE,
                         stops.contains(Stop.BACKFILL) ? ReviewOrigin.BACKFILL : ReviewOrigin.REQUEST,
                         answer),
                 true,
-                stops.contains(Stop.PAUSED_SINCE_REVIEW),
+                stops.contains(Stop.SHARED_OFF_SINCE_REVIEW),
                 !stops.contains(Stop.OUT_OF_SCOPE),
                 !stops.contains(Stop.COMMENTS_OFF),
-                stops.contains(Stop.MARKED_INCORRECT),
-                new MaySpeak.Basis(changed, changed, false, stops.contains(Stop.UNVERIFIABLE)),
-                stops.contains(Stop.WORK_UNREADABLE)
-                        ? new MaySpeak.Work.Unavailable(FeedbackStopReason.CONSENT_WITHHELD)
-                        : new MaySpeak.Work.Read(state),
-                !stops.contains(Stop.EVIDENCE_NOT_PERMITTED),
-                stops.contains(Stop.SENDING_PAUSED));
+                stops.contains(Stop.SHARED_OFF));
     }
 }

@@ -1,42 +1,29 @@
 import type {
 	AccountRef,
-	WorkflowFacts,
-	EvidenceCitation,
-	FeedbackBasis,
-	FeedbackCheck,
-	FeedbackCheckFacts,
+	Facts,
+	CheckOutcome,
 	FeedbackCopy,
 	FeedbackCopyCounts,
 	FeedbackDecision,
+	FeedbackFinding,
 	FeedbackSend,
 	ItemEvent,
 	ItemFacts,
 	ItemRef,
 	ItemTrace,
-	OpenQuestion,
-	Practice,
-	PracticeGroup,
-	PracticeVersion,
-	Problem,
+	ManagedLearningEntry,
 	ReasonCount,
-	CheckExample,
-	CheckMark,
-	ReviewBoundFeedback,
-	ReviewBoundCheck,
 	ReviewDetail,
 	ReviewFeedback,
+	FeedbackDestinationCount,
 	ReviewFeedbackCounts,
 	ReviewFeedbackDetail,
 	ReviewPerson,
-	ReviewPractice,
-	ReviewProblem,
-	ReviewProblemDetail,
 	ReviewQueue,
 	ReviewQueueItem,
 	ReviewRef,
-	ReviewCheck,
+	ReviewWorkflow,
 	ReviewCheckCounts,
-	ReviewCheckDetail,
 	ReviewSummary,
 	ReviewTrace,
 	ReviewTraceComment,
@@ -46,19 +33,14 @@ import type {
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
-import {
-	DELIVERY_STATE_DEFS,
-	type KnownDeliveryState,
-} from "@/domain/feedback/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
-import { ITEM_KIND } from "@/domain/items/item-kinds";
-import type { FeedbackMode } from "@/domain/learning/practice-feedback-mode";
+import { DELIVERY_STATE_DEFS, type DeliveryState } from "@/domain/feedback/delivery-state-defs";
+import type { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
+import { ITEM_KIND, sourceTool } from "@/domain/items/item-kinds";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import type { KnownReviewStatus } from "@/domain/reviews/review-status-defs";
 import { hasText } from "@/lib/text";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
-import { definitionOf, chosenFeedbackMode, mockPracticeOf, practiceVersion } from "./practice";
 import {
 	itemTrace,
 	itemRef,
@@ -196,190 +178,46 @@ const invoiceBackfillMergeRequest = itemRef({
 	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/91",
 });
 
-const groupNames = {
-	"code-quality": "Code quality",
-	architecture: "Architecture",
-	testing: "Testing",
-	documentation: "Documentation",
-	collaboration: "Collaboration",
-} as const;
+/** The practices of the workspace, as the lists of Learning read them. */
+export const workspacePractices: ManagedLearningEntry[] = [
+	{ key: "thin-controllers", name: "Thin controllers" },
+	{ key: "product-language", name: "Product language" },
+	{ key: "errors-carry-context", name: "Errors carry their context" },
+	{ key: "tests-name-the-behaviour", name: "Tests name the behaviour" },
+	{ key: "the-change-explains-itself", name: "The change explains itself" },
+	{ key: "decisions-are-written-down", name: "Decisions are written down" },
+	{ key: "review-comments-explain", name: "Review comments explain the ask" },
+].map(({ key, name }) => ({
+	key,
+	name,
+	kind: "RESOURCE",
+	type: "PRACTICE",
+	state: key === "review-comments-explain" ? "ARCHIVED" : "ACTIVE",
+	position: null,
+	origin: "CATALOG",
+	releaseOffered: false,
+	currentVersion: 3,
+	draft: null,
+	icon: null,
+	color: null,
+	helpsWith: [],
+	helpedBy: [],
+	namedBy: [],
+}));
 
-type GroupSlug = keyof typeof groupNames;
-
-export const practiceGroups: PracticeGroup[] = Object.entries(groupNames).map(
-	([slug, name], position) => ({
-		id: String(position + 1),
-		etag: `"${slug}"`,
-		slug,
-		name,
-		description: null,
-		icon: null,
-		color: null,
-		shownToPeople: true,
-		position,
-		feedbackMode: chosenFeedbackMode("AUTOMATIC", "GROUP"),
-		createdAt: new Date("2026-01-01T00:00:00Z"),
-		updatedAt: null,
-	}),
-);
-
-interface PracticeSpec {
-	id: string;
-	slug: string;
-	name: string;
-	kind: string;
-	group: GroupSlug;
-	criteria: string;
-	whyItMatters: string;
-	whatGoodLooksLike: string;
-	feedbackMode: FeedbackMode;
-}
-
-function practiceFixture(spec: PracticeSpec, position: number): Practice {
-	return mockPracticeOf({
-		id: spec.id,
-		slug: spec.slug,
-		kind: spec.kind,
-		groupSlug: spec.group,
-		position,
-		feedbackMode: chosenFeedbackMode(spec.feedbackMode),
-		definition: definitionOf({
-			name: spec.name,
-			criteria: spec.criteria,
-			guidance: {
-				whyItMatters: spec.whyItMatters,
-				whatGoodLooksLike: spec.whatGoodLooksLike,
-				goingWell: null,
-				visual: null,
-				guide: null,
-			},
-		}),
-	});
-}
-
-const PRACTICE_SPECS: PracticeSpec[] = [
-	{
-		id: "1",
-		slug: "thin-controllers",
-		name: "Thin controllers",
-		kind: ITEM_KIND.pullRequest,
-		group: "code-quality",
-		criteria: "A controller validates its input, delegates, and maps the check. Nothing else.",
-		whyItMatters:
-			"Logic that lives in a controller can only be tested through HTTP, so it tends not to be tested at all.",
-		whatGoodLooksLike:
-			"The controller method reads as a list of three steps and names a service that does the work.",
-		feedbackMode: "AUTOMATIC",
-	},
-	{
-		id: "2",
-		slug: "product-language",
-		name: "Product language",
-		kind: ITEM_KIND.pullRequest,
-		group: "architecture",
-		criteria: "Names in the code are the names the people using it would use.",
-		whyItMatters:
-			"A boundary named after its storage stops matching the product the day the storage changes, and every reader after that has to translate.",
-		whatGoodLooksLike:
-			"A route, a class or a column could be read aloud in a planning meeting without explanation.",
-		feedbackMode: "AUTOMATIC",
-	},
-	{
-		id: "3",
-		slug: "errors-carry-context",
-		name: "Errors carry their context",
-		kind: ITEM_KIND.pullRequest,
-		group: "code-quality",
-		criteria:
-			"A failure reports which operation failed and on what, not only that something went wrong.",
-		whyItMatters:
-			"An error that says only what went wrong sends the next person to the logs to work out where, and at three in the morning that is the whole incident.",
-		whatGoodLooksLike:
-			"The message names the thing being acted on and the action attempted, and two different causes do not share one status code.",
-		feedbackMode: "AUTOMATIC",
-	},
-	{
-		id: "4",
-		slug: "tests-name-the-behaviour",
-		name: "Tests name the behaviour",
-		kind: ITEM_KIND.pullRequest,
-		group: "testing",
-		criteria: "A test's name states the behaviour it pins down, not the method it calls.",
-		whyItMatters:
-			"A red build should say what broke before anyone opens the file; a name like testCache2 makes the reader run the test to find out.",
-		whatGoodLooksLike: "The failure line of a broken build reads as a sentence about the system.",
-		feedbackMode: "AUTOMATIC",
-	},
-	{
-		id: "5",
-		slug: "the-change-explains-itself",
-		name: "The change explains itself",
-		kind: ITEM_KIND.pullRequest,
-		group: "documentation",
-		criteria: "The description says why the change was made, not only what it does.",
-		whyItMatters:
-			"Six months later the diff still says what changed. Nothing else records why, so the next person reverses the decision without knowing there was one.",
-		whatGoodLooksLike:
-			"A reviewer who was not in the room can tell what problem the change is answering.",
-		feedbackMode: "AUTOMATIC",
-	},
-	{
-		id: "6",
-		slug: "decisions-are-written-down",
-		name: "Decisions are written down",
-		kind: ITEM_KIND.thread,
-		group: "collaboration",
-		criteria:
-			"A decision reached in a discussion ends up somewhere durable before the thread ends.",
-		whyItMatters:
-			"A choice that only exists in a chat thread is re-argued every time somebody new joins, and nobody can tell a decision from an opinion.",
-		whatGoodLooksLike:
-			"The thread ends with what was chosen, who chose it, and a link to where it now lives.",
-		feedbackMode: "AUTOMATIC",
-	},
-	{
-		id: "7",
-		slug: "review-comments-explain",
-		name: "Review comments explain the ask",
-		kind: ITEM_KIND.pullRequest,
-		group: "collaboration",
-		criteria: "Each review comment says what to change and why.",
-		whyItMatters:
-			"A comment that only says what to change starts an argument; one that says why lets the author agree or push back on the reason.",
-		whatGoodLooksLike: "Every requested change names the risk it removes.",
-		feedbackMode: "OFF",
-	},
-];
-
-export const workspacePractices: Practice[] = PRACTICE_SPECS.map(practiceFixture);
-
-function practiceOf(slug: string): Practice {
-	const practice = workspacePractices.find((entry) => entry.slug === slug);
+export function practiceNameOf(key: string): string {
+	const practice = workspacePractices.find((entry) => entry.key === key);
 	if (!practice) {
-		throw new Error(`No practice named ${slug} in the fixture catalog`);
+		throw new Error(`No practice ${key} in the fixture`);
 	}
-	return practice;
-}
-
-export function practiceNameOf(slug: string): string {
-	const { currentVersion } = practiceOf(slug);
-	return currentVersion.name ?? currentVersion.definition?.name ?? slug;
-}
-
-export function groupRefOf(practiceSlug: string) {
-	const practice = practiceOf(practiceSlug);
-	const found = practiceGroups.find((entry) => entry.slug === practice.groupSlug);
-	return found === undefined
-		? null
-		: { slug: found.slug, name: found.name, icon: found.icon, color: found.color };
+	return practice.name;
 }
 
 // Fixtures build only the values that this build names; the API can send others.
-type FeedbackState = KnownDeliveryState;
+type FeedbackState = DeliveryState;
 type Destination = keyof typeof FEEDBACK_DESTINATION_DEFS;
 type ReviewStatus = KnownReviewStatus;
 type StopReason = NonNullable<ReviewFeedback["stopReason"]>;
-type Severity = Problem["severity"];
 
 interface CopySpec {
 	kind: FeedbackCopy["kind"];
@@ -410,51 +248,16 @@ interface FeedbackSpec {
 	replaces?: string;
 	anchoredAt?: { path: string; startLine: number; endLine: number };
 	from: string[];
-	fromProblem?: Partial<Record<string, number>>;
 	copies?: CopySpec[];
 	decisions?: DecisionSpec[];
 	withdrawn?: boolean;
 }
 
-interface ProblemSpec {
-	severity: Severity;
-	summary: string;
-	explanation: string;
-	citations: EvidenceCitation[];
-	nextStep?: string;
-	/** The capture refuses a problem without one (`CandidateProblem`). */
-	basis: NonNullable<Problem["basis"]>;
-}
-
-interface MarkSpec {
-	kind: CheckMark["kind"];
-	reason: string;
-	by: AccountRef | null;
-	at: string;
-	removed?: { by: AccountRef | null; at: string; reason: string };
-}
-
 interface ResultSpec {
 	id: string;
-	outcome: ReviewCheck["outcome"];
+	outcome: CheckOutcome;
 	summary: string | null;
-	explanation: string;
 	practiceSlug: string;
-	currentness?: ReviewCheck["currentness"];
-	unverifiableReason?: ReviewCheck["unverifiableReason"];
-	capturedAt?: string;
-	recordedAt: string;
-	item?: ItemRef;
-	/** Denied evidence hides text and citations without changing problem counts. */
-	evidenceHidden?: true;
-	unknownProof?: true;
-	evidence?: EvidenceCitation[];
-	problems?: ProblemSpec[];
-	openQuestions?: OpenQuestion[];
-	example?: CheckExample;
-	facts?: ReviewCheckDetail["facts"];
-	inapplicability?: { prerequisite: string; ruledOutBy: string; consulted: string[] };
-	marks?: MarkSpec[];
 }
 
 interface ReviewSpec {
@@ -482,42 +285,6 @@ const HEAD_COMMIT = "27f4e88c9f5aaaef81d7b2d4521929579f3541e6";
  * SHA-256 of the title and description. Pages show it whole, so it is this long here too.
  */
 const ITEM_VERSION = `change:v1:1405df66cbe219b0bf6355bc3d60361a8376b6b4:${HEAD_COMMIT}:d6910fe822015c9d16408bdafddf90c65c1f2f586875d17d247bba40cbfd0c32`;
-
-const diff = (
-	path: string,
-	startLine: number,
-	endLine: number,
-	quote: string,
-): EvidenceCitation => ({
-	sourceKind: "scm.pull-request.diff",
-	hidden: null,
-	sourcePath: "inputs/context/change.json",
-	path,
-	side: "NEW",
-	commit: HEAD_COMMIT,
-	startLine,
-	endLine,
-	quote,
-	piece: null,
-	verification: {
-		status: "VERIFIED",
-		itemSha256: "8f14e45fceea167a5a36dedd4bea2543",
-	},
-});
-
-const cited = (sourceKind: string, path: string, quote: string, line = 1): EvidenceCitation => ({
-	sourceKind,
-	hidden: null,
-	sourcePath: `inputs/context/${sourceKind.replaceAll(".", "-")}.json`,
-	path,
-	side: null,
-	commit: null,
-	startLine: line,
-	endLine: line,
-	quote,
-	piece: null,
-	verification: null,
-});
 
 const POSTED_SUMMARY_COMMENT = [
 	"<!-- hephaestus:practice-review:774b9e9b-2c40-4d6b-9e76-7094dda3a7a2 -->",
@@ -619,236 +386,33 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		withheld: [
 			{
 				practiceSlug: "product-language",
-				reason: "The practice reads the review threads, and the provider did not return them.",
+				reason: "UNAVAILABLE",
 			},
 		],
 		checks: [
 			{
 				id: "55555555-5555-5555-5555-555555555555",
 				summary: "The controller delegates before it does anything else",
-				explanation:
-					"The handler is three statements long: it binds the request, calls ReviewQueryService and maps the check. The caching decision that arrived with this change sits entirely inside the service, so it can be exercised without standing up HTTP.",
 				practiceSlug: "thin-controllers",
 				outcome: "MET",
-				recordedAt: "2026-07-28T13:40:00Z",
-				evidence: [
-					diff(
-						"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryController.java",
-						61,
-						64,
-						"var page = reviewQueryService.checks(workspaceSlug, filter, pageable);\nreturn ResponseEntity.ok(page.map(ReviewCheckDTO::from));",
-					),
-				],
 			},
 			{
 				id: "66666666-6666-6666-6666-666666666666",
 				summary: "A cache miss and a permission failure come back as the same 404",
-				explanation:
-					"findVisible returns an empty Optional both when the row does not exist and when the caller has no grant on the workspace, and the only caller turns either into a NotFoundException. Two situations that need different answers — retry the link, or ask for access — arrive as one.",
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
-				recordedAt: "2026-07-28T13:39:00Z",
-				facts: {
-					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
-					agents: { asked: 1, failed: 0 },
-					notCaptured: [],
-				},
-				evidence: [
-					cited(
-						"scm.review-threads",
-						"Review thread on ReviewQueryService.java",
-						"Do we lose the difference between 'gone' and 'not yours' here?",
-					),
-				],
-				problems: [
-					{
-						severity: "MAJOR",
-						summary: "A missing row and a missing grant both become a 404",
-						explanation:
-							"`findVisible` returns an empty `Optional` in both cases, and `orElseThrow` turns either into a `NotFoundException`.",
-						citations: [
-							diff(
-								"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryService.java",
-								116,
-								119,
-								"return repository.findVisible(workspaceId, id)\n    .orElseThrow(() -> new NotFoundException());",
-							),
-						],
-						nextStep:
-							"Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this lookup.",
-						},
-					},
-					{
-						severity: "MINOR",
-						summary: "The guard’s 403 never reaches this endpoint",
-						explanation:
-							"`WorkspaceGuard` already throws a `ForbiddenException` with the workspace in its message, but this lookup runs before the guard is asked.",
-						citations: [
-							cited(
-								"scm.repository.tree",
-								"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/security/WorkspaceGuard.java",
-								'throw new ForbiddenException("No grant on workspace " + slug);',
-								88,
-							),
-							diff(
-								"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryService.java",
-								112,
-								112,
-								"var workspaceId = workspaces.idOf(workspaceSlug);",
-							),
-						],
-						basis: {
-							type: "introduced",
-							head: 1,
-							explanation: "The change moved the lookup ahead of the guard.",
-						},
-					},
-					{
-						severity: "TRIVIAL",
-						summary: "The NotFoundException carries no message",
-						explanation: "The log line says only that something was not found, not which review.",
-						citations: [
-							diff(
-								"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryService.java",
-								119,
-								119,
-								"    .orElseThrow(() -> new NotFoundException());",
-							),
-						],
-						nextStep: "Name the review id in the exception.",
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this exception.",
-						},
-					},
-				],
-				example: {
-					note: "The controller maps every error in one handler, so the split costs one new branch there.",
-					citation: diff(
-						"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryController.java",
-						88,
-						90,
-						"@ExceptionHandler(NotFoundException.class)\nResponseEntity<ProblemDetail> notFound(NotFoundException e) {",
-					),
-				},
 			},
 			{
 				id: "77777777-7777-7777-7777-777777777777",
 				summary: "Three of the new tests are named after the method they call",
-				explanation:
-					"testCache1, testCache2 and testCache3 pin down a cold read, a warm read and an eviction after a membership change. The names carry none of that, so a red build names a file and a number rather than the behaviour that broke.",
 				practiceSlug: "tests-name-the-behaviour",
 				outcome: "NOT_MET",
-				recordedAt: "2026-07-28T13:38:00Z",
-				facts: {
-					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
-					agents: { asked: 1, failed: 0 },
-					notCaptured: [],
-				},
-				marks: [
-					{
-						kind: "INCORRECT",
-						reason: "The names follow the module's convention for cache tests.",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T14:10:00Z",
-						removed: {
-							by: reviewAccounts.grace,
-							at: "2026-07-28T15:02:00Z",
-							reason: "The convention was retired last month; the check stands.",
-						},
-					},
-					{
-						kind: "ACCEPTED",
-						reason: "Checked against the three tests; each name hides its behaviour.",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T15:03:00Z",
-					},
-				],
-				problems: [
-					{
-						severity: "MINOR",
-						summary: "testCache1 and testCache2 name the method, not the read they pin down",
-						explanation:
-							"One is a cold read and one a warm read. A red build names a number, not the behaviour that broke.",
-						citations: [
-							diff(
-								"server/application/src/test/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryServiceTest.java",
-								44,
-								46,
-								"@Test\nvoid testCache1() {",
-							),
-						],
-						nextStep: "Rename them for the read: `returnsTheCachedMembersOnASecondRead`.",
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added both tests.",
-						},
-					},
-					{
-						severity: "TRIVIAL",
-						summary: "testCache3 does not say that a membership change evicts",
-						explanation:
-							"The eviction is the most surprising rule of the three, and its name hides it.",
-						citations: [
-							diff(
-								"server/application/src/test/java/de/tum/cit/aet/hephaestus/learning/reviewoutput/ReviewQueryServiceTest.java",
-								71,
-								72,
-								"@Test\nvoid testCache3() {",
-							),
-						],
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this test.",
-						},
-					},
-				],
 			},
 			{
 				id: "88888888-8888-8888-8888-888888888888",
 				summary: "The description lists the files touched and stops there",
-				explanation:
-					"The body of the pull request is a bullet per changed file. Nothing in it says what was slow, how slow, or why a cache was the answer rather than a narrower query — the questions a reviewer who was not in that conversation has to ask before they can agree.",
 				practiceSlug: "the-change-explains-itself",
 				outcome: "NOT_MET",
-				recordedAt: "2026-07-28T13:37:00Z",
-				marks: [
-					{
-						kind: "INCORRECT",
-						reason: "The linked issue carries the reasoning, and the description links it.",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T13:58:00Z",
-					},
-				],
-				problems: [
-					{
-						severity: "TRIVIAL",
-						summary: "The description does not say what was slow",
-						explanation:
-							"It lists the changed files. A reviewer cannot tell why a cache was the answer rather than a narrower query.",
-						citations: [
-							cited(
-								"scm.pull-request.core",
-								"Pull request description",
-								"- ReviewQueryService.java\n- ReviewQueryController.java\n- ReviewQueryServiceTest.java",
-							),
-						],
-						nextStep: "Add one sentence on what was slow and how slow.",
-						basis: {
-							type: "duty",
-							criterionQuote: "says why the change was made",
-							event: 0,
-							explanation: "The description of this change is where its reason belongs.",
-						},
-					},
-				],
 			},
 		],
 		feedback: [
@@ -962,76 +526,14 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "bbbbbbbb-2222-2222-2222-222222222222",
 				summary: "Invoice numbering leaks the ledger’s table name into the public API",
-				explanation:
-					"The response field is called ledgerSeqNo, which is the column the number is stored in. Callers outside billing have to learn the storage layout to read an invoice, and the day the ledger is replaced the field is either wrong or frozen.",
 				practiceSlug: "product-language",
 				outcome: "NOT_MET",
-				currentness: "STALE",
-				recordedAt: "2026-07-27T09:15:00Z",
-				problems: [
-					{
-						severity: "CRITICAL",
-						summary: "The public invoice response names a ledger column",
-						explanation:
-							"Callers outside billing must learn the storage layout to read an invoice.",
-						citations: [
-							diff(
-								"src/main/java/platform/billing/api/InvoiceResponse.java",
-								22,
-								22,
-								"private Long ledgerSeqNo;",
-							),
-						],
-						nextStep: "Call the field `invoiceNumber` before any caller depends on it.",
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this field.",
-						},
-					},
-					{
-						severity: "MINOR",
-						summary: "The changelog repeats the column name",
-						explanation:
-							"The release note tells callers to read `ledgerSeqNo`, which fixes the name in their code.",
-						citations: [diff("CHANGELOG.md", 7, 7, "- Invoices now expose `ledgerSeqNo`.")],
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this release note.",
-						},
-					},
-				],
-				evidence: [
-					cited(
-						"outline.documents",
-						"Naming guideline",
-						"A field on a public response is product copy. It is read, shared and quoted more often than a heading.",
-						22,
-					),
-				],
 			},
 			{
 				id: "cccccccc-2222-2222-2222-222222222222",
 				summary: "The change touches no controller",
-				explanation:
-					"Everything in the merge request sits under the billing domain package. There is no request handler in the diff, so this practice has nothing to look at here.",
 				practiceSlug: "thin-controllers",
 				outcome: "DOES_NOT_APPLY",
-				recordedAt: "2026-07-27T09:14:00Z",
-				inapplicability: {
-					prerequisite: "The change adds or edits a request handler.",
-					ruledOutBy: "No file in the diff declares a controller.",
-					consulted: ["scm.pull-request.diff", "scm.repository.tree"],
-				},
-				evidence: [
-					cited(
-						"scm.repository.tree",
-						"src/main/java/platform/billing/",
-						"InvoiceNumbering.java, InvoiceResponse.java, LedgerSequence.java",
-						1,
-					),
-				],
 			},
 		],
 		feedback: [
@@ -1057,59 +559,14 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "eeeeeeee-3333-3333-3333-333333333333",
 				summary: "The thread ends without naming what was chosen",
-				explanation:
-					"Four people weighed two rollback strategies over eleven messages and the last one is a thumbs-up. Nothing in the thread states which strategy won, so a reader arriving tomorrow cannot tell agreement from the end of the working day.",
 				practiceSlug: "decisions-are-written-down",
 				outcome: "NOT_MET",
-				currentness: "UNVERIFIABLE",
-				unverifiableReason: "RECORD_MISSING",
-				recordedAt: "2026-07-26T16:02:00Z",
-				problems: [
-					{
-						severity: "MINOR",
-						summary: "The last message leaves the choice to the on-call",
-						explanation: "Nobody names the strategy that won, so the thread reads as unfinished.",
-						citations: [
-							cited(
-								"slack.conversation.thread",
-								"Message from Grace Hopper, 16:41",
-								"either works honestly, whatever the on-call prefers",
-								11,
-							),
-						],
-						nextStep: "Post the chosen strategy and who chose it.",
-						basis: {
-							type: "duty",
-							criterionQuote: "ends up somewhere durable before the thread ends",
-							event: 0,
-							explanation: "This thread is where the rollback strategy was discussed.",
-						},
-					},
-				],
-				evidence: [
-					cited(
-						"hephaestus.check-history",
-						"Earlier check on this practice",
-						"An earlier thread in #engineering also closed without a written decision.",
-					),
-				],
 			},
 			{
 				id: "ffffffff-3333-3333-3333-333333333333",
 				summary: null,
-				explanation:
-					"Every message names the customer-visible effect — prices reverting, invoices reissuing — rather than the tables involved. Somebody paged at two in the morning could act on this thread without opening the schema.",
 				practiceSlug: "product-language",
 				outcome: "MET",
-				recordedAt: "2026-07-26T16:01:00Z",
-				evidence: [
-					cited(
-						"slack.conversation.thread",
-						"Message from Alan Turing, 16:12",
-						"customers on the old plan would see their price revert at the next invoice, not immediately",
-						4,
-					),
-				],
 			},
 		],
 		feedback: [
@@ -1152,46 +609,14 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "11111111-5555-5555-5555-555555555555",
 				summary: "The runbook opens with the one step that cannot be undone",
-				explanation:
-					"Step one puts the workspace into maintenance before anything is restored, and the page says so in the first line rather than in a note at the bottom. A reader following the page top to bottom does the irreversible thing at the point where it is still safe.",
 				practiceSlug: "the-change-explains-itself",
 				outcome: "MET",
-				recordedAt: "2026-07-25T11:30:00Z",
-				unknownProof: true,
-				evidence: [
-					cited(
-						"docs.document.core",
-						"Runbook: restoring a workspace from backup",
-						"Before anything else: put the workspace into maintenance. Restores started while writes are landing cannot be replayed.",
-						3,
-					),
-				],
 			},
 			{
 				id: "22222222-5555-5555-5555-555555555555",
 				summary: "Whether the restore order was agreed cannot be told from the page",
-				explanation:
-					"The runbook states an order of steps, and nothing on the page or linked from it records who chose that order or why.",
 				practiceSlug: "decisions-are-written-down",
 				outcome: "COULD_NOT_DETERMINE",
-				recordedAt: "2026-07-25T11:29:00Z",
-				openQuestions: [
-					{
-						openQuestion: "Was the restore order agreed with the on-call team?",
-						wouldSettleIt: "A link to the discussion or incident that chose this order.",
-						citation: cited(
-							"docs.document.core",
-							"Runbook: restoring a workspace from backup",
-							"1. Put the workspace into maintenance.",
-							5,
-						),
-					},
-					{
-						openQuestion: "Does the runbook replace the older restore page?",
-						wouldSettleIt: "A note on either page that names the one in force.",
-						citation: null,
-					},
-				],
 			},
 		],
 		feedback: [
@@ -1225,107 +650,20 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "44444444-6666-6666-6666-666666666666",
 				summary: "A dropped delivery is logged at debug and never counted",
-				explanation:
-					"When the backoff gives up, the handler writes a debug line and returns. Nothing increments a counter and nothing keeps the failed event, so a provider outage looks identical to a quiet afternoon on every dashboard the team has.",
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
-				recordedAt: "2026-07-29T08:12:00Z",
-				problems: [
-					{
-						severity: "MAJOR",
-						summary: "Giving up on a delivery increments no counter",
-						explanation: "A provider outage looks like a quiet afternoon on every dashboard.",
-						citations: [
-							diff(
-								"server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookRetryPolicy.java",
-								74,
-								75,
-								'log.debug("giving up on {} after {} attempts", event, attempts);\nreturn;',
-							),
-						],
-						nextStep: "Count the dropped delivery with a Micrometer counter.",
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added the give-up branch.",
-						},
-					},
-					{
-						severity: "MINOR",
-						summary: "The dropped delivery is logged at debug",
-						explanation:
-							"Production logs at info, so the line is never written where anyone reads it.",
-						citations: [
-							diff(
-								"server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookRetryPolicy.java",
-								74,
-								74,
-								'log.debug("giving up on {} after {} attempts", event, attempts);',
-							),
-						],
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this log line.",
-						},
-					},
-				],
-				evidence: [
-					cited(
-						"workspace.project-inventory",
-						"Observability stack",
-						"Micrometer counters are exported to Prometheus; there is no log-based alerting.",
-					),
-				],
 			},
 			{
 				id: "55555555-7777-7777-7777-777777777777",
 				summary: "The retry tests read as sentences about the backoff",
-				explanation:
-					"Each of the four new tests is named for the behaviour it fixes in place — that the delay doubles, that it stops at the ceiling, that a success resets it, that a 4xx is not retried. A red build points straight at which of the four rules broke.",
 				practiceSlug: "tests-name-the-behaviour",
 				outcome: "MET",
-				recordedAt: "2026-07-29T08:11:00Z",
-				evidence: [
-					diff(
-						"server/application/src/test/java/de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookRetryPolicyTest.java",
-						31,
-						32,
-						"@Test\nvoid doublesTheDelayUntilItReachesTheCeiling() {",
-					),
-				],
 			},
 			{
 				id: "66666666-7777-7777-7777-777777777777",
 				summary: "The queue is called the outbox everywhere except in the config",
-				explanation:
-					"The class, the metric and the log lines all say outbox. The property is hephaestus.webhook.retry-buffer.*, so an admin reading a dashboard and an admin editing configuration are looking for two different words for one thing.",
 				practiceSlug: "product-language",
 				outcome: "NOT_MET",
-				recordedAt: "2026-07-29T08:10:00Z",
-				evidenceHidden: true,
-				problems: [
-					{
-						severity: "MINOR",
-						summary: "The property says retry-buffer where everything else says outbox",
-						explanation:
-							"An admin reading a dashboard and one editing configuration look for two words.",
-						citations: [
-							diff(
-								"server/application/src/main/resources/application.yml",
-								118,
-								118,
-								"retry-buffer:\n  capacity: 5000",
-							),
-						],
-						basis: {
-							type: "introduced",
-							head: 0,
-							explanation: "The change added this property.",
-						},
-						nextStep: "Rename the property to `hephaestus.webhook.outbox.*`.",
-					},
-				],
 			},
 		],
 		feedback: [
@@ -1337,7 +675,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				stopReason: "ITEM_MERGED",
 				composedAt: "2026-07-29T08:20:00Z",
 				from: ["44444444-6666-6666-6666-666666666666"],
-				fromProblem: { "44444444-6666-6666-6666-666666666666": 0 },
 			},
 			{
 				id: "88888888-6666-6666-6666-666666666666",
@@ -1362,7 +699,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 					endLine: 120,
 				},
 				from: ["66666666-7777-7777-7777-777777777777"],
-				fromProblem: { "66666666-7777-7777-7777-777777777777": 0 },
 			},
 			{
 				id: "aaaaaaaa-6666-6666-6666-666666666666",
@@ -1442,18 +778,8 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "dddddddd-8888-8888-8888-888888888888",
 				summary: "Each comment says what to change and why",
-				explanation:
-					"All four comments name the risk the change removes, so Ada can agree with the reason or argue with it.",
 				practiceSlug: "review-comments-explain",
 				outcome: "MET",
-				recordedAt: "2026-07-28T17:08:00Z",
-				evidence: [
-					cited(
-						"scm.review-threads",
-						"Comment on ReviewQueryService.java",
-						"Splitting these lets support tell a stale link from a missing grant.",
-					),
-				],
 			},
 		],
 		feedback: [
@@ -1481,38 +807,14 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "eeeeeeee-9999-9999-9999-999999999999",
 				summary: "Giving up on a delivery names neither the event nor the provider",
-				explanation:
-					"The retry policy's last log line names the attempt count and nothing that would let an admin find the delivery it dropped.",
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
-				recordedAt: "2026-07-27T20:12:00Z",
-				problems: [
-					{
-						severity: "MAJOR",
-						summary: "The give-up line names no event",
-						explanation: "An admin cannot tell which delivery was dropped.",
-						citations: [
-							cited(
-								"scm.pull-request.diff",
-								"WebhookRetryPolicy.java",
-								'log.debug("giving up after {} attempts", attempts);',
-								74,
-							),
-						],
-						basis: {
-							type: "state",
-							explanation: "The file logs the give-up this way today.",
-						},
-					},
-				],
 			},
 			{
 				id: "ffffffff-9999-9999-9999-999999999999",
 				summary: "Every lookup failure names the review it was looking for",
-				explanation: "Each exception in the file is built with the id it failed on.",
 				practiceSlug: "errors-carry-context",
 				outcome: "MET",
-				recordedAt: "2026-07-27T20:14:00Z",
 			},
 		],
 		feedback: [],
@@ -1581,19 +883,6 @@ export function feedbackIdsFrom(checkId: string): ReadonlySet<string> {
 	return new Set(feedbackFor(checkId).map(({ item }) => item.id));
 }
 
-const SEVERITY_RANK: Record<Severity, number> = { CRITICAL: 0, MAJOR: 1, MINOR: 2, TRIVIAL: 3 };
-
-function severityOf(spec: ResultSpec): Severity | null {
-	const [worst] = (spec.problems ?? [])
-		.map((problem) => problem.severity)
-		.sort((a, b) => SEVERITY_RANK[a] - SEVERITY_RANK[b]);
-	return worst ?? null;
-}
-
-export function problemIdOf(checkId: string, position: number): string {
-	return `${checkId.slice(0, -2)}${String(position).padStart(2, "0")}`;
-}
-
 // A stored Awaiting approval row has no count: Approve first has ended.
 const COUNT_OF: Record<FeedbackState, keyof ReviewFeedbackCounts | undefined> = {
 	AWAITING_APPROVAL: undefined,
@@ -1627,12 +916,15 @@ export function feedbackCounts(states: readonly string[]): ReviewFeedbackCounts 
 
 export const ZERO_FEEDBACK = feedbackCounts([]);
 
-export function checkCounts(outcomes: readonly ReviewCheck["outcome"][]): ReviewCheckCounts {
+export function checkCounts(outcomes: readonly CheckOutcome[]): ReviewCheckCounts {
 	return {
 		met: outcomes.filter((outcome) => outcome === "MET").length,
+		// A single outcome never says these two. They come from a question with more than two answers.
+		partlyMet: 0,
 		notMet: outcomes.filter((outcome) => outcome === "NOT_MET").length,
 		doesNotApply: outcomes.filter((outcome) => outcome === "DOES_NOT_APPLY").length,
 		couldNotDetermine: outcomes.filter((outcome) => outcome === "COULD_NOT_DETERMINE").length,
+		answered: 0,
 	};
 }
 
@@ -1650,183 +942,19 @@ export function reasonCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
 	}));
 }
 
-// Playwright loads these API answers without the browser's provider registry.
-export const locationLabels = {
-	GITHUB: `On ${reviewItem.reference.origin.name}`,
-	GITLAB: `On ${gitlabMergeRequest.reference.origin.name}`,
-	OTHER_WORK: FEEDBACK_DESTINATION_DEFS.ON_WORK.label,
-	CONVERSATION: FEEDBACK_DESTINATION_DEFS.CONVERSATION.label,
-	PRACTICE_PAGES: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE.label,
-} satisfies Record<ReviewFeedback["location"], string>;
-
-export function locationCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
-	return Object.entries(locationLabels).flatMap(([reason, description]) => {
-		const count = rows.filter((row) => row.location === reason).length;
-		return count === 0 ? [] : [{ reason, description, count }];
-	});
-}
-
-function markId(checkId: string, index: number): string {
-	return `${checkId.slice(0, -3)}a${String(index).padStart(2, "0")}`;
-}
-
-function marksOf(checkId: string, spec: ResultSpec): CheckMark[] {
-	return (spec.marks ?? []).map((mark, index) => ({
-		id: markId(checkId, index),
-		checkId,
-		kind: mark.kind,
-		reason: mark.reason,
-		createdBy: mark.by,
-		createdAt: new Date(mark.at),
-		removedBy: mark.removed?.by ?? null,
-		removedAt: at(mark.removed?.at),
-		removalReason: mark.removed?.reason ?? null,
-	}));
-}
-
-export function checkMarks(checkId: string): CheckMark[] {
-	return marksOf(checkId, resultSpec(checkId).check);
-}
-
-function activeMarkAt(spec: ResultSpec, kind: CheckMark["kind"]): Date | null {
-	const active = (spec.marks ?? []).find(
-		(mark) => mark.kind === kind && mark.removed === undefined,
-	);
-	return at(active?.at);
-}
-
-function itemOf(review: ReviewSpec, spec: ResultSpec): ItemRef {
-	return spec.item ?? review.item;
+export function destinationCounts(rows: readonly ReviewFeedback[]): FeedbackDestinationCount[] {
+	const counts = new Map<string, FeedbackDestinationCount>();
+	for (const { destination, item } of rows) {
+		const tool =
+			destination === "ON_WORK" && item !== null ? (sourceTool(item.kind) ?? null) : null;
+		const key = `${destination}:${tool ?? ""}`;
+		counts.set(key, { destination, tool, count: (counts.get(key)?.count ?? 0) + 1 });
+	}
+	return [...counts.values()];
 }
 
 function originOf(review: ReviewSpec): ReviewSummary["origin"] {
 	return review.origin ?? "EVENT";
-}
-
-function toResult(review: ReviewSpec, spec: ResultSpec): ReviewCheck {
-	const problems = spec.problems ?? [];
-	const hidden = spec.evidenceHidden === true;
-	return {
-		id: spec.id,
-		reviewId: review.id,
-		item: itemOf(review, spec),
-		practiceSlug: spec.practiceSlug,
-		practiceName: practiceNameOf(spec.practiceSlug),
-		outcome: spec.outcome,
-		severity: severityOf(spec),
-		summary: hidden ? null : spec.summary,
-		withheld: hidden,
-		origin: originOf(review),
-		recordedAt: new Date(spec.recordedAt),
-		currentness: spec.currentness ?? "CURRENT",
-		unverifiableReason: spec.unverifiableReason ?? null,
-		capturedAt: spec.capturedAt === undefined ? null : new Date(spec.capturedAt),
-		markedIncorrectAt: activeMarkAt(spec, "INCORRECT"),
-		acceptedAt: activeMarkAt(spec, "ACCEPTED"),
-		problemCount: problems.length,
-		problems: hidden
-			? []
-			: problems.map((problem, position) => ({
-					id: problemIdOf(spec.id, position),
-					severity: problem.severity,
-					summary: problem.summary,
-				})),
-		notRead: null,
-		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
-	};
-}
-
-export function boundResultOf(check: ReviewBoundCheck): ReviewBoundCheck {
-	return {
-		id: check.id,
-		reviewId: check.reviewId,
-		item: check.item,
-		practiceSlug: check.practiceSlug,
-		practiceName: check.practiceName,
-		outcome: check.outcome,
-		severity: check.severity,
-		summary: check.summary,
-		recordedAt: check.recordedAt,
-		currentness: check.currentness,
-		unverifiableReason: check.unverifiableReason,
-		capturedAt: check.capturedAt,
-	};
-}
-
-/** What the server sends in place of a problem's summary when the reader may not see its evidence. */
-const HIDDEN_PROBLEM_SUMMARY = "Evidence hidden";
-
-function toProblems(spec: ResultSpec): Problem[] {
-	const hidden = spec.evidenceHidden === true;
-	return (spec.problems ?? []).map((problem, position) => ({
-		id: problemIdOf(spec.id, position),
-		findingId: `finding-${spec.id}-${position}`,
-		checkId: spec.id,
-		position,
-		key: hidden ? null : `${spec.practiceSlug}:${position}`,
-		severity: problem.severity,
-		summary: hidden ? HIDDEN_PROBLEM_SUMMARY : problem.summary,
-		explanation: hidden ? null : problem.explanation,
-		citations: hidden ? [] : problem.citations,
-		basis: hidden ? null : problem.basis,
-		nextStep: hidden ? null : (problem.nextStep ?? null),
-	}));
-}
-
-function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
-	const check = toResult(review, spec);
-	const hidden = spec.evidenceHidden === true;
-	return (spec.problems ?? []).map((problem, position) => {
-		const [place] = problem.citations;
-		return {
-			id: problemIdOf(spec.id, position),
-			checkId: check.id,
-			reviewId: check.reviewId,
-			item: check.item,
-			practiceSlug: check.practiceSlug,
-			practiceName: check.practiceName,
-			group: groupRefOf(check.practiceSlug),
-			severity: problem.severity,
-			summary: hidden ? HIDDEN_PROBLEM_SUMMARY : problem.summary,
-			path: hidden ? null : (place?.path ?? null),
-			startLine: hidden ? null : (place?.startLine ?? null),
-			endLine: hidden ? null : (place?.endLine ?? null),
-			side: hidden ? null : (place?.side ?? null),
-			sourceKind: hidden ? null : (place?.sourceKind ?? null),
-			hidden: null,
-			evidenceHidden: hidden,
-			currentness: check.currentness,
-			unverifiableReason: check.unverifiableReason,
-			capturedAt: check.capturedAt,
-			markedIncorrectAt: check.markedIncorrectAt,
-			acceptedAt: check.acceptedAt,
-			recordedAt: check.recordedAt,
-		};
-	});
-}
-
-export const reviewChecks: ReviewCheck[] = allResultSpecs
-	.map(({ review, check }) => toResult(review, check))
-	.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
-
-export const reviewProblems: ReviewProblem[] = allResultSpecs
-	.flatMap(({ review, check }) => toProblemRows(review, check))
-	.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
-
-function locationOf(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback["location"] {
-	switch (spec.destination) {
-		case "PRACTICE_PAGE": {
-			return "PRACTICE_PAGES";
-		}
-		case "ON_WORK": {
-			const { reference } = review.item;
-			const provider = isVisibleReference(reference) ? reference.origin.provider : undefined;
-			return provider === "GITHUB" || provider === "GITLAB" ? provider : "OTHER_WORK";
-		}
-		case "CONVERSATION": {
-			return "CONVERSATION";
-		}
-	}
 }
 
 const COPY_STATE_OF: Record<FeedbackState, FeedbackCopy["state"]> = {
@@ -1999,51 +1127,6 @@ function decisionsOf(spec: FeedbackSpec): FeedbackDecision[] {
 	}));
 }
 
-const ALLOWED_FACTS: FeedbackCheckFacts = {
-	inScope: true,
-	modelAllowed: true,
-	deliveryEnabled: true,
-	evidenceAllowed: true,
-	incorrectBasis: false,
-	currentVersion: true,
-	approvalCurrent: true,
-	writeStarted: false,
-};
-
-function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
-	const composed = new Date(spec.composedAt);
-	const check = (
-		stage: FeedbackCheck["stage"],
-		offsetSeconds: number,
-		reason: StopReason | null = null,
-		facts: Partial<FeedbackCheckFacts> = {},
-	): FeedbackCheck => ({
-		stage,
-		allowed: reason === null,
-		reason,
-		checkedAt: new Date(composed.getTime() + offsetSeconds * 1000),
-		facts: { ...ALLOWED_FACTS, ...facts },
-	});
-	const checks = [check("COMPOSITION", 0)];
-	if (spec.state === "WITHHELD" && spec.stopReason !== undefined) {
-		checks.push(
-			check("AUTOMATIC", 5, spec.stopReason, {
-				incorrectBasis: spec.stopReason === "CHECK_MARKED_INCORRECT",
-			}),
-		);
-		return checks;
-	}
-	if (spec.state === "AWAITING_APPROVAL") {
-		checks.push(check("AUTOMATIC", 5, "PRACTICE_REQUIRES_APPROVAL"));
-		return checks;
-	}
-	checks.push(check("AUTOMATIC", 5));
-	if (spec.state !== "READY" && spec.state !== "REJECTED") {
-		checks.push(check("EGRESS", 50, null, { writeStarted: true }));
-	}
-	return checks;
-}
-
 function developerOfFeedback(review: ReviewSpec): ReviewPerson {
 	if (review.person === null) {
 		throw new Error(`Review ${review.id} has no developer, so it cannot write feedback`);
@@ -2060,7 +1143,6 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		destination: spec.destination,
 		state: spec.state,
 		stopReason: spec.stopReason ?? null,
-		location: locationOf(review, spec),
 		replacesId: spec.replaces ?? null,
 		createdAt: new Date(spec.composedAt),
 		deliveredAt: at(spec.deliveredAt),
@@ -2080,8 +1162,27 @@ export function feedbackPracticeSlugs(feedbackId: string): string[] {
 	return (found?.item.from ?? []).map((checkId) => resultSpec(checkId).check.practiceSlug);
 }
 
-export function practiceGroupSlug(practiceSlug: string): string | null {
-	return practiceOf(practiceSlug).groupSlug;
+function questionOf(practiceSlug: string): string {
+	return `Does the change follow “${practiceNameOf(practiceSlug)}”?`;
+}
+
+const ANSWERS: Partial<Record<ResultSpec["outcome"], string>> = { MET: "Yes", NOT_MET: "No" };
+
+function findingOf(spec: FeedbackSpec): FeedbackFinding {
+	const checks = spec.from.map((checkId) => resultSpec(checkId).check);
+	const practices = new Map(
+		checks.map(({ practiceSlug }) => [practiceSlug, practiceNameOf(practiceSlug)]),
+	);
+	return {
+		id: spec.id,
+		statement: checks[0]?.summary ?? null,
+		practices: [...practices].map(([slug, name]) => ({ slug, name })),
+		checks: checks.map((check) => ({
+			id: check.id,
+			question: questionOf(check.practiceSlug),
+			answer: ANSWERS[check.outcome] ?? null,
+		})),
+	};
 }
 
 export function feedbackDetail(
@@ -2090,25 +1191,14 @@ export function feedbackDetail(
 	const feedbackId = typeof input === "string" ? input : "dddddddd-2222-2222-2222-222222222222";
 	const { review, item } = feedbackSpec(feedbackId);
 	const copies = copiesOf(item);
-	const basis: FeedbackBasis[] = item.from.map((checkId, ordinal) => {
-		const source = resultSpec(checkId);
-		const position = item.fromProblem?.[checkId];
-		return {
-			checkId,
-			problemId: position === undefined ? null : problemIdOf(checkId, position),
-			ordinal,
-			check: boundResultOf(toResult(source.review, source.check)),
-		};
-	});
 	return {
 		...toFeedback(review, item),
 		body: adminBody(item),
 		response: null,
-		basis,
+		finding: findingOf(item),
 		copies,
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
-		checks: checksOf(item),
 		markedComment: null,
 		...(typeof input === "string" ? {} : input),
 	};
@@ -2159,75 +1249,6 @@ export const unconfirmedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-4444-4444-4444-444444444444",
 );
 
-export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
-	return {
-		id: feedback.id,
-		destination: feedback.destination,
-		state: feedback.state,
-		deliveredAt: feedback.deliveredAt,
-		withdrawn: feedback.withdrawn,
-	};
-}
-
-export function checkDetail(input: string | Partial<ReviewCheckDetail> = {}): ReviewCheckDetail {
-	const checkId = typeof input === "string" ? input : "66666666-6666-6666-6666-666666666666";
-	const { review, check: spec } = resultSpec(checkId);
-	const {
-		feedback: _tally,
-		problemCount: _count,
-		problems: _summaries,
-		...shared
-	} = toResult(review, spec);
-	const hidden = spec.evidenceHidden === true;
-	const practice = practiceOf(spec.practiceSlug);
-	return {
-		...shared,
-		practiceVersionId: practice.currentVersion.id,
-		practiceVersionNumber: practice.currentVersion.number,
-		itemVersion: review.item.kind === ITEM_KIND.pullRequest ? ITEM_VERSION : null,
-		explanation: hidden ? null : spec.explanation,
-		evidence: hidden
-			? null
-			: {
-					citations: spec.evidence ?? [],
-					openQuestions: spec.openQuestions ?? [],
-					inapplicability: spec.inapplicability ?? null,
-					search: null,
-				},
-		evidenceHidden: hidden,
-
-		problems: toProblems(spec),
-		example: hidden ? null : (spec.example ?? null),
-		facts: hidden ? null : (spec.facts ?? null),
-		marks: marksOf(checkId, spec),
-		feedback: feedbackFor(checkId).map(({ review: owner, item }) =>
-			boundFeedbackOf(toFeedback(owner, item)),
-		),
-		...(typeof input === "string" ? {} : input),
-	};
-}
-
-export const reviewCheckDetail = checkDetail();
-
-export function problemDetail(problemId: string): ReviewProblemDetail {
-	for (const { review, check } of allResultSpecs) {
-		const row = toProblemRows(review, check).find((entry) => entry.id === problemId);
-		const problem = toProblems(check).find((entry) => entry.id === problemId);
-		if (row !== undefined && problem !== undefined) {
-			return { ...row, problem, check: boundResultOf(toResult(review, check)) };
-		}
-	}
-	throw new Error(`No problem ${problemId} in the fixture`);
-}
-
-export const reviewProblemDetail: ReviewProblemDetail = problemDetail(
-	problemIdOf("66666666-6666-6666-6666-666666666666", 1),
-);
-
-export const evidenceHiddenProblemDetail: ReviewProblemDetail = problemDetail(
-	problemIdOf("66666666-7777-7777-7777-777777777777", 0),
-);
-
 const MODEL = "openai/gpt-oss-120b";
 
 function finishedAt(review: ReviewSpec): Date | null {
@@ -2236,42 +1257,24 @@ function finishedAt(review: ReviewSpec): Date | null {
 		: new Date(new Date(review.startedAt).getTime() + 5 * MINUTE);
 }
 
-const PRACTICE_STATUS_OF: Record<ReviewStatus, ReviewPractice["status"]> = {
-	QUEUED: "QUEUED",
-	RUNNING: "RUNNING",
-	COMPLETE: "DONE",
-	PARTIAL: "DONE",
-	FAILED: "FAILED",
-	CANCELLED: "FAILED",
-};
+const workflow = (
+	key: string,
+	state: ReviewWorkflow["state"],
+	reason?: string,
+): ReviewWorkflow => ({ key, name: practiceNameOf(key), state, reason });
 
-function practicesOf(review: ReviewSpec): ReviewPractice[] {
-	const slugs = [
-		...new Set([...review.checks.map((check) => check.practiceSlug), ...(review.pending ?? [])]),
+/** Every check of the fixture belongs to the Workflow with the key and the name of its practice. */
+function workflowsOf(review: ReviewSpec): ReviewWorkflow[] {
+	const answered = [...new Set(review.checks.map((check) => check.practiceSlug))];
+	return [
+		...answered.map((key) => workflow(key, "ANSWERED")),
+		...(review.pending ?? [])
+			.filter((key) => !answered.includes(key))
+			.map((key) => workflow(key, "OPEN")),
+		...(review.withheld ?? []).map(({ practiceSlug, reason }) =>
+			workflow(practiceSlug, "WITHHELD", reason),
+		),
 	];
-	const reviewed = slugs.map((practiceSlug): ReviewPractice => {
-		const practice = practiceOf(practiceSlug);
-		const checks = review.checks.filter((check) => check.practiceSlug === practiceSlug);
-		return {
-			practiceSlug,
-			practiceName: practiceNameOf(practiceSlug),
-			practiceVersionId: practice.currentVersion.id,
-			number: practice.currentVersion.number,
-			status: checks.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
-			reason: null,
-			checks: checkCounts(checks.map((check) => check.outcome)),
-		};
-	});
-	const withheld = (review.withheld ?? []).map(({ practiceSlug, reason }): ReviewPractice => ({
-		practiceSlug,
-		practiceName: practiceNameOf(practiceSlug),
-		practiceVersionId: practiceOf(practiceSlug).currentVersion.id,
-		number: practiceOf(practiceSlug).currentVersion.number,
-		status: "WITHHELD",
-		reason,
-		checks: checkCounts([]),
-	}));
-	return [...reviewed, ...withheld];
 }
 
 function startedByOf(review: ReviewSpec): ItemEvent | null {
@@ -2312,7 +1315,8 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		orderedAt: createdAt,
 		completedAt: finishedAt(review),
 		sealedAt: review.checks.length > 0 ? createdAt : null,
-		practices: practicesOf(review),
+		workflows: workflowsOf(review),
+		practices: [],
 		checks: checkCounts(review.checks.map((check) => check.outcome)),
 		feedback: feedbackCounts(review.feedback.map((item) => item.state)),
 		jobCount: review.runs ?? 1,
@@ -2337,12 +1341,11 @@ function isDetail(review: ReviewSummary): review is ReviewDetail {
 	return "runs" in review;
 }
 
-/** The review of one person's work, as staff read it: every practice with its state, and no outcome. */
+/** The review of one person's work, as staff read it: every Workflow with its state, and no outcome. */
 export function personalReview<T extends ReviewSummary>(review: T): T {
 	return {
 		...review,
 		audience: "PERSONAL",
-		practices: review.practices.map((practice) => ({ ...practice, checks: null })),
 		checks: null,
 		...(isDetail(review) && { usage: null, runs: [], outcomes: [], firstStartedAt: null }),
 	};
@@ -2388,6 +1391,7 @@ export function withheldReview<T extends ReviewSummary>(
 		},
 		itemVersion: null,
 		startedBy: null,
+		workflows: [],
 		practices: [],
 		checks: null,
 	};
@@ -2486,7 +1490,12 @@ function detailOf(summary: ReviewSummary, runs: RunSummary[]): ReviewDetail {
 		firstStartedAt: runs[0]?.startedAt ?? null,
 		cost: costOf(usage),
 		usage,
-		live: { status: summary.status, stopping: false, practices: [] },
+		live: {
+			status: summary.status,
+			stopping: false,
+			workflows: summary.workflows,
+			practices: [],
+		},
 	};
 }
 
@@ -2500,30 +1509,16 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 	};
 }
 
-/** What the server's trace adds to a review: what each check says and the feedback that rests on it. */
+/** What the server's trace adds to a review: what each question came to and the feedback that rests on it. */
 export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
-	const shown = reviewChecks
-		.filter(({ reviewId }) => reviewId === review.id)
-		.map(({ id, item, outcome, practiceSlug, recordedAt, severity, summary }) => ({
-			id,
-			item,
-			outcome,
-			practiceSlug,
-			recordedAt,
-			severity,
-			summary,
-			anchors: [],
-			places: [],
-			problems: [],
-			evidenceHidden: false,
-		}));
+	const checks = REVIEW_FIXTURE.find(({ id }) => id === review.id)?.checks ?? [];
 	const feedbackOf = (destination: ReviewFeedback["destination"]) =>
 		reviewFeedback
 			.filter((feedback) => feedback.reviewId === review.id && feedback.destination === destination)
 			.map((feedback) => ({
 				feedback,
-				checkIds: shown
-					.map((check) => check.id)
+				checkIds: checks
+					.map(({ id }) => id)
 					.filter((checkId) => feedbackIdsFrom(checkId).has(feedback.id)),
 			}));
 	return {
@@ -2545,7 +1540,16 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			stopReason: review.stopReason,
 			cost: review.cost,
 			usage: review.usage,
-			checks: { shown, total: shown.length },
+			workflows: review.workflows,
+			questions: checks.map(({ practiceSlug, outcome }) => ({
+				reviewId: review.id,
+				workflow: practiceSlug,
+				question: questionOf(practiceSlug),
+				answered: outcome === "MET" || outcome === "NOT_MET" ? 1 : 0,
+				notApplicable: outcome === "DOES_NOT_APPLY" ? 1 : 0,
+				inconclusive: outcome === "COULD_NOT_DETERMINE" ? 1 : 0,
+				omissions: [],
+			})),
 			feedback: {
 				loaded: true,
 				onWork: feedbackOf("ON_WORK").map(({ feedback, checkIds }) => ({
@@ -2602,7 +1606,7 @@ function standaloneReview(
 		id,
 		checks: checkCounts([]),
 		feedback: ZERO_FEEDBACK,
-		practices: [],
+		workflows: [],
 		...overrides,
 	};
 	const runs = runsFor(summary);
@@ -2694,24 +1698,6 @@ function cycled<T>(specs: readonly T[], index: number): T {
 
 function cycledId(id: string, cycle: number): string {
 	return `${id.slice(0, -2)}${(10 + cycle).toString(16).padStart(2, "0")}`;
-}
-
-export function manyResults(count: number): ReviewCheck[] {
-	const base = reviewChecks;
-	const rows = Array.from({ length: count }, (_, index) => {
-		const source = cycled(base, index);
-		const cycle = Math.floor(index / base.length);
-		if (cycle === 0) {
-			return source;
-		}
-		return {
-			...source,
-			id: cycledId(source.id, cycle),
-			recordedAt: new Date(source.recordedAt.getTime() - cycle * 86_400_000),
-		};
-	});
-	// Newest first, as the server sends them, so each day's rows stay together under one heading.
-	return rows.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
 }
 
 export function manyMembers(count: number): WorkspaceMembership[] {
@@ -2870,9 +1856,7 @@ export function itemTraceOf(review: ReviewSummary): ItemTrace {
 		item: review.item,
 		events: itemEventsOf(review),
 		reviews: [ref],
-		practices: itemTrace.practices.map((entry) =>
-			entry.review === null ? entry : { ...entry, review: ref },
-		),
+		questions: itemTrace.questions.map((entry) => ({ ...entry, reviewId: ref.id })),
 	};
 }
 
@@ -2907,30 +1891,6 @@ export const openIssueFacts: ItemFacts = {
 	],
 };
 
-export const practiceVersions: PracticeVersion[] = [
-	practiceVersion(definitionOf({ name: "Thin controllers" }), {
-		id: "303",
-		number: 3,
-		createdAt: new Date("2026-08-02T09:00:00Z"),
-		changed: ["CRITERIA", "READS"],
-		reviewChanged: true,
-	}),
-	practiceVersion(definitionOf({ name: "Thin controllers" }), {
-		id: "302",
-		number: 2,
-		createdAt: new Date("2026-07-20T09:00:00Z"),
-		changed: ["GUIDANCE"],
-		reviewChanged: false,
-	}),
-	practiceVersion(definitionOf({ name: "Thin controllers" }), {
-		id: "301",
-		number: 1,
-		createdAt: new Date("2026-07-01T09:00:00Z"),
-		changed: [],
-		reviewChanged: false,
-	}),
-];
-
 /** The completed review with the end of its run and all its model calls. */
 export const reviewDetailTimed: ReviewDetail = {
 	...reviewDetailCompleted,
@@ -2945,7 +1905,7 @@ export const reviewDetailTimed: ReviewDetail = {
 	},
 };
 
-export const workflowFacts: WorkflowFacts = {
+export const workflowFacts: Facts = {
 	read: [
 		{ source: "scm.pull-request.diff", read: 38, of: 40, missed: ["src/clock.ts", "src/queue.ts"] },
 	],

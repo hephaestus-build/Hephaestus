@@ -22,20 +22,24 @@ public record ReviewLiveDTO(
 
         @Schema(
                 description =
-                        "Why the review stopped, for a reader who sees all its practices. Absent while it is open and after"
-                                + " a complete review. A person reads the reason of each of their own practices")
+                        "Why the review stopped, for an admin. Absent while it is open and after a complete review. A person"
+                                + " reads the reason of each Workflow")
         @Nullable
         ReviewStopReason stopReason,
 
-        @Schema(description = "The practices that the reader may see. A person sees those that review their own work")
+        @Schema(description = "The Workflows of the review. Empty for a test, and where the reader sees only the state")
         @NonNull
+        List<ReviewWorkflowDTO> workflows,
+
+        @Schema(description = "The practices that a test tries. Empty for a review of work") @NonNull
         List<ReviewLivePracticeDTO> practices) {
     public ReviewLiveDTO {
+        workflows = List.copyOf(workflows);
         practices = List.copyOf(practices);
     }
 
     /** The same state without its content, for a review whose content became unavailable after this was read. */
     public ReviewLiveDTO statusOnly() {
-        return new ReviewLiveDTO(status, stopping, null, List.of());
+        return new ReviewLiveDTO(status, stopping, null, List.of(), List.of());
     }
 }

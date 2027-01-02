@@ -16,7 +16,5 @@ declare module "@tanstack/react-router" {
 		detailPushes?: number;
 		/** The levels a run of steps across replaced, oldest first, as `kind:id`: see {@link import("@/domain/items/levels/work-trail").workLevelSteps}. */
 		workTrail?: string[];
-		/** Marks a switch between Practice profile and Workspace practices. See {@link import("@/areas/reviews/checks/focus/practice-focus").focusSwitchHistory}. */
-		focusSwitch?: boolean;
 	}
 }

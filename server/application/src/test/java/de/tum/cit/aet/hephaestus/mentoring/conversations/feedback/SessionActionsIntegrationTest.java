@@ -88,8 +88,7 @@ class SessionActionsIntegrationTest extends AbstractToolCommentIntegrationTest {
         entry = changeOf(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         MentoringSwitchFixtures.allowShared(ws, connection);
         var points = mock(PointsOnWork.class);
-        when(points.hold(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
-        when(points.prepare(anyLong(), any())).thenReturn(ScopedValue.where(ScopedValue.newInstance(), true));
+        when(points.hold(anyLong(), anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
         tool = new CommentTool(hephaestus(), item);
         outbox = ActionTestSupport.outbox(
                 context,

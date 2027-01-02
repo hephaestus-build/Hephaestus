@@ -24,7 +24,7 @@ import { accountOf, groupAtProvider, stored } from "./state.ts";
 // One test for both promises, because the server deletes one account at a time and refuses the next one meanwhile.
 void test("deleted means gone, and who is deleted does not come back", async (context) => {
 	const base = await reviewedWorkspace();
-	const { people, place, secrets, onWork, workspace, mergeRequest, ids, more } = base;
+	const { people, place, secrets, workspace, mergeRequest, ids, more } = base;
 	const { developer, colleague, owner, instanceAdmin } = people;
 	const [author, other] = workspace.people;
 	assert.ok(author !== undefined && other !== undefined);
@@ -65,7 +65,6 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 
 	const gone = {
 		...secrets,
-		onWork,
 		title,
 		name: developer.name,
 		account: `"accountId":"${await accountOf(developer)}"`,
@@ -95,7 +94,6 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 
 	const words = {
 		...secrets,
-		onWork,
 		title,
 		...board,
 		name: developer.name,

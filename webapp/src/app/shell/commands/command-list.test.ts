@@ -19,7 +19,7 @@ const ADMIN = [
 	"practice-reviews",
 	"all-reviews",
 	"review-checks",
-	"review-problems",
+	"review-findings",
 	"sent-feedback",
 	"review-settings",
 	"runs",
@@ -61,11 +61,10 @@ describe("commandList", () => {
 			"your-feedback",
 			"personal-goal",
 			"your-programs",
+			"profile",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
-			"practice-profile",
-			"practices-across-the-workspace",
 			"learning-outcomes",
 			"learning-activities",
 			"learning-resources",
@@ -91,8 +90,6 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
 			expect.arrayContaining([
 				"programs",
-				"practice-setup",
-				"create-practice",
 				"learning-outcomes-setup",
 				"learning-catalog",
 				"members",
@@ -101,11 +98,6 @@ describe("commandList", () => {
 		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
 			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
 			params: { workspaceSlug: "acme" },
-		});
-		expect(linkOf(commands, "create-practice")).toStrictEqual({
-			to: "/w/$workspaceSlug/admin/practices",
-			params: { workspaceSlug: "acme" },
-			search: { detail: ["practice-new:draft"] },
 		});
 	});
 
@@ -198,7 +190,7 @@ describe("commandList", () => {
 		]);
 	});
 
-	it("leaves out the practice pages when practices are off", () => {
+	it("leaves out the conversation and the feedback when practices are off", () => {
 		const commands = commandList({
 			...member,
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
@@ -207,6 +199,7 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
 			"personal-goal",
 			"your-programs",
+			"profile",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
@@ -219,11 +212,12 @@ describe("commandList", () => {
 
 	/** Earlier page names and tool-specific terms that people use in Search. */
 	const SEARCH_TERMS: [id: string, name: string][] = [
-		["practice-profile", "Practice profile"],
+		["profile", "Practice profile"],
+		["profile", "Your profile"],
+		["profile", "Development areas"],
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
 		["my-reviews", "My reviews"],
-		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
 		["teams", "Groups"],
 		["teams", "Directory"],
@@ -322,9 +316,9 @@ describe("commandList", () => {
 		expect(sequences).toStrictEqual([
 			["ask-hephaestus", "g h"],
 			["your-programs", "g m"],
+			["profile", "g p"],
 			["activity", "g a"],
 			["workspace-activity", "g w"],
-			["practice-profile", "g p"],
 			["teams", "g t"],
 			["user-settings", "g s"],
 		]);
@@ -337,7 +331,6 @@ describe("commandList", () => {
 			showConversation: false,
 		});
 		const ids = commands.filter((command) => command.shortcut).map((command) => command.id);
-		expect(ids).not.toContain("practice-profile");
 		expect(ids).not.toContain("ask-hephaestus");
 	});
 });

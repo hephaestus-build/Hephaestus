@@ -283,6 +283,18 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
 
+    @NativeQuery("SELECT source.id,source.repository_id " + WORK_ITEMS + """
+            JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
+                AND r.to_item_id=i.id AND r.type='closes'
+            JOIN item change ON change.workspace_id=r.workspace_id AND change.id=r.from_item_id
+            JOIN\s""" + WORK + """
+             source ON source.kind=change.kind AND source.server_id=change.server_id
+                AND source.native_id=change.native_number
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
+            ORDER BY source.repository_id,source.id
+            """)
+    List<Related> closingChanges(long workspaceId, long connectionId, long issueId);
+
     String SELECTED_WORK = """
             SELECT w.id,w.kind,CAST(w.native_id AS text),w.url,w.updated_at,w.title,w.body
             """ + ROOTS + """

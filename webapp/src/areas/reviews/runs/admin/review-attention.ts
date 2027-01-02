@@ -1,6 +1,7 @@
 import type { ReviewOverviewCheckCounts } from "@/api/types.gen";
 import { PRACTICE_MARKER_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
 import { shareOf } from "@/lib/numbers";
+import { exactCount, shownFigure, shownSum } from "@/lib/small-counts";
 
 export type PracticeMarker = "NEVER_APPLIES" | "OFTEN_UNDECIDED";
 
@@ -13,7 +14,7 @@ export const PRACTICE_MARKER_DEFS: Record<PracticeMarker, PracticeMarkerDef> = {
 	NEVER_APPLIES: {
 		label: "Mostly does not apply",
 		reason: (count, whole) =>
-			`Does not apply in ${count} of ${whole} checks. Consider turning it off for this workspace.`,
+			`Does not apply in ${count} of ${whole} checks. Consider taking it out of your workflows.`,
 	},
 	OFTEN_UNDECIDED: {
 		label: "Often could not determine",
@@ -29,11 +30,11 @@ export function practiceMarker(
 	if (counts === null) {
 		return undefined;
 	}
-	const { met, notMet, doesNotApply, couldNotDetermine } = counts;
-	if (met === null || notMet === null || doesNotApply === null || couldNotDetermine === null) {
+	const { doesNotApply, couldNotDetermine } = counts;
+	const whole = exactCount(shownSum(Object.values(counts).map(shownFigure)));
+	if (whole === undefined || doesNotApply === null || couldNotDetermine === null) {
 		return undefined;
 	}
-	const whole = met + notMet + doesNotApply + couldNotDetermine;
 	if (whole < PRACTICE_MARKER_THRESHOLDS.minimumResults) {
 		return undefined;
 	}
@@ -53,7 +54,7 @@ const UNMARKED_RANK = 2;
 export function needsALookFirst<
 	T extends {
 		checks: ReviewOverviewCheckCounts | null;
-		resultsMarkedIncorrect: number | null;
+		disputedAnswers: number | null;
 	},
 >(rows: readonly T[]): T[] {
 	const rank = (row: T) => {
@@ -66,7 +67,7 @@ export function needsALookFirst<
 			(a, b) =>
 				Number(a.row.checks === null) - Number(b.row.checks === null) ||
 				a.rank - b.rank ||
-				(b.row.resultsMarkedIncorrect ?? 0) - (a.row.resultsMarkedIncorrect ?? 0) ||
+				(b.row.disputedAnswers ?? 0) - (a.row.disputedAnswers ?? 0) ||
 				(b.row.checks?.couldNotDetermine ?? 0) - (a.row.checks?.couldNotDetermine ?? 0) ||
 				a.index - b.index,
 		)

@@ -1,18 +1,13 @@
-import type { GroupRef, PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
+import type { PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
 import { toCopySummary } from "@/areas/mentoring/conversations/feedback/own-copy-on-the-work";
-import { count, type FeedbackTextSegment, refs, text } from "@/domain/feedback/feedback-text";
 import type {
 	CopyOnlyFeedbackCardEntry,
 	PracticeFeedbackCardEntry,
 	ReviewedWorkOutcome,
-} from "@/domain/feedback/PracticeFeedbackCard";
-import { getGroupVisual } from "@/domain/learning/group-visuals";
+} from "@/domain/feedback/feedback-card-model";
+import { count, type FeedbackTextSegment, refs, text } from "@/domain/feedback/feedback-text";
 import { formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
-
-export const CARD_TRIGGER =
-	"A card appears when reviews find problems with the same practice in at least two pieces of your work.";
-export const CARD_GUIDANCE = `${CARD_TRIGGER} Comments stay on the original work.`;
 
 /** Newest first, by the timestamp the card shows. */
 export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {
@@ -72,7 +67,7 @@ function closureOf(feedback: PracticePageFeedback):
 			return {
 				at,
 				state: "closed",
-				condition: [text(`Closed on ${day} · the practice’s review rules changed`)],
+				condition: [text(`Closed on ${day} · the question behind it changed`)],
 			};
 		}
 		case "DISAGREED": {
@@ -87,11 +82,7 @@ function closureOf(feedback: PracticePageFeedback):
 	}
 }
 
-export function toFeedbackCard(
-	feedback: PracticePageFeedback,
-	groups: GroupRef[],
-): PracticeFeedbackCardEntry {
-	const group = groups.find((candidate) => candidate.slug === feedback.groupSlug);
+export function toFeedbackCard(feedback: PracticePageFeedback): PracticeFeedbackCardEntry {
 	const { withdrawn } = feedback;
 	const closure = withdrawn ? undefined : closureOf(feedback);
 	// Practice-page feedback rests only on Not met checks, so every piece of its evidence
@@ -104,17 +95,12 @@ export function toFeedbackCard(
 	}));
 	return {
 		feedbackId: feedback.id,
-		practiceSlug: feedback.practiceSlug,
-		practiceName: feedback.practiceName,
-		// A practice in no group leaves the card's group out; the card names it itself.
-		group: hasText(feedback.groupSlug)
-			? {
-					slug: feedback.groupSlug,
-					name: feedback.groupName ?? group?.name ?? "Practice group",
-					color: group?.color,
-					icon: group ? getGroupVisual(group.icon, group.color).Icon : undefined,
-				}
-			: undefined,
+		name: feedback.name,
+		practiceSlug: feedback.practiceSlug ?? undefined,
+		group:
+			hasText(feedback.groupSlug) && hasText(feedback.groupName)
+				? { slug: feedback.groupSlug, name: feedback.groupName }
+				: undefined,
 		headline: feedback.headline,
 		// The composer's own Markdown; the card renders it and links the work it can vouch for. A
 		// withdrawn card arrives without it.

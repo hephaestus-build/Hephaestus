@@ -14,17 +14,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -32,7 +25,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,9 +50,6 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ReviewIntegrationData reviews;
 
     @Autowired
-    private FeedbackRepository feedback;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
@@ -82,46 +71,6 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.practiceFeedbackDeliveryEnabled")
                 .isEqualTo(false);
-        verifyNoInteractions(bucket);
-    }
-
-    @Test
-    void shouldNotWaitForAnUnreachableBucketOnADisagreement() {
-        when(bucket.store(any(), any())).thenReturn(false);
-        var scenario = reviews.scenario();
-        var check = reviews.check(scenario, CheckOutcome.NOT_MET, Instant.now());
-        // The response fence admits a developer with a provider identity.
-        var developer = persistUser("journal-disagreer");
-        ensureMembership(scenario.workspace(), developer, WorkspaceRole.MEMBER);
-        var developerId = accountId(developer);
-        var delivered = feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(scenario.workspace().getId())
-                .reviewId(check.getReviewId())
-                .itemKind(scenario.item().getKind().value())
-                .itemId(scenario.item().getId())
-                .developerId(developerId)
-                .destination(FeedbackDestination.PRACTICE_PAGE)
-                .state(FeedbackState.DELIVERED)
-                .body("Add a focused regression test.")
-                .createdAt(Instant.now())
-                .deliveredAt(Instant.now())
-                .build());
-
-        client.put()
-                .uri(
-                        "/workspaces/{slug}/practices/feedback/{feedbackId}/response",
-                        scenario.workspace().getWorkspaceSlug(),
-                        delivered.getId())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developerId))
-                .bodyValue(new FeedbackResponseRequestDTO(
-                        null, FeedbackResolution.DISAGREE, "The test already covers this case.", null, null, null))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.resolution")
-                .isEqualTo("DISAGREE");
         verifyNoInteractions(bucket);
     }
 

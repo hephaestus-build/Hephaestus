@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
-import { mockAdmin } from "@/mocks/fixtures/practice";
 
 import { entryConflictOf } from "./entry-conflict";
+import { mockAdmin } from "./manage-examples";
 
 const changed = { type: problemType("changed-since-shown"), status: 409, title: "Conflict" };
 

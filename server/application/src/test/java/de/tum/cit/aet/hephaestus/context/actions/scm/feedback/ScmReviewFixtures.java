@@ -32,20 +32,16 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 public final class ScmReviewFixtures {
     private final JdbcTemplate jdbc;
     private final PeopleRegistry people;
     private final TransactionTemplate transactions;
-    private final ObjectMapper mapper;
 
-    public ScmReviewFixtures(
-            JdbcTemplate jdbc, PeopleRegistry people, TransactionTemplate transactions, ObjectMapper mapper) {
+    public ScmReviewFixtures(JdbcTemplate jdbc, PeopleRegistry people, TransactionTemplate transactions) {
         this.jdbc = jdbc;
         this.people = people;
         this.transactions = transactions;
-        this.mapper = mapper;
     }
 
     public record Recorded(
@@ -88,48 +84,21 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             var repository = StoredWorkFixtures.selectPlace(workspaceId, connectionId, issue.repositoryId());
             var item = StoredWorkFixtures.selectWork(workspaceId, repository.itemId(), issue.id());
-            long practiceId = sequence("practice");
-            long versionId = sequence("practice_version");
-            String slug = "fixture-" + UUID.randomUUID();
-            var definition = mapper.createObjectNode();
-            definition.put("name", "Trackable work");
-            definition.putObject("reviewOn").putArray("events").add("scm.issue.updated");
-            definition.withObject("/reviewOn").putObject("state");
-            definition.putNull("appliesWhen");
-            definition.put("about", "AUTHOR");
-            var reads = definition.putObject("reads");
-            reads.putArray("sources")
-                    .addObject()
-                    .put("source", "scm.issue.core")
-                    .put("need", "REQUIRED");
-            var reviewedBy = definition.putObject("reviewedBy");
-            reviewedBy.put("by", "HEPHAESTUS");
-            reviewedBy.putNull("humanReason");
-            reviewedBy.putArray("limits");
-            definition.put("criteria", "Break work into trackable steps.");
-            definition.putNull("script");
-            definition.put("commentAtPlace", false);
-            var guidance = definition.putObject("guidance");
-            for (String key : new String[] {"whyItMatters", "whatGoodLooksLike", "goingWell", "visual", "guide"})
-                guidance.putNull(key);
-            jdbc.update(
-                    "INSERT INTO"
-                            + " practice(id,workspace_id,slug,kind,position,current_version_id,created_at)"
-                            + " VALUES (?,?,?,'scm.issue',0,?,?)",
-                    practiceId,
+            long practiceId = Objects.requireNonNull(jdbc.queryForObject(
+                    "INSERT INTO learning_entry(workspace_id,type,key,created_at) VALUES (?,'PRACTICE',?,?) RETURNING id",
+                    Long.class,
                     workspaceId,
-                    slug,
-                    versionId,
-                    Timestamp.from(at));
+                    "fixture-" + UUID.randomUUID(),
+                    Timestamp.from(at)));
+            long versionId = Objects.requireNonNull(jdbc.queryForObject(
+                    """
+                            INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,source,number,name,summary,page,
+                              created_at,published_at)
+                            VALUES (?,?,'PRACTICE','PAGE',1,'Trackable work','Break work into trackable steps.','Why.',?,?)
+                            RETURNING id
+                            """, Long.class, workspaceId, practiceId, Timestamp.from(at), Timestamp.from(at)));
             jdbc.update(
-                    "INSERT INTO"
-                            + " practice_version(id,workspace_id,practice_id,number,definition,created_at)"
-                            + " VALUES (?,?,?,1,?::jsonb,?)",
-                    versionId,
-                    workspaceId,
-                    practiceId,
-                    definition.toString(),
-                    Timestamp.from(at));
+                    "UPDATE learning_entry SET state='ACTIVE',current_version_id=? WHERE id=?", versionId, practiceId);
             UUID review = UUID.randomUUID();
             UUID result = UUID.randomUUID();
             UUID problem = UUID.randomUUID();
@@ -232,6 +201,7 @@ public final class ScmReviewFixtures {
     private void delivered(ApplicationContext context, long workspace, Work issue, String revision, String ref) {
         var recorded = result(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, revision, Instant.now());
         ReviewIntegrationData.comment(
+                context.getBean(FixtureSql.class),
                 context.getBean(ItemPlans.class),
                 context.getBean(ItemSends.class),
                 workspace,
@@ -295,8 +265,7 @@ public final class ScmReviewFixtures {
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
                 context.getBean(PeopleRegistry.class),
-                context.getBean(TransactionTemplate.class),
-                context.getBean(ObjectMapper.class));
+                context.getBean(TransactionTemplate.class));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref, sibling);
         StoredWorkFixtures.connect(
                 PostgreSQLTestContainer.ownerJdbc(),
@@ -310,11 +279,6 @@ public final class ScmReviewFixtures {
         }
         comment.assertTakenBack(false, false);
         return comment;
-    }
-
-    private long sequence(String table) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT nextval(pg_get_serial_sequence(?, 'id'))", Long.class, table));
     }
 
     private static String hash(String text) {

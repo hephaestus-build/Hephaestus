@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStra
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -136,7 +134,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        pullRequest = data.scenario(new ItemKind(ItemKind.GITHUB_PULL_REQUEST), DefinitionTestFixtures.definition());
+        pullRequest = data.scenario();
         workspaceId = pullRequest.workspace().getId();
         connection = connect("https://docs.example.test", "team-9");
     }
@@ -259,7 +257,6 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldEraseOnlyTheRowsOfTheEndedConnectionAfterAnotherServerWasConnected() {
         long former = document(connection, "former", "same-document");
         ReviewCheck ofFormer = checkOn(former);
-        feedbackOn(ofFormer);
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().minusSeconds(60));
         connection = connections.saveAndFlush(connection);
         var fresh = ConnectionFixtures.outline(workspaceId, "https://docs.example.org", "team-10");
@@ -268,7 +265,6 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         collection(current);
         long kept = document(current, "current", "same-document");
         ReviewCheck ofCurrent = checkOn(kept);
-        UUID feedback = feedbackOn(ofCurrent);
         assertThat(inWorkspace(() -> documents.existsById(former))).isTrue();
 
         sweeper.sweepNow();
@@ -280,8 +276,6 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(current.getId());
         assertThat(exists(ofFormer)).isFalse();
         assertThat(exists(ofCurrent)).isTrue();
-        assertThat(fixtureRows.queryForList("SELECT id FROM feedback WHERE workspace_id = ?", UUID.class, workspaceId))
-                .containsExactly(feedback);
         assertThat(access.access(workspaceId, current.getId())).isPresent();
     }
 
@@ -450,22 +444,6 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 new Scenario(pullRequest.workspace(), pullRequest.account(), pullRequest.practice(), item),
                 CheckOutcome.NOT_MET,
                 Instant.now());
-    }
-
-    private UUID feedbackOn(ReviewCheck check) {
-        var id = UUID.randomUUID();
-        fixtureRows.update("""
-                INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state,
-                    body, created_at)
-                SELECT ?, r.workspace_id, r.review_id, r.item_id, i.kind, r.about_account_id, 'PRACTICE_PAGE', 'READY',
-                    'Name the owner of the runbook.', now()
-                FROM review_check r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id WHERE r.id = ?
-                """, id, check.getId());
-        fixtureRows.update("""
-                INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
-                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM review_check WHERE id = ?
-                """, UUID.randomUUID(), id, check.getId());
-        return id;
     }
 
     private boolean exists(ReviewCheck check) {

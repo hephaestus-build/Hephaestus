@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.entry;
 
+import de.tum.cit.aet.hephaestus.learning.LearningEntryChanged;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.Entry;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ public class LearningChanges {
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
     private final AuditLog audit;
+    private final ApplicationEventPublisher events;
 
     /** One change of a published fact of an entry. */
     @FunctionalInterface
@@ -45,6 +48,7 @@ public class LearningChanges {
                 ctx.id(),
                 before,
                 entries.snapshot(ctx.id(), entry.id())));
+        events.publishEvent(new LearningEntryChanged(ctx.id(), entry.id()));
     }
 
     /** Binds the workspace and holds its lock: no second admin changes its entries until this transaction ends. */

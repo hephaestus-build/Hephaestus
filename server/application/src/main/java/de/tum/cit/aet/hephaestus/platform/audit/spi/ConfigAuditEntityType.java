@@ -37,10 +37,6 @@ public enum ConfigAuditEntityType {
     /** The workspace's own support resources, which replace the instance's in that workspace. */
     WORKSPACE_SUPPORT_RESOURCES,
 
-    PRACTICE_USAGE,
-    /** A practice's review definition, excluding its active state and catalog placement. */
-    PRACTICE_DEFINITION,
-    PRACTICE_GROUP,
     /** An outcome, activity or resource: its words in use, its state, its look and its links. Never a draft. */
     LEARNING_ENTRY,
     /** What the instance offers to its workspaces under one key. */
@@ -62,6 +58,8 @@ public enum ConfigAuditEntityType {
      * once, spends every night.
      */
     REVIEW_SCHEDULE,
+    /** Whether a Workflow is on, and which events start it. Its entity is the key of the Workflow. */
+    REVIEW_WORKFLOW,
 
     /**
      * A workspace admin's request to read back on-work feedback whose delivery outcome stayed unknown: who asked, and

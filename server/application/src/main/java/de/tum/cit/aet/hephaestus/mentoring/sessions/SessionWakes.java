@@ -131,12 +131,11 @@ public class SessionWakes {
             throw new IllegalStateException("An objection must identify one Finding on this item");
         var finding = findings.path(0);
         // Keep references only. The Review reads the reply from the work under its own access check.
-        String question = "Read reply %s in thread %s. Does it change Finding %s from Check %s on version %s?"
+        String question = "Read reply %s in thread %s. Does it change Finding %s on version %s?"
                 .formatted(
                         input.path("message").asString(),
                         input.path("thread").asString(),
                         finding.path("finding").asString(),
-                        finding.path("check").asString(),
                         finding.path("version").asString());
         var look = new AnotherLook.Look(
                 wake.workspaceId(),

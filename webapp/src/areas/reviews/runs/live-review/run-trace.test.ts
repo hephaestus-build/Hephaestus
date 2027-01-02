@@ -87,7 +87,6 @@ const review = reviewDetail({
 			practiceName: "Handle missing values",
 			state: "check",
 			verdict: "NOT_MET",
-			checkId: "check",
 		},
 		{
 			...target,
@@ -97,7 +96,12 @@ const review = reviewDetail({
 			state: "open",
 		},
 	],
-	live: { status: "RUNNING", stopping: false, practices: [] },
+	live: {
+		status: "RUNNING",
+		stopping: false,
+		workflows: [{ key: "default", name: "Tests and failure paths", state: "OPEN" }],
+		practices: [],
+	},
 });
 const whole: RunFeed = { summary, events, graph, version: 7 };
 const build = (costs = true, feed = whole) => runTrace(feed, review, costs);
@@ -167,7 +171,7 @@ it("names the steps of a run by the journal when the reader has no workflow", ()
 		events,
 		graph: undefined,
 	});
-	expect(run.name).toBe("default");
+	expect(run.name).toBe("Tests and failure paths");
 	expect(run.steps.map((step) => [step.id, step.name, step.kind])).toStrictEqual([
 		["source", "Read sources", "read"],
 		["targets", "Check practices", "parallel"],

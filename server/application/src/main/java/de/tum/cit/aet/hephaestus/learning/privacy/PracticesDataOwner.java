@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.privacy;
 
-import de.tum.cit.aet.hephaestus.learning.adapter.PracticePublicationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -16,9 +15,9 @@ final class PracticesDataOwner implements DataOwner {
 
     PracticesDataOwner(
             PersonDataRows operations,
-            PracticePublicationPersonDataCatalog catalog,
+            WorkflowDecisionPersonDataCatalog decisions,
             LearningPersonDataCatalog learning) {
-        local = OwnedStores.of(operations, catalog, learning);
+        local = OwnedStores.of(operations, decisions, learning);
     }
 
     @Override

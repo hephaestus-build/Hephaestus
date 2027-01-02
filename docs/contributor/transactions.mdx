@@ -187,13 +187,11 @@ Add it when a transaction takes it together with a lock that is.
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The board review rows | The board owner row, then the requests and attempts for work. A workspace purge locks requests, then events, before it deletes them. | A board review, a workspace purge |
-| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, deletion confirmation, restore, retention and erasure |
 | 14b | Thread decisions and their messages | For a write, hold the person, the item and the feedback first. Lock the decision before its message, then the action. | The decision, a thread event, the write, its end, erasure and retention. Retention locks decisions before it deletes them and their messages. |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
 | 17 | The instance settings row, the frozen model and its connection, the usage row, the personal budget | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
 | 18 | The program row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own step | A change by an admin (`Programs`), a contact who takes their own name off, a person who changes their own step (`OwnPrograms`), the purge of a workspace, which holds the workspace row first |
-| 19 | The row of the practice settings (`PracticeSettings`), after the workspace | Changed by its version | A new workspace, the installation of the catalog into a workspace, and a change of the default feedback mode by an admin, which holds the workspace row `FOR UPDATE` first |
 | 20 | The row of the public usage choice (`PublicUsageChoice`), after the accounts | Changed by its version, or by one statement | An admin who turns the Statistics page on or off, and `restore-close-public-pages.sql` |
 | 21 | The switches of Mentoring and of Reviews (`MentoringSwitchRepository`, `ReviewSwitchRepository`), after the account of the admin for the organization and after the workspace for a workspace or a connection | One advisory lock for each organization and module. A send, or a review that starts, takes it shared. A change takes it alone. | `MentoringPermission.hold`, `ReviewPermission.hold`, and an admin who turns a switch on or off |
 | 23 | The public address row (`connection_public_address`), after the admin account for a decision. A recovery and `restore-clone-lockdown.sql` write the restore hold first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter` and `restore-clone-lockdown.sql` |
@@ -212,7 +210,7 @@ Deletion of a capture clears `review.saved_case_id` on each trial.
 For an owner deletion and for retention, lock the workspace and the linked trials in ID order before the capture.
 The workspace lock excludes a new trial until the deletion commits.
 Person erasure holds the exclusive copy fence. It locks trials across all workspaces of the selection in one query.
-Only `TrialLocks.hold` calls `evaluation_case_reviews`.
+Only `SavedCaseTrials.hold` calls `evaluation_case_reviews`.
 The function returns only workspace and review IDs. The eraser reads the links again after it locks the trials.
 If a new trial appeared, the erasure must retry in a new transaction.
 For source removal, the first query of `PracticesPrivacyRepository.lockReviews` includes all reviews of the item, including trials.

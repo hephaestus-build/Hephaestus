@@ -2,19 +2,19 @@ import { assert, describe, expect, it } from "vitest";
 
 import { practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import { feedbackComposed, practiceTotals, practiceTotalsNotes } from "./practice-totals";
-import { resultSlots, slotsTotal } from "./review-outcomes";
+import { checkSlots, slotsTotal } from "./review-outcomes";
 
 const figure = (count: number) => ({ count, missing: 0 });
 
 function tileFigures() {
-	const checks = resultSlots(practiceReviewOverview.checks);
+	const checks = checkSlots(practiceReviewOverview.checks);
 	const count = (key: string) => figure(checks.find((slot) => slot.key === key)?.count ?? -1);
 	return {
 		total: slotsTotal(checks),
 		notMet: count("notMet"),
-		doesNotApply: count("DOES_NOT_APPLY"),
-		couldNotDetermine: count("COULD_NOT_DETERMINE"),
-		markedIncorrect: figure(practiceReviewOverview.resultsMarkedIncorrect),
+		doesNotApply: count("doesNotApply"),
+		couldNotDetermine: count("couldNotDetermine"),
+		disputed: figure(practiceReviewOverview.disputedAnswers),
 	};
 }
 
@@ -26,11 +26,11 @@ describe("practiceTotals", () => {
 		expect(totals.checks).toStrictEqual(tileFigures());
 		expect(totals.feedback?.delivered).toStrictEqual(deliveredTile());
 		const rows = practiceReviewOverview.practices;
-		expect(rows.reduce((sum, row) => sum + slotsTotal(resultSlots(row.checks)).count, 0)).toBe(
+		expect(rows.reduce((sum, row) => sum + slotsTotal(checkSlots(row.checks)).count, 0)).toBe(
 			totals.checks?.total.count,
 		);
-		expect(rows.reduce((sum, row) => sum + row.resultsMarkedIncorrect, 0)).toBe(
-			totals.checks?.markedIncorrect.count,
+		expect(rows.reduce((sum, row) => sum + row.disputedAnswers, 0)).toBe(
+			totals.checks?.disputed.count,
 		);
 	});
 
@@ -47,7 +47,7 @@ describe("practiceTotals", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
 		expect(totals.feedbackDeliveredInRows).toStrictEqual(figure(16));
 		expect(practiceTotalsNotes(totals)).toStrictEqual([
-			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
+			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each. A piece about no practice counts in none.",
 		]);
 	});
 
@@ -76,7 +76,7 @@ describe("practiceTotals", () => {
 		const feedback = { ...row.feedback, withheld: row.feedback.withheld + 4 };
 		const overview = { ...practiceReviewOverview, practices: [row], feedback };
 		expect(practiceTotalsNotes(practiceTotals(overview, [row]))).toStrictEqual([
-			"Feedback composed adds up to 10 across the practices, but 14 pieces were composed. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
+			"Feedback composed adds up to 10 across the practices, but 14 pieces were composed. A piece about several practices counts in the row of each. A piece about no practice counts in none.",
 		]);
 	});
 

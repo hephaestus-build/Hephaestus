@@ -122,6 +122,7 @@ const extensionInputs = [
 
 await test("finds the webapp files the extension imports", () => {
 	for (const file of [
+		"webapp/src/domain/reviews/check-answer.ts",
 		"webapp/brand/hephaestus-mark.webp",
 		"webapp/src/components/ui/spinner.tsx",
 		"webapp/src/components/patterns/status/status-def.ts",
@@ -142,7 +143,7 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 	}
 	for (const file of [
 		"webapp/src/components/ui/button.tsx",
-		"webapp/src/areas/evaluation/traces/TraceCheckTable.tsx",
+		"webapp/src/areas/evaluation/traces/ReviewCalls.tsx",
 		"webapp/src/lib/utils.ts",
 	]) {
 		assert.deepEqual(scopesFor([file]), ["webapp"], file);
@@ -359,15 +360,14 @@ await test("native changes select the app gates locally and in CI", async () => 
 	assert.deepEqual(commandsFor(["apps"]), [["run", "affected:apps"]]);
 });
 
-await test("selects the tooling tests for the bundled catalog and guidance they judge", async () => {
+await test("selects the tooling tests for the shipped Learning entries they judge", async () => {
 	const globs = await filterGlobs("tooling");
-	const practices = "server/application/src/main/resources/practices/";
+	const learning = "server/application/src/main/resources/learning/";
 	for (const [file, scopes] of [
-		[`${practices}group/a-practice/figures/a.svg`, ["agents", "server", "webapp"]],
-		// A guide is product voice: the webapp scope runs the prose gate on it.
-		[`${practices}group/a-practice/guide.md`, ["agents", "server", "webapp"]],
-		[`${practices}group/a-practice/practice.md`, ["agents", "server", "webapp"]],
-		[`${practices}catalog.yaml`, ["agents", "server", "webapp"]],
+		[`${learning}resources/a-practice/a.svg`, ["agents", "server", "webapp"]],
+		// A page is product voice: the webapp scope runs the prose gate on it.
+		[`${learning}resources/a-practice/practice.md`, ["agents", "server", "webapp"]],
+		[`${learning}catalog.yaml`, ["agents", "server", "webapp"]],
 	] as const) {
 		assert.deepEqual(scopesFor([file]), scopes, file);
 		assert.ok(matchesAny(file, globs), `the tooling filter must select ${file}`);
@@ -376,7 +376,7 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 
 await test("a change to a shipped workflow or its compiler rebuilds the server package", async () => {
 	for (const file of [
-		"runtime/src/reviews/workflows/catalog/workflows/default.ts",
+		"runtime/src/reviews/workflows/catalog/criteria/tests.ts",
 		"runtime/src/reviews/workflows/graph/publish.ts",
 		"runtime/package.json",
 	]) {

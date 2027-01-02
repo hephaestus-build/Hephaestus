@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import type { CheckResult } from "./check-answer";
+import type { CheckResult } from "@/domain/reviews/check-answer";
 import { CheckAnswer } from "./CheckAnswer";
 import { type Responsible, ResponsiblePeople } from "./SubjectChecks";
 

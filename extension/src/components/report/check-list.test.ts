@@ -9,36 +9,40 @@ import type { CheckRow } from "~/shared/review-context";
 function rendered(row: CheckRow): string {
 	return renderToStaticMarkup(
 		createElement(CheckList, {
-			checks: { status: "ready", data: { rows: [row], total: 1, fetchedAt: row.recordedAt } },
+			checks: {
+				status: "ready",
+				data: { rows: [row], hasMore: false, fetchedAt: "2026-09-26T11:00:00Z" },
+			},
 			onRetry: () => undefined,
 		}),
 	);
 }
 
 describe("the reader's own checks", () => {
-	it("names an outcome that this build does not know in the server's words", () => {
+	it("keeps the option label even when the question has no interpretation", () => {
+		const html = rendered({ ...NOT_MET_ROW, answer: "Backend", interpretation: undefined });
+		expect(html).toContain("Backend");
+		expect(html).not.toContain("Not met");
+	});
+	it("shows a zero measurement without inventing a judgment", () => {
+		const html = rendered({
+			id: "count",
+			question: "How many files changed?",
+			status: "ANSWERED",
+			value: 0,
+			unit: "files",
+		});
+		expect(html).toContain("Files: 0");
+		expect(html).not.toContain("Not met");
+	});
+	it("never presents an inconclusive answer as a failure", () => {
 		const html = rendered({
 			...NOT_MET_ROW,
-			outcome: "PARTLY_MET",
-			outcomeLabel: { code: "practice.outcome.partly-met", text: "Partly met" },
-			severity: "MAJOR",
-			severityLabel: { code: "practice.severity.major", text: "Serious" },
+			status: "INCONCLUSIVE",
+			inconclusiveReason: "NOT_ENOUGH_EVIDENCE",
 		});
-		expect(html).toContain("Partly met");
-		// Only a check that is not met names its severity.
-		expect(html).not.toContain("Serious");
-	});
-
-	it("counts the problems of a check that is not met after the server's word, with its severity", () => {
-		const html = rendered({
-			...NOT_MET_ROW,
-			outcomeLabel: { code: "practice.outcome.not-met", text: "Needs work" },
-			severityLabel: { code: "practice.severity.major", text: "Serious" },
-		});
-		expect(html).toContain("Needs work · 2 problems · Serious");
-	});
-
-	it("uses the web app's words when the optional label is absent", () => {
-		expect(rendered(NOT_MET_ROW)).toContain("Not met · 2 problems · Major");
+		expect(html).toContain("There was not enough evidence to answer.");
+		expect(html).not.toContain("No reason given");
+		expect(html).not.toContain("Not met");
 	});
 });

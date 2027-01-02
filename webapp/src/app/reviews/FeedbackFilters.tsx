@@ -16,7 +16,6 @@ export interface FeedbackFiltersProps {
 	onReset: () => void;
 	/** Clears the shared scope, on this tab and every tab after it. */
 	onClearScope: () => void;
-	groups: FacetSource;
 	practices: FacetSource<PracticeFacetOption>;
 	/** How many rows the filters currently select, or `undefined` while that is unknown. */
 	total: number | undefined;

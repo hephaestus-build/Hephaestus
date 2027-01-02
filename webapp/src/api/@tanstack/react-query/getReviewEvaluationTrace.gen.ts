@@ -17,7 +17,7 @@ export const getReviewEvaluationTraceQueryKey = (options: Options<GetReviewEvalu
 /**
  * Follow a review from its event to the comments on the work
  *
- * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ * Shows the questions, answer counts, reasons for omissions and feedback on the work. If the content is hidden, the trace gives the review ID, audience, status and day. Reactions to feedback stay private.
  */
 export const getReviewEvaluationTraceOptions = (options: Options<GetReviewEvaluationTraceData>) =>
 	queryOptions<

@@ -7,7 +7,6 @@ import { assert, describe, expect, it, vi } from "vitest";
 import type { ReviewCall, ReviewDetail } from "@/api/types.gen";
 import { callJournal, reviewCall } from "@/areas/evaluation/traces/review-call-fixtures";
 import {
-	personalReview,
 	reviewDetailCompleted,
 	reviewFeedback,
 	withheldReview,
@@ -60,81 +59,6 @@ describe("the calls of a review", () => {
 			client.clear();
 			vi.useRealTimers();
 		}
-	});
-});
-
-describe("what the checks of a review say", () => {
-	it("is a part of its own: the review stands when it cannot be read", async () => {
-		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		server.use(
-			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
-				HttpResponse.json(reviewDetailCompleted),
-			),
-			http.get("*/workspaces/demo/evaluation/traces/reviews/:reviewId", () =>
-				HttpResponse.json({ status: 404 }, { status: 404 }),
-			),
-		);
-		const { result, unmount } = render(client);
-		await waitFor(() => expect(result.current.trace?.status).toBe("error"));
-		expect(result.current.review.status).toBe("ready");
-		unmount();
-		client.clear();
-	});
-
-	it("is read when the page opens and again when the review ends, not while it runs", async () => {
-		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		let status: ReviewDetail["status"] = "RUNNING";
-		let reviewReads = 0;
-		let traceReads = 0;
-		server.use(
-			http.get("*/workspaces/demo/practices/reviews/:reviewId", () => {
-				reviewReads += 1;
-				return HttpResponse.json({ ...reviewDetailCompleted, status });
-			}),
-			http.get("*/workspaces/demo/evaluation/traces/reviews/:reviewId", () => {
-				traceReads += 1;
-				return HttpResponse.json({ status: 404 }, { status: 404 });
-			}),
-		);
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const { unmount } = render(client);
-		try {
-			await waitFor(() => expect(traceReads).toBe(1));
-			const before = reviewReads;
-			await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
-			await waitFor(() => expect(reviewReads).toBeGreaterThan(before));
-			expect(traceReads).toBe(1);
-
-			status = "COMPLETE";
-			await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
-			await waitFor(() => expect(traceReads).toBe(2));
-			await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
-			expect(traceReads).toBe(2);
-		} finally {
-			unmount();
-			client.clear();
-			vi.useRealTimers();
-		}
-	});
-
-	it("is not asked for where the review keeps its checks private", async () => {
-		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		let asked = 0;
-		server.use(
-			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
-				HttpResponse.json(personalReview(reviewDetailCompleted)),
-			),
-			http.get("*/workspaces/demo/evaluation/traces/reviews/:reviewId", () => {
-				asked += 1;
-				return HttpResponse.json({ status: 404 }, { status: 404 });
-			}),
-		);
-		const { result, unmount } = render(client);
-		await waitFor(() => expect(result.current.review.status).toBe("ready"));
-		expect(result.current.trace).toBeUndefined();
-		expect(asked).toBe(0);
-		unmount();
-		client.clear();
 	});
 });
 
@@ -280,7 +204,6 @@ describe("a loaded review whose next read fails", () => {
 				expect(current().review).toMatchObject({ review: { contentState: "UNAVAILABLE" } }),
 			);
 			expect(callStateOf(current())).toBeUndefined();
-			expect(current().trace).toBeUndefined();
 			expect(current().workFeedback).toBeUndefined();
 		});
 	});

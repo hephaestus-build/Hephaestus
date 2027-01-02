@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewQueries {
-    private final ReviewPracticeFilters practices;
     private final OwnerScope owners;
 
     @PersistenceContext
@@ -70,35 +69,38 @@ public class ReviewQueries {
         var selection = selection(ws, filter, true);
         var where = new StringBuilder(selection.where());
         var params = selection.params();
-        add(where, params, "p.practice_version_id=:version", "version", version);
+        add(where, params, "a.criterion_version_id=:version", "version", version);
         switch (signal) {
             case ATTEMPT -> {}
-            case NO_CHECK ->
-                where.append(
-                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_CHECK' AND (m.state='WITHHELD' OR"
-                                + " p.status IN ('FAILED','WITHHELD') OR q.status IN"
-                                + " ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
-            case INCORRECT ->
-                where.append(" AND EXISTS (SELECT 1 FROM check_mark mark WHERE mark.workspace_id=r.workspace_id"
-                        + " AND mark.check_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
-            case MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE ->
-                add(where, params, "r.outcome=:outcome", "outcome", signal.name());
-            default -> where.append(" AND r.id IS NOT NULL");
+            case NO_CHECK -> where.append("""
+                 AND c.id IS NULL AND EXISTS (SELECT FROM reviews.review_not_checked n
+                    WHERE n.workspace_id=a.workspace_id AND n.review_id=a.review_id AND n.item_id=a.item_id
+                      AND n.criterion_id=a.criterion_id AND n.reason<>'CORRECTION_STANDS')
+                """);
+            case DISPUTED -> where.append("""
+                 AND EXISTS (SELECT FROM reviews.dispute d WHERE d.workspace_id=c.workspace_id
+                    AND d.check_id=c.id AND d.decision IS NULL)
+                """);
+            case MET, PARTLY_MET, NOT_MET ->
+                add(where, params, "c.status='ANSWERED' AND o.interpretation=:outcome", "outcome", signal.name());
+            case DOES_NOT_APPLY -> where.append(" AND c.status='NOT_APPLICABLE'");
+            case COULD_NOT_DETERMINE -> where.append(" AND c.status='INCONCLUSIVE'");
+            default -> where.append(" AND c.id IS NOT NULL");
         }
-        // A practice can return a check for each person on the same assignment.
         String sql = """
-                SELECT q.id AS review_id,q.created_at,q.status,coalesce(m.item_id,q.item_id) AS item_id,p.practice_id,p.practice_version_id,
-                       p.status AS practice_status,m.state,r.id AS check_id,r.outcome
+                SELECT q.id AS review_id,q.created_at,q.status,a.item_id,a.criterion_id,a.criterion_version_id,
+                       c.id AS check_id,CASE WHEN c.status='ANSWERED' THEN coalesce(o.interpretation,c.status) ELSE c.status END AS outcome
                 FROM review q
-                JOIN review_practice p ON p.workspace_id=q.workspace_id AND p.review_id=q.id
-                LEFT JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
-                LEFT JOIN review_check r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
-                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND
-                """ + BoardAudience.STAFF_CHECK
-                + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
+                JOIN reviews.review_coverage a ON a.workspace_id=q.workspace_id AND a.review_id=q.id
+                LEFT JOIN reviews.review_check c ON c.workspace_id=a.workspace_id AND c.review_id=a.review_id
+                  AND c.criterion_id=a.criterion_id AND c.item_id=a.item_id
+                LEFT JOIN reviews.answer_option o ON o.workspace_id=c.workspace_id
+                  AND o.criterion_version_id=c.criterion_version_id AND o.key=c.option_key
+                """ + where + " AND q.audience='OPERATIONAL' AND q.kind='ITEM' AND q.origin<>'TRIAL'"
+                + " AND (c.id IS NULL OR (" + ItemQuestions.VISIBLE_ANSWER + "))"
                 + " ORDER BY q.created_at"
                 + (filter.sort() == ReviewListSort.OLDEST ? " ASC,q.id ASC" : " DESC,q.id DESC")
-                + ",p.practice_id,m.item_id,r.id";
+                + ",a.criterion_id,a.item_id,c.id";
         return selection
                 .query(session(), sql, ReviewSignals.Attempt.class)
                 .setFirstResult(Math.toIntExact(page.getOffset()))
@@ -115,12 +117,7 @@ public class ReviewQueries {
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());
-        add(
-                where,
-                params,
-                attempts ? "coalesce(m.item_id,q.item_id)=:item" : "q.item_id=:item",
-                "item",
-                filter.itemId());
+        add(where, params, attempts ? "a.item_id=:item" : "q.item_id=:item", "item", filter.itemId());
         add(
                 where,
                 params,
@@ -159,18 +156,24 @@ public class ReviewQueries {
                     """);
             params.put("waiting", filter.queueState() == ReviewQueueState.WAITING);
         }
-        if (attempts) {
-            practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "p.practice_id", where, params);
-        } else if (filter.practiceSlug() != null || filter.groupSlug() != null) {
-            var basis = new StringBuilder(
-                    "EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
-                            // An incorrect mark does not change the match: on a personal review the filter would
-                            // tell staff the practice whose check is marked, which the check's own
-                            // route does not show.
-                            // A practice filter must not reveal what a board review found.
-                            + " AND " + BoardAudience.CHECK);
-            practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
-            where.append(" AND " + basis + ")");
+        if (filter.practiceSlug() != null) {
+            params.put("practice", filter.practiceSlug());
+            if (!attempts) {
+                where.append("""
+                     AND q.audience='OPERATIONAL' AND q.kind='ITEM' AND q.origin<>'TRIAL'
+                     AND EXISTS (SELECT FROM reviews.review_check c WHERE c.workspace_id=q.workspace_id
+                       AND c.review_id=q.id AND\s""").append(ItemQuestions.VISIBLE_ANSWER);
+            }
+            String alias = attempts ? "a" : "c";
+            where.append("""
+                     AND EXISTS (SELECT FROM public.learning_entry_view e
+                       WHERE e.workspace_id=q.workspace_id AND e.type='PRACTICE' AND e.key=:practice
+                       AND (EXISTS (SELECT FROM reviews.criterion_basis b WHERE b.workspace_id=e.workspace_id
+                         AND b.learning_entry_id=e.id AND b.criterion_version_id=%1$s.criterion_version_id)
+                         OR EXISTS (SELECT FROM reviews.criterion_learning l WHERE l.workspace_id=e.workspace_id
+                         AND l.learning_entry_id=e.id AND l.criterion_version_id=%1$s.criterion_version_id)))
+                    """.formatted(alias));
+            if (!attempts) where.append(")");
         }
         return new Selection(where.toString(), params);
     }

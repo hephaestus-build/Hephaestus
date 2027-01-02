@@ -130,16 +130,6 @@ The function `llm_workspace_budgets` reads the budgets of one workspace or locks
 This lets a call keep its person or team binding. The function refuses a different bound workspace.
 The usage triggers update the totals from the changed calls, also during recovery across workspaces.
 
-For `feedback_copy_location`, each writer and reader crosses the workspace policy through an owner function.
-`keep_feedback_copy_locations` locks the feedback and takes the people from it, never from its caller.
-`person_feedback_copy_locations` compares the bound account and the provider identities of the request.
-The erasure deletes only rows that this function returns.
-For retention, `workspaces_with_expired_copy_locations` returns only the workspace IDs with locations past the cutoff.
-The job deletes expired locations in each workspace separately.
-
-`person_row_sweep` deletes the locations of a purged workspace.
-It also moves the locations of an unclaimed account to the account that claims it.
-
 For `review_feedback`, a record is written in the transaction of the fact that it records.
 That transaction can hold the account binding of a person's request.
 Thus each writer uses the owner function `record_review_feedback`.
@@ -147,7 +137,8 @@ It gets the workspace from its caller, and the foreign key refuses a review of a
 While an account is bound, the function refuses the record of another account.
 
 `person_review_feedback` and `erase_person_review_feedback` compare the bound account.
-Retention uses `workspaces_with_expired_review_feedback` in the same way as for the locations.
+For retention, `workspaces_with_expired_review_feedback` returns only the workspace IDs with records past the cutoff.
+The job deletes the expired records in each workspace separately.
 `person_row_sweep` joins the records of an unclaimed account with those of the account that claims it.
 
 For `plan_program`, `plan_program_version` and `plan_program_person`, each route binds the workspace of its path.
@@ -167,15 +158,6 @@ It compares the bound account, and returns only the programs of one workspace th
 The rows of a person go with their program, so a purge needs no statement for them.
 Only an unclaimed account is joined with another one. Nobody signs in to it, so it has no such row.
 
-For `practice_settings`, an admin's read or change binds the workspace of its path.
-Other readers need the default feedback mode while an account, a team or nothing is bound.
-Thus `WorkspaceReviewDefaultsProvider` reads it through the owner function `workspace_feedback_defaults`, and nothing else calls that function.
-
-It returns only the stored mode and the switch for the copy on the work of the workspace that its caller names. It takes no lock.
-If the row has no stored mode, the function returns null for the mode. A deleted workspace has no answer.
-A workspace without its row is an error, because the missing row can hide a more restrictive mode.
-While another workspace is bound, the function refuses the call.
-
 The switches of Mentoring are in `mentoring_organization`, `mentoring_settings` and `mentoring_connection`.
 `MentoringSwitchRepository` and the feedback that an earlier release stored read them through the owner function `mentoring_switches`.
 
@@ -193,14 +175,9 @@ The owner function `workspace_review_scope` returns the two modes for one worksp
 It refuses a different bound workspace. A deleted workspace has no answer.
 A missing row for an existing workspace is an error. A default could include someone the admin left out.
 
-The save of a [workflow package](./practice-catalog.mdx#workflow-packages) binds its workspace.
-A reader of `workflow_version` can be bound to a person or a team, or to nothing.
-Thus `WorkflowVersionRepository` reads the table through the owner function `practice_workflows`.
-It takes the workspace and the IDs, and returns only the packages of that workspace.
-
 The purge of a personal space runs while its account is bound.
-Thus `PracticePurgeRepository` deletes the packages through the owner function `delete_practice_workflows`.
-While another workspace is bound, both functions refuse the call.
+Thus `WorkflowVersionRepository` deletes the workflows through the owner function `delete_workflows`.
+While another workspace is bound, the function refuses the call.
 `SessionRecordRepository` takes the `session` rows of a purge or an account claim through the owner function `take_sessions`.
 The caller stores a publication for each row that the function returns, so each store keeps a name until it is erased.
 
@@ -219,8 +196,8 @@ If one organization fails, the step stays open for the retry.
 Do not make a store that finds a person by identity, name or text an `ActorStore`.
 `ActorStoresIntegrationTest` needs a row for each actor store.
 
-The application cannot update two tables of this kind.
-The owner functions `erase_person_practice_publications` and `erase_person_workflow_decisions` clear the bound account there, in every organization.
+The application cannot update the table `workflow_decision`.
+The owner function `erase_person_workflow_decisions` clears the bound account there, in every organization.
 
 For the 11 tables of a feedback plan, each step binds the workspace of the item.
 `PlanLock` and `Together` keep the binding of their caller and refuse the step while an account is bound.

@@ -6,9 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchScopeQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -24,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.web.reactive.server.JsonPathAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -53,10 +55,6 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcClient jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -93,13 +91,18 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
         // The reader asked for a review of the board and reviewed their own work: each route has a review that it could
         // show.
         var at = Instant.now().minusSeconds(1800);
-        UUID review = data.check(
+        long person = Objects.requireNonNull(scm.account().getId());
+        UUID review = data.activeReview(
                         new Scenario(scm.workspace(), scm.account(), scm.practice(), boardWork),
-                        CheckOutcome.NOT_MET,
-                        at)
-                .getReviewId();
-        new BoardReviewRows(jdbc).asBoardReview(review);
-        data.check(scm, CheckOutcome.NOT_MET, at);
+                        person,
+                        ReviewStatus.QUEUED,
+                        at,
+                        person,
+                        ReviewKind.ITEM,
+                        ReviewVersionKind.SUBMITTED_VERSION,
+                        ReviewAudience.BOARD)
+                .getId();
+        UUID ordinary = data.answered(scm, at, ReviewAudience.PERSONAL).getId();
 
         long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
         for (var path : new String[] {
@@ -111,9 +114,15 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
             var ofNothing = exchange(path.formatted(unknown), unknown);
             assertThat(ofBoard).as(path).startsWith(HttpStatus.NOT_FOUND + " ").isEqualTo(ofNothing);
         }
-        // The board's review is not the reader's own; the reader's own review shows, so the empty page is not vacuous.
-        ownReviews(boardItem).isEqualTo(0);
-        ownReviews(scm.item().getId()).isEqualTo(1);
+        // Only the ordinary review appears, even for the member who asked for both reviews.
+        get("/my-reviews")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(ordinary.toString());
         get("/evaluation/traces/items/" + scm.item().getId())
                 .expectStatus()
                 .isOk()
@@ -149,14 +158,6 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
                 + Objects.requireNonNullElse(check.getResponseBody(), "")
                         .replace("/items/" + item + "/", "/items/ID/")
                         .replaceAll("\"requestId\":\"[^\"]*\"", "");
-    }
-
-    private JsonPathAssertions ownReviews(long item) {
-        return get("/practices/items/" + item + "/reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements");
     }
 
     private String body(String path) {

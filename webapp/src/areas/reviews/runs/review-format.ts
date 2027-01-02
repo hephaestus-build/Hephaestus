@@ -1,5 +1,5 @@
 import type { ItemEvent, ReviewRequestOutcome } from "@/api/types.gen";
-import type { ReviewSectionId } from "@/domain/navigation/practice-setup-address";
+import type { ReviewSectionId } from "@/domain/navigation/review-settings-address";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 
 export type FoundBy = ItemEvent["foundBy"];
@@ -33,7 +33,7 @@ export type RefusalFix = RefusalFixLabel &
 		| {
 				to:
 					| "/w/$workspaceSlug/admin/models"
-					| "/w/$workspaceSlug/admin/practices"
+					| "/w/$workspaceSlug/admin/learning/resources"
 					| "/w/$workspaceSlug/admin/settings"
 					| "/w/$workspaceSlug/admin/usage";
 				section?: never;
@@ -53,8 +53,10 @@ export const REFUSAL_FIXES: Partial<Record<RefusalReason, RefusalFix>> = {
 	GATE_WITHHELD: { section: "automated-review", label: "Open Review: Automated review" },
 	OUT_OF_REVIEW_SCOPE: { section: "automated-review", label: "Open Review: Automated review" },
 	PRACTICES_DISABLED: { section: "automated-review", label: "Open Review: Automated review" },
-	FEEDBACK_MODE_OFF: { section: "feedback-mode", label: "Open Review: Feedback mode" },
-	NO_ACTIVE_PRACTICE: { to: "/w/$workspaceSlug/admin/practices", label: "Open Practice setup" },
+	NO_ACTIVE_PRACTICE: {
+		to: "/w/$workspaceSlug/admin/learning/resources",
+		label: "Open learning resources",
+	},
 	REVIEW_MODEL_UNBOUND: { to: "/w/$workspaceSlug/admin/models", label: "Set up a review model" },
 	MODEL_UNAVAILABLE: { to: "/w/$workspaceSlug/admin/models", label: "Open AI models" },
 	BUDGET_EXHAUSTED: { to: "/w/$workspaceSlug/admin/usage", label: "Open usage and budget" },

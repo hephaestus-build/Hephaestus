@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { STORY_GROUPS, STORY_PRACTICES } from "@/areas/reviews/runs/admin/story-scope-fixtures";
+import { STORY_PRACTICES } from "@/areas/reviews/runs/admin/story-scope-fixtures";
 
 import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
@@ -33,7 +33,6 @@ const meta = preview.meta({
 		onPatch: fn(),
 		onReset: fn(),
 		onClearScope: fn(),
-		groups: STORY_GROUPS,
 		practices: STORY_PRACTICES,
 		total: 11,
 	},
@@ -241,18 +240,6 @@ export const SortIsNotAFilter = meta.story({
 		await userEvent.click(within(scope).getByRole("button", { name: "Clear scope" }));
 		await expect(args.onClearScope).toHaveBeenCalled();
 		await expect(sort).toHaveTextContent("Newest first");
-	},
-});
-
-export const ReportsAChosenGroup = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		const group = STORY_GROUPS.options[0];
-		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
-		const listbox = await screen.findByRole("listbox", { name: "Group options" });
-		await userEvent.click(
-			await within(listbox).findByRole("option", { name: new RegExp(group?.label ?? "", "u") }),
-		);
-		await expect(args.onPatch).toHaveBeenCalledWith({ groupSlug: [group?.value] });
 	},
 });
 

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Searched;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,7 +49,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +62,8 @@ import tools.jackson.databind.node.ObjectNode;
 class RunResultsTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2027-01-01T12:00:00Z");
     private static final long ITEM = 44;
+    private static final long CONNECTION = 9;
+    private static final long LINKED = 10;
     private static final long CEM = 3;
     private static final Map<String, PersonIdentity> WRITERS =
             Map.of("ada", person("ada"), "ben", person("ben"), "cem", person("cem"));
@@ -96,8 +98,16 @@ class RunResultsTest extends BaseUnitTest {
             problems,
             findings,
             Clock.fixed(NOW, ZoneOffset.UTC));
-    private final RunAuthority.Locked locked =
-            new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), person -> person == CEM);
+    private final RunAuthority.Locked locked = new RunAuthority.Locked(
+            review,
+            run,
+            new ItemRef(7, ITEM, new ItemKind("github.pull_request"), null),
+            Set.of(),
+            List.of(),
+            List.of(),
+            Map.of(),
+            Set.of(),
+            person -> person == CEM);
 
     private static PersonIdentity person(String name) {
         return new PersonIdentity(1, name, null);
@@ -126,7 +136,7 @@ class RunResultsTest extends BaseUnitTest {
     private static Criteria.Questions criterion(String words) {
         return new Criteria.Questions(
                 JSON.readTree("[{\"partType\":\"comment\",\"required\":true}]"),
-                List.of(new Criteria.Criterion(1, 2, JSON.readTree(words), JSON.createArrayNode(), Set.of(9L))));
+                List.of(new Criteria.Criterion(1, 2, JSON.readTree(words), JSON.createArrayNode())));
     }
 
     private static VerifiedResult proof() {
@@ -154,14 +164,15 @@ class RunResultsTest extends BaseUnitTest {
                             new SourceKind("scm.pull-request.comments"),
                             null,
                             List.of(writer)));
-            addresses.put(name, new Address(ITEM, "v1", "comment", name));
+            addresses.put(name, new Address(ITEM, CONNECTION, "v1", "comment", name));
             makers.put(new PinnedEvidence.Place("comment", name, "v1"), new Maker(writer, NOW));
             digests.put(new Spot(ITEM, "comment", name), CanonicalDigest.sha256Hex(text));
         });
         return new VerifiedResult(
+                CONNECTION,
                 cited,
                 addresses,
-                Map.of("own", new Searched(ITEM, "v1"), "linked", new Searched(45, "w7")),
+                Map.of("own", new Searched(ITEM, CONNECTION, "v1"), "linked", new Searched(45, LINKED, "w7")),
                 makers,
                 holders,
                 Map.of("comment", makers.keySet()),
@@ -298,8 +309,9 @@ class RunResultsTest extends BaseUnitTest {
     void shouldKeepThePlaceAndNotTheWordsOfARemovedPersonWhoIsQuoted() {
         assertThat(admitted(said()).claims()).singleElement().satisfies(claim -> {
             assertThat(claim.evidence())
-                    .extracting(one -> one.partKey() + " " + one.quote() + " " + one.people())
-                    .containsExactly("ada Fix this, says ada. [11]", "ben null []");
+                    .extracting(
+                            one -> one.partKey() + " " + one.quote() + " " + one.people() + " " + one.connectionId())
+                    .containsExactly("ada Fix this, says ada. [11] 9", "ben null [] 9");
             assertThat(claim.evidence())
                     .allSatisfy(one -> assertThat(one.sourceDigest()).isNotNull());
         });
@@ -335,8 +347,12 @@ class RunResultsTest extends BaseUnitTest {
                     {"id":"%s","scanned":4,"query":{"op":"search","item":"item:45:x","partType":"changed_file","text":"retry"}}
                     """.formatted(id)));
         assertThat(admitted(body).claims().getFirst().evidence())
-                .extracting(one -> one.kind() + " " + one.itemId() + " " + one.version() + " " + one.searchText())
-                .containsExactly("LOCATION 44 v1 null", "SEARCH 44 v1 retry", "SEARCH 45 w7 retry");
+                .extracting(one -> "%s %d through %d %s %s"
+                        .formatted(one.kind(), one.itemId(), one.connectionId(), one.version(), one.searchText()))
+                .containsExactly(
+                        "LOCATION 44 through 9 v1 null",
+                        "SEARCH 44 through 9 v1 retry",
+                        "SEARCH 45 through 10 w7 retry");
         searched.add(searched.path(0).deepCopy());
         ((ObjectNode) searched.path(2)).put("id", "unread");
         assertThatIllegalArgumentException().isThrownBy(() -> results.admit(locked, body, proof()));
@@ -373,7 +389,7 @@ class RunResultsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAPracticeOpenOnlyWhenTheWorkflowRequiresTheWholeList() {
+    void shouldLeaveTheWorkflowOpenOnlyWhenItRequiresTheWholeList() {
         var body = said();
         ((ObjectNode) body.at("/scopes/0")).put("complete", false);
         for (var list : List.of("checks", "findings")) {
@@ -391,11 +407,9 @@ class RunResultsTest extends BaseUnitTest {
     private @Nullable String gapOf(JsonNode body) {
         clearInvocations(outcomes);
         results.admit(locked, body, proof());
-        ArgumentCaptor<Function<ReviewTarget, @Nullable String>> gap = ArgumentCaptor.captor();
-        verify(outcomes).answered(eq(locked), any(), gap.capture());
-        ReviewTarget target = mock();
-        when(target.getPracticeId()).thenReturn(9L);
-        return gap.getValue().apply(target);
+        ArgumentCaptor<@Nullable String> gap = ArgumentCaptor.captor();
+        verify(outcomes).answered(eq(locked), gap.capture());
+        return gap.getValue();
     }
 
     @Test
@@ -404,6 +418,7 @@ class RunResultsTest extends BaseUnitTest {
         var digests = new HashMap<>(all.digests());
         digests.keySet().removeIf(one -> "cem".equals(one.member()));
         var partly = new VerifiedResult(
+                all.connection(),
                 all.cited(),
                 all.addresses(),
                 all.searched(),

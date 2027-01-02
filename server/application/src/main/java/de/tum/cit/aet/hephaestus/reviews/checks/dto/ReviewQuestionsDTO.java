@@ -95,6 +95,7 @@ public record ReviewQuestionsDTO(
     public record QuestionCheckDTO(
             @NonNull UUID id,
             @NonNull UUID reviewId,
+            @NonNull Instant reviewedAt,
             @NonNull ItemRefDTO work,
             @Nullable String partType,
             @Nullable String partKey,

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelJoinActions;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -43,10 +42,17 @@ public final class ActionTestSupport {
         return context.getBean(IntegrationOutbox.class).kind();
     }
 
-    /** The kind of each adapter of the server, for a test that goes through every kind. */
+    /**
+     * The kind of a comment on reviewed work, whose sends say what they do. No adapter of the server carries it. The
+     * outbox still orders the sends of this kind in a lane.
+     */
+    public static final ActionKind WORK_COMMENT =
+            ActionKind.readBack("WORK_COMMENT", "work", RestoreScopeRule.TARGET).withOperation();
+
+    /** The kind of each adapter of the server and {@link #WORK_COMMENT}, for a test that goes through every kind. */
     public static final List<ActionKind> KINDS = List.of(
             EmailAdapter.KIND,
-            FeedbackSendAdapter.KIND,
+            WORK_COMMENT,
             SlackMessageAdapter.REMOVE,
             SlackMessageAdapter.NOTICE,
             SlackChannelJoinActions.KIND,
@@ -98,12 +104,12 @@ public final class ActionTestSupport {
 
     /** What a comment on the work does in a test that does not ask for more: it posts. */
     static @Nullable FeedbackSendAction fixtureOperation(ActionKind kind) {
-        return kind.equals(FeedbackSendAdapter.KIND) ? FeedbackSendAction.POST : null;
+        return kind.equals(WORK_COMMENT) ? FeedbackSendAction.POST : null;
     }
 
     static RestoreScope fixtureScope(FeedbackSendAction operation) {
         return switch (operation) {
-            case POST, READBACK -> fixtureScope(FeedbackSendAdapter.KIND);
+            case POST, READBACK -> fixtureScope(WORK_COMMENT);
             case EDIT, RETRACT -> RestoreScope.NotNeeded.INSTANCE;
         };
     }
@@ -171,6 +177,14 @@ public final class ActionTestSupport {
     /** Raises the restore barrier as a restore does. */
     public static Instant raiseBarrier(ApplicationContext context) {
         return context.getBean(RestoreBarrier.class).raise().heldSince();
+    }
+
+    /** Each check that waits decides {@code decision}, then an instance admin lifts the barrier raised at {@code heldSince}. */
+    public static void liftBarrier(ApplicationContext context, Instant heldSince, CheckResult.Decision decision) {
+        var checks = context.getBean(RestoreCheckStore.class);
+        checks.claim(10, Duration.ofMinutes(1))
+                .forEach(claim -> checks.settle(claim, decision, () -> {}, owners(context)));
+        if (!checks.confirm(heldSince, () -> {})) throw new IllegalStateException("A check still waits");
     }
 
     private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {

@@ -68,7 +68,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.jspecify.annotations",
                     "org.springframework.modulith",
                     // Published ports. Modulith checks callers and AssessmentBoundaryArchitectureTest
-                    // separately restricts raw observations, including records in learning.spi.
+                    // separately restricts access to raw checks.
                     BASE_PACKAGE + ".ai.models.run.personal",
                     BASE_PACKAGE + ".mentoring.conversations.spi",
                     BASE_PACKAGE + ".accounts.account.spi",
@@ -77,7 +77,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".ai.usage.contract",
                     BASE_PACKAGE + ".ai.models.spi",
                     BASE_PACKAGE + ".context.actions.spi",
-                    BASE_PACKAGE + ".learning.spi",
                     BASE_PACKAGE + ".reviews.[checks|findings|runs|triggers|workflows].spi",
                     BASE_PACKAGE + ".context.entities.items.contract",
                     BASE_PACKAGE + ".organizations.workspaces.authority.spi",
@@ -153,18 +152,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
             "de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold",
-            "de.tum.cit.aet.hephaestus.learning.contract.CatalogPractice",
-            "de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination",
-            "de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices",
-            "de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode",
-            "de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery",
-            "de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces",
-            // The entrance of Learning, where a goal gets the name and the state of its outcome. None of them logs.
-            "de.tum.cit.aet.hephaestus.learning.LearningEntries",
-            "de.tum.cit.aet.hephaestus.learning.LearningEntries$Entry",
-            "de.tum.cit.aet.hephaestus.learning.LearningEntries$OutcomeName",
-            "de.tum.cit.aet.hephaestus.learning.LearningState",
-            "de.tum.cit.aet.hephaestus.learning.LearningType",
+            "de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination",
             // The question of a shared session for one review. It carries ids and a reason, and no result.
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook",
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook$Answer",
@@ -176,7 +164,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork$Item",
             "de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork$Outside",
             "org.springframework.web.client.RestClientException",
-            "de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCompositionTrace",
             // How a question ends. The counters have a closed set of labels, and none of these writes a log.
             "de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered",
             "de.tum.cit.aet.hephaestus.context.connections.contract.UnansweredMessages",
@@ -196,6 +183,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             // The link to the conversation in the app. It names a workspace and a message, and logs nothing.
             "de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress",
             "de.tum.cit.aet.hephaestus.platform.web.StorableText",
+            "de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException",
             "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind",
             "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest",
@@ -345,6 +333,22 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence",
             "org.hibernate.exception.ConstraintViolationException",
             "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
+            // Whose words a text rests on, and what a session looked at: ids, keys and times. None of them logs.
+            "de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters$Writers",
+            "de.tum.cit.aet.hephaestus.context.evidence.Looked",
+            "de.tum.cit.aet.hephaestus.context.evidence.ShownWork",
+            "de.tum.cit.aet.hephaestus.context.evidence.ShownWork$Shown",
+            "de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies",
+            "de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWriters",
+            "de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery",
+            // The published competencies and practices, as a goal or a feedback preference names them.
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries",
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries$Entry",
+            // The name of the outcome of a goal. It never logs.
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries$OutcomeName",
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries$Version",
+            "de.tum.cit.aet.hephaestus.learning.LearningState",
+            "de.tum.cit.aet.hephaestus.learning.LearningType",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.platform.web.LabelDTO",
@@ -357,9 +361,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService",
             "de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO",
             "de.tum.cit.aet.hephaestus.context.queries.VisibleWork",
-            "de.tum.cit.aet.hephaestus.learning.contract.Practices",
-            "de.tum.cit.aet.hephaestus.learning.contract.VersionFacts",
-            "de.tum.cit.aet.hephaestus.learning.material.contract.LearningEntries$CompetencyName",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback$OnWork",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.RestingComment",
@@ -382,8 +383,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelStarts",
             "de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers",
             "de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers$Refusal",
-            "de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop",
-            "de.tum.cit.aet.hephaestus.platform.egress.RestoreHold",
             // The export and the erasure of the rows of one person.
             "de.tum.cit.aet.hephaestus.platform.privacy.PersonRows",
             "de.tum.cit.aet.hephaestus.platform.privacy.PersonRows$Functions",

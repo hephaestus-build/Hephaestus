@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { use, useId, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
 
 import type {
@@ -16,20 +16,18 @@ import {
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
-import { EvidenceReaderContext } from "@/domain/evidence/readers";
-import { ResultExcerpt } from "@/domain/evidence/ResultExcerpt";
 import { conversationSource } from "@/domain/integrations/conversation";
 import { typeOfReference } from "@/domain/integrations/registry";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { SourceLabel } from "@/domain/items/SourceLabel";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
+import { learningLevel } from "@/domain/navigation/profile-address";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 import { isModelAnswer } from "./is-model-answer";
 import { partHash, partName } from "./message-part";
 
-import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
+import { OPENS_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { AnswerUse } from "./AnswerUse";
 
 /** The developer the conversation belongs to, as their messages are signed. */
@@ -79,7 +77,6 @@ const sourceLabels = new Map([
 
 function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSlug?: string }) {
 	const labelId = useId();
-	const scope = use(EvidenceReaderContext);
 	if (!link.available) {
 		return <p className="text-sm text-muted-foreground">This source is no longer available.</p>;
 	}
@@ -89,20 +86,12 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 	}
 	const label = sourceLabels.get(link.kind);
 	const workspace =
-		label !== undefined &&
-		hasText(workspaceSlug?.trim()) &&
-		(!scope || scope.workspaceSlug === workspaceSlug)
-			? workspaceSlug
-			: undefined;
+		label !== undefined && hasText(workspaceSlug?.trim()) ? workspaceSlug : undefined;
 	const itemId =
 		link.itemId !== undefined && Number.isSafeInteger(link.itemId) && link.itemId > 0
 			? String(link.itemId)
 			: undefined;
 	const practice = link.practiceSlug?.trim();
-	const check = link.kind === "CHECK";
-	const problemOnWork = link.kind === "PROBLEM" && itemId !== undefined;
-	const showChecks = check || problemOnWork;
-	const practiceLabel = problemOnWork ? "Checks on this work" : "Practice guide";
 	return (
 		<div
 			role="group"
@@ -113,9 +102,6 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 				{label ?? "Source"}
 			</span>
 			<MessageText>{text}</MessageText>
-			{workspace !== undefined && check && scope && (
-				<ResultExcerpt checkId={link.id} piece="HEADER" />
-			)}
 			{workspace !== undefined && (hasText(itemId) || hasText(practice)) && (
 				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
 					{hasText(itemId) && (
@@ -131,21 +117,15 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 							tone="prose"
 							render={
 								<Link
-									to="/w/$workspaceSlug/practices"
+									to="/w/$workspaceSlug/profile"
 									params={{ workspaceSlug: workspace }}
 									preload={false}
-									data-agent-confirm={OPENS_PRACTICE_PROFILE}
-									search={{
-										view: "yours",
-										detail: [detailStackKey(practiceLevel(practice))],
-										practiceTab: showChecks ? "checks" : "guide",
-										check: check ? link.id : undefined,
-										checkWork: showChecks ? itemId : undefined,
-									}}
+									data-agent-confirm={OPENS_PROFILE}
+									search={{ detail: [detailStackKey(learningLevel(practice))] }}
 								/>
 							}
 						>
-							{check ? "Open check" : practiceLabel}
+							Open practice
 						</InlineLink>
 					)}
 				</div>

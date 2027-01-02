@@ -9,7 +9,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -181,12 +180,30 @@ public final class CalibrationDTO {
     public record RunTestsDTO(
             @NotNull @Pattern(regexp = KEY) String workflow,
             @NotNull @Pattern(regexp = ID) String version,
-            @NotEmpty @Size(max = 32) List<@NotNull UUID> cases,
-            @NotNull UUID requestKey) {}
+            @Nullable @Pattern(regexp = ID) String compareWith,
+            @NotNull @Size(max = 32) List<@NotNull UUID> cases,
+            @Nullable @Valid TestItemDTO item,
+            @NotNull UUID requestKey) {
+        @AssertTrue(message = "Choose one work item or one or more test cases.")
+        @Schema(hidden = true)
+        public boolean isOneSource() {
+            return cases != null && (item == null ? !cases.isEmpty() : cases.isEmpty());
+        }
+    }
+
+    public record TestEstimateDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) int tests,
+            @Nullable BigDecimal costUsd,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<TestRefusalDTO> refused) {}
+
+    public record ItemTestDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) String version,
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID review) {}
 
     public record TestReportRequestDTO(
             @NotNull @Pattern(regexp = KEY) String workflow,
             @NotNull @Pattern(regexp = ID) String version,
+            @Nullable @Pattern(regexp = ID) String compareWith,
             @NotNull @Size(max = 64) List<@NotNull UUID> cases) {}
 
     /** The newest full test of one workflow version on one case and practice. */
@@ -210,7 +227,7 @@ public final class CalibrationDTO {
             @Schema(requiredMode = RequiredMode.REQUIRED) String practiceVersion,
             @Nullable AboutDTO about,
             @Nullable ExpectationDTO expectation,
-            @Nullable TestSideDTO inUse,
+            @Nullable TestSideDTO comparison,
             @Nullable TestSideDTO tested,
             @Schema(requiredMode = RequiredMode.REQUIRED) TestReading reading) {}
 
@@ -221,11 +238,12 @@ public final class CalibrationDTO {
             @Schema(requiredMode = RequiredMode.REQUIRED) String version,
             @Schema(requiredMode = RequiredMode.REQUIRED) String reason) {}
 
-    /** @param active the version in use, the other side of each reading */
+    /** @param compareWith the optional second version of this Workflow */
     public record TestReportDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) String workflow,
             @Schema(requiredMode = RequiredMode.REQUIRED) String version,
-            @Nullable String active,
+            @Nullable String compareWith,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<ItemTestDTO> itemTests,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<TestRowDTO> rows,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<TestRefusalDTO> refused) {}
 

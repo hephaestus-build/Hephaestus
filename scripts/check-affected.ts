@@ -82,7 +82,7 @@ const figmaInputsOfTheWebapp = new Set([
 const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/test\/resources\/architecture\/webapp-structure\.txt$/u,
 	/^server\/application\/src\/main\/java\/.*Controller\.java$/u,
-	/^server\/application\/src\/main\/resources\/practices\//u,
+	/^server\/application\/src\/main\/resources\/learning\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/main\/resources\/templates\/email\/html\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
@@ -102,11 +102,11 @@ export const serverDocs: ReadonlySet<string> = new Set([
 // The agents scope runs the tooling checks and tests, including the chart suites.
 const treesCheckedWithTooling = ["runtime/", "figma-plugin/", "evals/", "deploy/chart/"];
 
-// Server files the tooling tests judge (`practice-catalog.test.ts`, `practice-guidance.test.ts`,
+// Server files the tooling tests judge (`learning-content.test.ts`, `learning-pictures.test.ts`,
 // and `pull-request-policy.test.ts` for the modules).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
-	/^server\/application\/src\/main\/resources\/practices\//u,
+	/^server\/application\/src\/main\/resources\/learning\//u,
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/[^/]+\/package-info\.java$/u,
 ];
 

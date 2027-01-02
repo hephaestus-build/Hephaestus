@@ -42,12 +42,20 @@ public record ReviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewStopReason stopReason,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeDTO> practices,
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The Workflows of the review. Empty for a test, and unless contentState is SHOWN")
+        List<ReviewWorkflowDTO> workflows,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The review's outcome counts; null unless contentState is SHOWN, and for a"
-                        + " personal review, whose checks are private")
+                description = "The practices that a test tries. Empty for a review of work")
+        List<ReviewPracticeDTO> practices,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description =
+                        "Answer counts for an operational review of work. Null for other reviews and hidden content")
         @Nullable
         ReviewCheckCountsDTO checks,
 
@@ -65,6 +73,7 @@ public record ReviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewProgressDTO progress) {
     public ReviewDTO {
+        workflows = List.copyOf(workflows);
         practices = List.copyOf(practices);
     }
 }

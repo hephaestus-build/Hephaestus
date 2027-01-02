@@ -5,13 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Check;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.StoredWorkVersion;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Opened;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.OwnCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -19,7 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,8 +28,8 @@ class PersonalSubjectsTest extends BaseUnitTest {
 
     private final JsonMapper json = new JsonMapper();
     private final OpenableItems work = mock(OpenableItems.class);
-    private final AssessmentPort assessments = mock(AssessmentPort.class);
-    private final PersonalSubjects subjects = new PersonalSubjects(work, assessments);
+    private final OwnChecks own = mock(OwnChecks.class);
+    private final PersonalSubjects subjects = new PersonalSubjects(work, own);
 
     private OpenableItems.Opening open(Set<Long> items) {
         var opening = mock(OpenableItems.Opening.class);
@@ -60,7 +57,7 @@ class PersonalSubjectsTest extends BaseUnitTest {
         assertThat(state("{\"item\":\"42\",\"part\":{\"kind\":\"file\",\"id\":\"a.ts:NEW:9\"},\"revision\":\"r1\"}"))
                 .isEqualTo("changed");
         assertThat(state("{\"item\":\"42\"}")).isEqualTo("open");
-        verifyNoInteractions(assessments);
+        verifyNoInteractions(own);
     }
 
     @Test
@@ -73,19 +70,19 @@ class PersonalSubjectsTest extends BaseUnitTest {
     void shouldGiveNoWordsOfWorkThatClosedAfterTheQuestion() {
         open(Set.of());
         assertThat(now(check(CHECK.toString()))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
-        verifyNoInteractions(assessments);
+        verifyNoInteractions(own);
     }
 
     @Test
     void shouldGiveTheWordsOfAnCheckThatThisPersonMayReadOnThisItem() {
         open(Set.of(42L));
-        when(assessments.quotedCheck(WORKSPACE, READER, CHECK))
-                .thenReturn(Optional.of(check(42L, null)))
-                .thenReturn(Optional.of(check(42L, NoLongerHolds.WORK_CHANGED)))
-                .thenReturn(Optional.of(check(43L, null)))
+        when(own.oneForConversation(WORKSPACE, READER, CHECK))
+                .thenReturn(Optional.of(opened(42L, false)))
+                .thenReturn(Optional.of(opened(42L, true)))
+                .thenReturn(Optional.of(opened(43L, false)))
                 .thenReturn(Optional.empty());
         assertThat(now(check(CHECK.toString())).required("words").asString())
-                .contains("Tests cover the change", "NOT_MET", "No test fails without the change.")
+                .contains("Does a test fail without the change?", "NOT_MET", "No test fails without the change.")
                 .doesNotContain("changed after");
         assertThat(now(check(CHECK.toString())).required("words").asString())
                 .contains("The work changed after this check.");
@@ -93,32 +90,19 @@ class PersonalSubjectsTest extends BaseUnitTest {
             assertThat(now(check(id))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
     }
 
-    private static Check check(long item, @Nullable NoLongerHolds lapsed) {
-        return new Check(
+    private static Opened opened(long item, boolean workChanged) {
+        var check = new OwnCheck(
                 CHECK,
                 UUID.randomUUID(),
-                "tests",
-                "Tests cover the change",
-                1,
                 item,
-                "code.change",
-                "r1",
-                CheckOutcome.NOT_MET,
+                "Does a test fail without the change?",
+                Outcome.NOT_MET,
+                "No",
                 "No test fails without the change.",
                 Instant.EPOCH,
-                lapsed,
                 null,
-                StoredWorkVersion.SAME,
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+                List.of("tests"),
+                null);
+        return new Opened(check, workChanged, List.of(), List.of());
     }
 }

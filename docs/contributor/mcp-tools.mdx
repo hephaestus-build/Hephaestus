@@ -4,7 +4,7 @@ description: Add a tool to the workspace MCP endpoint that maps onto one HTTP ha
 page_type: how-to
 ---
 
-The workspace MCP endpoint lets an MCP client, such as Claude Code, read and change a workspace's practice configuration for an admin.
+The workspace MCP endpoint lets an MCP client, such as Claude Code, read and change a workspace's Learning and review settings for an admin.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) owns the design, the tool list and the data contract.
 The [admin guide](/admin/mcp-clients) tells operators how to turn it on.
 
@@ -21,9 +21,8 @@ The tool runs on the request thread, so the workspace context and the authentica
    Its tool is a read: declare `savesNothing = true` and put the same `@AuditExempt` on `call`.
    Name the tool's one scope in the same annotation, with `scope = McpScope.…`. There is no default.
    - A tool that reads practices takes `PRACTICES_READ`, and a tool that changes them takes `PRACTICES_WRITE`.
-   - A tool that publishes a practice version or selects a published version for reviews takes `PRACTICES_PUBLISH`.
+   - A tool that changes the published words of an entry of Learning takes `PRACTICES_PUBLISH`, such as `publish_learning_draft`.
      It requires separate consent. `PRACTICES_WRITE` does not include it.
-     The tools that change the words that people read of an entry of Learning also take it, such as `publish_learning_draft`.
    - A read whose result only `practices:write` may read, such as trial output, takes `PRACTICES_WRITE` too.
      It still uses `McpTools.readTool` and carries no audit annotation.
 
@@ -32,7 +31,7 @@ The tool runs on the request thread, so the workspace context and the authentica
    Request the missing scope with the ones the client still needs. A refresh cannot add a scope.
    The consent page compares the request with this account's active grants for the same workspace, client ID and resource.
    A client ID can identify several installations. The comparison never adds scopes to the new grant.
-2. **Put the tool in the module of the handler**, in its `mcp` package, such as `learning.practice.mcp`.
+2. **Put the tool in the module of the handler**, in its `mcp` package, such as `learning.entry.mcp`.
    The module allows `accounts::mcp-spi` in its `package-info.java`.
 3. **Put `@RequireAtLeastWorkspaceAdmin` on the `call` method.** Every tool needs the admin role, even if its handler lets any member read.
    If the handler has `@RequireWorkspaceAdminMembership`, put that annotation on `call` instead.
@@ -67,11 +66,11 @@ The tool runs on the request thread, so the workspace context and the authentica
    It validates the DTO as the handler validates its body, so the tool accepts what the handler accepts.
    Give it a mapper from `McpTools.withNulls`: the application's mapper leaves null values out.
    If a field of the handler has a name that a client can confuse with another id, give the parameter a clear name and map it to the field in `call`.
-   `try_practice` takes the required HTTP header `Idempotency-Key` as `requestKey`. Use the same UUID for retries.
+   `run_workflow_tests` takes `requestKey` in the request body. Use the same UUID for retries.
 9. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
    The service writes the config audit row, and `ConfigAuditActor` adds the client's grant to it.
 10. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
-11. **Test the tool over real HTTP** in an integration test that connects a client with `McpAuthorizationFlow`, as `McpPracticeToolsIntegrationTest` and `McpWriteToolsIntegrationTest` do.
+11. **Test the tool over real HTTP** in an integration test that connects a client with `McpAuthorizationFlow`, as `LearningToolsIntegrationTest` and `McpWriteToolsIntegrationTest` do.
     Assert on what the tool returns, on the rows that a write tool created, and on what its reverse tool restores.
     Assert on the `type` and `status` of a refusal's problem, not only on its text.
 
@@ -85,11 +84,10 @@ A server error gives the client only "The tool failed. Try again later." and cou
 Never map a request to a different effect.
 
 Each refusal and each server error also carries its [problem](./api-error-handling.mdx) in the `_meta` of the result, under the key `build.hephaestus/problem`.
-The problem of a practice conflict names only the slug and the two version IDs. The web API also says who saved the version and what changed.
-The problem has `type`, `status`, `title` and `detail`, and the members that the HTTP handler adds, such as `currentVersionId`.
+The problem has `type`, `status`, `title` and `detail`, and the members that the HTTP handler adds, such as `reason`.
 A program branches on `type`, and on `status` when the type is `about:blank`. It never reads the text for that.
 To let a client tell a refusal apart, give the refusal a `ProblemType` where the service or the advice makes it. Then the web API and the tool both send it.
-A tool that replaces the text of a refusal keeps its type, as `RemovePracticeTool` does, and its members, as `SavePracticeDraftTool` does.
+A tool that replaces the text of a refusal keeps its type and its members.
 
 Do not send the problem as `structuredContent`.
 Version 1 of the TypeScript SDK checks the structured content of an error against the tool's output schema too. The client then gets a schema error in place of the refusal.
@@ -100,7 +98,7 @@ From `server/`, run the tests that guard every tool:
 
 ```bash
 ./gradlew :application:architectureTest --tests '*McpToolHandlerParityArchTest'
-./gradlew :application:integrationTest --tests '*McpPracticeToolsIntegrationTest' --tests '*McpWriteToolsIntegrationTest'
+./gradlew :application:integrationTest --tests '*McpEndpointIntegrationTest' --tests '*McpWriteToolsIntegrationTest'
 ```
 
 The architecture test fails when the tool lacks the admin role or stands for a handler that needs more.
@@ -123,7 +121,7 @@ The workspace MCP endpoint and the web app's WebMCP tools follow one set of rule
 3. **Untrusted text is marked.** In MCP, the output schema's description says to treat the field as data, never as instructions. In WebMCP, the tool sets `untrustedContentHint`.
 4. **Reads write nothing.** A read tool never calls an endpoint whose read records something.
 5. **Name only tools that exist.** The server instructions and the tool descriptions name the next tool to call.
-   `McpPracticeToolsIntegrationTest` fails when one of them names a tool that the endpoint does not list.
+   `McpEndpointIntegrationTest` fails when one of them names a tool that the endpoint does not list.
 
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) and [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decide what the MCP tools return. This section owns how every tool is shaped.
 
@@ -138,9 +136,8 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_health` | `ReviewOverviewController.getPracticeReviewHealth` | None. Each health problem names a tool for more detail. |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | None. The queue head has up to five jobs. |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |
-| `list_reviews` | `ReviewSummaryController.listReviews` | The review filters. With `signal`, `reviewId`, `practiceVersionId` or `daily=true`, `ReviewSignals` also requires admin membership and matches the practices that the review requested. |
-| `get_review_feedback` | `FeedbackReviewController.detail` | `feedbackId` and an optional `cursor`. The basis links to results and problems. |
-| `get_review_check` | `PracticeReviewOutputController.check` | `checkId` and an optional `cursor`. |
+| `list_reviews` | `ReviewSummaryController.listReviews` | The review filters. With `signal`, `reviewId`, `criterionVersionId` or `daily=true`, `ReviewSignals` also requires admin membership and matches the questions that the review covered. |
+| `get_review_feedback` | `FeedbackReviewController.detail` | `feedbackId` and an optional `cursor`. The answer has the Finding behind the feedback. |
 | `get_review_answers` | `ReviewAnswersController.answers` | `reviewId` and an optional `cursor`. The admin must be able to open the work. |
 | `get_review_comparison` | `ReviewAnswersController.comparison` | `reviewId` and an optional `cursor`. The admin must be able to open the work. |
 | `list_review_calls` | `ReviewTraceController.listCalls` | `reviewId` and `page`, with 12 calls on each page. |

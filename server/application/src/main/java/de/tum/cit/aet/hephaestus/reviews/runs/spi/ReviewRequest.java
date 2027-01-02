@@ -18,7 +18,10 @@ import org.jspecify.annotations.Nullable;
  *     included; they select the practices. Empty for any other origin.
  * @param coalesced for an event review, the older occasions of its quiet window, which its review coalesces
  * @param commentAnswer for a request made by a comment on the work, the comment to answer
+ * @param practiceIds for a trial, the one practice that it tries
+ * @param workflows the keys of the Workflows that the review runs; empty for each one that its work and its event start
  * @param practiceVersionId for a trial, the version it tries, which need not be current; null tries the current one
+ * @param testWorkflow the exact Workflow version to test, including a draft. An absent selection uses the one matching active Workflow.
  * @param requestedById the person who asks; null for an event, a batch, and a request {@linkplain #bySession() by a
  *     session}
  * @param cause what asked for the review, when it is not the event, the batch or the person of this request
@@ -39,15 +42,19 @@ public record ReviewRequest(
         @Nullable UUID requestKey,
         @Nullable String requestDigest,
         List<Long> practiceIds,
+        List<String> workflows,
         Set<EventType> occasions,
         Set<UUID> coalesced,
         @Nullable CommentAnswer commentAnswer,
         @Nullable Long practiceVersionId,
+        @Nullable TestWorkflow testWorkflow,
         @Nullable ReviewAudience audience,
         @Nullable OccasionClaim claim,
         @Nullable ReviewCause cause,
         @Nullable ReviewQuestion question,
         @Nullable Runnable guard) {
+    public record TestWorkflow(String key, long versionId) {}
+
     /** The due occasion can be an older member of the window that starts this review. */
     public record OccasionClaim(UUID id, UUID token) {}
 
@@ -56,7 +63,8 @@ public record ReviewRequest(
             IntegrationKind kind, long commentId, @Nullable String thread) {}
 
     public ReviewRequest {
-        practiceIds = List.copyOf(practiceIds);
+        practiceIds = practiceIds == null ? List.of() : List.copyOf(practiceIds);
+        workflows = workflows == null ? List.of() : List.copyOf(workflows);
         occasions = occasions == null ? Set.of() : Set.copyOf(occasions);
         coalesced = coalesced == null ? Set.of() : Set.copyOf(coalesced);
     }

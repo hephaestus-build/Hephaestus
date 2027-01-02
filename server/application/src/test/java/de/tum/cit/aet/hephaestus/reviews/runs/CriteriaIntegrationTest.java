@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import de.tum.cit.aet.hephaestus.learning.LearningState;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository;
-import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import de.tum.cit.aet.hephaestus.reviews.workflows.contract.AnswerForm;
 import de.tum.cit.aet.hephaestus.reviews.workflows.contract.CriterionVersions;
 import de.tum.cit.aet.hephaestus.reviews.workflows.contract.CriterionVersions.Option;
@@ -39,7 +39,6 @@ class CriteriaIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     private long workspace;
-    private long practice;
     private long entry;
     private String file;
 
@@ -47,10 +46,9 @@ class CriteriaIntegrationTest extends BaseIntegrationTest {
     void practice() {
         var scenario = data.scenario();
         workspace = scenario.workspace().getId();
-        practice = scenario.practice().getId();
-        entry = published.practice(workspace, scenario.practice().getSlug(), "Say what you mean.");
-        file = FILE.replace("PRACTICE\"", scenario.practice().getSlug() + "\"")
-                .replace("\"kind\":\"" + scenario.practice().getSlug(), "\"kind\":\"PRACTICE");
+        entry = published.practice(workspace, scenario.practice().key(), "Say what you mean.");
+        file = FILE.replace("PRACTICE\"", scenario.practice().key() + "\"")
+                .replace("\"kind\":\"" + scenario.practice().key(), "\"kind\":\"PRACTICE");
     }
 
     private Criteria.Criterion publish(int version, String file) {
@@ -62,7 +60,6 @@ class CriteriaIntegrationTest extends BaseIntegrationTest {
         var first = publish(1, file);
         assertThat(first.basis().path(0).path("kind").asString()).isEqualTo("PRACTICE");
         assertThat(first.basis().path(0).path("text").asString()).isEqualTo("Say what you mean.");
-        assertThat(first.practices()).containsExactly(practice);
         assertThat(publish(2, file).versionId()).isEqualTo(first.versionId());
     }
 

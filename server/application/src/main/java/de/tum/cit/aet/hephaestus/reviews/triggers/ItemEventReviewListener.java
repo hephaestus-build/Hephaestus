@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Propagation;
 public class ItemEventReviewListener {
     private final ReviewOccasions decisions;
     private final ItemIndexService items;
+    private final ClosedIssueEdits closedIssues;
     private final ReviewRequestTransactions transactions;
     private final ReviewDue due;
     private final ReviewStarts starts;
@@ -30,6 +31,7 @@ public class ItemEventReviewListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventRecorded recorded) {
+        closedIssues.startClosingWork(recorded);
         if (!store(recorded)) return;
         try {
             claim(recorded);
@@ -40,6 +42,7 @@ public class ItemEventReviewListener {
     }
 
     void recover(ItemEventRecorded recorded) {
+        closedIssues.startClosingWork(recorded);
         if (store(recorded)) claim(recorded);
     }
 

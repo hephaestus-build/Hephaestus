@@ -27,20 +27,14 @@ Hephaestus is not designed for these uses:
 
 A Check describes one piece of work against one practice.
 It is not a measure of a person.
-Do not use a Check, a standing, or feedback as an input to such a decision.
+Do not use a Check, a status, or feedback as an input to such a decision.
 
 ## Counts of people
 
 Inside a workspace, a view shows its real counts, also counts of one person.
 An instance admin sees the real number of members of each workspace.
 
-- **Workspace practices** counts each developer with reviewed work in the period and a standing in a practice.
-  Hiding a member does not change who it counts.
-  The review scope, an ended membership and the groups that the page shows do not change it either.
-  An erasure or a restriction of processing, which the person asks for, removes them.
-  Bots are not counted, because their work is not reviewed.
-- In a small workspace, a member can tell from a count where another person stands. Tell your members this.
-- **Open feedback** shows only the reader's own figure.
+In a small workspace, a member can tell from a count who it is about. Tell your members this.
 
 The [public usage page](./public-usage.mdx) shows its totals only from 5 developers with reviewed work.
 
@@ -56,7 +50,7 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
   Each result still shows the work it is about, and the provider shows who wrote that work.
 - Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback names its developer and shows its text, on the work and on practice pages.
-  Hephaestus posts feedback on the work only while [Post on the work](/user/practice-reviews#feedback-mode) is on.
+  Hephaestus posts feedback on the work only while [**Shared conversations**](/user/workspace#conversations) is on.
 - You can mark a Check from an operational review incorrect and give your own reason.
 - Feedback details show the developer's answer, rating and note to workspace admins. No filter selects by one.
   An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows.
@@ -70,7 +64,7 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
   An AI choice can cause each of these reasons. Other causes give the same reasons, and the reason does not tell which one it was.
   The reason gives no name, but an admin who knows the work can sometimes guess whose choice it was.
   Do not ask a person about it, and do not use it to judge them.
-- No admin route returns a person's conversation, Practice profile or feedback for a conversation. A person cannot share a conversation with an admin in Hephaestus.
+- No admin route returns a person's conversation, Profile or feedback for a conversation. A person cannot share a conversation with an admin in Hephaestus.
 
 ### Admin pages that name a person
 
@@ -97,7 +91,7 @@ This admin sees no place and no work there.
 | Page | Who it names | What it shows about them |
 | --- | --- | --- |
 | **Practice reviews**, **Feedback** | The recipient of feedback on the work or on a practice page | The feedback, its delivery status, and the Checks from operational reviews that support it |
-| **Practice reviews** and **Practice setup** | The account that acted | Who requested a review, including a board review, confirmed a review of past work, or set up a schedule. Also who marked a Check, decided about feedback, or wrote a practice version |
+| **Practice reviews** and **Learning** | The account that acted | Who requested a review, including a board review, confirmed a review of past work, or set up a schedule. Also who marked a Check, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
 | **Members** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. |
 | **Integrations**, Slack | People whose Slack messages Hephaestus excludes | Slack user ID, the time the exclusion started, and the name of the linked account if Hephaestus knows it |

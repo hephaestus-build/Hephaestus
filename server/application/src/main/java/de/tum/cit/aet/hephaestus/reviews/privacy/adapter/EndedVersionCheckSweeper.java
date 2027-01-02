@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRuntimeQuery;
@@ -17,11 +18,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -66,6 +67,7 @@ class EndedVersionCheckSweeper {
     private final EndedVersionRepository reviews;
     private final CheckRepository checks;
     private final DerivedCheckEraser eraser;
+    private final CriterionChecks answers;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
@@ -81,6 +83,7 @@ class EndedVersionCheckSweeper {
             EndedVersionRepository reviews,
             CheckRepository checks,
             DerivedCheckEraser eraser,
+            CriterionChecks answers,
             ConversationContextLocks context,
             ItemIndexService items,
             SubmittedVersions versions,
@@ -91,6 +94,7 @@ class EndedVersionCheckSweeper {
         this.reviews = reviews;
         this.checks = checks;
         this.eraser = eraser;
+        this.answers = answers;
         this.context = context;
         this.items = items;
         this.versions = versions;
@@ -181,7 +185,8 @@ class EndedVersionCheckSweeper {
     private void judge(long workspaceId, List<ReviewedVersion> submitted, Map<UUID, Verdict> verdicts) {
         // A review with nothing left to remove needs no verdict, so it is never locked or reported.
         var ids = submitted.stream().map(ReviewedVersion::getReviewId).toList();
-        var holding = Set.copyOf(reviews.holdingContent(workspaceId, ids.toArray(UUID[]::new)));
+        var holding = new HashSet<>(reviews.holdingContent(workspaceId, ids.toArray(UUID[]::new)));
+        transaction.executeWithoutResult(status -> holding.addAll(answers.holding(workspaceId, ids)));
         var reviewed = submitted.stream()
                 .filter(review -> holding.contains(review.getReviewId()))
                 .toList();
@@ -230,6 +235,15 @@ class EndedVersionCheckSweeper {
                     // Nothing derived from an ended version stays, so an answer that showed feedback from it goes too.
                     erased = eraser.erase(workspaceId, ids, CheckErasureCause.WITHDRAWAL);
                 }
+                if (answered(workspaceId, review.getReviewId())) {
+                    if (!erases) return null;
+                    eraser.eraseVersion(
+                            workspaceId,
+                            review.getItemId(),
+                            review.getReviewId(),
+                            Objects.requireNonNull(review.getItemVersion()));
+                    erased++;
+                }
                 return erased + reviews.clearTrialReports(workspaceId, new UUID[] {review.getReviewId()});
             });
             if (removed == null) run.incomplete = true;
@@ -245,7 +259,12 @@ class EndedVersionCheckSweeper {
 
     /** Read with no lock: whether the review holds checks and has no unfinished run. */
     private boolean erasesChecks(long workspaceId, UUID review) {
-        return !reviews.checkIds(workspaceId, review).isEmpty() && !unfinished(workspaceId, review);
+        return (!reviews.checkIds(workspaceId, review).isEmpty() || answered(workspaceId, review))
+                && !unfinished(workspaceId, review);
+    }
+
+    private boolean answered(long workspaceId, UUID review) {
+        return !answers.holding(workspaceId, List.of(review)).isEmpty();
     }
 
     /** Whether a run of the review is queued or running. */

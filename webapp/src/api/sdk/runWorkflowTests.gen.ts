@@ -13,7 +13,7 @@ import type {
 /**
  * Run a workflow version on test cases without posting
  *
- * One test for each case and each practice that the case has an expectation for. The version in use is tested too where it has no complete test. The same requestKey starts the same tests.
+ * One test for each case and each practice that the case has an expectation for. The optional second version runs where it has no complete test. The same requestKey starts the same tests.
  */
 export const runWorkflowTests = <ThrowOnError extends boolean = false>(
 	options: Options<RunWorkflowTestsData, ThrowOnError>,

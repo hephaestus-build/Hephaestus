@@ -16,14 +16,18 @@ export const RELEASED_REDIRECTS = {
 	"/admin/public-activity": "/admin/upgrade",
 	"/user/public-activity": "/user/activity",
 	"/user/publish-public-activity": "/user/workspace",
+	// No page compares the members of a workspace.
+	"/user/practices-across-the-workspace": "/user/practice-profile",
 	// Workspace-admin tasks moved to the user guide.
 	"/admin/integrations": "/user/integrations",
 	"/admin/practice-review": "/user/practice-reviews",
 	"/admin/practice-scans": "/user/practice-reviews",
 	"/user/scans": "/user/practice-reviews",
-	"/admin/writing-practices": "/user/practices",
-	// A workspace starts with the shipped practices and owns them. The instance has no catalog of practices to edit.
-	"/admin/practice-catalog": "/user/practices",
+	"/admin/writing-practices": "/user/manage-learning",
+	// A workspace starts with the shipped practices and owns them. Learning holds them.
+	"/admin/practice-catalog": "/user/manage-learning",
+	// The release notes of rc releases link to this page. A practice is written under Learning.
+	"/user/practice-files": "/user/manage-learning",
 	// Redirect pages that rc.8 published; released files still link to them.
 	"/admin/install": "/admin/kubernetes",
 	"/user/ai-mentor": "/user/ask-hephaestus",

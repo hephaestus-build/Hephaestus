@@ -5,12 +5,13 @@ import type {
 	EarlierAnswer,
 	InconclusiveReason,
 	NotCheckedReason,
+	QuestionCheck,
 	RecordedCheck,
 	WorkEvidence,
 } from "@/api/types.gen";
 import { formatNumber } from "@/lib/numbers";
 
-import { type AnswerOption, type CheckResult, resultDef } from "./check-answer";
+import { type AnswerOption, type CheckResult, resultDef } from "@/domain/reviews/check-answer";
 
 const ANSWER_FORMS = { DECISION: "decision", RUBRIC: "rubric", CATEGORY: "category" } as const;
 
@@ -30,6 +31,9 @@ export function resultOf(criterion: AskedCriterion, answer: Answer): CheckResult
 	}
 	if (status === "INCONCLUSIVE") {
 		return { status, reason: inconclusiveReason };
+	}
+	if (status !== "ANSWERED") {
+		return { status: "UNKNOWN" };
 	}
 	if (criterion.form === "MEASUREMENT") {
 		return {
@@ -53,6 +57,33 @@ export function resultOf(criterion: AskedCriterion, answer: Answer): CheckResult
 
 function optionOf({ options }: AskedCriterion, key: string): AnswerOption {
 	return options.find((option) => option.key === key) ?? { key, label: key };
+}
+
+type WordedAnswer = Pick<
+	QuestionCheck,
+	"status" | "inconclusiveReason" | "answer" | "interpretation" | "value" | "total" | "unit"
+>;
+
+/** What a Check says where only its own words are known, without the options of the question. */
+export function resultOfQuestion(check: WordedAnswer): CheckResult {
+	const { status, inconclusiveReason = "NOT_ENOUGH_EVIDENCE", interpretation } = check;
+	if (status === "NOT_APPLICABLE") {
+		return { status };
+	}
+	if (status === "INCONCLUSIVE") {
+		return { status, reason: inconclusiveReason };
+	}
+	if (status !== "ANSWERED") {
+		return { status: "UNKNOWN" };
+	}
+	const { value, total: of, unit = "", answer: label = "" } = check;
+	return {
+		status,
+		answer:
+			value === undefined
+				? { form: "category", option: { key: label, label, interpretation } }
+				: { form: "measurement", value, of, unit },
+	};
 }
 
 export function earlierAnswer(criterion: AskedCriterion, before: EarlierAnswer): string {

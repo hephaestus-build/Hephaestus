@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewUsageDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewWorkflowDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -39,7 +40,10 @@ public record ReviewTraceContentDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Each planned practice once, also one that never started")
+                description = "The Workflows of the review and the reason for each withheld answer")
+        List<ReviewWorkflowDTO> workflows,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The practices of a test")
         List<ReviewPracticeDTO> practices,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
@@ -54,16 +58,18 @@ public record ReviewTraceContentDTO(
         @Nullable
         ReviewUsageDTO usage,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTraceChecksDTO checks,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TraceQuestionDTO> questions,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         FeedbackAfterReviewDTO feedbackAfterReview,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The feedback that rests on the checks shown. It never says how a person reacted.")
+                description = "The feedback that the review led to. It never says how a person reacted.")
         ReviewTraceFeedbackDTO feedback) {
     public ReviewTraceContentDTO {
+        workflows = List.copyOf(workflows);
         practices = List.copyOf(practices);
+        questions = List.copyOf(questions);
     }
 }

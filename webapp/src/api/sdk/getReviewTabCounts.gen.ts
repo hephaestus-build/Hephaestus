@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Count the rows in each Practice reviews tab
+ * Count reviews and feedback in scope, and checks and open findings in the last 90 days
  */
 export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTabCountsData, ThrowOnError>,

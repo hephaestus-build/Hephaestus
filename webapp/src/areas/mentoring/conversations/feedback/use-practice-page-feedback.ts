@@ -1,17 +1,15 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
 	getOwnFeedbackResponseOptions,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
+import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
 import {
 	toCopyOnlyCard,
 	toFeedbackCard,
 } from "@/areas/mentoring/conversations/feedback/practice-feedback-cards";
-import { adminsCanReadResponse } from "@/domain/feedback/feedback-response";
-import type { FeedbackUsefulness } from "@/domain/feedback/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
 	ResponseFormKind,
@@ -19,15 +17,17 @@ import type {
 	PracticeFeedbackCardEntry,
 	ResolvingAnswer,
 	ResponseControl,
-} from "@/domain/feedback/PracticeFeedbackCard";
-import { type LoadState, queryLoadState } from "@/lib/panel-state";
+} from "@/domain/feedback/feedback-card-model";
+import { adminsCanReadResponse } from "@/domain/feedback/feedback-response";
+import type { FeedbackUsefulness } from "@/domain/feedback/feedback-usefulness-defs";
+import type { LoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useFeedbackResponseWrite } from "./use-feedback-response-write";
 
 export interface PracticePageFeedbackRequest {
 	workspaceSlug: string;
-	groups: GroupRef[];
 	/**
 	 * Whether to read the cards at all. Reading them delivers them, so a page that may yet send the
 	 * reader away holds the request until it knows it will not.
@@ -131,7 +131,6 @@ const SETTLED_EMPTY: LoadState = { status: "ready" };
 // Reading practice-page cards delivers them; hold the request until navigation is settled.
 export function usePracticePageFeedback({
 	workspaceSlug,
-	groups,
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
 	// One per card, by feedback id: a note that is open on one card stays while the reader opens another.
@@ -142,11 +141,11 @@ export function usePracticePageFeedback({
 		setOpenForms((current) => ({ ...current, [feedbackId]: form }));
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
-	const feedbackQuery = useQuery({
+	const read = useEvidenceRead({
 		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }),
 		enabled,
 	});
-	const pageCards = feedbackQuery.data ?? [];
+	const pageCards = read.status === "ready" ? read.data : [];
 	const feedback = pageCards.filter((card) => card.kind !== "COPY_ONLY");
 	const queryClient = useQueryClient();
 	const responses = useFeedbackResponseWrite(workspaceSlug);
@@ -214,7 +213,7 @@ export function usePracticePageFeedback({
 	};
 
 	return {
-		cards: feedback.map((item) => toFeedbackCard(item, groups)),
+		cards: feedback.map((item) => toFeedbackCard(item)),
 		copyOnlyCards: pageCards.flatMap((card) =>
 			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],
 		),
@@ -250,6 +249,6 @@ export function usePracticePageFeedback({
 						onResolve: (answer: ResolvingAnswer) => resolve(feedbackId, answer),
 					}),
 		}),
-		state: enabled ? queryLoadState(feedbackQuery) : SETTLED_EMPTY,
+		state: enabled ? read : SETTLED_EMPTY,
 	};
 }

@@ -60,17 +60,17 @@ For an operational review, a workspace admin can also [mark the Check incorrect]
 ## Where feedback appears
 
 - Hephaestus can comment on the whole item, a line of code or a passage in a document.
-- Your [Practices page](./practice-profile.mdx) shows feedback that Hephaestus delivered on the work or in a private conversation.
+- Your [Profile](./practice-profile.mdx) shows feedback that Hephaestus delivered on the work or in a private conversation.
 - In a private conversation, Hephaestus can explain a Finding to you alone.
 
 The integration determines where Hephaestus can comment.
 Your workspace can turn off comments on the work and keep private feedback.
 
 Feedback on the work waits until your pull request or merge request is ready for review.
-While it is a draft, feedback goes only to your Practices page and your conversation.
+While it is a draft, feedback goes only to your Profile and your conversation.
 When you mark it ready, Hephaestus reviews it again and can comment on it.
 After the work is merged or closed, Hephaestus posts no new feedback on it.
-Private feedback on your Practices page and in conversation can still arrive.
+Private feedback on your Profile and in conversation can still arrive.
 
 A later review can correct a comment that Hephaestus posted on your pull request or merge request.
 The comment stays in the same thread with all its replies.
@@ -78,10 +78,10 @@ The comment stays in the same thread with all its replies.
 On GitLab, a comment on a line of code starts a discussion there.
 If GitLab cannot place it on the diff, Hephaestus opens an overview discussion that links to the reviewed code.
 
-Mentions, issue references, and links in feedback appear as code.
-Thus, a comment notifies no one and runs no GitLab quick action.
+Feedback contains no mentions, so a comment notifies nobody by name.
+It also runs no GitLab quick action.
 
-Feedback about your reviewing stays on your own Practices page or in your conversation.
+Feedback about your reviewing stays on your own Profile or in your conversation.
 It does not address the work of another author as yours.
 
 To stop comments on the work that you author, turn off **Comments on your work** in [your settings](./user-settings.mdx#practice-feedback).
@@ -94,23 +94,11 @@ It names no person and no workspace.
 Your instance publishes the keys that check the signature, so any tool can confirm that your instance signed the record.
 The signature alone does not show that the words next to it are the words that Hephaestus wrote.
 
-## Feedback mode
-
-The feedback mode of your workspace decides when feedback reaches you:
-
-- **Off** keeps Checks and sends no feedback, on the work, on practice pages, or in conversation. A Check recorded with Off never counts toward your standing, even after feedback is turned on.
-- **Automatic** sends feedback to your practice page and your conversation. A copy on the work appears only while an admin keeps **Post on the work** on.
-
-Approve first has ended. No new feedback waits for approval, and no unsent draft was posted.
-
-Workspace admins can set a different mode for a practice group or a single practice.
-[Practice reviews and feedback mode](./practice-reviews.mdx#choose-the-feedback-mode) explains where they choose it.
-
 ## Corrections by workspace admins
 
 A workspace admin can correct Checks from operational reviews.
 They can mark a Check incorrect if it was wrong when made.
-The Check stays on your Practices page and stops supporting new feedback.
+The Check stays on your Profile and stops supporting new feedback.
 Open it there to see the workspace admin’s reason next to the Check.
 
 Hephaestus edits each comment that rests on that Check in GitHub or GitLab to say that the feedback was withdrawn.
@@ -124,7 +112,7 @@ A workspace admin can accept a Check to remove it from open-problem lists.
 Acceptance does not change the outcome or claim that you fixed the work.
 It does not override an incorrect mark.
 
-In earlier versions, a workspace admin could also withdraw a card on your Practices page whose words were wrong.
+In earlier versions, a workspace admin could also withdraw a card on your Profile whose words were wrong.
 A card that was withdrawn stays withdrawn. Its Checks did not change.
 
 ## Troubleshooting
@@ -135,8 +123,7 @@ A review can record Checks without sending a comment.
 Check these causes:
 
 - Hephaestus found nothing that needed a comment.
-- **Post on the work** is off for the workspace, its practice group, or the practice.
-- The feedback mode is **Off**.
+- **Shared conversations** is off for your organization, the workspace or the connection. [Where Hephaestus takes part](./workspace.mdx#conversations) explains the switches.
 - You turned off **Comments on your work**.
 - Hephaestus could not capture the evidence, so it recorded no Check.
 - The review withheld the feedback. [Checks](#checks) explains what that means.
@@ -144,7 +131,7 @@ Check these causes:
 
 ### No review ran on your work
 
-When no review can run on your work, your [Practices page](./practice-profile.mdx) names the reason.
+When no review can run on your work, your [Profile](./practice-profile.mdx) names the reason.
 Find the message below.
 For some reasons, a workspace admin also gets a link to the setting that changes it.
 

@@ -45,6 +45,11 @@ public class CommentRemovals {
     @Transactional(readOnly = true)
     public Comments of(long workspaceId, long itemId) {
         locks.bind(workspaceId);
+        return read(workspaceId, itemId);
+    }
+
+    /** The caller has bound the workspace. */
+    private Comments read(long workspaceId, long itemId) {
         Map<EntryKey, String> told = new LinkedHashMap<>();
         Map<String, Intent> asked = new HashMap<>();
         Map<String, String> receipts = new LinkedHashMap<>();
@@ -152,7 +157,7 @@ public class CommentRemovals {
         if (tried) return false;
         Map<String, String> receipts = receipts(workspaceId, itemId);
         List<PlanEntry> held = new ArrayList<>();
-        of(workspaceId, itemId).told().forEach((cover, told) -> {
+        read(workspaceId, itemId).told().forEach((cover, told) -> {
             PlanEntry entry = step.entries.get(cover);
             if (entry == null || !receipt.equals(receipts.get(told))) return;
             if (entry.getState() == Entry.State.SAYING)
@@ -189,7 +194,7 @@ public class CommentRemovals {
 
     private List<String> comments(long workspaceId, long itemId, List<EntryKey> covers) {
         Map<String, String> receipts = receipts(workspaceId, itemId);
-        Map<EntryKey, String> told = of(workspaceId, itemId).told();
+        Map<EntryKey, String> told = read(workspaceId, itemId).told();
         return covers.stream()
                 .map(cover -> receipts.get(told.get(cover)))
                 .filter(Objects::nonNull)

@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_feedback_response_workspace_id",
                     columnNames = {"id", "workspace_id"})
         },
-        indexes = {@Index(name = "idx_feedback_response_latest", columnList = "feedback_id, created_at DESC, id DESC")})
+        indexes = {@Index(name = "idx_feedback_response_latest", columnList = "finding_id, created_at DESC, id DESC")})
 @Getter
 @Builder
 @NoArgsConstructor
@@ -43,8 +43,25 @@ public class FeedbackResponse {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @Column(name = "feedback_id", nullable = false, columnDefinition = "UUID")
-    private UUID feedbackId;
+    /** Who answers. */
+    @Column(name = "account_id", nullable = false)
+    private long accountId;
+
+    /** The feedback on the practice page that it answers. An answer has one target: this, the comment or the Finding. */
+    @Column(name = "recurring_feedback_id", columnDefinition = "UUID")
+    private @Nullable UUID recurringFeedbackId;
+
+    /** The comment on the work that it answers, by the key of its send. */
+    @Column(name = "comment_key", columnDefinition = "TEXT")
+    private @Nullable String commentKey;
+
+    /** What it answers if that was said in the private conversation, where no message has a row. */
+    @Column(name = "finding_version_id", columnDefinition = "UUID")
+    private @Nullable UUID findingVersionId;
+
+    /** An answer to a Finding of the earlier practice reviews. Nothing writes it any more. */
+    @Column(name = "finding_id", columnDefinition = "UUID")
+    private @Nullable UUID findingId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "resolution", nullable = true, length = 16)

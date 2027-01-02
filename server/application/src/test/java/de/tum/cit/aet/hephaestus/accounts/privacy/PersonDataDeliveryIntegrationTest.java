@@ -178,13 +178,13 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 mapper.writeValueAsString(Map.of("slack_message", new PersonDataStoreReceipt(3, Instant.now(), admin))),
                 request);
         assertThat(stateForTheAdmin(request, "slack_message")).isEqualTo("DONE");
-        assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_DONE");
+        assertThat(stateForTheAdmin(request, "review_check")).isEqualTo("NOT_DONE");
 
         jdbc.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED' WHERE id=?",
                 request);
         assertThat(stateForTheAdmin(request, "slack_message")).isEqualTo("DONE");
-        assertThat(stateForTheAdmin(request, "feedback")).isEqualTo("NOT_CONFIRMED");
+        assertThat(stateForTheAdmin(request, "review_check")).isEqualTo("NOT_CONFIRMED");
     }
 
     /** The account is gone when a later step of the erasure stops, and its row holds a stand-in for the name. */

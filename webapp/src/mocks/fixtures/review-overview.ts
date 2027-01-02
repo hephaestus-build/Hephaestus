@@ -1,6 +1,7 @@
 import { addDays } from "date-fns";
 import type {
 	ReviewTiming,
+	FeedbackDestinationCount,
 	ReasonCount,
 	ReviewBucket,
 	ReviewFeedbackCounts,
@@ -11,34 +12,38 @@ import type {
 } from "@/api/types.gen";
 import { toDayParam } from "@/lib/date-range-search";
 import { STORY_NOW } from "@/stories/story-clock";
-import { groupRefOf, locationLabels, practiceNameOf, ZERO_FEEDBACK } from "./review-records";
+import { practiceNameOf, ZERO_FEEDBACK } from "./review-records";
 
-const outcomeCounts = (
+const checkCounts = (
 	met: number,
 	notMet: number,
 	doesNotApply: number,
 	couldNotDetermine: number,
-): ReviewCheckCounts => ({ met, notMet, doesNotApply, couldNotDetermine });
+): ReviewCheckCounts => ({
+	met,
+	partlyMet: 0,
+	notMet,
+	answered: 0,
+	doesNotApply,
+	couldNotDetermine,
+});
 
 /** A practice's counts with every figure shown, so a story or a test can add them up. */
-type ShownPracticeCounts = Omit<
-	ReviewPracticeCounts,
-	"checks" | "feedback" | "resultsMarkedIncorrect"
-> & {
+type ShownPracticeCounts = Omit<ReviewPracticeCounts, "checks" | "feedback" | "disputedAnswers"> & {
 	checks: ReviewCheckCounts;
 	feedback: ReviewFeedbackCounts;
-	resultsMarkedIncorrect: number;
+	disputedAnswers: number;
 };
 
 /** An overview with every figure shown. */
 type ShownReviewOverview = Omit<
 	ReviewOverview,
-	"reviews" | "checks" | "feedback" | "resultsMarkedIncorrect" | "practices"
+	"reviews" | "checks" | "feedback" | "disputedAnswers" | "practices"
 > & {
 	reviews: Record<keyof ReviewStatusCounts, number>;
 	checks: ReviewCheckCounts;
 	feedback: ReviewFeedbackCounts;
-	resultsMarkedIncorrect: number;
+	disputedAnswers: number;
 	practices: ShownPracticeCounts[];
 };
 
@@ -46,35 +51,34 @@ const countsOf = (
 	practiceSlug: string,
 	checks: ReviewCheckCounts,
 	feedback: Partial<ReviewFeedbackCounts>,
-	resultsMarkedIncorrect = 0,
+	disputedAnswers = 0,
 ): ShownPracticeCounts => ({
 	practiceSlug,
 	practiceName: practiceNameOf(practiceSlug),
-	group: groupRefOf(practiceSlug),
 	checks,
 	feedback: { ...ZERO_FEEDBACK, ...feedback },
-	resultsMarkedIncorrect,
+	disputedAnswers,
 });
 
 export const practiceCounts: ShownPracticeCounts[] = [
 	countsOf(
 		"thin-controllers",
-		outcomeCounts(18, 9, 4, 2),
+		checkCounts(18, 9, 4, 2),
 		{ delivered: 7, withheld: 2, failed: 1 },
 		1,
 	),
 	countsOf(
 		"errors-carry-context",
-		outcomeCounts(6, 11, 1, 3),
+		checkCounts(6, 11, 1, 3),
 		{ delivered: 6, ready: 1, rejected: 1, replaced: 1 },
 		2,
 	),
-	countsOf("tests-name-the-behaviour", outcomeCounts(9, 2, 3, 0), { delivered: 2 }),
-	countsOf("the-change-explains-itself", outcomeCounts(2, 4, 1, 1), {
+	countsOf("tests-name-the-behaviour", checkCounts(9, 2, 3, 0), { delivered: 2 }),
+	countsOf("the-change-explains-itself", checkCounts(2, 4, 1, 1), {
 		delivered: 1,
 		withheld: 1,
 	}),
-	countsOf("product-language", outcomeCounts(0, 1, 1, 0), {}),
+	countsOf("product-language", checkCounts(0, 1, 1, 0), {}),
 ];
 
 /** The last thirty days, which is the range that the overview opens with. */
@@ -117,8 +121,8 @@ export const practiceReviewOverview: ShownReviewOverview = {
 	bucket: "DAY",
 	buckets: overviewBuckets(PER_DAY),
 	reviews: { complete: 31, partial: 1, failed: 3, cancelled: 1, running: 1, queued: 2 },
-	checks: outcomeCounts(35, 27, 10, 6),
-	resultsMarkedIncorrect: 3,
+	checks: checkCounts(35, 27, 10, 6),
+	disputedAnswers: 3,
 	// One piece of feedback citing two practices counts for each, so these are not the practices' sum.
 	feedback: {
 		...ZERO_FEEDBACK,
@@ -133,14 +137,14 @@ export const practiceReviewOverview: ShownReviewOverview = {
 	practices: practiceCounts,
 };
 
-export const deliveredByLocationCounts: ReasonCount[] = [
-	{ reason: "GITHUB", description: locationLabels.GITHUB, count: 8 },
-	{ reason: "CONVERSATION", description: locationLabels.CONVERSATION, count: 2 },
-	{ reason: "PRACTICE_PAGES", description: locationLabels.PRACTICE_PAGES, count: 4 },
+export const deliveredByDestinationCounts: FeedbackDestinationCount[] = [
+	{ destination: "ON_WORK", tool: "GITHUB", count: 8 },
+	{ destination: "CONVERSATION", tool: null, count: 2 },
+	{ destination: "PRACTICE_PAGE", tool: null, count: 4 },
 ];
 
 export const deliveredCounts = {
-	byLocation: deliveredByLocationCounts,
+	byDestination: deliveredByDestinationCounts,
 	partlyDelivered: 1,
 };
 
@@ -157,8 +161,8 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 		feedback: NOTHING_PER_DAY,
 	}),
 	reviews: { complete: 0, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
-	checks: outcomeCounts(0, 0, 0, 0),
-	resultsMarkedIncorrect: 0,
+	checks: checkCounts(0, 0, 0, 0),
+	disputedAnswers: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
 };
@@ -173,19 +177,26 @@ export const withheldReviewOverview: ReviewOverview = {
 		day % 4 === 1 ? { ...bucket, reviews: null, checks: null, feedback: null } : bucket,
 	),
 	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
-	checks: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
-	resultsMarkedIncorrect: null,
+	checks: {
+		met: 21,
+		partlyMet: 0,
+		notMet: null,
+		answered: 0,
+		doesNotApply: null,
+		couldNotDetermine: 0,
+	},
+	disputedAnswers: null,
 	feedback: null,
 	practices: [
 		...practiceCounts.slice(0, 2).map((counts) => ({
 			...counts,
 			checks: { ...counts.checks, couldNotDetermine: null },
-			resultsMarkedIncorrect: null,
+			disputedAnswers: null,
 		})),
 		...practiceCounts.slice(2, 3).map((counts) => ({
 			...counts,
 			checks: null,
-			resultsMarkedIncorrect: null,
+			disputedAnswers: null,
 			feedback: null,
 		})),
 	],

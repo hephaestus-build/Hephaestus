@@ -47,11 +47,10 @@ const SIGNED_IN: Surface[] = [
 	{ name: "New workspace", path: "/workspaces/new" },
 	{ name: "Integration callback", path: "/integrations" },
 	{ name: "Settings", path: "/settings" },
-	{ name: "Practices: Yours", path: "/w/e2e/practices?view=yours" },
+	{ name: "Profile", path: "/w/e2e/profile" },
 	{ name: "Work: Yours", path: "/w/e2e/work?view=yours" },
 	{ name: "Programs", path: "/w/e2e/plans/programs" },
 	{ name: "Work: Workspace", path: "/w/e2e/work?view=workspace" },
-	{ name: "Practices: Workspace", path: "/w/e2e/practices?view=workspace" },
 	{ name: "People", path: "/w/e2e/people" },
 	{
 		name: "Connect an editor",
@@ -65,11 +64,13 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
-	{ name: "Practice setup", path: "/w/e2e/admin/practices" },
+	{ name: "Learning outcomes, Manage", path: "/w/e2e/admin/learning/outcomes" },
+	{ name: "Learning activities, Manage", path: "/w/e2e/admin/learning/activities" },
+	{ name: "Learning resources, Manage", path: "/w/e2e/admin/learning/resources" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },
 	{ name: "Practice reviews", path: "/w/e2e/admin/practices/reviews" },
 	{ name: "Review overview", path: "/w/e2e/admin/practices/reviews/overview" },
-	{ name: "Review problems", path: "/w/e2e/admin/practices/reviews/problems" },
+	{ name: "Review findings", path: "/w/e2e/admin/practices/reviews/findings" },
 	{ name: "Review checks", path: "/w/e2e/admin/practices/reviews/checks" },
 	{ name: "Review feedback", path: "/w/e2e/admin/practices/reviews/feedback" },
 	{ name: "AI models", path: "/w/e2e/admin/models" },
@@ -319,7 +320,7 @@ base.describe("keyboard", () => {
 	signedInTest(
 		"a menu takes focus, passes axe, and gives focus back on Escape",
 		async ({ page }) => {
-			await open(page, "/w/e2e/admin/practices");
+			await open(page, "/w/e2e/admin/learning/activities");
 			const account = accountRow(page);
 			await account.focus();
 			await page.keyboard.press("Enter");
@@ -338,12 +339,12 @@ base.describe("keyboard", () => {
 	signedInTest(
 		"a dialog takes focus, passes axe, and gives focus back on Escape",
 		async ({ page }) => {
-			await open(page, "/w/e2e/admin/practices");
-			const trigger = page.getByRole("button", { name: "Create group" });
+			await open(page, "/w/e2e/admin/learning/activities");
+			const trigger = page.getByRole("button", { name: "New activity" });
 			await trigger.focus();
 			await page.keyboard.press("Enter");
 
-			const dialog = page.getByRole("dialog", { name: "Create group" });
+			const dialog = page.getByRole("dialog", { name: "New activity" });
 			await expect(dialog).toBeVisible();
 			await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
 			expect(await axeViolations(page, { overlay: true })).toEqual([]);
@@ -455,27 +456,25 @@ base.describe("complete processes, keyboard only", () => {
 		expect(await axeViolations(page)).toEqual([]);
 	});
 
-	signedInTest("a practice group is created, shown and deleted", async ({ page }) => {
+	signedInTest("an activity is created, shown and deleted", async ({ page }) => {
 		const name = `Keyboard ${randomUUID().slice(0, 8)}`;
-		await open(page, "/w/e2e/admin/practices");
+		await open(page, "/w/e2e/admin/learning/activities");
 
-		await page.getByRole("button", { name: "Create group" }).focus();
+		await page.getByRole("button", { name: "New activity" }).focus();
 		await page.keyboard.press("Enter");
-		const dialog = page.getByRole("dialog", { name: "Create group" });
+		const dialog = page.getByRole("dialog", { name: "New activity" });
 		await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
 		await page.keyboard.type(name);
-		await tabTo(page, dialog.getByRole("button", { name: "Create group", exact: true }));
-		const beforeCreate = await liveRegions(page);
+		await tabTo(page, dialog.getByRole("button", { name: "Create activity", exact: true }));
 		await page.keyboard.press("Enter");
 
-		await expectAnnounced(beforeCreate, "Group created");
 		await expect(dialog).toBeHidden();
-		await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 		await expectFocusKept(page);
 
 		await page.getByRole("button", { name: `More actions for ${name}` }).focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Delete group" }).focus();
+		await page.getByRole("menuitem", { name: "Delete" }).focus();
 		await page.keyboard.press("Enter");
 		const confirm = page.getByRole("alertdialog");
 		await expect(confirm).toBeVisible();
@@ -483,14 +482,11 @@ base.describe("complete processes, keyboard only", () => {
 		const beforeDelete = await liveRegions(page);
 		await page.keyboard.press("Enter");
 
-		await expectAnnounced(beforeDelete, "Group deleted");
-
-		// The confirmation's title names the group too, and it stays through its exit transition.
+		await expectAnnounced(beforeDelete, "Activity deleted");
 		await expect(confirm).toBeHidden();
-		await expect(page.getByRole("heading", { level: 2, name })).toBeHidden();
-		const pageHeading = page.getByRole("heading", { level: 1, name: "Practice setup" });
-		await expect(pageHeading).toBeFocused();
-		await expect(pageHeading).toBeInViewport();
+		await expect(page).toHaveURL((url) => url.pathname === "/w/e2e/admin/learning/activities");
+		await expect(page.getByRole("link", { name })).toHaveCount(0);
+		await expectFocusKept(page);
 	});
 
 	signedInTest("the keyboard reaches both public GitHub links in Help", async ({ page }) => {

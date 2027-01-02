@@ -23,6 +23,7 @@ const WORK = "https://github.com/hephaestus/members/pull/12";
 const quoted = (quote: string, place: Partial<WorkEvidence> = {}): WorkEvidence => ({
 	kind: "LOCATION",
 	ofReviewedWork: true,
+	quoteErased: false,
 	partType: "comment",
 	open: true,
 	url: WORK,
@@ -414,11 +415,24 @@ export const ClosedSource = meta.story({
 					{
 						...CLEAR,
 						evidence: [
-							{ kind: "LOCATION", ofReviewedWork: false, partType: "comment", open: false },
-							{ kind: "SEARCH", ofReviewedWork: true, open: true, searchedCount: 4 },
+							{
+								kind: "LOCATION",
+								ofReviewedWork: false,
+								partType: "comment",
+								quoteErased: false,
+								open: false,
+							},
 							{
 								kind: "SEARCH",
 								ofReviewedWork: true,
+								quoteErased: false,
+								open: true,
+								searchedCount: 4,
+							},
+							{
+								kind: "SEARCH",
+								ofReviewedWork: true,
+								quoteErased: false,
 								open: true,
 								searchedFor: "a comment about access",
 								searchedCount: 12,
@@ -451,6 +465,7 @@ export const PlacesWithoutWords = meta.story({
 						quoted("", { quote: undefined }),
 						quoted("", {
 							quote: undefined,
+							quoteErased: true,
 							partType: "changed_file",
 							partKey: "src/members/MemberLookup.ts",
 							startLine: 41,

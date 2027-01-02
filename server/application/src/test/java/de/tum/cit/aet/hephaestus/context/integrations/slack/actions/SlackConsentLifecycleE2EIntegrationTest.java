@@ -82,6 +82,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.StoredCheckFixtures;
@@ -122,6 +123,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
     private static final String TEAM = "T1";
     private static final String C1 = "C1";
     private static final String C2 = "C2"; // sibling channel, must stay isolated from C1's erasures
+
+    @Autowired
+    PublishedCriteria publishedCriteria;
 
     @Autowired
     private WorkspaceLocks workspaceLocks;

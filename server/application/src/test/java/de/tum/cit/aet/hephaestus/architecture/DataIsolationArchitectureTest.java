@@ -111,11 +111,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
             "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
-            // Copies carry the tenant independently.
-            "Feedback", // direct workspace_id scalar
-            "CommentPlacement",
-            "FeedbackCopy", // direct workspace_id scalar
-            "FeedbackCopyLocation", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore
             // auto-classified scoped by WorkspaceScopedTables (absent from GLOBAL_TABLES). Listed here
             // so a future refactor that drops the column trips slackEntitiesCarryDirectWorkspaceId().

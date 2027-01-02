@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
-import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -19,24 +17,10 @@ public record ReviewSnapshot(
         @Nullable ItemVersion version,
         ReviewOrigin origin,
         long rolloutRevision,
-        List<PinnedPractice> practices,
         @Nullable UUID eventId) {
     public ReviewSnapshot {
-        practices = List.copyOf(practices);
         if (eventId != null && origin != ReviewOrigin.EVENT)
             throw new IllegalArgumentException("Only an event review has an occasion");
-    }
-
-    public ReviewSnapshot(
-            UUID id,
-            long workspaceId,
-            ItemRef item,
-            ReviewKind kind,
-            @Nullable ItemVersion version,
-            ReviewOrigin origin,
-            long rolloutRevision,
-            List<PinnedPractice> practices) {
-        this(id, workspaceId, item, kind, version, origin, rolloutRevision, practices, null);
     }
 
     /** {@link #occasion(ReviewKind, ReviewOrigin, UUID)} of this review. */

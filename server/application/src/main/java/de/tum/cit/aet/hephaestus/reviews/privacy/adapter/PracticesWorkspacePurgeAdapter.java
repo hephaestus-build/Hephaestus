@@ -23,7 +23,8 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // Deleting items cascades to review_occasion so a personal space purge can keep its account owner bound.
         // The personal cleanup runs earlier and deletes every personal row of the workspace, so the review deletion
         // cascades into no personal row (transactions.mdx § 6).
-        // WorkspaceFeedbackPurgeAdapter ran first in the same transaction. It deleted the feedback, and it holds the
+        // WorkspaceFeedbackPurgeAdapter ran first in the same transaction. It deleted the recurring feedback, and it
+        // holds the
         // versions, the reviews and the results.
         controls.ifPresent(c -> c.eraseBeforeDeletion(ws, null));
         calls.settle(ws, rows.lockWorkspaceReviews(ws));

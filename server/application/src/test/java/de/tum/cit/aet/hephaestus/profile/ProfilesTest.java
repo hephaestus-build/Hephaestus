@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -41,13 +42,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag("unit")
 class ProfilesTest {
     private final FeedbackPreferenceRepository preferences = mock(FeedbackPreferenceRepository.class);
+    private final LearningEntries learning = mock(LearningEntries.class);
     private final OwnNoteRepository notes = mock(OwnNoteRepository.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final Removals removals = mock(Removals.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
     private final ProfileRemovalAdapter removed = new ProfileRemovalAdapter(preferences, notes, owners, journal);
     private final Profiles profiles =
-            new Profiles(preferences, notes, owners, removals, removed, mock(PersonDataErasureAudit.class));
+            new Profiles(preferences, learning, notes, owners, removals, removed, mock(PersonDataErasureAudit.class));
 
     @BeforeEach
     void signIn() {

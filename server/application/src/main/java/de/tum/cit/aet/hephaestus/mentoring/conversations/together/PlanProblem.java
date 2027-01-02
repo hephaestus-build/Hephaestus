@@ -8,18 +8,19 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.jspecify.annotations.Nullable;
 
 /**
- * What the plan last learned about one problem of the item. Reviews owns the problem. This row is the state on which
+ * What the plan last learned about one problem of the item: a negative Finding, which Reviews owns. This row is the state on which
  * the plan's entries were last decided, so a step on the plan needs no read outside the item's lock.
  */
 @Entity
@@ -51,13 +52,20 @@ class PlanProblem {
     @Column(name = "revision", nullable = false, columnDefinition = "TEXT")
     private String revision;
 
-    /** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
-    @Column(name = "personal", nullable = false)
-    private boolean personal;
+    /** The newest version of the Finding, which has its words. */
+    @Column(name = "finding_version_id", nullable = false)
+    private UUID findingVersionId;
 
-    /** Severity MAJOR or CRITICAL. */
-    @Column(name = "serious", nullable = false)
-    private boolean serious;
+    /** The newest review that said it. */
+    @Column(name = "review_id", nullable = false)
+    private UUID reviewId;
+
+    @Column(name = "said_at", nullable = false)
+    private Instant saidAt;
+
+    /** CRITICAL, MAJOR or MINOR. */
+    @Column(name = "severity", nullable = false, length = 8)
+    private String severity;
 
     /** Where it is, as the newest review saw it: one {@link Where#text()} each. */
     @JdbcTypeCode(SqlTypes.ARRAY)
@@ -69,14 +77,35 @@ class PlanProblem {
     @Column(name = "names", nullable = false, columnDefinition = "text[]")
     private String[] names = new String[0];
 
-    PlanProblem(long workspaceId, long itemId, UUID problemId, String revision, boolean personal, boolean serious) {
-        this.id = new Id(itemId, problemId);
+    PlanProblem(long workspaceId, long itemId, UUID reviewId, Instant at, String revision, ItemPlans.Update update) {
+        this.id = new Id(itemId, update.finding());
         this.workspaceId = workspaceId;
         this.state = Problem.State.OPEN;
         this.version = 1;
         this.revision = revision;
-        this.personal = personal;
-        this.serious = serious;
+        this.reviewId = reviewId;
+        this.saidAt = at;
+        reworded(update);
+    }
+
+    final void said(UUID review, Instant at, String atRevision, ItemPlans.Update update) {
+        reviewId = review;
+        saidAt = at;
+        revision = atRevision;
+        reworded(update);
+    }
+
+    /** A decision about a dispute gives other words, and no review said them. */
+    final void reworded(ItemPlans.Update update) {
+        findingVersionId = update.version();
+        severity = Objects.requireNonNull(update.severity());
+        // A push moves lines, so the newest review says where a problem is.
+        places = update.where().stream().map(Where::text).toArray(String[]::new);
+        names = update.names().toArray(String[]::new);
+    }
+
+    boolean isSerious() {
+        return !"MINOR".equals(severity);
     }
 
     UUID problemId() {
@@ -88,29 +117,13 @@ class PlanProblem {
         version += 1;
     }
 
-    void changed(Problem.State next, String atRevision) {
-        changed(next);
-        revision = atRevision;
-    }
-
-    /** A push moves lines, so the newest review says where a problem is. Null keeps what is known. */
-    void located(@Nullable List<Where> where, @Nullable List<String> named) {
-        if (where != null) {
-            places = where.stream().map(Where::text).toArray(String[]::new);
-        }
-        if (named != null) {
-            names = named.toArray(String[]::new);
-        }
-    }
-
     Problem problem() {
         return new Problem(
                 id.problemId(),
                 state,
                 version,
                 revision,
-                personal,
-                serious,
+                isSerious(),
                 Arrays.stream(places).map(Where::parse).toList(),
                 List.of(names));
     }

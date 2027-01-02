@@ -20,7 +20,6 @@ class ReviewFeedbackTabCountAdapter implements ReviewFeedbackTabCount {
                         scope.itemId(),
                         scope.itemKind(),
                         scope.practiceSlug(),
-                        scope.groupSlug(),
                         null,
                         null,
                         null,

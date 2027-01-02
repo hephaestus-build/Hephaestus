@@ -1,13 +1,4 @@
-import type {
-	FeedbackCheck,
-	ItemEvent,
-	ItemRef,
-	ItemTrace,
-	OwnItemReview,
-	PracticeTraceEntry,
-	CheckList,
-	ReviewRef,
-} from "@/api/types.gen";
+import type { FollowedItemTrace, ItemEvent, ItemRef, ItemTrace, ReviewRef } from "@/api/types.gen";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -28,8 +19,6 @@ const EVENT_LABELS: Record<string, string> = {
 export function eventLabel(name: string): string {
 	return EVENT_LABELS[name] ?? name;
 }
-
-const NO_CHECKS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
 
 export function itemRef({
 	parentId,
@@ -269,100 +258,22 @@ export const itemEvents: ItemEvent[] = [
 	},
 ];
 
-const practiceTraceEntries: PracticeTraceEntry[] = [
-	{
-		practiceSlug: "thin-controllers",
-		feedbackMode: "AUTOMATIC",
-		reviewOn: {
-			events: ["ready_for_review", "new_version"],
-			state: {},
-		},
-		about: "AUTHOR",
-		review: readyReview,
-		checks: { ...NO_CHECKS, notMet: 1, met: 2 },
-		withheldReasons: [
-			{
-				reason: "REPEATS_DELIVERED_NOTE",
-				description: "It repeated a point already made on this work.",
-				count: 2,
-			},
-		],
-	},
-	{
-		practiceSlug: "product-language",
-		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["ready_for_review"], state: {} },
-		about: "AUTHOR",
-		review: readyReview,
-		checks: { ...NO_CHECKS, notMet: 2 },
-		withheldReasons: [
-			{
-				reason: "PRACTICE_REQUIRES_APPROVAL",
-				description: "This practice waits for an admin to approve its feedback.",
-				count: 2,
-			},
-		],
-	},
-	{
-		practiceSlug: "meaningful-commits",
-		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["new_version"], state: {} },
-		about: "AUTHOR",
-		review: pushReview,
-		checks: NO_CHECKS,
-		withheldReasons: [],
-	},
-	{
-		practiceSlug: "descriptive-pull-requests",
-		feedbackMode: "OFF",
-		reviewOn: { events: ["ready_for_review"], state: {} },
-		about: null,
-		review: readyReview,
-		checks: { ...NO_CHECKS, met: 1 },
-		withheldReasons: [],
-	},
-	{
-		practiceSlug: "timely-review-response",
-		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["review_submitted"], state: {} },
-		about: "REVIEWER",
-		review: null,
-		checks: NO_CHECKS,
-		withheldReasons: [],
-	},
-	{
-		practiceSlug: "discussion-hygiene",
-		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["settled"], state: {} },
-		about: "AUTHOR",
-		review: null,
-		checks: NO_CHECKS,
-		withheldReasons: [],
-	},
-];
-
-export const deniedFeedbackCheck: FeedbackCheck = {
-	stage: "EGRESS",
-	allowed: false,
-	reason: "REVIEWED_VERSION_CHANGED",
-	checkedAt: new Date("2026-08-06T10:20:30Z"),
-	facts: {
-		inScope: true,
-		modelAllowed: true,
-		deliveryEnabled: true,
-		evidenceAllowed: true,
-		incorrectBasis: false,
-		currentVersion: false,
-		approvalCurrent: true,
-		writeStarted: false,
-	},
-};
-
 export const itemTrace: ItemTrace = {
 	item: PULL_REQUEST_1423,
 	events: itemEvents,
 	reviews: traceReviews,
-	practices: practiceTraceEntries,
+	questions: [
+		{
+			reviewId: readyReview.id,
+			workflow: "review",
+			workflowVersionId: "1",
+			question: "Does the controller delegate the work?",
+			answered: 3,
+			notApplicable: 0,
+			inconclusive: 0,
+			omissions: [],
+		},
+	],
 };
 
 export const untouchedItemTrace: ItemTrace = {
@@ -382,72 +293,15 @@ export const untouchedItemTrace: ItemTrace = {
 		},
 	],
 	reviews: [],
-	practices: [
-		{
-			practiceSlug: "issue-hygiene",
-			feedbackMode: "OFF",
-			reviewOn: { events: ["opened"], state: {} },
-			about: "AUTHOR",
-			review: null,
-			checks: NO_CHECKS,
-			withheldReasons: [],
-		},
-	],
+	questions: [],
 };
 
-const ownCheck = (
-	fields: Pick<CheckList, "id" | "practiceSlug" | "practiceName" | "outcome"> & Partial<CheckList>,
-): CheckList => ({
-	reviewId: READY_REVIEW,
-	item: PULL_REQUEST_1423,
-	origin: "EVENT",
-	recordedAt: new Date("2026-08-06T10:19:00Z"),
-	currentness: "CURRENT",
-	problems: [],
-	...fields,
-});
-
-export const notMetOwnCheck = ownCheck({
-	id: "00000000-0000-0000-0000-0000000001a1",
-	practiceSlug: "thin-controllers",
-	practiceName: "Thin controllers",
-	outcome: "NOT_MET",
-	severity: "MAJOR",
-	summary: "Two controllers query the database directly",
-	problems: [
-		{
-			id: "00000000-0000-0000-0000-0000000002a1",
-			severity: "MAJOR",
-			summary: "OrderController builds its own SQL",
-		},
-		{
-			id: "00000000-0000-0000-0000-0000000002a2",
-			severity: "MINOR",
-			summary: "InvoiceController reads the repository inline",
-		},
-	],
-});
-
-export const metOwnCheck = ownCheck({
-	id: "00000000-0000-0000-0000-0000000001a2",
-	practiceSlug: "descriptive-pull-requests",
-	practiceName: "Descriptive pull requests",
-	outcome: "MET",
-});
-
-export const inapplicableOwnCheck = ownCheck({
-	id: "00000000-0000-0000-0000-0000000001a3",
-	practiceSlug: "product-language",
-	practiceName: "Product language",
-	outcome: "DOES_NOT_APPLY",
-	summary: "The change touches no copy",
-});
-
-export const ownChecks: CheckList[] = [notMetOwnCheck, metOwnCheck, inapplicableOwnCheck];
-
-export const ownItemTrace: OwnItemReview = {
+export const ownItemTrace: FollowedItemTrace = {
 	item: PULL_REQUEST_1423,
 	review: readyReview,
+	outcomes: [],
+	runs: [],
+	live: null,
 	events: [
 		{
 			name: "opened",
@@ -460,13 +314,4 @@ export const ownItemTrace: OwnItemReview = {
 			occurredAt: new Date("2026-08-06T10:15:00Z"),
 		},
 	],
-	checks: ownChecks,
 };
-
-export function tracedItem(itemId: string) {
-	const match = tracedItems.find((candidate) => candidate.id === itemId);
-	if (!match) {
-		throw new Error(`No traced-item fixture with id ${itemId}`);
-	}
-	return match;
-}

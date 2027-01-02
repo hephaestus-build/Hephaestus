@@ -8,6 +8,12 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "run-records", propagate = false)
 public record ReviewCheckCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int met,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partlyMet,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int notMet,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int doesNotApply,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int couldNotDetermine) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int couldNotDetermine,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Answers without a verdict, such as a measurement")
+        int answered) {}

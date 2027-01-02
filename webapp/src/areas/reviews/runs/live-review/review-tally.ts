@@ -1,3 +1,4 @@
+import type { ReviewWorkflow } from "@/api/types.gen";
 import { type Check, isOpen, type LiveReviewData } from "./live-review";
 
 export type ReviewState = LiveReviewData["state"];
@@ -22,6 +23,12 @@ export function shownState(review: Pick<LiveReviewData, "state" | "checks">): Re
 /** The practices that the review did not check, each counted once. */
 export function uncheckedPractices(checks: readonly Check[]) {
 	return new Set(checks.filter(isUnchecked).map((check) => check.practice)).size;
+}
+
+/** The workflows that ended without an answer to each of their questions. */
+export function unansweredWorkflows(workflows: readonly ReviewWorkflow[]) {
+	return workflows.filter(({ state, reason }) => state === "WITHHELD" || reason !== undefined)
+		.length;
 }
 
 export const TALLY_ORDER = [

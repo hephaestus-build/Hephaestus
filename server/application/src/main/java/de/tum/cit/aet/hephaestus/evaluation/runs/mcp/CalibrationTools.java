@@ -514,11 +514,11 @@ class CalibrationTools {
         """;
 
     private static final String RUN_TESTS = """
-        {"type":"object","additionalProperties":false,"required":["workflow","version","cases","requestKey"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"cases":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","format":"uuid"}},"requestKey":{"type":"string","format":"uuid"}}}
+        {"type":"object","additionalProperties":false,"required":["workflow","version","cases","requestKey"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"compareWith":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"item":{"type":"object","additionalProperties":false,"required":["practiceSlug"],"properties":{"practiceSlug":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"itemId":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"itemUrl":{"type":"string","maxLength":2048}}},"cases":{"type":"array","minItems":0,"maxItems":32,"items":{"type":"string","format":"uuid"}},"requestKey":{"type":"string","format":"uuid"}}}
         """;
 
     private static final String TEST_REPORT = """
-        {"type":"object","additionalProperties":false,"required":["workflow","version","cases"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"cases":{"type":"array","maxItems":64,"items":{"type":"string","format":"uuid"}},"cursor":{"type":"string"}}}
+        {"type":"object","additionalProperties":false,"required":["workflow","version","cases"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"compareWith":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"cases":{"type":"array","maxItems":64,"items":{"type":"string","format":"uuid"}},"cursor":{"type":"string"}}}
         """;
 
     @Component
@@ -556,6 +556,40 @@ class CalibrationTools {
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
     @ConditionalOnAgentRuntime
+    @McpToolFor(
+            controller = CalibrationController.class,
+            method = "estimate",
+            scope = McpScope.PRACTICES_WRITE,
+            savesNothing = true)
+    @RequiredArgsConstructor
+    static class EstimateTests implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "plan_workflow_tests",
+                    "Estimate the cost in USD before starting tests. Use an empty cases list for a live item. A missing cost means the estimate is unknown",
+                    RUN_TESTS,
+                    null);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @AuditExempt(reason = "A test posts nothing and records no review result")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            var value = tools.testCases.estimate(
+                    workspace(), account(), tools.input(args, CalibrationDTO.RunTestsDTO.class));
+            tools.grants.requireCurrentAdmin(
+                    workspace(), WorkspaceContextHolder.getContext().slug(), account());
+            return tools.read(args, value);
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "runTests", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class RunTests implements McpTool {
@@ -565,7 +599,7 @@ class CalibrationTools {
         public McpSchema.Tool definition() {
             return tools.describe(
                     "run_workflow_tests",
-                    "Run a workflow version on test cases without posting. Each case is tested for each practice it has an expectation for. Read get_workflow_test_report until no test is queued or running",
+                    "Test one Workflow version or compare two without posting. For one live item, give item and an empty cases list. For saved test cases, omit item",
                     RUN_TESTS,
                     McpTools.Effect.ADDS);
         }

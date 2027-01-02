@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.review.contract.ReadableWork;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -63,8 +63,9 @@ class Together implements TogetherCalls {
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
     private final ReadableWork access;
-    private final AssessmentPort assessments;
+    private final TellableFindings findings;
     private final OnWork work;
+    private final ProductItemQuery items;
     private final Removals removals;
     private final de.tum.cit.aet.hephaestus.accounts.account.people.People accounts;
     private final ObjectMapper json;
@@ -147,6 +148,7 @@ class Together implements TogetherCalls {
         for (long item :
                 own == null ? new TreeSet<>(items.stream().map(Long::valueOf).toList()) : Set.of(own)) {
             plans.unfinished(workspaceId, item, session, reason);
+            events.publishEvent(new SessionGaveUp(workspaceId, item, owner));
         }
     }
 
@@ -296,32 +298,36 @@ class Together implements TogetherCalls {
     }
 
     /**
-     * The words of each finding, as the person of Hephaestus may read them now. The port gives only a check
-     * about this person whose sources a conversation may use. An entry without readable words is left out.
+     * The words of each Finding. An entry without readable words, or of a Workflow that is off, is left out, and so is
+     * each entry of work that somebody keeps from AI.
      */
     private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
-        Picture plan = plans.picture(workspaceId, itemId);
+        if (!items.readableByAi(workspaceId, Set.of(itemId)).contains(itemId)) return;
+        Picture plan = plans.picture(workspaceId, itemId).seenBy(People.person(person));
         var taken = entries.of(workspaceId, itemId).stream().collect(Collectors.toMap(PlanEntry::key, entry -> entry));
+        var newest = plans.newest(
+                workspaceId, itemId, keys.stream().map(EntryKey::problem).toList());
+        var versions = newest.values().stream().map(ItemPlans.Newest::version).toList();
+        var texts = findings.texts(workspaceId, versions);
         for (EntryKey key : keys) {
             Problem problem = plan.problems().stream()
                     .filter(one -> one.id().equals(key.problem()))
                     .findFirst()
                     .orElseThrow();
-            assessments.checkOfProblem(workspaceId, person, key.problem()).stream()
-                    .flatMap(check -> check.problems().stream())
-                    .filter(found -> found.problemId().equals(key.problem()))
-                    .forEach(found -> {
-                        var entry = taken.get(key);
-                        if (entry == null || !entry.pin(found.findingId())) return;
-                        ObjectNode one = evidence.addObject();
-                        one.put("entry", key.text());
-                        PlanJson.problem(one.putObject("problem"), problem, plan.entries());
-                        one.put("text", found.summary());
-                        // Not everybody on the item may read a personal finding, so it does not name the item.
-                        ObjectNode source = one.putArray("sources").addObject();
-                        source.put("kind", problem.personal() ? "problem" : "item");
-                        source.put("id", problem.personal() ? key.problem().toString() : Long.toString(itemId));
-                    });
+            var finding = newest.get(key.problem());
+            if (finding == null) continue;
+            var text = texts.get(finding.version());
+            var entry = taken.get(key);
+            if (text == null || entry == null || !entry.pin(finding.version())) continue;
+            ObjectNode one = evidence.addObject();
+            one.put("entry", key.text());
+            PlanJson.problem(one.putObject("problem"), problem, plan);
+            one.put("text", text);
+            // Not everybody on the item may read a personal finding, so it does not name the item.
+            ObjectNode source = one.putArray("sources").addObject();
+            boolean personal = plan.onlyInPrivate(key.problem(), key.person());
+            source.put("kind", personal ? "problem" : "item");
+            source.put("id", personal ? key.problem().toString() : Long.toString(itemId));
         }
     }
 

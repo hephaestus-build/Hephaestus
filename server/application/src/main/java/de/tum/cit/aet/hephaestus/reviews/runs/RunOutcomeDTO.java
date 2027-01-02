@@ -21,6 +21,5 @@ public record RunOutcomeDTO(
         String state,
 
         @Nullable String reason,
-        @Nullable UUID checkId,
         @Nullable String verdict,
         @Nullable String practiceName) {}

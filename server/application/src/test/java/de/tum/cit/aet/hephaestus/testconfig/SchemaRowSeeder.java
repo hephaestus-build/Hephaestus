@@ -31,7 +31,7 @@ public final class SchemaRowSeeder {
     public void insert(String table, Map<String, ?> overrides) {
         int point = table.indexOf('.');
         List<Map<String, @Nullable Object>> columns = jdbcTemplate.queryForList(
-                "SELECT column_name, data_type, is_nullable, column_default, is_identity, character_maximum_length "
+                "SELECT column_name, CASE data_type WHEN 'ARRAY' THEN udt_name ELSE data_type END AS data_type, is_nullable, column_default, is_identity, character_maximum_length "
                         + "FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
                         + " AND is_generated = 'NEVER'",
                 point < 0 ? "public" : table.substring(0, point),
@@ -59,6 +59,7 @@ public final class SchemaRowSeeder {
                 .map(name -> switch (dataTypes.getOrDefault(name, "")) {
                     case "json" -> "?::json";
                     case "jsonb" -> "?::jsonb";
+                    case "_text" -> "?::text[]";
                     default -> "?";
                 })
                 .reduce((left, right) -> left + ", " + right)
@@ -88,7 +89,7 @@ public final class SchemaRowSeeder {
             case "bigint", "integer", "smallint" -> 1L;
             case "real", "double precision", "numeric" -> 0.0;
             case "boolean" -> false;
-            case "jsonb", "json" -> "{}";
+            case "jsonb", "json", "_text" -> "{}";
             case "timestamp with time zone", "timestamp without time zone" -> Timestamp.from(Instant.now());
             // Unique, so a UNIQUE NOT NULL column does not collide across seeded rows, and within the
             // column's own width, so a narrow VARCHAR does not reject the filler.

@@ -112,8 +112,8 @@ class DatabaseReaderDatabaseTest {
                            (917003, 'reader-probe-no-host', 'Probe', 'https://sk-reader-user@/v1',
                             'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
             statement.execute("""
-                    INSERT INTO public.practice (id, workspace_id, slug, kind, current_version_id)
-                    VALUES (11, %d, 'first', 'pull_request', 111), (22, %d, 'second', 'pull_request', 222)
+                    INSERT INTO public.learning_entry (id, workspace_id, type, key, state, current_version_id)
+                    VALUES (11, %d, 'PRACTICE', 'first', 'ACTIVE', 111), (22, %d, 'PRACTICE', 'second', 'ACTIVE', 222)
                     """.formatted(WORKSPACE, WORKSPACE));
             statement.execute(
                     "UPDATE public.llm_usage_event SET practice_id=11 WHERE source_type='REVIEW_JOB' AND source_id='"
@@ -201,7 +201,8 @@ class DatabaseReaderDatabaseTest {
     void shouldReturnOnlyTheModelCallsOfReviewJobs() throws SQLException {
         // With foreign keys active, deleting a practice must leave its id on the call.
         try (Connection owner = connect(INSTALLED)) {
-            assertThat(jdbc(owner).update("DELETE FROM public.practice WHERE workspace_id = ? AND id = 11", WORKSPACE))
+            assertThat(jdbc(owner)
+                            .update("DELETE FROM public.learning_entry WHERE workspace_id = ? AND id = 11", WORKSPACE))
                     .isOne();
         }
         try (Connection connection = connect(asReader())) {
@@ -339,7 +340,6 @@ class DatabaseReaderDatabaseTest {
                 "SELECT about_account_id FROM public.review_check",
                 "SELECT count(*) FROM public.finding",
                 "SELECT count(*) FROM public.evidence",
-                "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.plan_goal",
                 "SELECT count(*) FROM public.account_export",
                 "SELECT count(*) FROM public.account",

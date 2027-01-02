@@ -23,7 +23,7 @@ interface BoardFeedbackRepository extends Repository<BoardFeedback, UUID> {
     /** The sources that each piece rests on, in its order. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackRepository$Rested(
-            s.feedbackId, s.checkId, s.versionId, s.cited)
+            s.feedbackId, s.findingVersionId, s.boardVersionId, s.cited)
         FROM BoardFeedbackSource s
         WHERE s.workspaceId = :workspaceId AND s.feedbackId IN (:feedbackIds)
         ORDER BY s.feedbackId, s.ordinal
@@ -33,7 +33,7 @@ interface BoardFeedbackRepository extends Repository<BoardFeedback, UUID> {
 
     record Rested(
             UUID feedbackId,
-            @Nullable UUID checkId,
-            @Nullable UUID versionId,
+            @Nullable UUID findingVersionId,
+            @Nullable UUID boardVersionId,
             boolean cited) {}
 }

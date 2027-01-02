@@ -7,15 +7,10 @@ interface Pair<I, O> {
 }
 /** The words of a problem, from the newest review that found it. */
 export interface Finding {
-	practice: string;
-	commentAtPlace: boolean;
 	severity: string;
 	statement: string;
-	/** Why it is a problem, and what the review proposes. */
+	/** Why it is a problem. */
 	why?: string;
-	nextStep?: string;
-	/** The exact words of the work that it rests on. */
-	quotes: { path?: string; line?: number; text: string }[];
 }
 /** How a person whom the shared session of an item addresses wants feedback. Only how, never why. */
 export interface FeedbackPreference {

@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One check or board version that board feedback rests on. The row goes with what it names, and the feedback then goes
+ * One version of a Finding, or of the board, that board feedback rests on. The row goes with what it names, and the feedback then goes
  * with the row, so no text outlives what it was written from.
  */
 @Entity
@@ -22,8 +22,8 @@ import org.jspecify.annotations.Nullable;
         name = "board_feedback_source",
         indexes = {
             @Index(name = "idx_board_feedback_source_feedback", columnList = "feedback_id, workspace_id"),
-            @Index(name = "idx_board_feedback_source_result", columnList = "check_id, workspace_id"),
-            @Index(name = "idx_board_feedback_source_version", columnList = "version_id, workspace_id")
+            @Index(name = "idx_board_feedback_source_finding", columnList = "finding_version_id, workspace_id"),
+            @Index(name = "idx_board_feedback_source_board", columnList = "board_version_id, workspace_id")
         })
 @IdClass(BoardFeedbackSource.Key.class)
 @Getter
@@ -40,13 +40,13 @@ class BoardFeedbackSource {
     @Column(name = "workspace_id", nullable = false, updatable = false)
     private long workspaceId;
 
-    @Column(name = "check_id", updatable = false, columnDefinition = "UUID")
-    private @Nullable UUID checkId;
+    @Column(name = "finding_version_id", updatable = false, columnDefinition = "UUID")
+    private @Nullable UUID findingVersionId;
 
-    @Column(name = "version_id", updatable = false, columnDefinition = "UUID")
-    private @Nullable UUID versionId;
+    @Column(name = "board_version_id", updatable = false, columnDefinition = "UUID")
+    private @Nullable UUID boardVersionId;
 
-    /** Whether the feedback cites the check, or only rests on the row. */
+    /** Whether the feedback cites the Finding, or only rests on the row. */
     @Column(name = "cited", nullable = false, updatable = false)
     private boolean cited;
 
@@ -54,8 +54,8 @@ class BoardFeedbackSource {
         this.feedbackId = feedbackId;
         this.ordinal = ordinal;
         this.workspaceId = workspaceId;
-        this.checkId = source.kind() == BoardPost.Kind.CHECK ? source.id() : null;
-        this.versionId = source.kind() == BoardPost.Kind.VERSION ? source.id() : null;
+        this.findingVersionId = source.kind() == BoardPost.Kind.FINDING ? source.id() : null;
+        this.boardVersionId = source.kind() == BoardPost.Kind.BOARD_VERSION ? source.id() : null;
         this.cited = source.cited();
     }
 

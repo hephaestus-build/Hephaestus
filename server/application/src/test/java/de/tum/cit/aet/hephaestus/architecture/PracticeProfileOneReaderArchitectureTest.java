@@ -10,16 +10,15 @@ import java.lang.reflect.Parameter;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * ADR 0047 and ADR 0202 rule 3: the Practice profile has one reader. Each of its reads serves the signed-in developer and
@@ -28,8 +27,12 @@ import org.springframework.web.bind.annotation.RequestParam;
  */
 class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTest {
 
-    /** The paths of the Practice profile reads: the profile itself, its standings, results and page feedback. */
+    /** Reads of the practice profile and of the questions and findings about the reader. */
     private static final List<String> PROFILE_PATHS = List.of(
+            "/reviews",
+            "/my-reviews",
+            "/evaluation/traces/mine",
+            "/evaluation/traces/items/{itemId}/mine",
             "/practice-profile",
             "/practices/standings",
             "/practice-groups/standings",
@@ -45,11 +48,10 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
         assertThat(controllers)
                 .extracting(JavaClass::getSimpleName)
                 .contains(
-                        "PracticeProfileOverviewController",
-                        "PracticeProfileReviewController",
-                        "PracticeStandingController",
-                        "PracticeGroupStandingController",
-                        "CheckController",
+                        "ReviewQuestionsController",
+                        "MyReviewsController",
+                        "ItemTraceController",
+                        "RunHistoryController",
                         "PracticePageFeedbackController");
 
         List<String> violations = controllers.stream()
@@ -73,43 +75,28 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .toList();
         assertThat(callers)
                 .containsExactlyInAnyOrder(
-                        "PracticePageFeedbackService",
-                        "ProfileFeedbackQuery",
-                        "FeedbackResponseService",
-                        "CheckFeedbackQuery",
-                        "FeedbackCardController");
-    }
-
-    @Test
-    void developerPageAndProfileReadersCannotReadRawCardBasis() {
-        var developers = classes.stream()
-                .filter(type -> type.getPackageName().contains(".reviews.checks.history")
-                        || type.getPackageName().contains(".reviews.checks.acrossworkspace")
-                        || (type.getPackageName().contains(".mentoring.conversations.feedback.page")
-                                && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
-                .toList();
-        var rawBasis = developers.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackBasisRepository")
-                        || (call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
-                                && Set.of("visibleEvidence", "visiblePracticeIds", "resolvedByWorkAt")
-                                        .contains(call.getTarget().getName())))
-                .map(JavaMethodCall::getDescription)
-                .toList();
-        assertThat(rawBasis).isEmpty();
-        var nativeBasis = developers.stream()
-                .flatMap(type -> type.getMethods().stream())
-                .filter(method -> method.isAnnotatedWith(Query.class)
-                        && method.getAnnotationOfType(Query.class).value().contains("text_source"))
-                .map(method -> method.getFullName())
-                .toList();
-        assertThat(nativeBasis).isEmpty();
+                        "RecurringCards", "FeedbackResponseService", "CheckFeedbackQuery", "FeedbackCardController");
     }
 
     private static Stream<JavaClass> profileControllers() {
-        return classes.stream()
-                .filter(c -> paths(c.reflect())
-                        .anyMatch(path -> PROFILE_PATHS.stream().anyMatch(path::startsWith)));
+        return classes.stream().filter(type -> {
+            var controller = type.reflect();
+            if (paths(controller).anyMatch(PracticeProfileOneReaderArchitectureTest::profilePath)) return true;
+            if (paths(controller).anyMatch("/evaluation/traces"::equals))
+                return Arrays.stream(controller.getDeclaredMethods())
+                        .flatMap(PracticeProfileOneReaderArchitectureTest::paths)
+                        .map(path -> "/evaluation/traces" + path)
+                        .anyMatch(PracticeProfileOneReaderArchitectureTest::profilePath);
+            // A controller can put the complete path on the handler, including when it also serves staff routes.
+            return AnnotatedElementUtils.hasAnnotation(controller, RestController.class)
+                    && Arrays.stream(controller.getDeclaredMethods())
+                            .flatMap(PracticeProfileOneReaderArchitectureTest::paths)
+                            .anyMatch(PracticeProfileOneReaderArchitectureTest::profilePath);
+        });
+    }
+
+    private static boolean profilePath(String path) {
+        return PROFILE_PATHS.stream().anyMatch(path::startsWith);
     }
 
     private static Stream<String> personInputs(Method handler) {

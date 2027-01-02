@@ -20,7 +20,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			...adminUrls,
-			"/w/acme/practices",
+			"/w/acme/profile",
 			"/w/acme/admin/settings",
 			"/w/acme/admin/onboarding",
 			"/w/acme/admin/members",

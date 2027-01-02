@@ -30,6 +30,7 @@ class ReviewText implements TextErasure.Store {
     private final OwnerScope owners;
     private final ConversationContextLocks context;
     private final PracticesPrivacyRepository rows;
+    private final ReviewNotes responses;
     private final ReviewRepository reviews;
     private final DerivedCheckEraser eraser;
     private final AnswerText answers;
@@ -37,7 +38,7 @@ class ReviewText implements TextErasure.Store {
     @Override
     public Set<String> tables() {
         var tables = new HashSet<>(AnswerText.tables());
-        tables.addAll(Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response"));
+        tables.addAll(Set.of("review_check", "finding", "evidence", "check_mark", responses.table()));
         return tables;
     }
 
@@ -49,6 +50,9 @@ class ReviewText implements TextErasure.Store {
         answers.writtenBy(request.workspaceId(), account, request.person().identities(), words);
         if (account == null) return;
         try (var originals = rows.authoredWords(request.workspaceId(), account)) {
+            originals.forEach(words);
+        }
+        try (var originals = responses.authoredWords(request.workspaceId(), account)) {
             originals.forEach(words);
         }
     }
@@ -75,7 +79,6 @@ class ReviewText implements TextErasure.Store {
         // An annotation does not support a Finding. Keep the decision and erase only its text.
         var reasons = new ArrayList<UUID>();
         var removals = new ArrayList<UUID>();
-        var responses = new ArrayList<UUID>();
         try (var annotations = rows.annotations(ws)) {
             annotations.forEach(row -> {
                 var words = row.getWords();
@@ -83,14 +86,19 @@ class ReviewText implements TextErasure.Store {
                 switch (row.getField()) {
                     case "reason" -> reasons.add(row.getId());
                     case "removal" -> removals.add(row.getId());
-                    case "response" -> responses.add(row.getId());
                     default -> throw new IllegalStateException("Unknown annotation");
                 }
             });
         }
+        List<UUID> comments;
+        try (var notes = responses.notes(ws)) {
+            comments = notes.filter(note -> !note.getWords().equals(redact.apply(note.getWords())))
+                    .map(ReviewNotes.Note::getId)
+                    .toList();
+        }
         if (!reasons.isEmpty()) removed += rows.eraseReasons(ws, reasons);
         if (!removals.isEmpty()) removed += rows.eraseRemovalReasons(ws, removals);
-        if (!responses.isEmpty()) removed += rows.eraseComments(ws, responses);
+        if (!comments.isEmpty()) removed += responses.eraseWords(ws, comments);
         return removed + answers.replace(ws, redact);
     }
 }

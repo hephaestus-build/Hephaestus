@@ -28,6 +28,6 @@ class ApprovedBoardReviewsService implements ApprovedBoardReviews {
 
     @Override
     public boolean isApproved(long workspaceId, UUID reviewId) {
-        return reviews.isFeedbackApproved(workspaceId, reviewId);
+        return reviews.isAnsweredBoardReview(workspaceId, reviewId);
     }
 }

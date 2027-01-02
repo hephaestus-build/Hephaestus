@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { use, useId, useLayoutEffect, Suspense, type ReactNode } from "react";
+import { type ReactElement, type ReactNode, Suspense, use, useId, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
-import type { EvidenceDiff, EvidenceLine } from "@/api/types.gen";
+import type { EvidenceDiff, EvidenceLine, WorkEvidence } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -19,10 +19,16 @@ import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
-import { EvidenceLoading, PartOnly, ReviewedItem, sameItem, Unavailable } from "./evidence-scope";
+import {
+	EvidenceLoading,
+	type EvidenceState,
+	PartOnly,
+	ReviewedItem,
+	sameItem,
+	Unavailable,
+} from "./evidence-scope";
 import { Content } from "./EvidenceExcerpt";
-import { useFindingDestination } from "./finding-destination";
-import type { EvidenceState } from "./readers";
+import { changedLines, useEvidencePlace, useFindingDestination } from "./finding-destination";
 
 function FindingNote({ id, children }: { id: string; children: ReactNode }) {
 	return (
@@ -117,16 +123,53 @@ function LineFinding({
 	);
 }
 
+/**
+ * What a review says, at the place in the open work that it rests on, with a link to it from here.
+ * Where the page does not show that place, the fallback stands here.
+ */
+export function WorkPlaceNote({
+	evidence,
+	children,
+	fallback,
+}: {
+	evidence: WorkEvidence;
+	children: ReactNode;
+	fallback: ReactElement;
+}) {
+	const id = useId();
+	const item = use(ReviewedItem);
+	const lines = use(ReviewLines);
+	const place = useEvidencePlace(evidence);
+	if (place) {
+		return (
+			<>
+				<Jump id={id} anchor={place.anchor}>
+					{place.label}
+				</Jump>
+				{createPortal(<FindingNote id={id}>{children}</FindingNote>, place.element)}
+			</>
+		);
+	}
+	const piece = item && lines && changedLines(evidence, item);
+	const line = piece && citedLine(lines.changes, piece);
+	if (line && (!lines.focus || (lines.focus.line === line && lines.focus.side === piece.side))) {
+		return (
+			<LineFinding piece={piece} line={line}>
+				{children}
+			</LineFinding>
+		);
+	}
+	return use(PartOnly) ? null : fallback;
+}
+
 /** Render the one occurrence that the server released. Its omissions describe this copy. */
 export function EvidenceExcerpt({
 	state,
-	discussion: discussionLink,
 	grouped = false,
 	copyQuote,
 	children,
 }: {
 	state: EvidenceState;
-	discussion?: ReactNode;
 	grouped?: boolean;
 	copyQuote?: string | null;
 	children?: ReactNode;
@@ -228,7 +271,6 @@ export function EvidenceExcerpt({
 					>
 						<Content
 							piece={piece}
-							discussionLink={discussionLink}
 							annotation={
 								inlineNote && rendersContent(children) ? (
 									<div className="min-w-0 p-3 text-sm wrap-anywhere">{children}</div>

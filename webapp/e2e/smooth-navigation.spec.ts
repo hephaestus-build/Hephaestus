@@ -17,13 +17,13 @@ test("links inside the app load the document once", async ({ page }) => {
 	page.on("domcontentloaded", () => {
 		documentLoads += 1;
 	});
-	await page.goto(`/w/${WORKSPACE}/practices`);
+	await page.goto(`/w/${WORKSPACE}/profile`);
 	await journey.settle(PROFILE);
 
 	const sidebar = page.locator('[data-slot="sidebar"]');
 	await sidebar.getByRole("link", { name: "Mentoring" }).click();
 	await journey.settle(ASK);
-	await sidebar.getByRole("link", { name: "Practices", exact: true }).click();
+	await sidebar.getByRole("link", { name: "Profile", exact: true }).click();
 	await journey.settle(PROFILE);
 	await page.goBack();
 	await journey.settle(ASK);

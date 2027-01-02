@@ -64,7 +64,7 @@ import tools.jackson.databind.ObjectMapper;
 class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Authority, ItemReads.Grants {
     private static final Receiver RECEIVER = new Receiver(1, 2);
     private static final Principal OWNER = new Principal(1, 2, 3, "notebook", "book", "bot");
-    private static final Finding FINDING = new Finding("check1", "finding1", new ProviderVersion("v1"));
+    private static final Finding FINDING = new Finding("finding1", new ProviderVersion("v1"));
     private static final Integration.State SEEN =
             new Integration.State(new ProviderVersion("v1"), "team", "latest", "open");
     private static final Location COMMENT = new Location("comment", "paragraph");

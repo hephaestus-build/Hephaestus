@@ -17,9 +17,13 @@ class AnswersOfAPersonPlanIntegrationTest extends BaseIntegrationTest {
                 CheckSummaryRepository.pieces(new Scope(true, null)))) {
             var read = List.of(sql.replaceAll("(?<!:):\\w+", "?"));
             assertThat(plans.storedQueries(read)).contains("mine");
+            // On an empty table, PostgreSQL can take the unique index for a person: it skips the columns before it.
             assertThat(plans.indexScans(read))
+                    .anyMatch(scan -> scan.index().contains("check_person")
+                            && scan.condition().contains("account_id = "))
+                    .anyMatch(scan -> scan.index().contains("check_person")
+                            && scan.condition().contains("provider_user_id = "))
                     .extracting(QueryPlans.IndexScan::index)
-                    .contains("idx_check_person_account", "idx_check_person_provider_user")
                     .anyMatch(index -> index.contains("review_check"));
             assertThat(plans.fullScans(read)).isEmpty();
         }

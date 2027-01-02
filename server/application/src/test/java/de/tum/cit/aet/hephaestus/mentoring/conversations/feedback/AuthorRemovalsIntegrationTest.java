@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.CheckResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.AuthorRemovals.Shown;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlanUpdates;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -22,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,6 +111,25 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
         assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.ASKED)));
     }
 
+    /** The backup cannot say whether the removal ran after it was taken, so the tool is asked first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveTheCommentOnceAfterARestore(boolean gone) {
+        var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        ask("w1");
+        var held = ActionTestSupport.raiseBarrier(context);
+        assertThat(holdsTheTool()).isTrue();
+        assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.HELD)));
+
+        ActionTestSupport.liftBarrier(context, held, gone ? new CheckResult.Found(null) : new CheckResult.Absent());
+        ask("w1");
+
+        assertThat(toolRemoves(new ActionResult.Done(null))).isEqualTo(!gone);
+        assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.REMOVED)));
+        ask("w1");
+        assertThat(toolRemoves(new ActionResult.Done(null))).isFalse();
+    }
+
     @Test
     void shouldNotKnowASendThatWroteNoComment() {
         commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
@@ -136,7 +159,8 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldLetOneOfTheSessionAndTheAuthorRemoveTheComment(boolean authorFirst) {
         var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
-        plans.checkChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
+        plans.disputeDecided(
+                ws, item, UUID.randomUUID(), List.of(PlanUpdates.gone(entry.problem(), ItemPlans.Became.WITHDRAWN)));
         var takeBack = new Send(
                 "w2",
                 Sessions.shared(item),

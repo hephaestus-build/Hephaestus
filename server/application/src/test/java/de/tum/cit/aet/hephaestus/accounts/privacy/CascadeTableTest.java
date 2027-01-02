@@ -325,6 +325,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL commits",
             "PostgreSQL GitLab work",
             "PostgreSQL GitHub work",
+            "PostgreSQL GitHub Discussions and Projects",
             "PostgreSQL GitHub repository readers",
             "PostgreSQL members of a connection",
             "PostgreSQL GitLab project readers",
@@ -342,6 +343,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL first administrators",
             "PostgreSQL contributor profiles",
             "PostgreSQL durable work",
+            "PostgreSQL recurring feedback",
             "PostgreSQL feedback plan of an item",
             "PostgreSQL host pairing requests",
             "PostgreSQL installed-client sessions",
@@ -350,7 +352,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL operation history",
             "PostgreSQL outbox",
             "PostgreSQL practice proof",
-            "PostgreSQL practice versions",
             "PostgreSQL product reviews",
             "PostgreSQL provider event inbox",
             "PostgreSQL recovery facts",
@@ -359,9 +360,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL review runs",
             "PostgreSQL and object storage for evidence",
             "PostgreSQL sign-in rate limits",
-            "PostgreSQL publications of practice versions",
             "PostgreSQL saved cases",
-            "PostgreSQL work-copy generations",
             "PostgreSQL workflow decisions");
 
     /**
@@ -372,7 +371,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("agent_action", EnumSet.of(CascadeDependent.WAITING_SLACK_MESSAGE)),
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
             Map.entry("review_check", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
-            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
             Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_CHECK)));
 
     /**
@@ -402,11 +400,6 @@ class CascadeTableTest extends BaseUnitTest {
             "connection_pause",
             "consent_decision",
             "event_publication",
-            "feedback_basis",
-            "feedback_copy",
-            "feedback_copy_location",
-            "feedback_decision",
-            "feedback_decision_actor",
             "feedback_response",
             "git.commit",
             "first_admin",
@@ -414,12 +407,18 @@ class CascadeTableTest extends BaseUnitTest {
             "git.actor",
             "git.actor_account",
             "git.repository_history",
+            "github.answer_choice",
             "github.comment",
+            "github.discussion",
+            "github.discussion_comment",
             "github.issue",
             "github.issue_assignee",
             "github.issue_closer",
             "github.milestone",
             "github.organization_member",
+            "github.project",
+            "github.project_field_value",
+            "github.project_status_update",
             "github.pull_request",
             "github.pull_request_assignee",
             "github.pull_request_closer",
@@ -499,8 +498,6 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_reply_deletion",
             "person_data_request_administration",
             "person_data_store_administration",
-            "practice_version",
-            "practice_version_publication",
             "workflow_decision",
             "learning_entry_version",
             "privacy_journal",
@@ -511,6 +508,7 @@ class CascadeTableTest extends BaseUnitTest {
             "dispute_created_actor",
             "dispute_decided_actor",
             "evaluator_output_actor",
+            "board_answer",
             "provider_event",
             "provider_event_replay",
             "provider_event_closure",
@@ -533,14 +531,14 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_participant_consent",
             "personal_message_delivery",
             "personal_message_place",
+            "recurring_feedback",
             "slack_direct_message_grant",
             "slack_thread",
             "sync_job",
             "trial",
             "provider_user",
             "workspace",
-            "workspace_onboarding_settings",
-            "work_copy_generation");
+            "workspace_onboarding_settings");
 
     private static final Path MAP = Path.of("../../docs/admin/dsms/personal-data-map.mdx");
     private static final String MAIN_TABLE = "| Store / copy |";

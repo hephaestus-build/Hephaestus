@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.ProblemHistory;
 import de.tum.cit.aet.hephaestus.reviews.findings.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
@@ -55,28 +54,6 @@ public interface FindingRepository extends JpaRepository<Finding, UUID> {
         """, nativeQuery = true)
     List<Placed> findPlaced(@Param("workspaceId") long workspaceId, @Param("problemIds") Collection<UUID> problemIds);
 
-    /**
-     * What the next check said about each problem that check {@code prior} saw: the first later finding of the
-     * problem, by the order of the reviews. Only a check of an item review that today's routes show counts.
-     */
-    @Query(value = """
-        SELECT DISTINCT ON (s.problem_id) s.problem_id AS "problemId", s.check_id AS "checkId", s.seen AS "seen",
-               r.revision AS "revision", v.base_version AS "baseVersion", r.recorded_at AS "recordedAt"
-        FROM finding p
-        JOIN review_check pr ON pr.id = p.check_id AND pr.workspace_id = p.workspace_id
-        JOIN review pv ON pv.id = pr.review_id AND pv.workspace_id = pr.workspace_id
-        JOIN\s""" + ProblemHistory.ROWS + """
-        s ON s.workspace_id = p.workspace_id AND s.problem_id = p.problem_id AND s.check_id <> p.check_id
-        JOIN review_check r ON r.id = s.check_id AND r.workspace_id = s.workspace_id
-        JOIN review v ON (v.workspace_id, v.id, v.item_id, v.item_kind, v.item_version)
-          = (r.workspace_id, r.review_id, r.item_id, r.item_kind, r.revision)
-        WHERE p.workspace_id = :workspaceId AND p.check_id = :prior AND p.problem_id IS NOT NULL
-          AND (v.ordered_at, r.recorded_at, v.id::text) > (pv.ordered_at, pr.recorded_at, pv.id::text)
-          AND v.kind = 'ITEM' AND\s""" + BoardAudience.CHECK + """
-        ORDER BY s.problem_id, v.ordered_at, r.recorded_at, v.id::text
-        """, nativeQuery = true)
-    List<FollowUp> findFollowUps(@Param("workspaceId") long workspaceId, @Param("prior") UUID prior);
-
     /** Clears the words of every finding of these checks. The database refuses it for a check that no upgrade migrated. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -85,22 +62,6 @@ public interface FindingRepository extends JpaRepository<Finding, UUID> {
         WHERE workspace_id = :workspaceId AND check_id = ANY(CAST(:checkIds AS uuid[]))
         """, nativeQuery = true)
     void clearWords(@Param("workspaceId") long workspaceId, @Param("checkIds") UUID[] checkIds);
-
-    interface FollowUp {
-        UUID getProblemId();
-
-        UUID getCheckId();
-
-        boolean getSeen();
-
-        @Nullable
-        String getRevision();
-
-        @Nullable
-        String getBaseVersion();
-
-        Instant getRecordedAt();
-    }
 
     interface Placed {
         UUID getProblemId();

@@ -333,6 +333,7 @@ A private conversation with Hephaestus stays private.
 | --- | --- | --- |
 | **Feedback** | A claim about a person's work that rests on a Check or a Finding, for the version that it read. All else that Hephaestus says in a conversation is an answer. | message, feedbacks, answer (for a claim that rests on a Check) |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
+| **Recurring feedback** | The private card on the profile about one question of a review. Reviews answered it with Not met for at least two pieces of one person's work. It has a headline, a text and a next step, and it keeps the answers that it rests on. A newer card about the same question replaces the open one. Only Not met raises a card. Partly met does not raise a card, does not count as clean work, and does not reset the count. | pattern card, practice feedback card |
 | **Destination** | Where feedback is intended to appear: on the work, on the profile, or in conversation. | channel, location, surface |
 | **Delivery** | What reached the person and where. A receipt identifies the answer or the comment. |  |
 | **Copy** | A comment on the whole item, a comment at a place, or a conversation answer. | placement |
@@ -353,14 +354,16 @@ A Slack conversation and an app conversation have the same destination.
 A destination does not establish a scientific level of feedback.
 The [standard terms](./practice-review-glossary.mdx#standard-terms) explain the limits of that comparison.
 
-The profile shows feedback that Hephaestus delivered in a private conversation or on the work.
-The page checks the receipt and the current access to the work.
-A plan alone cannot supply the words.
+The profile shows recurring feedback and, for work with a comment, the state of that comment.
+The page checks the current access to the work before it shows the words.
 A private answer leaves the decision to comment on the work open.
 
 A disagreement alone does not change a Check.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
 Closing the card does not change the criterion status. Only the developer's own number of open cards leaves the card out.
+
+A disagreement with recurring feedback is a dispute of each answer that it rests on.
+Everyone who can read the review sees it.
 
 With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
 A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.

@@ -1,18 +1,17 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 
 import {
-	countReviewFeedbackByLocationOptions,
+	countReviewFeedbackByDestinationOptions,
 	countReviewFeedbackByReasonOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReasonCount } from "@/api/types.gen";
-
+import type { FeedbackDestinationCount } from "@/api/types.gen";
 import { utcDayWindow } from "@/lib/date-range-search";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import { DELIVERED_STATES } from "./delivery-breakdown";
-import type { DeliveredByLocationState, WithheldByReasonState } from "./DeliveryBreakdownCard";
+import type { DeliveredByDestinationState, WithheldByReasonState } from "./DeliveryBreakdownCard";
 import type { OutcomeScope } from "./review-list-target";
 import { type ReviewOverviewState, reviewsActive } from "./review-states";
 
@@ -28,7 +27,7 @@ export function withheldByReasonOptions(
 }
 
 export interface DeliveryBreakdownReads {
-	delivered: DeliveredByLocationState;
+	delivered: DeliveredByDestinationState;
 	withheld: WithheldByReasonState;
 }
 
@@ -46,14 +45,14 @@ export function useDeliveryBreakdown(
 			overview.status === "ready" && reviewsActive(overview.overview) ? ACTIVE_POLL_MS : false,
 	} as const;
 	const deliveredQuery = useQuery({
-		...countReviewFeedbackByLocationOptions({
+		...countReviewFeedbackByDestinationOptions({
 			path,
 			query: { ...days, state: [...DELIVERED_STATES] },
 		}),
 		...live,
 	});
 	const partlyDeliveredQuery = useQuery({
-		...countReviewFeedbackByLocationOptions({
+		...countReviewFeedbackByDestinationOptions({
 			path,
 			query: { ...days, partlyDelivered: true },
 		}),
@@ -73,11 +72,11 @@ export function useDeliveryBreakdown(
 	};
 }
 
-/** The delivered feedback by location and the partly delivered count, as one state. */
+/** The delivered feedback by destination and the partly delivered count, as one state. */
 function deliveredState(
-	delivered: UseQueryResult<ReasonCount[], unknown>,
-	partlyDelivered: UseQueryResult<ReasonCount[], unknown>,
-): DeliveredByLocationState {
+	delivered: UseQueryResult<FeedbackDestinationCount[], unknown>,
+	partlyDelivered: UseQueryResult<FeedbackDestinationCount[], unknown>,
+): DeliveredByDestinationState {
 	if (!delivered.isSuccess || !partlyDelivered.isSuccess) {
 		const state = combinePanelStates([queryLoadState(delivered), queryLoadState(partlyDelivered)]);
 		return state.status === "error" ? state : { status: "loading" };
@@ -85,7 +84,7 @@ function deliveredState(
 	return {
 		status: "ready",
 		counts: {
-			byLocation: delivered.data,
+			byDestination: delivered.data,
 			partlyDelivered: partlyDelivered.data.reduce((sum, entry) => sum + entry.count, 0),
 		},
 		stale: delivered.isPlaceholderData || partlyDelivered.isPlaceholderData,

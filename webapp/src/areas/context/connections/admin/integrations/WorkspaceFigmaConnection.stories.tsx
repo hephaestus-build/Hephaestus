@@ -2,8 +2,7 @@ import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { FigmaSelection } from "@/api/types.gen";
-import type { SelectionCheck } from "@/integrations/figma/components/FileSelection";
-import { setup } from "@/integrations/figma/setup";
+import { setupForName } from "@/domain/integrations/setup";
 import {
 	endStandInRequests,
 	expectPendingKeepsFocus,
@@ -13,10 +12,13 @@ import {
 import { expectDismissed, expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import type { SelectionCheck } from "./figma/FileSelection";
 
 import { levelPath, levelReviews, levelTool, OverIntegrations } from "./connection-level-fixtures";
 import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
 import { WorkspaceFigmaConnection } from "./WorkspaceFigmaConnection";
+
+const setup = setupForName("Figma");
 
 const ACCOUNT = "Acme Design";
 const FILE_KEY = "Qm3xLp0aVtR8sKd2WzYb1N";
@@ -217,7 +219,7 @@ function IncludeThatStores(args: Level) {
 				onCheck: (scope) => setCheck({ status: "checked", scope, name: "Payment", files: 1 }),
 				onInclude: (scope, workspaceVisible) => {
 					setCheck((current) =>
-						current.status === "checked" ? { ...current, saving: true } : current,
+						current.status === "checked" ? { ...current, pending: true } : current,
 					);
 					void standInRequest().then(() => {
 						setSelections([{ id: "7d2c", name: "Payment", scope, workspaceVisible }]);
@@ -278,7 +280,9 @@ export const IncludeOpen = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Include files" });
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText(setup.select())).toBeVisible();
+		await expect(
+			within(dialog).getByText("Include a Figma file, a FigJam board or a folder."),
+		).toBeVisible();
 		await expect(within(dialog).getByRole("button", { name: "Check files" })).toBeVisible();
 	},
 });

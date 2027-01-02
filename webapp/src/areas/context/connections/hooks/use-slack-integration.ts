@@ -4,13 +4,9 @@ import { combineReadFailures, panelState, readInFlight } from "@/lib/panel-state
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
-import {
-	createConnectionMutation,
-	disconnectConnectionMutation,
-	checkConnectionOptions,
-	getIntegrationCatalogOptions,
-	listConnectionOptOutsOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { listConnectionOptOutsOptions } from "@/api/@tanstack/react-query.gen";
+import { connectionCatalog, credentialStatus } from "./connection-cache";
+import { endConnection, startConnection } from "./connection-changes-cache";
 
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/context/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import type { WorkspaceSlackExcludedSendersProps } from "@/areas/context/connections/admin/integrations/WorkspaceSlackExcludedSenders";
@@ -36,7 +32,7 @@ export function useSlackIntegration(
 ) {
 	const queryClient = useQueryClient();
 
-	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
+	const catalogQueryOptions = connectionCatalog(workspaceSlug);
 	const catalogQuery = useQuery(catalogQueryOptions);
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
@@ -71,9 +67,7 @@ export function useSlackIntegration(
 
 	// Slack answers this from the token itself. A failed read claims nothing, also over an earlier answer.
 	const tokenQuery = useQuery({
-		...checkConnectionOptions({
-			path: { workspaceSlug, connectionId: connectionId ?? -1 },
-		}),
+		...credentialStatus({ workspaceSlug, connectionId: connectionId ?? -1 }),
 		enabled: isConnectionActive,
 		refetchInterval: syncPollInterval(false),
 	});
@@ -99,7 +93,7 @@ export function useSlackIntegration(
 	});
 
 	const connect = useMutation({
-		...createConnectionMutation(),
+		...startConnection,
 		onSuccess: (result) => {
 			if (result.nextAction?.type === "REDIRECT") {
 				window.location.assign(result.nextAction.url);
@@ -114,7 +108,7 @@ export function useSlackIntegration(
 	});
 
 	const disconnect = useMutation({
-		...disconnectConnectionMutation(),
+		...endConnection,
 		onSuccess: () => {
 			toast.success("Slack disconnected");
 		},
@@ -130,7 +124,7 @@ export function useSlackIntegration(
 
 	// The disconnect of a connection that Slack already removed makes the erasure of its data due now.
 	const eraseRemoved = useMutation({
-		...disconnectConnectionMutation(),
+		...endConnection,
 		onSuccess: () => {
 			toast.success("Erasing the Slack data");
 		},

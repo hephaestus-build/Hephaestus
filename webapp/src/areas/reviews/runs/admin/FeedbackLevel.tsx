@@ -1,16 +1,15 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { address } from "@/lib/external-address";
 
 import type {
-	FeedbackBasis,
 	FeedbackCopy,
 	FeedbackDecision,
+	FeedbackFinding,
 	FeedbackResponse,
 	FeedbackSend,
 	ReviewFeedbackDetail,
 } from "@/api/types.gen";
-import { FeedbackChecks } from "@/areas/reviews/runs/FeedbackChecks";
 import {
 	anotherAccountLine,
 	FEEDBACK_SEND_STATE_DEFS,
@@ -34,7 +33,6 @@ import {
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody } from "@/components/ui/drawer";
-import { DotSeparator } from "@/components/ui/separator";
 import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import {
 	DELIVERY_STATE_DEFS,
@@ -51,7 +49,7 @@ import {
 	FEEDBACK_DECISION_DEFS,
 	feedbackDecisionReasonLabel,
 } from "@/domain/feedback/feedback-decision-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { feedbackDestinationDef } from "@/domain/feedback/feedback-destination";
 import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
 import { isEmptyFeedbackResponse } from "@/domain/feedback/feedback-response";
 import {
@@ -65,10 +63,10 @@ import { hasText } from "@/lib/text";
 import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
-import { resultSummary } from "@/domain/reviews/check-words";
+import { reviewLevel } from "@/domain/reviews/review-records";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { FeedbackBody } from "./FeedbackBody";
-import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
+import { FeedbackDestinationLabel } from "./FeedbackDestinationLabel";
 import { levelFoldKey } from "./level-folds";
 import {
 	type SheetEvent,
@@ -78,9 +76,6 @@ import {
 	SheetTechnical,
 	type TechnicalFact,
 } from "./RecordSheet";
-
-import { CheckOutcome } from "./CheckOutcome";
-import { problemLevel, checkLevel } from "./record-levels";
 import { ReviewActor } from "./ReviewActor";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
@@ -104,7 +99,7 @@ function inOrder(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
  * its text: "What it says" shows that once.
  */
 function feedbackTitle(feedback: FeedbackRecord): string {
-	const where = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label;
+	const where = feedbackDestinationDef(feedback).label;
 	return feedback.person === null
 		? `Feedback · ${where}`
 		: `For ${developerLabel(feedback.person)} · ${where}`;
@@ -210,23 +205,8 @@ export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelPr
 						foldKey={levelFoldKey("feedback", "based-on")}
 						className="min-w-0"
 					>
-						{record.basis.length > 0 ? (
-							<FeedbackBasisList basis={record.basis} />
-						) : (
-							<p className="text-sm text-muted-foreground">{BASIS_NOT_LISTED}</p>
-						)}
+						<FeedbackBasis finding={record.finding} reviewId={record.reviewId} />
 					</Section>
-					{record.checks.length > 0 && (
-						<Section
-							level={3}
-							size="lg"
-							title="Checks"
-							foldKey={levelFoldKey("feedback", "checks")}
-							className="min-w-0"
-						>
-							<FeedbackChecks checks={record.checks} inChecksSection />
-						</Section>
-					)}
 					<SheetTechnical
 						facts={feedbackTechnical(record)}
 						foldKey={levelFoldKey("feedback", "technical")}
@@ -244,7 +224,7 @@ function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 				<ReviewPerson person={feedback.person} />
 			</DescriptionListRow>
 			<DescriptionListRow label="Destination">
-				<FeedbackLocationLabel feedback={feedback} />
+				<FeedbackDestinationLabel feedback={feedback} />
 			</DescriptionListRow>
 		</DescriptionList>
 	);
@@ -270,93 +250,41 @@ function FeedbackAnswer({ response }: { response: FeedbackResponse }) {
 	);
 }
 
-/** The server leaves out personal checks and does not say how many there are. */
-const BASIS_NOT_LISTED = "No checks listed. Checks from personal reviews stay private.";
-
-interface BasisResult {
-	checkId: string;
-	check: FeedbackBasis["check"];
-	whole: boolean;
-	problemIds: string[];
-}
-
-// Resting on a whole check and on problems of it are separate bases of one check, so the check
-// is named once with each of them under it, in the order the feedback first names that check.
-function basisByResult(basis: readonly FeedbackBasis[]): BasisResult[] {
-	const checks = new Map<string, BasisResult>();
-	for (const entry of [...basis].sort((a, b) => a.ordinal - b.ordinal)) {
-		const group = checks.get(entry.checkId) ?? {
-			checkId: entry.checkId,
-			check: entry.check,
-			whole: false,
-			problemIds: [],
-		};
-		checks.set(entry.checkId, group);
-		if (entry.problemId === null) {
-			group.whole = true;
-		} else if (!group.problemIds.includes(entry.problemId)) {
-			group.problemIds.push(entry.problemId);
-		}
-	}
-	return [...checks.values()];
-}
-
-/**
- * The checks this feedback was written from, and whether it rests on the whole of each, on
- * problems of it, or on both. Each opens in this sheet's place; Back returns here.
- */
-function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
+/** What the review found, the practices behind it, and the questions whose answers it explains. */
+function FeedbackBasis({ finding, reviewId }: { finding: FeedbackFinding; reviewId: string }) {
 	return (
-		<ul aria-label="Based on" className="flex min-w-0 flex-col gap-3">
-			{basisByResult(basis).map(({ checkId, check, whole, problemIds }) => {
-				const summary = resultSummary(check);
-				return (
-					<li key={checkId} className="min-w-0 space-y-1">
-						<CheckOutcome check={check} />
-						<p className="text-sm font-medium break-words">
-							<DetailStackLink
-								entry={checkLevel(checkId)}
-								single
-								className="underline-offset-4 hover:underline"
-							>
-								{summary}
-							</DetailStackLink>
-						</p>
-						<p className="text-xs text-muted-foreground">
-							{check.practiceName}
-							{whole && (
-								<>
-									<DotSeparator inline />
-									The whole check
-								</>
-							)}
-							{problemIds.map((problemId, index) => {
-								const label =
-									index === 0 ? "One problem of this check" : "Another problem of this check";
-								// Counts the problems this feedback rests on, not their place in the check.
-								const reference =
-									problemIds.length === 1
-										? ""
-										: ` (reference ${String(index + 1)} of ${String(problemIds.length)})`;
-								return (
-									<Fragment key={problemId}>
-										<DotSeparator inline />
-										<DetailStackLink
-											entry={problemLevel(problemId)}
-											single
-											aria-label={`${label}: ${summary}${reference}`}
-											className="underline-offset-4 hover:underline"
-										>
-											{label}
-										</DetailStackLink>
-									</Fragment>
-								);
-							})}
-						</p>
-					</li>
-				);
-			})}
-		</ul>
+		<div className="flex min-w-0 flex-col gap-3 text-sm">
+			{finding.statement === null ? (
+				<p className="text-muted-foreground">
+					What the review found is hidden because you can’t open this work now.
+				</p>
+			) : (
+				<p className="font-medium break-words whitespace-pre-wrap">{finding.statement}</p>
+			)}
+			{finding.practices.length > 0 && (
+				<p className="break-words text-muted-foreground">
+					{finding.practices.map((practice) => practice.name).join(", ")}
+				</p>
+			)}
+			{finding.checks.length > 0 && (
+				<DescriptionList aria-label="Questions" variant="compact" size="sm">
+					{finding.checks.map((check) => (
+						<DescriptionListRow key={check.id} label={check.question}>
+							{check.answer ?? "No answer"}
+						</DescriptionListRow>
+					))}
+				</DescriptionList>
+			)}
+			<p>
+				<DetailStackLink
+					entry={reviewLevel(reviewId)}
+					single
+					className="underline-offset-4 hover:underline"
+				>
+					Open the review
+				</DetailStackLink>
+			</p>
+		</div>
 	);
 }
 
@@ -399,10 +327,9 @@ function feedbackHistory(feedback: FeedbackRecord): SheetEvent[] {
 	];
 	const { stopReason } = feedback;
 	if (stopReason !== null && feedback.state !== "AWAITING_APPROVAL") {
-		const stop = feedback.checks.find((check) => !check.allowed && check.reason === stopReason);
 		events.push({
 			key: "stopped",
-			at: stop?.checkedAt,
+			at: undefined,
 			title: definitionFor(DELIVERY_STATE_DEFS, feedback.state).label,
 			detail: definitionFor(
 				WITHHOLDING_REASON_DEFS,
@@ -567,23 +494,6 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 			value: <code>{feedback.replacesId}</code>,
 			copy: feedback.replacesId,
 		});
-	}
-	for (const [index, entry] of [...feedback.basis]
-		.sort((a, b) => a.ordinal - b.ordinal)
-		.entries()) {
-		const number = feedback.basis.length === 1 ? "" : ` ${String(index + 1)}`;
-		facts.push({
-			label: `Basis check${number}`,
-			value: <code>{entry.checkId}</code>,
-			copy: entry.checkId,
-		});
-		if (entry.problemId !== null) {
-			facts.push({
-				label: `Basis problem${number}`,
-				value: <code>{entry.problemId}</code>,
-				copy: entry.problemId,
-			});
-		}
 	}
 	const copies = inOrder(feedback.copies);
 	for (const copy of copies) {

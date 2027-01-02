@@ -4,6 +4,7 @@ import {
 	listGitHubOrganizationsOptions,
 	listGitHubRepositoriesOptions,
 	listGitHubTeamMembersInfiniteOptions,
+	listGitHubTeamMembersQueryKey,
 	listGitHubTeamsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { updateGitHubTeam } from "@/api/sdk.gen";
@@ -17,13 +18,19 @@ import {
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { githubMemberships, organizationPlaces, repositoryWork, teamPlaces } from "./github-places";
 
+export const githubTeams = (workspaceSlug: string) =>
+	listGitHubTeamsOptions({ path: { workspaceSlug } });
+
+export const githubTeamMembersKey = (workspaceSlug: string, id: string) =>
+	listGitHubTeamMembersQueryKey({ path: { workspaceSlug, id } });
+
 export const githubPeople: PeopleReads = {
 	provider: "GITHUB",
 	lists: (workspaceSlug) => {
 		const read = { path: { workspaceSlug } };
 		return [
 			answering(listGitHubOrganizationsOptions(read), organizationPlaces),
-			answering(listGitHubTeamsOptions(read), teamPlaces),
+			answering(githubTeams(workspaceSlug), teamPlaces),
 			answering(workspaceRepositories(workspaceSlug), repositoryWork),
 		];
 	},

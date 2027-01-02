@@ -1,12 +1,11 @@
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
+import { Link } from "@tanstack/react-router";
+
 import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
-import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/components/patterns/results/RecordRow";
 import {
 	RecordTable,
@@ -16,8 +15,7 @@ import {
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { GroupPill } from "@/domain/learning/GroupPill";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { CHECK_COUNT_DEFS } from "@/domain/reviews/check-count-defs";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -28,6 +26,7 @@ import {
 
 import { PRACTICE_MARKER_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
+import type { CurrentPractice } from "./practice-facet";
 import {
 	feedbackComposed,
 	type PracticeTotals,
@@ -35,54 +34,40 @@ import {
 	practiceTotalsNotes,
 } from "./practice-totals";
 import { needsALookFirst, PRACTICE_MARKER_DEFS, practiceMarker } from "./review-attention";
-import { practiceLevel } from "./review-levels";
-import { resultSlots, slotsTotal } from "./review-outcomes";
+import { checkSlots, slotsTotal } from "./review-outcomes";
 import type { OverviewRegionState } from "./review-states";
 import { ReviewSortSelect, type ReviewSortItem } from "./ReviewSortSelect";
-import { type CurrentPractice, isTurnedOff, ShowTurnedOffSwitch } from "./ShowTurnedOffSwitch";
+import { isArchived, ShowArchivedSwitch } from "./ShowArchivedSwitch";
 
 export interface PracticeCountsTableProps {
+	workspaceSlug: string;
 	state: OverviewRegionState;
 	/**
-	 * The workspace's practices, to tell which are turned off today; absent while they load, when
+	 * The workspace's practices, to tell which are archived; absent while they load, when
 	 * none is hidden.
 	 */
 	practices: readonly CurrentPractice[] | undefined;
 	/**
-	 * The Group filter and the turned-off switch, held by the route so they live in the URL; the
+	 * The switch for archived practices and the order, held by the route so they live in the URL; the
 	 * table keeps them itself when absent.
 	 */
 	filter?: PracticeCountsFilter;
 }
 
 export interface PracticeCountsFilter {
-	groups: string[];
-	showTurnedOff: boolean;
+	showArchived: boolean;
 	/** The ordering; absent, the default, "Needs attention first". */
 	sort?: PracticeSort;
-	onChange: (
-		patch: Partial<Pick<PracticeCountsFilter, "groups" | "showTurnedOff" | "sort">>,
-	) => void;
-}
-
-/** The groups of the practices the table counts, as the Group filter offers them. */
-function groupOptions(rows: readonly ReviewPracticeCounts[]): FacetOption[] {
-	const options: FacetOption[] = [];
-	for (const row of rows) {
-		if (row.group !== null && !options.some((option) => option.value === row.group?.slug)) {
-			options.push({ value: row.group.slug, label: row.group.name });
-		}
-	}
-	return options;
+	onChange: (patch: Partial<Pick<PracticeCountsFilter, "showArchived" | "sort">>) => void;
 }
 
 const SKELETON_ROWS = 4;
 
 /** The heads, each one line: the outcome's own word, and the long meaning in the head's (i). */
-const NOT_MET = OUTCOME_DEFS.NOT_MET.label;
-const DOES_NOT_APPLY = OUTCOME_DEFS.DOES_NOT_APPLY.label;
-const COULD_NOT_DETERMINE = OUTCOME_DEFS.COULD_NOT_DETERMINE.label;
-const MARKED_INCORRECT = CHECK_MARK_DEFS.INCORRECT;
+const NOT_MET = CHECK_COUNT_DEFS.notMet.label;
+const DOES_NOT_APPLY = CHECK_COUNT_DEFS.doesNotApply.label;
+const COULD_NOT_DETERMINE = CHECK_COUNT_DEFS.couldNotDetermine.label;
+const DISPUTED = "Disputed";
 const DELIVERED = "Feedback delivered";
 
 /**
@@ -99,13 +84,14 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	checks:
-		"Every check about this practice in the range from operational reviews: met, not met, does not apply and could not determine.",
+		"Every check about this practice in the range from operational reviews: met, partly met, not met, answered, does not apply and could not determine.",
 	notMet: "The checks of this practice whose outcome was not met, out of all its checks.",
 	doesNotApply: `The checks where the practice did not apply to the work, out of all its checks. From ${minimumResults} checks, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
 	couldNotDetermine: `The checks where the review could not decide, out of all its checks. From ${minimumResults} checks, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
-	markedIncorrect: `The checks an admin marked incorrect, out of all its checks. They keep their outcome too. ${MARKED_INCORRECT.note}`,
+	disputed:
+		"The checks with a dispute that nobody has decided yet, out of all its checks. Each also counts under its own answer. A check without a dispute is not confirmed correct.",
 	feedbackDelivered:
-		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted, and in a practice's row neither is feedback from personal reviews.",
+		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted.",
 } as const;
 
 export type PracticeSort = "ATTENTION" | "BUSIEST";
@@ -129,18 +115,19 @@ const TABLE_LABELS: Record<PracticeSort, string> = {
 const STACKED_FULL_WIDTH =
 	"@max-2xl:[&>td]:col-span-2! @max-2xl:[&>td]:col-start-1! @max-2xl:[&>td]:row-span-1!";
 
-export function PracticeCountsTable({ state, practices, filter }: PracticeCountsTableProps) {
-	const [ownGroups, setOwnGroups] = useState<string[]>([]);
-	const [ownShowTurnedOff, setOwnShowTurnedOff] = useState(false);
+export function PracticeCountsTable({
+	workspaceSlug,
+	state,
+	practices,
+	filter,
+}: PracticeCountsTableProps) {
+	const [ownShowArchived, setOwnShowArchived] = useState(false);
 	const [ownSort, setOwnSort] = useState<PracticeSort>("ATTENTION");
 	const sort = filter ? (filter.sort ?? "ATTENTION") : ownSort;
 	const tableLabel = TABLE_LABELS[sort];
-	const groups = filter?.groups ?? ownGroups;
-	const showTurnedOff = filter?.showTurnedOff ?? ownShowTurnedOff;
-	const setGroups = (next: string[]) =>
-		filter ? filter.onChange({ groups: next }) : setOwnGroups(next);
-	const setShowTurnedOff = (next: boolean) =>
-		filter ? filter.onChange({ showTurnedOff: next }) : setOwnShowTurnedOff(next);
+	const showArchived = filter?.showArchived ?? ownShowArchived;
+	const setShowArchived = (next: boolean) =>
+		filter ? filter.onChange({ showArchived: next }) : setOwnShowArchived(next);
 	const setSort = (next: PracticeSort) =>
 		filter ? filter.onChange({ sort: next }) : setOwnSort(next);
 	// Another range's empty answer, standing in while this one loads, says nothing about this one:
@@ -149,19 +136,11 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 		state.status === "ready" && !(state.stale && state.overview.practices.length === 0)
 			? state.overview.practices
 			: undefined;
-	const options = groupOptions(recorded ?? []);
-	// A group this range has no row of cannot be shown or cleared in the facet, so it filters nothing.
-	const activeGroups = groups.filter((group) => options.some((option) => option.value === group));
-	const inGroups = recorded?.filter(
-		(counts) =>
-			activeGroups.length === 0 ||
-			(counts.group !== null && activeGroups.includes(counts.group.slug)),
-	);
-	const turnedOff = (inGroups ?? []).filter((counts) =>
-		isTurnedOff(counts.practiceSlug, practices),
+	const archived = (recorded ?? []).filter((counts) =>
+		isArchived(counts.practiceSlug, practices),
 	).length;
-	const filtered = inGroups?.filter(
-		(counts) => showTurnedOff || !isTurnedOff(counts.practiceSlug, practices),
+	const filtered = recorded?.filter(
+		(counts) => showArchived || !isArchived(counts.practiceSlug, practices),
 	);
 	const shown = filtered && sort === "ATTENTION" ? needsALookFirst(filtered) : filtered;
 	// The tiles' own figures under the rows, and a line wherever the rows add up to something else.
@@ -192,9 +171,9 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 			info: <ColumnInfo label={COULD_NOT_DETERMINE}>{COLUMN_INFO.couldNotDetermine}</ColumnInfo>,
 		},
 		{
-			label: MARKED_INCORRECT.label,
+			label: DISPUTED,
 			className: COUNT_COLUMN,
-			info: <ColumnInfo label={MARKED_INCORRECT.label}>{COLUMN_INFO.markedIncorrect}</ColumnInfo>,
+			info: <ColumnInfo label={DISPUTED}>{COLUMN_INFO.disputed}</ColumnInfo>,
 		},
 		{
 			label: DELIVERED,
@@ -215,18 +194,10 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 	return (
 		<div className="space-y-3">
 			<div role="group" aria-label="Practice filters" className="flex flex-wrap items-center gap-2">
-				<FacetMultiSelect
-					title="Group"
-					options={options}
-					selected={groups}
-					onChange={setGroups}
-					disabled={recorded === undefined}
-					emptyLabel="No groups in this range"
-				/>
-				<ShowTurnedOffSwitch
-					checked={showTurnedOff}
-					onCheckedChange={setShowTurnedOff}
-					hidden={turnedOff}
+				<ShowArchivedSwitch
+					checked={showArchived}
+					onCheckedChange={setShowArchived}
+					hidden={archived}
 				/>
 				<div className="ml-auto">
 					<ReviewSortSelect
@@ -242,7 +213,9 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 					columns={columns}
 					rows={shown}
 					rowKey={(counts) => counts.practiceSlug}
-					renderRow={(counts) => <PracticeCountsRow counts={counts} />}
+					renderRow={(counts) => (
+						<PracticeCountsRow workspaceSlug={workspaceSlug} counts={counts} />
+					)}
 					empty={
 						<span className="text-muted-foreground">
 							No practice in this range matches these filters.
@@ -310,7 +283,7 @@ function CountCells({
 			[NOT_MET, checks.notMet, checks.total],
 			[DOES_NOT_APPLY, checks.doesNotApply, checks.total],
 			[COULD_NOT_DETERMINE, checks.couldNotDetermine, checks.total],
-			[MARKED_INCORRECT.label, checks.markedIncorrect, checks.total],
+			[DISPUTED, checks.disputed, checks.total],
 		);
 	}
 	if (feedback !== null) {
@@ -373,7 +346,7 @@ function StackedColumnInfo() {
 						{ term: NOT_MET, text: COLUMN_INFO.notMet },
 						{ term: DOES_NOT_APPLY, text: COLUMN_INFO.doesNotApply },
 						{ term: COULD_NOT_DETERMINE, text: COLUMN_INFO.couldNotDetermine },
-						{ term: MARKED_INCORRECT.label, text: COLUMN_INFO.markedIncorrect },
+						{ term: DISPUTED, text: COLUMN_INFO.disputed },
 						{ term: DELIVERED, text: COLUMN_INFO.feedbackDelivered },
 					]}
 				/>
@@ -414,16 +387,16 @@ function Marker({ counts }: { counts: ReviewPracticeCounts }) {
 /** A practice's counts as the cells draw them; a withheld row has neither. */
 function rowCounts({
 	checks,
-	resultsMarkedIncorrect,
+	disputedAnswers,
 	feedback,
 }: ReviewPracticeCounts): Pick<PracticeTotals, "checks" | "feedback"> {
 	return {
 		checks: checks && {
-			total: slotsTotal(resultSlots(checks)),
+			total: slotsTotal(checkSlots(checks)),
 			notMet: shownFigure(checks.notMet),
 			doesNotApply: shownFigure(checks.doesNotApply),
 			couldNotDetermine: shownFigure(checks.couldNotDetermine),
-			markedIncorrect: shownFigure(resultsMarkedIncorrect),
+			disputed: shownFigure(disputedAnswers),
 		},
 		feedback: feedback && {
 			delivered: shownFigure(feedback.delivered),
@@ -432,30 +405,31 @@ function rowCounts({
 	};
 }
 
-function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
+function PracticeCountsRow({
+	workspaceSlug,
+	counts,
+}: {
+	workspaceSlug: string;
+	counts: ReviewPracticeCounts;
+}) {
 	return (
 		<PracticeTableRow
 			className={STACKED_FULL_WIDTH}
 			link={{
 				text: "Open practice",
 				name: counts.practiceName,
-				render: <DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />,
+				render: (
+					<Link
+						to="/w/$workspaceSlug/learning/resources/$key"
+						params={{ workspaceSlug, key: counts.practiceSlug }}
+					/>
+				),
 			}}
 		>
 			{/* One line, whatever the name or marker, so every row is as high as the next: the name
 			    truncates, with the whole of it on hover, and the marker stays beside it. */}
 			<TableCell className={cn(OPEN_ROW_BAR, "@2xl:w-full @2xl:max-w-0")}>
 				<span className="flex min-w-0 items-center gap-2">
-					{counts.group !== null && (
-						<GroupPill
-							size="sm"
-							slug={counts.group.slug}
-							name={counts.group.name}
-							icon={counts.group.icon}
-							color={counts.group.color}
-							srLabel
-						/>
-					)}
 					<span className="min-w-0 truncate font-semibold" title={counts.practiceName}>
 						{counts.practiceName}
 					</span>

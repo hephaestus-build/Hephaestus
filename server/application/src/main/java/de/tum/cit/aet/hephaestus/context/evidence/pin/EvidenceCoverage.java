@@ -27,6 +27,7 @@ final class EvidenceCoverage {
     }
 
     private final StoredAnswers answers;
+    private @Nullable Long connection;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
     private final Map<String, UUID> originals = new HashMap<>();
     private final Map<String, Set<UUID>> inputsByPart = new HashMap<>();
@@ -53,10 +54,21 @@ final class EvidenceCoverage {
      * @param partType the type of the part that the page shows
      * @param partKey set when the run opened only that part
      */
-    record Opened(String item, String partType, @Nullable String partKey, JsonNode page) {}
+    record Opened(
+            String item,
+            @Nullable Long connection,
+            String partType,
+            @Nullable String partKey,
+            JsonNode page) {}
 
     List<Opened> pages() {
         return List.copyOf(pages);
+    }
+
+    /** The connection that the run read the reviewed item through. Submitted work has none. */
+    @Nullable
+    Long connection() {
+        return connection;
     }
 
     /** Every receipt that the replay confirmed. */
@@ -152,8 +164,9 @@ final class EvidenceCoverage {
             var replay = answer.result();
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
             receipts.add(receipt);
+            if (query.path("item").equals(work.pin().path("work"))) connection = answer.connectionId();
             if (query.has("item"))
-                searched(query, replay).ifPresent(one -> searched.put(EvidenceQuery.text(receipt, "id"), one));
+                searched(query, answer).ifPresent(one -> searched.put(EvidenceQuery.text(receipt, "id"), one));
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
@@ -168,6 +181,7 @@ final class EvidenceCoverage {
                 // An open of the item itself names no part type. Each page names its own.
                 pages.add(new Opened(
                         itemId(query),
+                        answer.connectionId(),
                         EvidenceQuery.text(page, "partType"),
                         query.path("partKey").asString(null),
                         page));
@@ -257,14 +271,14 @@ final class EvidenceCoverage {
     }
 
     /** The version of a linked item is the one at which its answer is whole. */
-    private Optional<Searched> searched(JsonNode query, JsonNode replay) {
+    private Optional<Searched> searched(JsonNode query, WorkTools.Answer answer) {
         var item = itemId(query);
-        var result = replay.path("result");
+        var result = answer.result().path("result");
         var version = item.equals(work.pin().path("work").asString(null))
                 ? work.pin().path("revision")
                 : result.hasNonNull("completeAt") ? result.path("completeAt") : result.path("version");
         return version.isString()
-                ? Optional.of(new Searched(Long.parseLong(item), version.asString()))
+                ? Optional.of(new Searched(Long.parseLong(item), answer.connectionId(), version.asString()))
                 : Optional.empty();
     }
 

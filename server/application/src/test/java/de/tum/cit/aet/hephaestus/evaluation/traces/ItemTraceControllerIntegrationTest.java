@@ -3,15 +3,18 @@ package de.tum.cit.aet.hephaestus.evaluation.traces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -23,7 +26,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -65,43 +70,13 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void traceIsRootedInTheItemLedger() {
-        var r = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
-        get("/evaluation/traces/items/" + r.getItemId())
+        var item = Objects.requireNonNull(scenario.item().getId());
+        get("/evaluation/traces/items/" + item)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.item.id")
-                .isEqualTo(Long.toString(r.getItemId()));
-    }
-
-    @Test
-    void shouldShowTheInheritedModeWhenTheWorkspaceHasNoDefault(@Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
-        String path = "/evaluation/traces/items/" + scenario.item().getId();
-        get(path)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.practices[0].practiceSlug")
-                .isEqualTo(scenario.practice().getSlug())
-                .jsonPath("$.practices[0].feedbackMode")
-                .isEqualTo("AUTOMATIC");
-
-        long workspace = scenario.workspace().getId();
-        var group = jdbc.queryForObject(
-                "INSERT INTO practice_group(workspace_id,slug,name,feedback_mode) VALUES (?, 'trace','Trace','OFF') RETURNING id",
-                Long.class,
-                workspace);
-        jdbc.update(
-                "UPDATE practice SET group_id=? WHERE workspace_id=? AND id=?",
-                group,
-                workspace,
-                scenario.practice().getId());
-        get(path)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.practices[0].feedbackMode")
-                .isEqualTo("OFF");
+                .isEqualTo(Long.toString(item));
     }
 
     @Test
@@ -141,79 +116,83 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveADonePracticeTheRefusalOfItsCheckUntilTheMembershipIsErased(
-            @Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
-        var check = data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
-        long workspace = check.getWorkspaceId();
-        UUID review = check.getReviewId();
-        refuseCheckOfASecondPractice(check, jdbc);
-        String path = "/evaluation/traces/items/" + check.getItemId();
-        String kept = "$.practices[?(@.practiceSlug=='" + scenario.practice().getSlug() + "')].withheldReasons[*]";
-
+    void shouldCountAnswersOnceAndKeepTheReasonsForMissingAnswers(
+            @Autowired JdbcClient jdbc, @Autowired TransactionTemplate transactions) {
+        var member = Objects.requireNonNull(scenario.account().getId());
+        var review = data.activeReview(
+                scenario,
+                member,
+                ReviewStatus.RUNNING,
+                Instant.now(),
+                member,
+                ReviewKind.ITEM,
+                ReviewVersionKind.ITEM_REVISION,
+                ReviewAudience.OPERATIONAL);
+        storeQuestion(review, jdbc, transactions);
+        var rows = PostgreSQLTestContainer.ownerJdbc();
+        for (var reason : List.of("WITHHELD", "UNREADABLE")) {
+            assertThat(rows.update("""
+                    INSERT INTO reviews.review_not_checked(workspace_id,review_id,criterion_id,item_id,part_type,part_key,reason)
+                    SELECT workspace_id,review_id,criterion_id,item_id,'comment',?,?
+                    FROM reviews.review_coverage WHERE workspace_id=? AND review_id=? AND item_id=?
+                    """, reason, reason, review.getWorkspaceId(), review.getId(), review.getItemId()))
+                    .isOne();
+        }
+        String path = "/evaluation/traces/items/" + review.getItemId();
         get(path)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.practices.length()")
-                .isEqualTo(2)
-                .jsonPath("$.practices[*].withheldReasons[*].reason")
-                .isEqualTo("quote_unverified")
-                .jsonPath(kept)
-                .isEmpty();
+                .jsonPath("$.questions.length()")
+                .isEqualTo(1)
+                .jsonPath("$.questions[0].reviewId")
+                .isEqualTo(review.getId().toString())
+                .jsonPath("$.questions[0].question")
+                .isEqualTo("Does the board say who does what?")
+                .jsonPath("$.questions[0].answered")
+                .isEqualTo(1)
+                .jsonPath("$.questions[0].omissions[0]")
+                .isEqualTo("UNREADABLE")
+                .jsonPath("$.questions[0].omissions[1]")
+                .isEqualTo("WITHHELD");
 
-        // An erasure that removes the membership removes the refusal with it.
-        jdbc.update(
-                "DELETE FROM review_item WHERE workspace_id=? AND review_id=? AND state='WITHHELD'", workspace, review);
+        rows.update(
+                "DELETE FROM reviews.review_not_checked WHERE workspace_id=? AND review_id=?",
+                review.getWorkspaceId(),
+                review.getId());
         get(path)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.practices[*].withheldReasons[*]")
+                .jsonPath("$.questions[0].omissions")
                 .isEmpty();
     }
 
     @Test
-    void shouldTellAnAdminTheReasonOfAPersonalRefusalAndKeepTheMembersTrace(
-            @Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
-        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
-        String item = "/evaluation/traces/items/" + check.getItemId();
-        String own = item + "/mine?reviewId=" + check.getReviewId();
+    void shouldKeepPersonalQuestionsAndAnswerCountsOutOfTheAdminTrace(
+            @Autowired JdbcClient jdbc, @Autowired TransactionTemplate transactions) {
+        var review = data.requestedReview(
+                scenario,
+                ReviewStatus.COMPLETE,
+                Objects.requireNonNull(scenario.account().getId()));
+        String item = "/evaluation/traces/items/" + review.getItemId();
+        String own = item + "/mine?reviewId=" + review.getId();
         String before = body(own);
-        refuseCheckOfASecondPractice(check, jdbc);
-
+        storeQuestion(review, jdbc, transactions);
         assertThat(body(own)).isEqualTo(before);
-        get(item)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.practices.length()")
-                .isEqualTo(2)
-                .jsonPath("$.practices[*].withheldReasons[*].reason")
-                .isEqualTo("quote_unverified")
-                .jsonPath("$.practices[?(@.checks != null)]")
-                .isEmpty();
-        get("/practices/reviews/" + check.getReviewId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.practices.length()")
-                .isEqualTo(2)
-                .jsonPath("$.practices[?(@.reason=='quote_unverified')]")
-                .isNotEmpty();
+        get(item).expectStatus().isOk().expectBody().jsonPath("$.questions").isEmpty();
     }
 
-    /** Adds a done practice to the review of {@code check}, whose check Hephaestus refused. */
-    private void refuseCheckOfASecondPractice(ReviewCheck check, JdbcTemplate jdbc) {
-        data.withheldAtCreation(scenario, check);
-        long workspace = check.getWorkspaceId();
-        UUID review = check.getReviewId();
-        jdbc.update("UPDATE review_practice SET status='DONE' WHERE workspace_id=? AND review_id=?", workspace, review);
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET reason='quote_unverified'"
-                                + " WHERE workspace_id=? AND review_id=? AND state='WITHHELD'",
-                        workspace,
-                        review))
-                .isOne();
+    private void storeQuestion(Review review, JdbcClient jdbc, TransactionTemplate transactions) {
+        transactions.executeWithoutResult(status -> BoardAnswerRows.store(
+                jdbc,
+                review.getWorkspaceId(),
+                review.getId(),
+                review.getItemId(),
+                Objects.requireNonNullElse(review.getItemVersion(), "revision"),
+                "place",
+                "A name is missing.",
+                Instant.now()));
     }
 
     @Test
@@ -227,8 +206,11 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void ownTraceNeedsAReviewFromTheSelectedItem() {
-        var r = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
-        get("/evaluation/traces/items/" + scenario.item().getId() + "/mine?reviewId=" + r.getReviewId())
+        var r = data.requestedReview(
+                data.onOtherWork(scenario),
+                ReviewStatus.COMPLETE,
+                Objects.requireNonNull(scenario.account().getId()));
+        get("/evaluation/traces/items/" + scenario.item().getId() + "/mine?reviewId=" + r.getId())
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
@@ -236,15 +218,15 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldFindTheReviewThatAMemberRequestedOnAnItemButNoBoardReview(
-            @Autowired CheckRepository checks, @Autowired BoardStorageData boards) {
+            @Autowired ReviewRepository records, @Autowired BoardStorageData boards) {
         long workspace = Objects.requireNonNull(scenario.workspace().getId());
         // The member is in no check, so only the request can lead to a review.
         long member = Objects.requireNonNull(data.member(workspace).getId());
         var requested = data.requestedReview(scenario, ReviewStatus.COMPLETE, member);
         var board = boards.review(data.onOtherWork(scenario), member, "A board", Instant.now());
 
-        assertThat(checks.latestOwnTraceId(workspace, scenario.item().getId(), member))
+        assertThat(records.latestOwnTraceId(workspace, scenario.item().getId(), member))
                 .contains(requested.getId());
-        assertThat(checks.latestOwnTraceId(workspace, board.itemId(), member)).isEmpty();
+        assertThat(records.latestOwnTraceId(workspace, board.itemId(), member)).isEmpty();
     }
 }

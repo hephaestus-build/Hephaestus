@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguratio
 import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
@@ -52,7 +51,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
     TestCacheConfiguration.class,
-    ReviewPracticeFilterConfiguration.class,
     ClientSessionPruner.class,
     AccountPurger.class,
     ClientSessionDatabaseTest.ClockConfiguration.class,

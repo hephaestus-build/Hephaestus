@@ -2,47 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "node:test";
 
-import {
-	definePractices,
-	ensureProviderBudget,
-	includeTarget,
-	replaceScmToken,
-} from "./e2e-setup.ts";
-import { asRecord } from "./lib/json.ts";
-
-void test("E2E setup writes complete final definitions and preserves the optimistic version string", async () => {
-	const writes: { method: string; path: string; body: unknown }[] = [];
-	await definePractices(
-		async (method, path, body) => {
-			if (method === "GET") {
-				return [{ slug: "submit-reviewable-work", currentVersion: { id: "9007199254740993" } }];
-			}
-			writes.push({ method, path, body });
-			return {};
-		},
-		{ workspaceSlug: "test" },
-	);
-	const definitions = writes.filter(
-		(write) => write.method === "POST" || !write.path.endsWith("/feedback-mode"),
-	);
-	assert.equal(definitions.length, 3);
-	for (const write of definitions) {
-		const body = asRecord(write.body, "Request");
-		const definition = asRecord(body.definition, "Definition");
-		assert.equal(typeof definition.criteria, "string");
-		for (const field of ["name", "reviewOn", "reads", "reviewedBy", "commentAtPlace", "guidance"]) {
-			assert.ok(field in definition, field);
-		}
-		assert.equal("bindings" in body, false);
-		assert.equal("criteria" in body, false);
-	}
-	const update = asRecord(definitions[0]?.body, "Update");
-	assert.equal(update.expectedVersionId, "9007199254740993");
-	const modes = writes
-		.filter((write) => write.path.endsWith("/feedback-mode"))
-		.map((write) => asRecord(write.body, "Mode").feedbackMode);
-	assert.deepEqual(modes, ["OFF", "AUTOMATIC", "AUTOMATIC", "AUTOMATIC"]);
-});
+import { ensureProviderBudget, includeTarget, replaceScmToken } from "./e2e-setup.ts";
 
 void test("E2E setup replaces the token of the active connection to its own provider", async () => {
 	const writes: unknown[] = [];

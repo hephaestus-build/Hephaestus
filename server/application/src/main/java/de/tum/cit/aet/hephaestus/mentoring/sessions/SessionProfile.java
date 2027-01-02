@@ -46,7 +46,9 @@ class SessionProfile {
             case "goal" -> {
                 var goal = change.path("goal");
                 var id = goal.has("id") ? UUID.fromString(text(goal, "id")) : null;
-                goals.saveFromSession(workspace, account, id, key, text(goal, "words"), text(goal, "state"));
+                // A new goal needs words. A changed one keeps its own when the change gives none.
+                var words = id == null || goal.has("words") ? text(goal, "words") : null;
+                goals.saveFromSession(workspace, account, id, key, words, text(goal, "state"));
             }
             case "preference" -> {
                 var preference = change.path("preference");
@@ -70,14 +72,14 @@ class SessionProfile {
     void addPreferences(long workspace, long item, DataHandlingTier tier, ObjectNode picture) {
         var allowed = new HashMap<Long, Boolean>();
         var rows = profiles.feedbackPreferencesOn(workspace, item).stream()
-                .filter(one -> allowed.computeIfAbsent(one.getAccountId(), account -> serves(workspace, account, tier)))
+                .filter(one -> allowed.computeIfAbsent(one.accountId(), account -> serves(workspace, account, tier)))
                 .toList();
         if (rows.isEmpty()) return;
         var preferences = picture.putArray("preferences");
         for (var one : rows) {
-            var row = preferences.addObject().put("person", People.person(one.getAccountId()));
-            if (one.getPractice() != null) row.put("practice", one.getPractice());
-            row.put("words", one.getWords());
+            var row = preferences.addObject().put("person", People.person(one.accountId()));
+            if (one.practice() != null) row.put("practice", one.practice());
+            row.put("words", one.words());
         }
     }
 
@@ -97,12 +99,15 @@ class SessionProfile {
     private static ObjectNode shape(List<GoalDTO> own, ProfileDTO profile) {
         var result = JsonNodeFactory.instance.objectNode();
         var goals = result.putArray("goals");
-        for (var goal : own)
-            goals.addObject()
+        for (var goal : own) {
+            var row = goals.addObject()
                     .put("id", goal.id().toString())
-                    .put("words", goal.words())
                     .put("startedBy", lower(goal.startedBy()))
                     .put("state", lower(goal.state()));
+            if (goal.words() != null) row.put("words", goal.words());
+            var outcome = goal.outcome();
+            if (outcome != null) row.put("competency", outcome.name());
+        }
         var preferences = result.putArray("preferences");
         for (var one : profile.preferences()) {
             var row = preferences.addObject().put("words", one.words());

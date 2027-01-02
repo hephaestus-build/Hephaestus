@@ -25,12 +25,14 @@ public class ReviewEvidence {
 
     /**
      * @param subject whether it is the place that its Finding is about
+     * @param connectionId the connection that the run read it through. Submitted work has none
      * @param people the {@code provider_user} of each writer of the quote
      */
     public record Proof(
             String kind,
             boolean subject,
             long itemId,
+            @Nullable Long connectionId,
             String version,
             @Nullable String partType,
             @Nullable String partKey,
@@ -54,6 +56,7 @@ public class ReviewEvidence {
                     kind,
                     true,
                     itemId,
+                    connectionId,
                     version,
                     partType,
                     partKey,
@@ -97,18 +100,22 @@ public class ReviewEvidence {
         var rows = json.writeValueAsString(evidence);
         jdbc.sql("""
                 INSERT INTO reviews.evidence(id,workspace_id,check_id,finding_version_id,dispute_id,ordinal,kind,is_subject,
-                    is_requirement,item_id,version,connection_id,part_type,part_key,side,start_line,end_line,quote,
+                    is_requirement,item_id,version,connection_id,part_type,part_key,side,start_line,end_line,quote,quoted,
                     quote_before,quote_after,source_digest,search_text,search_relation,searched_count)
                 SELECT r.id,:workspace,r."checkId",r."findingVersionId",r."disputeId",r.ordinal,p.kind,p.subject,
-                    r.requirement,p."itemId",p.version,public.acting_connection(:workspace,p."itemId"),p."partType",p."partKey",
+                    r.requirement,p."itemId",p.version,source.id,p."partType",p."partKey",
                     p.side,p."startLine",p."endLine",
-                    p.quote,p."quoteBefore",p."quoteAfter",p."sourceDigest",p."searchText",p."searchRelation",
-                    p."searchedCount"
+                    CASE WHEN known.words THEN p.quote END,p.quote IS NOT NULL,
+                    CASE WHEN known.words THEN p."quoteBefore" END,CASE WHEN known.words THEN p."quoteAfter" END,
+                    p."sourceDigest",CASE WHEN known.words THEN p."searchText" END,p."searchRelation",p."searchedCount"
                 FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,"checkId" uuid,"findingVersionId" uuid,
                     "disputeId" uuid,ordinal int,requirement boolean,proof jsonb)
-                CROSS JOIN LATERAL jsonb_to_record(r.proof) AS p(kind text,subject boolean,"itemId" bigint,version text,
-                    "partType" text,"partKey" text,side text,"startLine" int,"endLine" int,quote text,"quoteBefore" text,
-                    "quoteAfter" text,"sourceDigest" text,"searchText" text,"searchRelation" text,"searchedCount" int)
+                CROSS JOIN LATERAL jsonb_to_record(r.proof) AS p(kind text,subject boolean,"itemId" bigint,
+                    "connectionId" bigint,version text,"partType" text,"partKey" text,side text,"startLine" int,
+                    "endLine" int,quote text,"quoteBefore" text,"quoteAfter" text,"sourceDigest" text,"searchText" text,"searchRelation" text,"searchedCount" int)
+                -- A connection can go while the run reads. Its words go with it, as in clear_words_without_source.
+                LEFT JOIN public.connection source ON source.workspace_id=:workspace AND source.id=p."connectionId"
+                CROSS JOIN LATERAL (SELECT p."connectionId" IS NULL OR source.id IS NOT NULL AS words) known
                 """).param("workspace", workspace).param("rows", rows).update();
         jdbc.sql("""
                 INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
@@ -135,10 +142,10 @@ public class ReviewEvidence {
                   FROM reviews.evidence e WHERE e.workspace_id=:workspace AND %s),
                 copied AS (
                   INSERT INTO reviews.evidence(id,workspace_id,%s,ordinal,kind,is_subject,is_requirement,note,item_id,version,
-                      connection_id,part_type,part_key,side,start_line,end_line,quote,quote_before,quote_after,
+                      connection_id,part_type,part_key,side,start_line,end_line,quote,quoted,quote_before,quote_after,
                       source_digest,search_text,search_relation,searched_count)
                   SELECT copy,workspace_id,:to,place,kind,is_subject,is_requirement,note,item_id,version,connection_id,part_type,
-                      part_key,side,start_line,end_line,quote,quote_before,quote_after,source_digest,search_text,
+                      part_key,side,start_line,end_line,quote,quoted,quote_before,quote_after,source_digest,search_text,
                       search_relation,searched_count FROM source)
                 INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id,account_id)
                 SELECT p.workspace_id,source.copy,p.provider_user_id,p.account_id FROM source

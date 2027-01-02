@@ -44,6 +44,11 @@ function lastRead<T>(query: UseQueryResult<T, unknown>) {
 	return panelState(query, (data) => ({ status: "ready" as const, data }));
 }
 
+/** A reader who can no longer open the work sees only the state of their own request. */
+function statusOf({ live, review }: FollowedItemTrace) {
+	return live?.status ?? review.status;
+}
+
 function MyReviewsRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const { after, review } = Route.useSearch();
@@ -56,12 +61,12 @@ function MyReviewsRoute() {
 		{ itemId, reviewId },
 		{
 			enabled: review !== undefined && !refused(list),
-			refetchInterval: reviewRefetchInterval(({ live }: FollowedItemTrace) =>
-				isActiveReview(live.status),
+			refetchInterval: reviewRefetchInterval((trace: FollowedItemTrace) =>
+				isActiveReview(statusOf(trace)),
 			),
 		},
 	);
-	const active = detail.data !== undefined && isActiveReview(detail.data.live.status);
+	const active = detail.data !== undefined && isActiveReview(statusOf(detail.data));
 	useMyReviewsOnSettle(workspaceSlug, after, reviewId, active);
 	const trace = detail.data;
 	return (
@@ -97,13 +102,13 @@ function MyReviewsRoute() {
 						{trace.runs.length === 1 ? "See how the review ran" : `See how run ${index + 1} went`}
 					</InlineLink>
 				))}
-				profile={
+				reviewLink={
 					reviewId !== undefined && practicesEnabled === true ? (
 						<InlineLink
 							tone="action"
 							render={<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId} />}
 						>
-							Open checks and evidence
+							Open review
 						</InlineLink>
 					) : undefined
 				}

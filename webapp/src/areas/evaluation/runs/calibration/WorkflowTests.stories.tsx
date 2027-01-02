@@ -45,6 +45,13 @@ export const VersionInUse = meta.story({
 	},
 });
 
+export const Estimating = meta.story({
+	args: { estimating: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /Estimating cost/u })).toBeVisible();
+	},
+});
+
 export const Running = meta.story({
 	args: {
 		running: true,

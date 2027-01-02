@@ -1,29 +1,34 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.MyReviewDTO;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @ConditionalOnServerRole
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(propagation = Propagation.NEVER)
 public class MyReviewsQueryService {
-    private final ReviewItemRepository items;
+    private final ReviewRepository items;
     private final CurrentDeveloperLookup developer;
-    private final ReviewLiveQueryService live;
+    private final ReviewRequestTransactions transactions;
+    private final OpenableItems work;
     private final ProductReferenceQuery references;
     private final StandingWorkspaceAccess access;
 
@@ -33,22 +38,48 @@ public class MyReviewsQueryService {
         long account = developer.currentDeveloperIdElseThrow();
         if (!access.isMember(workspaceId, account))
             throw new EntityNotFoundException("Workspace", Long.toString(workspaceId));
-        var enabled = live.enabled(workspaceId, items.practicesNamingPerson(workspaceId, account));
-        if (enabled.isEmpty()) return CursorPageDTO.empty();
-        var rows = items.ownItems(
+        while (true) {
+            var rows = candidates(workspaceId, account, before, size + 1);
+            var page = rows.stream().limit(size).toList();
+            var content = visible(workspaceId, account, page);
+            if (rows.size() <= size) return new CursorPageDTO<>(content, null);
+            // A cursor discloses a review id. Only the server may advance past a page that the reader cannot see.
+            if (!content.isEmpty()) {
+                var last = content.getLast();
+                return new CursorPageDTO<>(content, new TimeUuidCursor(last.createdAt(), last.reviewId()).encode());
+            }
+            before = new TimeUuidCursor(
+                    page.getLast().getCreatedAt(), page.getLast().getReviewId());
+        }
+    }
+
+    private List<ReviewRepository.OwnItem> candidates(
+            long workspaceId, long account, @Nullable TimeUuidCursor before, int limit) {
+        return transactions.readOfWorkspace(
                 workspaceId,
-                account,
-                enabled.toArray(Long[]::new),
-                before == null ? Instant.parse("9999-12-31T23:59:59Z") : before.at(),
-                before == null ? new UUID(-1, -1) : before.id(),
-                size + 1);
-        var page = rows.stream().limit(size).toList();
-        var labels = references.items(
-                workspaceId,
-                page.stream().map(ReviewItemRepository.OwnItem::getItemId).toList());
-        var content = page.stream()
+                () -> items.ownItems(
+                        workspaceId,
+                        account,
+                        before == null ? Instant.parse("9999-12-31T23:59:59Z") : before.at(),
+                        before == null ? new UUID(-1, -1) : before.id(),
+                        limit));
+    }
+
+    private List<MyReviewDTO> visible(long workspaceId, long account, List<ReviewRepository.OwnItem> page) {
+        if (page.isEmpty()) return List.of();
+        var ids = page.stream()
+                .map(ReviewRepository.OwnItem::getItemId)
+                .distinct()
+                .toList();
+        var opening = work.open(workspaceId, account, ids);
+        var labels = references.items(workspaceId, opening.items());
+        var open = opening.recheck();
+        return page.stream()
+                .filter(row -> row.getRequested()
+                        || ReviewStatus.valueOf(row.getStatus()).isTerminal()
+                        || open.contains(row.getItemId()))
                 .map(row -> {
-                    var item = labels.get(row.getItemId());
+                    var item = open.contains(row.getItemId()) ? labels.get(row.getItemId()) : null;
                     return new MyReviewDTO(
                             row.getReviewId(),
                             Long.toString(row.getItemId()),
@@ -57,13 +88,5 @@ public class MyReviewsQueryService {
                             row.getCreatedAt());
                 })
                 .toList();
-        return new CursorPageDTO<>(
-                content,
-                rows.size() > size
-                        ? new TimeUuidCursor(
-                                        page.getLast().getCreatedAt(),
-                                        page.getLast().getReviewId())
-                                .encode()
-                        : null);
     }
 }

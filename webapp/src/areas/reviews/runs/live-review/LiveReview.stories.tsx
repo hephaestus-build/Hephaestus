@@ -1,6 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReview } from "@/app/live-review-example";
+import { exampleReview, exampleWorkflowReview } from "@/app/live-review-example";
 import { Button } from "@/components/ui/button";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -294,6 +294,54 @@ export const AllMet = meta.story({
 		await expect(checks.getAllByRole("button", { name: /· Met$/u })).toHaveLength(10);
 		// No step failed and none waited, so no sentence stands above the steps.
 		await expect(canvas.queryByText(/First failure|Longest wait/u)).toBeNull();
+	},
+});
+
+/** A review of work says how each workflow ended. Its name opens its run. */
+export const Workflows = meta.story({
+	args: { state: ready(exampleWorkflowReview()) },
+	play: async ({ args, canvas, userEvent }) => {
+		const workflows = within(canvas.getByRole("list", { name: "Workflows" }));
+		await expect(workflows.getAllByText("Answered")).toHaveLength(2);
+		// Practices belong to a test, so a review of work neither lists nor counts them.
+		await expect(canvas.queryByRole("table", { name: "Review checks" })).toBeNull();
+		await expect(canvas.queryByText("Practices")).toBeNull();
+		await userEvent.click(workflows.getByRole("button", { name: "Tests and failure paths" }));
+		await expect(args.onSelect).toHaveBeenLastCalledWith({ kind: "run", id: "tests" });
+	},
+});
+
+/** One workflow has its answer, and the review still works on the other. */
+export const WorkflowStillOpen = meta.story({
+	args: {
+		state: ready(exampleWorkflowReview({ at: 128 }, [{ state: "ANSWERED" }, { state: "OPEN" }])),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not answered yet")).toBeVisible();
+		// The review can still answer it, so nothing is missing yet.
+		await expect(canvas.queryByText(/without a full answer/u)).toBeNull();
+	},
+});
+
+/** A workflow without an answer says why. A workflow that never started has no run to open. */
+export const WorkflowsWithoutAnAnswer = meta.story({
+	args: {
+		state: ready(
+			exampleWorkflowReview({ state: "partial" }, [
+				{ state: "ANSWERED", reason: "TOO_LARGE" },
+				{ state: "WITHHELD", reason: "TIME_LIMIT" },
+				{ state: "WITHHELD", reason: "CHECKS_PENDING" },
+			]),
+		),
+	},
+	play: async ({ canvas }) => {
+		const summary = within(canvas.getByRole("region", { name: "Summary" }));
+		await expect(summary.getByText("3 workflows without a full answer")).toBeVisible();
+		const workflows = within(canvas.getByRole("list", { name: "Workflows" }));
+		await expect(workflows.getByText("Partly answered")).toBeVisible();
+		await expect(workflows.getByText("A part of the work was too large to read.")).toBeVisible();
+		await expect(workflows.getByText("The time limit was reached.")).toBeVisible();
+		await expect(workflows.queryByRole("button", { name: "Description of the change" })).toBeNull();
 	},
 });
 

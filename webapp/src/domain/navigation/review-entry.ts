@@ -18,13 +18,13 @@ export function reviewEntry(workspaceSlug: string): NavigationEntry {
 				id: "review-checks",
 				tab: "Checks",
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/checks", params }),
-				keywords: ["checks"],
+				keywords: ["questions", "answers"],
 			},
 			{
-				id: "review-problems",
+				id: "review-findings",
 				tab: "Findings",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
-				keywords: ["problems"],
+				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/findings", params }),
+				keywords: ["findings", "problems", "strengths"],
 			},
 			{
 				id: "sent-feedback",
@@ -36,13 +36,7 @@ export function reviewEntry(workspaceSlug: string): NavigationEntry {
 				id: "review-settings",
 				tab: "Settings",
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
-				keywords: [
-					"review settings",
-					"scope",
-					"automatic reviews",
-					"feedback mode",
-					"pause feedback",
-				],
+				keywords: ["review settings", "scope", "automatic reviews"],
 			},
 		],
 	};

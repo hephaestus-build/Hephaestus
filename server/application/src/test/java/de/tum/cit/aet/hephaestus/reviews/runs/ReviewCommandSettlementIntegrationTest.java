@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -41,7 +40,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -141,6 +139,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));
+        data.turnOnAWorkflow(event.workspaceId());
         when(budget.canRequest(event.workspaceId())).thenReturn(true);
         when(models.models(eq(event.workspaceId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
@@ -169,23 +168,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var target = command(kind);
 
         end(commandedReview(target, CheckOutcome.MET));
-        ActionTestSupport.drain(executor, jdbc);
-
-        assertAsked(target, "the review that a person asked for in a comment ended, and the comment has no answer");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldTellTheWorkSessionThatACommentWaitsWhenWorkCopiesAreOff(IntegrationKind kind) {
-        var target = command(kind);
-        var check = commandedReview(target, CheckOutcome.NOT_MET);
-        PracticeSettingsFixtures.workCopyOff(check.getWorkspaceId());
-        var now = Instant.now();
-
-        transactions.executeWithoutResult(transaction -> termination.complete(
-                check.getWorkspaceId(),
-                check.getReviewId(),
-                new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.COMPOSITION_UNCONFIRMED, now, now)));
         ActionTestSupport.drain(executor, jdbc);
 
         assertAsked(target, "the review that a person asked for in a comment ended, and the comment has no answer");
@@ -234,6 +216,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     /** A running review that the command requested, with one recorded check. */
     private ReviewCheck commandedReview(ReplyTarget target, CheckOutcome outcome) {
         var check = data.check(target.scenario(), outcome, Instant.now(), ReviewStatus.RUNNING);
+        data.answered(check);
         var event = target.event();
         fixtureRows.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('commentAnswer', jsonb_build_object("

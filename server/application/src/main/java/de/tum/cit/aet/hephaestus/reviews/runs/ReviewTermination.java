@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewTermination {
     private final ReviewRepository reviews;
     private final ReviewItemRepository memberships;
+    private final ReviewWorkflows workflows;
     private final ReviewReadinessEdge readinessEdge;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
@@ -44,8 +46,8 @@ public class ReviewTermination {
         if (readinessEdge.hasOpenRun(workspaceId, reviewId))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The open run must end before the review closes.");
-        boolean incomplete = memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
+        var ends = ends(review);
+        boolean incomplete = ends.stream().anyMatch(end -> !end.answered());
         boolean cancellationRequested = review.isCancelRequested();
         var status = cancellationRequested
                 ? ReviewStatus.CANCELLED
@@ -59,12 +61,10 @@ public class ReviewTermination {
                         ? cancellationRequested || completion.reason() == null
                                 ? ReviewStopReason.CANCELLED
                                 : completion.reason()
-                        : completion.reason() == null ? unmeasuredReason(review) : completion.reason();
+                        : completion.reason() == null ? unansweredReason(ends) : completion.reason();
         // The job knows only its own assignments. Another practice can have a result.
         if (reason == ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE
-                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
-            reason = ReviewStopReason.EXECUTION_INCOMPLETE;
+                && ends.stream().anyMatch(End::answered)) reason = ReviewStopReason.EXECUTION_INCOMPLETE;
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 
@@ -89,27 +89,36 @@ public class ReviewTermination {
         return true;
     }
 
-    /**
-     * Why a review whose run ended without a reason of its own left practices unmeasured. A practice that the board
-     * review switch withheld names the review {@code BOARD_REVIEWS_OFF}, whatever withheld the others. Otherwise, when
-     * Hephaestus withheld each of them on purpose ({@link ReviewWithholdings#DELIBERATE}), the review was not ready, as
-     * selection records when it withholds every practice: {@code REPLACED} when a newer review replaced every one of
-     * them, {@code SOURCES_MOVED} when the sources moved for every one of them and not every one was replaced,
-     * {@code STALE_ROLLOUT_REVISION} when each of them has that reason from an earlier version, and
-     * {@code READINESS_REFUSED} otherwise. A practice that the run left open, or one that a run or admission withheld
-     * for a fault, is execution that did not finish. Measured practices count neither way.
-     */
-    private ReviewStopReason unmeasuredReason(Review review) {
+    /** @param reason why there is no answer, or null while it is open */
+    private record End(boolean answered, @Nullable String reason) {}
+
+    private List<End> ends(Review review) {
+        long workspaceId = review.getWorkspaceId();
+        if (review.getKind() == ReviewKind.ITEM)
+            return workflows.of(workspaceId, review.getId()).stream()
+                    .map(workflow -> new End(workflow.state() == ReviewWorkflowState.ANSWERED, workflow.reason()))
+                    .toList();
+        return memberships
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId())
+                .stream()
+                .map(member -> new End(
+                        member.getState() != ReviewItemState.LISTED && member.getState() != ReviewItemState.WITHHELD,
+                        member.getState() == ReviewItemState.WITHHELD ? member.getReason() : null))
+                .toList();
+    }
+
+    private static ReviewStopReason unansweredReason(List<End> ends) {
         var reasons = new HashSet<@Nullable String>();
-        for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                review.getWorkspaceId(), review.getId())) {
-            if (member.getState() == ReviewItemState.LISTED) return ReviewStopReason.EXECUTION_INCOMPLETE;
-            if (member.getState() == ReviewItemState.WITHHELD) reasons.add(member.getReason());
-        }
+        for (var end : ends) if (!end.answered()) reasons.add(end.reason());
         return unmeasuredReason(reasons);
     }
 
-    /** {@link #unmeasuredReason(Review)} for the reasons of the review's withheld memberships. */
+    /**
+     * Why a review whose runs ended without a reason of their own left something without an answer. The board review
+     * switch names the review, whatever withheld the rest. Otherwise, when Hephaestus withheld each of them on purpose
+     * ({@link ReviewWithholdings#DELIBERATE}), the review was not ready. What a run left open, or withheld for a fault,
+     * is execution that did not finish. Answers count neither way.
+     */
     public static ReviewStopReason unmeasuredReason(Set<@Nullable String> withheld) {
         // The board review switch refuses a whole review, so it names the review even beside a practice that a fault
         // withheld.

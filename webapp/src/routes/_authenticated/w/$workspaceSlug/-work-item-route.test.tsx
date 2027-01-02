@@ -9,6 +9,9 @@ import type {
 	GetWorkItemResponse,
 	GitHubDetail,
 	OutlineDocumentPage,
+	ReviewAnswers,
+	WorkEvidence,
+	WorkFinding,
 } from "@/api/types.gen";
 import { workItemKey } from "@/areas/context/items/work-cache";
 import { merge, openPull } from "@/domain/items/token-fixtures";
@@ -33,7 +36,6 @@ import { server } from "@/mocks/server";
 import { mergedPullRequest } from "@/stories/activity-story-data";
 import { pull, issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { detailCheck } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
 import { cachedReadKey } from "@/test/cached-read-key";
 import { ConversationFake } from "@/test/conversation-server";
@@ -56,7 +58,7 @@ const bug = { id: "902", kind: issue.kind, reference: issue };
 // A link that has the reference of the work names its type in the address.
 const requestLevel = `item:github.pull_request:${request.id}`;
 const bugLevel = `item:github.issue:${bug.id}`;
-const checkPath = "*/workspaces/acme/practices/checks/:checkId";
+const answersPath = "*/workspaces/acme/practices/reviews/:reviewId/answers";
 const queryKey = workItemKey({ workspaceSlug: "acme", itemId: request.id });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
 const detail = {
@@ -86,8 +88,10 @@ const detail = {
 	checks: [
 		{
 			checkId: "14ba0646-d504-483f-af7d-a09ad34b2c31",
-			practiceName: "Cover the regression",
-			outcome: "NOT_MET",
+			question: "Is the regression covered?",
+			status: "ANSWERED",
+			answer: "No",
+			interpretation: "NOT_MET",
 			explanation: "The tests do not reload the route.",
 		},
 	],
@@ -113,7 +117,7 @@ beforeAll(async () => loadRouteCode(workPage, page), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
-		http.get(checkPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
+		http.get(answersPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
@@ -207,7 +211,7 @@ it("reads each item once when the reader opens a linked item, and opens its revi
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
-	expect(level.getByRole("list", { name: "Practice checks in this review" }).textContent).toContain(
+	expect(level.getByRole("list", { name: "Answers in this review" }).textContent).toContain(
 		"1 not met",
 	);
 	await user.click(level.getByRole("link", { name: /Closes.*#41/u }));
@@ -217,7 +221,7 @@ it("reads each item once when the reader opens a linked item, and opens its revi
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
-	expect(screen.queryByText("Cover the regression")).toBeNull();
+	expect(screen.queryByText("Is the regression covered?")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
 	expect(router.state.location.search.detail).toBe(bugLevel);
 	expect(reads).toStrictEqual([`acme/${request.id}`, "acme/902"]);
@@ -544,7 +548,7 @@ it("removes the previous title and all peers when access is refused", async () =
 	screen.getByText("Merged");
 	screen.getByText("retain-stops");
 	screen.getByText("The stop stays on the map after a reload.");
-	screen.getByText("Cover the regression");
+	screen.getByText("Is the regression covered?");
 	screen.getByText("The tests do not reload the route.");
 	server.use(
 		http.get(path, () => HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 })),
@@ -574,7 +578,7 @@ it("redirects old drawer addresses without showing a cached item after access ch
 	renderRouteAt(`${workPage}&detail=item:${request.id}`, client);
 	const panel = screen;
 	await screen.findByText("Loading work…", {}, ROUTE_RENDER_WAIT);
-	const previous = panel.queryByText("Cover the regression");
+	const previous = panel.queryByText("Is the regression covered?");
 	access.resolve();
 	expect(previous).toBeNull();
 	await panel.findByText("You do not have access to this work", {}, ROUTE_RENDER_WAIT);
@@ -594,60 +598,84 @@ it.each(["work:123", "12345678901234567890"])(
 	},
 );
 
-it("shows only the evidence and suggestion for the admitted review on this work", async () => {
-	const checkId = "14ba0646-d504-483f-af7d-a09ad34b2c31";
-	const record = {
-		...detailCheck,
-		currentness: "STALE",
-		item: request,
-		id: checkId,
-		reviewId,
-		evidence: null,
-		problems: detailCheck.problems.slice(0, 1).map((problem) => ({
-			...problem,
-			checkId,
-			nextStep: "Check the last stop after a reload.",
-			citations: [
-				{
-					...problem.citations[0],
-					piece: { kind: "QUOTE", quote: "expect(route).toBeDefined()", omissions: [] },
-					endLine: 37,
-					path: "route.test.ts",
-					startLine: 37,
-					quote: "expect(route).toBeDefined()",
-					verification: { status: "VERIFIED", itemSha256: "a".repeat(64) },
-				},
-			],
-		})),
+it("shows what an answer rests on, and takes it away when the review can no longer be read", async () => {
+	const [check] = detail.checks;
+	assert(check);
+	const quoted: WorkEvidence = {
+		kind: "LOCATION",
+		ofReviewedWork: true,
+		open: true,
+		quoteErased: false,
+		partType: "changed_file",
+		partKey: "route.test.ts",
+		side: "NEW",
+		startLine: 37,
+		endLine: 37,
 	};
+	const finding: WorkFinding = {
+		id: "finding-1",
+		versionId: "version-1",
+		kind: "NEGATIVE",
+		state: "ACTIVE",
+		statement: "No test reloads the route.",
+		basis: [],
+		learning: [],
+		explains: [check.checkId],
+		evidence: [{ ...quoted, quote: "expect(route).toBeDefined()" }],
+		disputes: [],
+	};
+	const answers = {
+		criteria: [
+			{
+				key: "regression",
+				question: check.question,
+				form: "DECISION",
+				options: [{ key: "no", label: "No", description: "", interpretation: "NOT_MET" }],
+				complete: true,
+				notChecked: [],
+				checks: [
+					{
+						id: check.checkId,
+						status: check.status,
+						optionKey: "no",
+						explanation: check.explanation,
+						fromPerson: false,
+						recordedAt: detail.outcome.recordedAt,
+						people: [],
+						evidence: [],
+						disputes: [],
+					},
+				],
+			},
+		],
+		findings: [
+			finding,
+			{ ...finding, id: "finding-2", state: "RESOLVED", statement: "The name is unclear." },
+			{ ...finding, id: "finding-3", explains: ["another"], statement: "Another answer." },
+		],
+	} satisfies ReviewAnswers;
 	server.use(
 		http.get(path, () => HttpResponse.json(detail)),
-		http.get(checkPath, () =>
-			HttpResponse.json({
-				...record,
-				evidence: {
-					citations: record.problems.flatMap(({ citations }) => citations),
-					openQuestions: [],
-				},
-			}),
-		),
+		http.get(answersPath.replace(":reviewId", reviewId), () => HttpResponse.json(answers)),
 	);
 	const client = renderRouteAt(page);
-	await screen.findByText("expect(route).toBeDefined()", {}, ROUTE_RENDER_WAIT);
-	expect(screen.getByText("route.test.ts:37").closest("[id^=check-]")?.id).toBe(`check-${checkId}`);
-	expect(
-		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
-	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
-	screen.getByText("This check is out of date.");
-	screen.getByText("Check the last stop after a reload.");
-	server.use(http.get(checkPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
+	const quote = await screen.findByText("expect(route).toBeDefined()", {}, ROUTE_RENDER_WAIT);
+	expect(quote.closest("[id^=check-]")?.id).toBe(`check-${check.checkId}`);
+	screen.getByText("No test reloads the route.");
+	screen.getByText("route.test.ts, line 37");
+	expect(screen.getAllByText(check.explanation)).toHaveLength(1);
+	expect(screen.queryByText("The name is unclear.")).toBeNull();
+	expect(screen.queryByText("Another answer.")).toBeNull();
+
+	server.use(http.get(answersPath, () => HttpResponse.json({ status: 404 }, { status: 404 })));
 	await act(async () => {
 		await client.invalidateQueries({
-			queryKey: cachedReadKey("getOwnCheck", { workspaceSlug: "acme", checkId }),
+			queryKey: cachedReadKey("getReviewAnswers", { workspaceSlug: "acme", reviewId }),
 		});
 	});
-	await waitFor(() => expect(screen.queryByText("Check the last stop after a reload.")).toBeNull());
+	await waitFor(() => expect(screen.queryByText("No test reloads the route.")).toBeNull());
 	expect(screen.queryByText("expect(route).toBeDefined()")).toBeNull();
+	screen.getByText(check.explanation);
 });
 
 it("reads an item with a type in its address by its id, and opens a linked item with its type", async () => {
@@ -699,7 +727,7 @@ it("links a staff review to Reviews without requesting the author's personal che
 	};
 	server.use(
 		http.get(path, () => HttpResponse.json({ ...detail, outcome, checks: undefined })),
-		http.get(checkPath, ({ request: read }) => {
+		http.get(answersPath, ({ request: read }) => {
 			ownReads.push(read.url);
 			return HttpResponse.json({}, { status: 404 });
 		}),
@@ -716,7 +744,7 @@ it("links a staff review to Reviews without requesting the author's personal che
 	screen.getByRole("heading", { name: "Hephaestus review" });
 	screen.getByText(/Review of Sam Rivera’s work/u);
 	expect(screen.queryByText("Your latest review")).toBeNull();
-	expect(screen.queryByText("Cover the regression")).toBeNull();
+	expect(screen.queryByText("Is the regression covered?")).toBeNull();
 	// Even a stray result from the personal response cannot change the audience.
 	server.use(
 		http.get(path, () =>
@@ -729,7 +757,7 @@ it("links a staff review to Reviews without requesting the author's personal che
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
 	});
-	expect(screen.queryByText("Cover the regression")).toBeNull();
+	expect(screen.queryByText("Is the regression covered?")).toBeNull();
 	expect(ownReads).toStrictEqual([]);
 	server.use(
 		http.get(path, () => HttpResponse.json({ ...detail, outcome: undefined, checks: undefined })),

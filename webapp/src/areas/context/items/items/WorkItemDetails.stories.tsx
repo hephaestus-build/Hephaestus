@@ -1,6 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import type { EvidencePiece, GitHubDetail, GitLabDetail } from "@/api/types.gen";
+import type { GitHubDetail, GitLabDetail, WorkEvidence } from "@/api/types.gen";
 import {
 	boardExample,
 	threadExample,
@@ -16,14 +16,12 @@ import {
 	DrawerTitle,
 	DrawerBody,
 } from "@/components/ui/drawer";
-import { CitationEvidence } from "@/domain/evidence/CitationEvidence";
-import { EvidenceExcerpt } from "@/domain/evidence/EvidenceFrame";
 import { ItemPartReview, ItemReview, type ItemReviewData } from "@/domain/items/ItemReview";
 import { merge } from "@/domain/items/token-fixtures";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
 import { issue, pull } from "@/stories/integrations/examples";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleEvidence, exampleReview, NO, YES } from "@/stories/integrations/item-page-parts";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
@@ -67,26 +65,21 @@ const ready = {
 			discussions={detail.discussions}
 		/>
 	),
-	review: {
-		recordedAt: minutesBefore(18),
-		counts: { NOT_MET: 1, MET: 1 },
-		checks: [
-			{
-				checkId: "10",
-				practiceName: "Describe the change",
-				outcome: "MET",
-				explanation: "The description tells the reader how to reproduce the lost route.",
-			},
-			{
-				checkId: "11",
-				practiceName: "Test the reported problem",
-				outcome: "NOT_MET",
-				explanation:
-					"The test covers the first load. Reload the page and check that both waypoints stay on the map.",
-			},
-		],
-		link: <a href="#review" />,
-	},
+	review: exampleReview([
+		{
+			checkId: "10",
+			question: "Does the description say what changed?",
+			...YES,
+			explanation: "The description tells the reader how to reproduce the lost route.",
+		},
+		{
+			checkId: "11",
+			question: "Is the reported problem tested?",
+			...NO,
+			explanation:
+				"The test covers the first load. Reload the page and check that both waypoints stay on the map.",
+		},
+	]),
 	links: [
 		{
 			label: "Closes",
@@ -137,18 +130,16 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByText("routes/restore-on-reload")).toAppearBefore(reviewHeading);
 		await expect(await canvas.findByRole("heading", { name: "Test plan" })).toBeVisible();
-		const findings = within(
-			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
-		);
-		const problem = findings.getByText("Test the reported problem").closest("li");
-		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
-		await expect(canvas.queryByRole("list", { name: "Practice checks in this review" })).toBeNull();
-		await expect(canvas.getByText("Not met")).toBeVisible();
-		const toggle = canvas.getByRole("button", { name: "1 practice met" });
+		const findings = within(await canvas.findByRole("list", { name: "Checks" }, { timeout: 5000 }));
+		const problem = findings.getByText("Is the reported problem tested?").closest("li");
+		await expect(problem).toHaveTextContent(/No.*Reload the page and check/u);
+		await expect(canvas.queryByRole("list", { name: "Answers in this review" })).toBeNull();
+		await expect(canvas.getByText("No")).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "As expected: 1 answer" });
 		await expect(problem).toAppearBefore(toggle);
-		await expect(canvas.queryByText("Describe the change")).toBeNull();
+		await expect(canvas.queryByText("Does the description say what changed?")).toBeNull();
 		await userEvent.click(toggle);
-		await expect(await canvas.findByText("Describe the change")).toBeVisible();
+		await expect(await canvas.findByText("Does the description say what changed?")).toBeVisible();
 		await userEvent.click(toggle);
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		const sidebar = canvas.getByRole("complementary");
@@ -206,7 +197,7 @@ export const EarlierActivity = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Show earlier" })).toBeVisible();
-		await expect(canvas.queryByRole("list", { name: "Practice checks" })).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "Checks" })).toBeNull();
 	},
 });
 
@@ -272,24 +263,19 @@ export const InDrawer = meta.story({
 	},
 });
 
-function reviewWithFinding(piece: EvidencePiece, explanation: string) {
-	return {
-		recordedAt: minutesBefore(23),
-		counts: { NOT_MET: 1 },
-		link: <a href="#review" />,
-		checks: [
+function reviewWithFinding(evidence: WorkEvidence, explanation: string) {
+	return exampleReview(
+		[
 			{
 				checkId: "13",
-				practiceName: "Name the next step",
-				outcome: "NOT_MET",
-				evidence: (
-					<EvidenceExcerpt state={{ status: "ready", piece }}>
-						<p>{explanation}</p>
-					</EvidenceExcerpt>
-				),
+				question: "Does the discussion name the next step?",
+				...NO,
+				explanation,
+				evidence: [evidence],
 			},
 		],
-	} satisfies ItemReviewData;
+		minutesBefore(23),
+	);
 }
 const threadReference = threadPage.work.item.reference;
 const reply = threadPage.thread.messages[1];
@@ -304,24 +290,7 @@ const conversation = {
 	asOf: threadPage.work.asOf,
 	links: [],
 	review: reviewWithFinding(
-		{
-			kind: "MESSAGE",
-			source: threadReference,
-			selected: 0,
-			omissions: [],
-			turns: [
-				{
-					author: reply.author,
-					message: exampleReference({
-						...threadReference.origin,
-						kind: "chat.message",
-						id: `${threadReference.id}/${reply.id}`,
-					}),
-					text: reply.text,
-					sentAt: reply.sentAt,
-				},
-			],
-		},
+		exampleEvidence({ partType: "comment", partKey: reply.id, quote: reply.text }),
 		messageFinding,
 	),
 } satisfies ReviewedItem;
@@ -377,15 +346,12 @@ const documentState = {
 		/>
 	),
 	review: reviewWithFinding(
-		{
-			kind: "PASSAGE",
-			source: documentPage.work.item.reference,
+		exampleEvidence({
+			partType: "text",
+			partKey: "text",
 			version: documentPage.work.revision,
-			headings: ["What the directions do"],
-			text: quote,
 			quote,
-			omissions: [],
-		},
+		}),
 		passageFinding,
 	),
 } satisfies ReviewedItem;
@@ -433,7 +399,6 @@ export const RepeatedPassage = meta.story({
 	},
 });
 const submission = "4481";
-const selectedId = `${submission}/12:22`;
 const boardFinding = "Who will check the reopening date with the operator?";
 const boardState = {
 	...boardExample.detail(),
@@ -443,32 +408,19 @@ const boardState = {
 	revision: submission,
 	links: [],
 	review: reviewWithFinding(
-		{
-			kind: "SECTION",
-			source: boardPage.work.item.reference,
-			selectedId,
+		exampleEvidence({
+			partType: "node",
+			partKey: "12:22",
 			version: submission,
-			omissions: [],
-			nodes: [
-				{
-					element: exampleReference({
-						...boardPage.work.item.reference.origin,
-						kind: "design.sticky",
-						id: selectedId,
-					}),
-					text: "Show the reopening date under the name.",
-				},
-			],
-		},
+			quote: "Show the reopening date under the name.",
+		}),
 		boardFinding,
 	),
 } satisfies ReviewedItem;
 export const Board = meta.story({
 	args: { state: withReview(boardState), partLink },
 	play: async ({ canvas }) => {
-		const checks = within(
-			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
-		);
+		const checks = within(await canvas.findByRole("list", { name: "Checks" }, { timeout: 5000 }));
 		await expect(await checks.findByRole("link", { name: "What we try next" })).toHaveAttribute(
 			"href",
 			"#sticky:12:22",
@@ -513,12 +465,14 @@ export const StaffReview = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Review of Sam Rivera’s work/u)).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Hephaestus review" })).toBeVisible();
-		await expect(canvas.queryByRole("list", { name: "Practice checks" })).toBeNull();
-		await expect(
-			canvas.getByRole("list", { name: "Practice checks in this review" }),
-		).toHaveTextContent("1 not met");
+		await expect(canvas.queryByRole("list", { name: "Checks" })).toBeNull();
+		await expect(canvas.getByRole("list", { name: "Answers in this review" })).toHaveTextContent(
+			"1 not met",
+		);
 	},
 });
+
+const BASE = "0c1d2e3";
 
 function reviewedChange(
 	change: GitHubDetail | GitLabDetail,
@@ -540,26 +494,16 @@ function reviewedChange(
 	) {
 		throw new Error("The example needs an author and a cited line in the first file.");
 	}
-	const location = { path: file.path, startLine: line, endLine: line, side: "NEW" };
-	const citation = {
-		...location,
-		sourceKind: "scm.pull-request.diff",
-		hidden: null,
-		sourcePath: null,
+	const evidence = exampleEvidence({
+		partType: "changed_file",
+		partKey: file.path,
+		side: "NEW",
+		startLine: line,
+		endLine: line,
 		quote: selected.text,
-		commit: version ?? changes.headSha,
-		verification: null,
-		piece: {
-			...location,
-			kind: "DIFF" as const,
-			source: reference,
-			version: version ?? changes.headSha,
-			url: file.url,
-			lines: file.lines,
-			hunk: "",
-			omissions: [],
-		},
-	};
+		version: `${BASE}..${version ?? changes.headSha}`,
+		url: file.url,
+	});
 
 	return {
 		status: "ready",
@@ -576,24 +520,18 @@ function reviewedChange(
 				events={[{ kind: "PULL_REQUEST_OPENED", actor: author, occurredAt: work.createdAt }]}
 			/>
 		),
-		review: {
-			recordedAt: minutesBefore(2),
-			counts: { NOT_MET: 1 },
-			link: <a href="#review" />,
-			checks: [
+		review: exampleReview(
+			[
 				{
 					checkId: "12",
+					question: "Does the code handle a failure?",
+					...NO,
 					explanation: finding,
-					practiceName: "Handle errors",
-					outcome: "NOT_MET",
-					evidence: (
-						<CitationEvidence reference={reference} citations={[citation]}>
-							<p>{finding}</p>
-						</CitationEvidence>
-					),
+					evidence: [evidence],
 				},
 			],
-		},
+			minutesBefore(2),
+		),
 	} satisfies ReviewedItem;
 }
 
@@ -643,9 +581,7 @@ export const OtherLine = meta.story({
 export const ReviewedPullRequest = meta.story({
 	args: { state: withReview(reviewedChange(pullDetail, 24, saveFinding)) },
 	play: async ({ canvas, userEvent }) => {
-		const evidence = within(
-			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
-		);
+		const evidence = within(await canvas.findByRole("list", { name: "Checks" }, { timeout: 5000 }));
 		const jump = await evidence.findByRole("link", { name: /route.ts:24/u });
 		await expect(evidence.queryByText(saveFinding)).toBeNull();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Files changed/u }));
@@ -661,15 +597,11 @@ export const ReviewedPullRequest = meta.story({
 export const EarlierCommit = meta.story({
 	args: { state: withReview(reviewedChange(pullDetail, 24, saveFinding, "1aa74c3")) },
 	play: async ({ canvas, userEvent }) => {
-		const evidence = within(
-			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
-		);
+		const evidence = within(await canvas.findByRole("list", { name: "Checks" }, { timeout: 5000 }));
 		await expect(
-			await evidence.findByText("Selected new line", {}, { timeout: 5000 }),
-		).toAppearBefore(evidence.getByText(saveFinding));
-		await expect(
-			evidence.getByRole("link", { name: /route.ts:24/u }).getAttribute("href"),
-		).not.toMatch(/^#/u);
+			await evidence.findByText(/route.ts, line 24/u, {}, { timeout: 5000 }),
+		).toBeVisible();
+		await expect(evidence.getByText(saveFinding)).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Files changed/u }));
 		await expect(
 			within(canvas.getByRole("tabpanel", { name: /^Files changed/u })).queryByText(saveFinding),
@@ -685,9 +617,7 @@ export const ReviewedMergeRequest = meta.story({
 		state: withReview(reviewedChange(detail, 17, reloadFinding)),
 	},
 	play: async ({ canvas, userEvent }) => {
-		const evidence = within(
-			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
-		);
+		const evidence = within(await canvas.findByRole("list", { name: "Checks" }, { timeout: 5000 }));
 		await expect(await evidence.findByRole("link", { name: /load-route.ts:17/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Changes/u }));
 		const files = canvas.getByRole("tabpanel", { name: /^Changes/u });
@@ -702,7 +632,7 @@ export const LinkedFinding = meta.story({
 		partLink: (anchor) => <a href={`#${anchor}`} />,
 	},
 	play: async ({ canvas }) => {
-		const checks = within(await canvas.findByRole("list", { name: "Practice checks" }));
+		const checks = within(await canvas.findByRole("list", { name: "Checks" }));
 		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
 		await expect(await checks.findByRole("link", { name: /route.ts:24/u })).toHaveAttribute(
 			"href",

@@ -83,7 +83,7 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepProductProofIndependentOfRetainedJobs() {
         noClasses()
                 .that()
-                .haveNameMatching(".*\\.(Result|Feedback)")
+                .haveNameMatching(".*\\.(ReviewCheck|ReviewFeedback)")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because("results and feedback retain their review after runtime jobs expire")

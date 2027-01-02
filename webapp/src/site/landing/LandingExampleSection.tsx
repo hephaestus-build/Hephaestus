@@ -35,7 +35,7 @@ const POINTS = [
 	{
 		Icon: History,
 		title: "Look back at your progress.",
-		body: "Your Practices page shows what keeps coming up and what you’re doing well.",
+		body: "Your Profile shows what keeps coming up and what you’re doing well.",
 	},
 ];
 

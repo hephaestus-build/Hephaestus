@@ -18,11 +18,7 @@ export function reviewDetail(
 	if (!address.pathname.startsWith(prefix)) {
 		return;
 	}
-	if (
-		address.hash !== "" &&
-		(!address.hash.startsWith("check-") ||
-			!z.guid().safeParse(address.hash.slice("check-".length)).success)
-	) {
+	if (address.hash !== "") {
 		return;
 	}
 	const id = z.guid().safeParse(address.pathname.slice(prefix.length));

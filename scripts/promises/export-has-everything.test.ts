@@ -19,7 +19,7 @@ import { marker } from "./server.ts";
 
 void test("the export has everything", async () => {
 	const base = await reviewedWorkspace();
-	const { people, place, secrets, onWork, ids } = base;
+	const { people, place, secrets, ids } = base;
 	const { developer, colleague, owner, instanceAdmin } = people;
 	const board = boardTexts();
 	const editor = await developer.inTheEditor(ids.accountId);
@@ -31,18 +31,11 @@ void test("the export has everything", async () => {
 		requestId: randomUUID(),
 		text: theirs.question,
 	});
-	const own = { ...secrets, onWork, ...board };
+	const own = { ...secrets, ...board };
 	const others = { ...theirs, colleague: colleague.name, owner: owner.name };
 
 	const made = await exportOf(developer);
-	assert.deepEqual(found(own, made), [
-		"question",
-		"goal",
-		"practicePage",
-		"conversation",
-		"board",
-		"boardResult",
-	]);
+	assert.deepEqual(found(own, made), ["question", "goal", "board", "boardResult"]);
 
 	const records = await recordsOf(developer, instanceAdmin);
 	assert.deepEqual(found(own, records.seen), []);

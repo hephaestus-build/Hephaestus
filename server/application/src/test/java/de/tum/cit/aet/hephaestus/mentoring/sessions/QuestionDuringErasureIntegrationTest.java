@@ -100,6 +100,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
                 "UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?",
                 scenario.account().getId());
         owner.update("INSERT INTO session(address,workspace_id) VALUES (?,?)", "shared:" + item, workspace);
+        data.turnOnAWorkflow(workspace);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(

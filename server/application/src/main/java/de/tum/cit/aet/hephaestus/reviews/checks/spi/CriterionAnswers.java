@@ -26,6 +26,12 @@ public interface CriterionAnswers {
      */
     List<Problem> problems(long workspaceId, long accountId, long criterionId, Instant since);
 
+    /**
+     * The questions with a problem of this person that stands now and is not older than {@code since}. The person may
+     * not be able to open the work of each of them: {@link #problems} leaves that work out.
+     */
+    Set<Long> unmet(long workspaceId, long accountId, Instant since);
+
     /** What became of the problems that something was written about, by its id. */
     Map<UUID, Course> courses(long workspaceId, long accountId, Collection<Written> written);
 

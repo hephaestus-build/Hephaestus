@@ -1,15 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.AccessTarget;
-import com.tngtech.archunit.core.domain.JavaAccess;
-import com.tngtech.archunit.core.domain.JavaConstructor;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import org.junit.jupiter.api.Test;
 
 class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
@@ -22,45 +15,5 @@ class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat(resideInAnyPackage("..mentoring.conversations.feedback.."))
                 .because("the runtime writes feedback through the review feedback port")
                 .check(classes);
-    }
-
-    @Test
-    void shouldSetNoProvenanceThroughTheBuilders() {
-        noClasses()
-                .should()
-                .accessTargetWhere(callsOrReferences(Feedback.FeedbackBuilder.class, "provenance"))
-                .orShould()
-                .accessTargetWhere(callsOrReferences(FeedbackCopy.FeedbackCopyBuilder.class, "provenance"))
-                .because("a provenance record is the signature that an earlier release made over the prepared words")
-                .check(classesWithTests);
-    }
-
-    @Test
-    void shouldOfferNoConstructorThatTakesProvenance() {
-        constructors()
-                .that()
-                .areDeclaredIn(Feedback.class)
-                .or()
-                .areDeclaredIn(FeedbackCopy.class)
-                .and(DescribedPredicate.describe(
-                        "take arguments",
-                        (JavaConstructor constructor) ->
-                                !constructor.getRawParameterTypes().isEmpty()))
-                .should()
-                .bePrivate()
-                .because("a constructor outside the entity would take a provenance that nobody signed")
-                .check(classes);
-    }
-
-    /**
-     * A call, a method reference, or a call through a subclass, to {@code method} of {@code owner}. {@code callMethod}
-     * sees only a direct call on the exact owner.
-     */
-    private static DescribedPredicate<JavaAccess<?>> callsOrReferences(Class<?> owner, String method) {
-        return DescribedPredicate.describe(
-                "call or reference " + owner.getSimpleName() + "." + method,
-                access -> access.getTarget() instanceof AccessTarget.CodeUnitAccessTarget target
-                        && target.getName().equals(method)
-                        && target.getOwner().isAssignableTo(owner));
     }
 }

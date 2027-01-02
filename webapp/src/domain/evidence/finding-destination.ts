@@ -1,4 +1,4 @@
-import type { EvidencePiece, VisibleReference } from "@/api/types.gen";
+import type { EvidenceDiff, EvidencePiece, VisibleReference, WorkEvidence } from "@/api/types.gen";
 import { type Citable, useCitableParts } from "@/domain/items/ArrivalTarget";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { hasText } from "@/lib/text";
@@ -35,10 +35,8 @@ function locate(
 		"passage" in target &&
 		piece.version === revision &&
 		hasText(piece.quote) &&
-		target.passage.includes(piece.quote) &&
-		target.passage.indexOf(piece.quote) === target.passage.lastIndexOf(piece.quote) &&
-		(target.documentText === undefined ||
-			target.documentText.indexOf(piece.quote) === target.documentText.lastIndexOf(piece.quote))
+		holdsOnce(target.passage, piece.quote) &&
+		(target.documentText === undefined || holdsOnce(target.documentText, piece.quote))
 	) {
 		return {
 			label: "View passage",
@@ -61,13 +59,94 @@ function locate(
 	if (!entry || !hasText(entry.text.trim())) {
 		return;
 	}
+	return sectionPlace(target.section, entry);
+}
+
+type Section = Extract<Citable, { section: unknown }>["section"];
+
+function sectionPlace({ id, title }: Section, entry: Section["elements"][number]) {
 	let anchor: string | undefined;
 	if (entry.kind === "sticky" && hasText(entry.id.trim())) {
 		anchor = `sticky:${entry.id}`;
-	} else if (hasText(target.section.id)) {
-		anchor = `section:${target.section.id}`;
+	} else if (hasText(id)) {
+		anchor = `section:${id}`;
 	}
-	return { label: target.section.title ?? "View section", anchor };
+	return { label: title ?? "View section", anchor };
+}
+
+/** The place counts only while the page still shows the words that the review quoted. */
+function locateEvidence(
+	{ partType, partKey, version, quote }: WorkEvidence,
+	revision: string | undefined,
+	target: Citable,
+): { label: string; anchor?: string } | undefined {
+	if (!hasText(quote)) {
+		return;
+	}
+	if ("messageTs" in target) {
+		return partType === "comment" && partKey === target.messageTs && target.text.includes(quote)
+			? { label: "View message", anchor: `message:${target.messageTs}` }
+			: undefined;
+	}
+	if (!hasText(revision) || version !== revision) {
+		return;
+	}
+	if ("section" in target) {
+		const entry =
+			partType === "node"
+				? target.section.elements.find(({ id, text }) => id === partKey && text.includes(quote))
+				: undefined;
+		return entry && sectionPlace(target.section, entry);
+	}
+	return partType === "text" &&
+		holdsOnce(target.passage, quote) &&
+		(target.documentText === undefined || holdsOnce(target.documentText, quote))
+		? {
+				label: "View passage",
+				anchor: hasText(target.heading) ? `passage:${target.heading}` : undefined,
+			}
+		: undefined;
+}
+
+function holdsOnce(text: string, quote: string) {
+	const at = text.indexOf(quote);
+	return at !== -1 && at === text.lastIndexOf(quote);
+}
+
+/** A change names both of its ends, "base..head". The page shows the head. */
+function headOf(version: string) {
+	return version.split("..").at(-1);
+}
+
+const NO_OMISSIONS: string[] = [];
+
+/** The lines of a changed file that the evidence names, as a place in the diff of the item. */
+export function changedLines(
+	{ partType, partKey, side, startLine, endLine = startLine, version }: WorkEvidence,
+	source: VisibleReference,
+): EvidenceDiff | undefined {
+	if (
+		partType !== "changed_file" ||
+		partKey === undefined ||
+		side === undefined ||
+		startLine === undefined ||
+		endLine === undefined ||
+		version === undefined
+	) {
+		return undefined;
+	}
+	return {
+		kind: "DIFF",
+		source,
+		path: partKey,
+		side,
+		startLine,
+		endLine,
+		version: headOf(version),
+		hunk: "",
+		lines: [],
+		omissions: NO_OMISSIONS,
+	};
 }
 
 export function useFindingDestination(piece: EvidencePiece | undefined, item?: VisibleReference) {
@@ -75,9 +154,24 @@ export function useFindingDestination(piece: EvidencePiece | undefined, item?: V
 	if (!mounted || !item || !piece) {
 		return;
 	}
-	const matches = mounted.parts.flatMap(({ part, element }) => {
-		const match = locate(piece, item, mounted.revision, part);
-		return match ? [{ element, ...match }] : [];
+	return onlyMatch(mounted.parts, (part) => locate(piece, item, mounted.revision, part));
+}
+
+export function useEvidencePlace(evidence: WorkEvidence) {
+	const mounted = useCitableParts();
+	return (
+		mounted && onlyMatch(mounted.parts, (part) => locateEvidence(evidence, mounted.revision, part))
+	);
+}
+
+/** Words that match two parts of the page have no place of their own. */
+function onlyMatch(
+	parts: NonNullable<ReturnType<typeof useCitableParts>>["parts"],
+	match: (part: Citable) => { label: string; anchor?: string } | undefined,
+) {
+	const matches = parts.flatMap(({ part, element }) => {
+		const found = match(part);
+		return found ? [{ element, ...found }] : [];
 	});
 	return matches.length === 1 ? matches[0] : undefined;
 }

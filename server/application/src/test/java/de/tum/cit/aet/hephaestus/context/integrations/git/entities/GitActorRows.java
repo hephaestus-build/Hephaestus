@@ -12,12 +12,17 @@ public record GitActorRows(JdbcTemplate jdbc) {
                 SELECT r.id,r.server_id,?,? FROM git.commit c JOIN git.repository r ON r.id=c.repository_id
                 WHERE c.id=? RETURNING id
                 """, Long.class, name, email, commit));
+        act(actor, commit, role);
+        if (user != null) link(commit, role, user);
+        return actor;
+    }
+
+    /** A person that the repository knows already acts in the commit. */
+    public void act(long actor, long commit, String role) {
         jdbc.update("""
                 INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
                 SELECT repository_id,id,?,?,0 FROM git.commit WHERE id=?
                 """, actor, role, commit);
-        if (user != null) link(commit, role, user);
-        return actor;
     }
 
     public void unlink(long commit, String role) {

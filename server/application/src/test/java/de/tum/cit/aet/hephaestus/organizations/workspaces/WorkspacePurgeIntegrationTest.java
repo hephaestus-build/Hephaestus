@@ -9,8 +9,6 @@ import static org.mockito.Mockito.doAnswer;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrantRepository;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -50,25 +48,18 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -105,7 +96,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "github.workspace_team",
             "gitlab.workspace_group_settings",
             "slack.channel_consent_event",
-            "work_copy_generation",
             "review_feedback",
             "mcp_client_grant",
             "agent_action",
@@ -186,12 +176,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private CheckRepository practiceCheckRepository;
-
-    @Autowired
-    private FeedbackRepository feedbackRepository;
-
-    @Autowired
-    private FeedbackCopyRepository feedbackCopyRepository;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -345,7 +329,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "review_settings", // The scope modes stay with the workspace and name no person.
-                        "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read"); // A restore records which provider targets it checked.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         // The app of the workspace held a client secret and a signing secret.
@@ -626,10 +609,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 VALUES (?, 'C1', 'ACTIVE', ?)
                 """, ws, accountId);
         jdbcTemplate.update("""
-                INSERT INTO work_copy_generation(workspace_id, copy_lane, account_id, last_generation)
-                VALUES (?, 'copy', ?, 1)
-                """, ws, accountId);
-        jdbcTemplate.update("""
                 INSERT INTO mcp_client_grant(id, workspace_id, account_id, client_id, client_name, redirect_uri,
                     resource, scopes, code_challenge, status, expires_at, created_at)
                 VALUES (?, ?, ?, 'https://client.example/c.json', 'Client', 'http://127.0.0.1/callback',
@@ -643,8 +622,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new ItemKind(ItemKind.GITLAB_WORK_ITEM),
                 "2",
                 work.item().getId());
-        var check = modelFixtures.checkWithProblem(work, accountId, "Review", "Problem");
-        modelFixtures.feedback(check, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
+        modelFixtures.checkWithProblem(work, accountId, "Review", "Problem");
         PostgreSQLTestContainer.ownerJdbc().update("""
                 INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
                 VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
@@ -836,40 +814,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .getStatus())
                     .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         }
-
-        @Test
-        void shouldDeleteTheWorkspaceAlthoughACommentMayBeOnTheWork() {
-            Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
-            long ws = workspace.getId();
-            var work = modelFixtures.work(workspace, "comment-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
-            long developer = accountId(persistUser("comment-author-" + ws));
-            var feedback = modelFixtures.feedback(
-                    modelFixtures.check(work, developer, "Result"),
-                    FeedbackDestination.ON_WORK,
-                    FeedbackState.READY,
-                    "Guidance");
-            startWritingAComment(ws, feedback.getId());
-
-            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
-
-            assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
-                    .isEqualTo(Workspace.WorkspaceStatus.PURGED);
-            assertThat(feedbackRepository.findById(feedback.getId())).isEmpty();
-        }
-
-        private void startWritingAComment(long ws, UUID feedback) {
-            UUID copy = UUID.randomUUID();
-            var owner = PostgreSQLTestContainer.ownerJdbc();
-            owner.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position) VALUES (?,?,?,'SUMMARY',0)",
-                    copy,
-                    ws,
-                    feedback);
-            owner.update("""
-                    INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
-                    VALUES (?,?,?,'PRESENT','UNKNOWN','WRITE_STARTED',now())
-                    """, copy, ws, feedback);
-        }
     }
 
     @Nested
@@ -1025,7 +969,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Test
-        void shouldEraseDeliveredAndPreparedJudgmentsWhenWorkspaceIsPurged() {
+        void shouldEraseTheChecksOfAConversationWhenItsWorkspaceIsPurged() {
             Workspace erasedWorkspace = createBareWorkspace("delivered-purge-a");
             Workspace retainedWorkspace = createBareWorkspace("delivered-purge-b");
             SlackThread erasedThread = insertThread(erasedWorkspace.getId(), "CA", "700.1", "700.1");
@@ -1040,47 +984,19 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertDerivedConversationExists(retained);
         }
 
-        private record DerivedConversation(
-                long workspaceId, List<UUID> practiceCheckIds, UUID preparedId, UUID deliveredId) {}
+        private record DerivedConversation(List<UUID> practiceCheckIds) {}
 
         private void assertDerivedConversationExists(DerivedConversation derived) {
             assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
                     .hasSize(2);
-            assertThat(feedbackRepository.findById(derived.preparedId()))
-                    .get()
-                    .extracting(Feedback::getState)
-                    .isEqualTo(FeedbackState.READY);
-            assertThat(feedbackRepository.findById(derived.deliveredId()))
-                    .get()
-                    .extracting(Feedback::getState)
-                    .isEqualTo(FeedbackState.DELIVERED);
-            assertThat(boundFeedbackIds(derived))
-                    .containsExactlyInAnyOrder(derived.preparedId(), derived.deliveredId());
-            assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
-                            derived.workspaceId(), derived.deliveredId()))
-                    .hasSize(1);
         }
 
         private void assertDerivedConversationErased(DerivedConversation derived) {
             assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
                     .isEmpty();
-            assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
-            assertThat(feedbackRepository.findById(derived.deliveredId())).isEmpty();
-            assertThat(boundFeedbackIds(derived)).isEmpty();
-            assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
-                            derived.workspaceId(), derived.deliveredId()))
-                    .isEmpty();
         }
 
-        private List<@Nullable UUID> boundFeedbackIds(DerivedConversation derived) {
-            return jdbcTemplate.queryForList(
-                    "SELECT feedback_id FROM text_source WHERE feedback_id IN (?, ?)",
-                    UUID.class,
-                    derived.preparedId(),
-                    derived.deliveredId());
-        }
-
-        /** Seed both a never-delivered and a delivered judgment for one conversation. */
+        /** Two checks of one conversation. */
         private DerivedConversation seedDerivedConversation(Workspace workspace, SlackThread thread) {
             ProviderUser owner = persistUser("conv-" + workspace.getId() + "-subject");
 
@@ -1091,24 +1007,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var first = modelFixtures.check(work, accountId(owner), "Result title");
             var second = modelFixtures.check(work, accountId(owner), "Result title");
             List<UUID> practiceCheckIds = List.of(first.getId(), second.getId());
-            var prepared = modelFixtures.feedback(
-                    first, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Prepared guidance");
-            var delivered = modelFixtures.feedback(
-                    second, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Delivered guidance");
-            UUID copyId = FeedbackIds.copy(delivered.getId(), FeedbackCopyKind.CHAT_TURN, 0);
-            feedbackCopyRepository.saveAndFlush(FeedbackCopy.builder()
-                    .id(copyId)
-                    .writeKey(copyId.toString())
-                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
-                    .workspaceId(workspace.getId())
-                    .feedbackId(delivered.getId())
-                    .kind(FeedbackCopyKind.CHAT_TURN)
-                    .state(FeedbackCopyState.POSTED)
-                    .writeStartedAt(Instant.now())
-                    .postedAt(Instant.now())
-                    .createdAt(Instant.now())
-                    .build());
-            return new DerivedConversation(workspace.getId(), practiceCheckIds, prepared.getId(), delivered.getId());
+            return new DerivedConversation(practiceCheckIds);
         }
     }
 

@@ -1,8 +1,12 @@
 import type { ReviewStatusSchema } from "@/api/schemas.gen";
 import type { ReviewOverviewCheckCounts, ReviewStatusCounts } from "@/api/types.gen";
-import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
-import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS, outcomeCountNoun } from "@/domain/reviews/outcome-defs";
+import { DISPUTE_DEFS } from "@/areas/reviews/checks/dispute-defs";
+import {
+	definitionFor,
+	type StatusDef,
+	statusValues,
+} from "@/components/patterns/status/status-def";
+import { CHECK_COUNT_DEFS, CHECK_COUNTS } from "@/domain/reviews/check-count-defs";
 import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
@@ -21,7 +25,7 @@ import {
 export const OUTCOME_LEGEND_LABELS = {
 	reviews: "Reviews by outcome",
 	checks: "Checks by outcome",
-	checkedResults: "Checks reviewed by an admin",
+	disputedChecks: "Checks that somebody disputes",
 	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
 	openReviews: "Reviews not finished yet",
 } as const;
@@ -73,50 +77,17 @@ export function finishedCount(counts: ReviewStatusCounts): ShownSum {
 	return shownSum([counts.complete, counts.partial, counts.failed].map(shownFigure));
 }
 
-export function resultSlots(
-	counts: ReviewOverviewCheckCounts,
-	scope?: OutcomeScope,
-): OutcomeSlot[] {
-	const search = scope && scopeSearch(scope);
-	return [
-		{
-			key: "met",
-			def: OUTCOME_DEFS.MET,
-			label: outcomeCountNoun("MET", counts.met ?? 0),
-			...shownFigure(counts.met),
-			target: search && { list: "checks", search: { ...search, outcome: ["MET"] } },
-		},
-		{
-			key: "notMet",
-			def: OUTCOME_DEFS.NOT_MET,
-			label: outcomeCountNoun("NOT_MET", counts.notMet ?? 0),
-			...shownFigure(counts.notMet),
-			target: search && { list: "checks", search: { ...search, outcome: ["NOT_MET"] } },
-		},
-		...(["DOES_NOT_APPLY", "COULD_NOT_DETERMINE"] as const).map((status) => ({
-			key: status,
-			def: OUTCOME_DEFS[status],
-			label: lower(OUTCOME_DEFS[status]),
-			...shownFigure(status === "DOES_NOT_APPLY" ? counts.doesNotApply : counts.couldNotDetermine),
-			target: search && {
-				list: "checks" as const,
-				search: { ...search, outcome: [status] },
-			},
-		})),
-	];
+/** The Checks by answer. A count opens nothing, because the Checks tab lists questions and not single Checks. */
+export function checkSlots(counts: ReviewOverviewCheckCounts): OutcomeSlot[] {
+	return CHECK_COUNTS.map((key) => {
+		const def = definitionFor(CHECK_COUNT_DEFS, key);
+		return { key, def, label: lower(def), ...shownFigure(counts[key]) };
+	});
 }
 
-export function markedIncorrectSlot(count: number | null, scope?: OutcomeScope): OutcomeSlot {
-	return {
-		key: "markedIncorrect",
-		def: CHECK_MARK_DEFS.INCORRECT,
-		label: lower(CHECK_MARK_DEFS.INCORRECT),
-		...shownFigure(count),
-		target: scope && {
-			list: "checks",
-			search: { ...scopeSearch(scope), markedIncorrect: true },
-		},
-	};
+/** The answers that a person disputes. A disputed answer also counts under its own answer. */
+export function disputedSlot(count: number | null): OutcomeSlot {
+	return { key: "disputed", def: DISPUTE_DEFS.OPEN, label: "disputed", ...shownFigure(count) };
 }
 
 export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {

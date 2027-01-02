@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 class PersonalSubjects {
     private final OpenableItems work;
-    private final AssessmentPort assessments;
+    private final OwnChecks checks;
 
     /** Asks the tools, so the caller holds no transaction. */
     JsonNode now(long workspace, long account, JsonNode subject) {
@@ -52,9 +52,8 @@ class PersonalSubjects {
         } catch (IllegalArgumentException invalid) {
             return null;
         }
-        return assessments
-                .quotedCheck(workspace, account, checkId)
-                .filter(check -> check.itemId() != null && check.itemId() == item)
+        return checks.oneForConversation(workspace, account, checkId)
+                .filter(opened -> opened.check().itemId() == item)
                 .map(PersonalChecks::words)
                 .orElse(null);
     }

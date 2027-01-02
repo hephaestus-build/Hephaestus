@@ -1,4 +1,4 @@
-import { getPracticeTrialOptions } from "@/api/@tanstack/react-query.gen";
+import { getWorkflowTestOptions } from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
@@ -15,7 +15,7 @@ export function TrialResultContainer({
 	const ended =
 		review.origin === "TRIAL" && review.contentState === "SHOWN" && !isActiveReview(review.status);
 	const trial = useEvidenceRead({
-		...getPracticeTrialOptions({ path: { workspaceSlug, trialId: review.id } }),
+		...getWorkflowTestOptions({ path: { workspaceSlug, testId: review.id } }),
 		enabled: ended,
 	});
 	return ended && trial.status === "ready" && trial.data.id === review.id ? (

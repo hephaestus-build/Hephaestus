@@ -200,7 +200,7 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 - **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
   checks. It is not the app session's JWT, so it never counts as an instance admin.
 - **Workspace in the path.** `/api/workspaces/{workspaceSlug}/host/…` serves the board reviews of a team workspace,
-  with `practices`, `previews`, `submissions`, `reviews`, `boards/{boardKey}/reviews` and
+  with `workflows`, `previews`, `submissions`, `reviews`, `boards/{boardKey}/reviews` and
   `boards/{boardKey}/reviews/{reviewId}`. Each call checks the session, the account, that the workspace is active,
   and the current membership (`HostSessionAuthenticator`). A failed check or an old slug answers 404, an ended
   session 401. `GET /api/host/workspaces` lists the account's workspaces. Each current member who gives the key of a

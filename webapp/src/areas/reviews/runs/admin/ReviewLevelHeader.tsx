@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 
-import { REVIEW_RECORD_LABELS } from "@/domain/reviews/review-runs";
+import { REVIEW_RECORD_LABELS } from "@/domain/reviews/review-records";
 
 interface ReviewLevelHeaderProps {
 	nested?: boolean;

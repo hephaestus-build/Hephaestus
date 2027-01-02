@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 public enum TrialRefusal {
     REQUEST_CONFLICT,
     CANNOT_RUN,
+    NO_MATCHING_WORKFLOW,
+    MULTIPLE_MATCHING_WORKFLOWS,
     OTHER_KIND,
     NOT_REVIEWED_BY_HEPHAESTUS,
     UNOFFERED_CAPABILITIES,

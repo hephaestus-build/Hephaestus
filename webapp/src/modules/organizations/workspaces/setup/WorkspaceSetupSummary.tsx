@@ -52,12 +52,6 @@ function rowDestination(
 				label: "Review settings",
 			};
 		}
-		case "practices": {
-			return {
-				link: <Link to="/w/$workspaceSlug/admin/practices" params={params} />,
-				label: "Practice setup",
-			};
-		}
 		case "reviewModel": {
 			return {
 				link: (
@@ -68,12 +62,6 @@ function rowDestination(
 					/>
 				),
 				label: "AI models",
-			};
-		}
-		case "feedbackMode": {
-			return {
-				link: <Link to="/w/$workspaceSlug/admin/practices/review" params={params} />,
-				label: "Review settings",
 			};
 		}
 		case "firstReview": {
@@ -133,7 +121,7 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 	);
 }
 
-const SETUP_ROW_COUNT = 6;
+const SETUP_ROW_COUNT = 4;
 
 function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlug: string }) {
 	const { link, label } = rowDestination(row, workspaceSlug);

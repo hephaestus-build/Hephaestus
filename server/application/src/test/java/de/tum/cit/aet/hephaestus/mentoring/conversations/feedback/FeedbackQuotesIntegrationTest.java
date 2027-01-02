@@ -2,14 +2,17 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +63,6 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
-        PracticeSettingsFixtures.automaticWithWorkCopy(workspace);
         assertThat(jdbc.sql("""
             UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                 proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
@@ -86,12 +89,32 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                 finding.requireProblemId(),
                 Objects.requireNonNull(scenario.account().getId()).toString(),
                 Place.WORK);
-        var intent = mock(Intent.class);
-        when(intent.covers()).thenReturn(List.of(entry));
-        var original = mock(IntegrationActions.Original.class);
-        when(original.findings())
-                .thenReturn(
-                        Set.of(new Finding(check.getId().toString(), id.toString(), new ProviderVersion("version-1"))));
+        var intent = new Intent(
+                "comment",
+                "shared:" + check.getItemId(),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(List.of("summary")),
+                List.of(),
+                1,
+                Intent.State.CONFIRMED,
+                null,
+                receipt);
+        var original = new IntegrationActions.Original(
+                new IntegrationActions.Source(
+                        new Principal(workspace, 3, 4, "github", "team", "bot"),
+                        new Cause(new Receiver(workspace, 3), Optional.empty(), "review", Instant.EPOCH),
+                        "session",
+                        "comment",
+                        Long.toString(check.getItemId()),
+                        Optional.empty(),
+                        new Integration.State(new ProviderVersion("version-1"), "readers", "last", "open"),
+                        "comment",
+                        "comment",
+                        false,
+                        List.of()),
+                new Location(receipt, "summary"),
+                Set.of(new Finding(id.toString(), new ProviderVersion("version-1"))));
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
         when(comments.delivered(workspace, check.getItemId()))
                 .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));

@@ -393,36 +393,32 @@ export const criteriaStart = base
 	.omit({ targets: true })
 	.extend({ mode: z.literal("official"), questions });
 export type CriteriaStart = z.infer<typeof criteriaStart>;
-export const reviewStart = z
-	.discriminatedUnion("mode", [
-		base.extend({ mode: z.literal("official") }),
-		base.extend({
-			mode: z.literal("trial"),
-			session: id.optional(),
-			trial: z.union([
-				z.strictObject({ mode: z.literal("full"), pin, version, caseId: id.optional() }),
-				z.strictObject({
-					mode: z.literal("probe"),
-					pin,
-					version,
-					source: z.string().min(1).max(1_048_576),
-					roles: z.array(id),
-					nodes: z.array(id),
-				}),
-				z.strictObject({
-					mode: z.enum(["step", "from", "fault"]),
-					version,
-					sourceRun: id,
-					path: id,
-					originalOutput: ref,
-				}),
-			]),
-		}),
-	])
+/** A trial of a Workflow version on chosen targets. */
+export const reviewStart = base
+	.extend({
+		mode: z.literal("trial"),
+		session: id.optional(),
+		trial: z.union([
+			z.strictObject({ mode: z.literal("full"), pin, version, caseId: id.optional() }),
+			z.strictObject({
+				mode: z.literal("probe"),
+				pin,
+				version,
+				source: z.string().min(1).max(1_048_576),
+				roles: z.array(id),
+				nodes: z.array(id),
+			}),
+			z.strictObject({
+				mode: z.enum(["step", "from", "fault"]),
+				version,
+				sourceRun: id,
+				path: id,
+				originalOutput: ref,
+			}),
+		]),
+	})
 	.refine(
-		(x) =>
-			x.mode === "official" ||
-			(equal(x.trial.version, x.version) && (!("pin" in x.trial) || equal(x.trial.pin, x.pin))),
+		(x) => equal(x.trial.version, x.version) && (!("pin" in x.trial) || equal(x.trial.pin, x.pin)),
 	);
 export type ReviewStart = z.infer<typeof reviewStart>;
 export const start = z.union([reviewStart, criteriaStart]) satisfies z.ZodType<
@@ -815,27 +811,8 @@ export function answers(ids: string[], output: unknown, reads: readonly Read[] =
 	});
 }
 
-export function admission(
-	mode: "official" | "trial",
-	review: string,
-	run: string,
-	targetId: string,
-): z.ZodType {
-	if (mode === "trial") {
-		return z.strictObject({ kind: z.literal("trial"), report: ref });
-	}
-	const result = z
-		.object({
-			review: z.literal(review),
-			run: z.literal(run),
-			target: z.literal(targetId),
-			kind: z.enum(["checked", "partial", "check", "unchecked"]),
-			id: id.optional(),
-			readers: z.never().optional(),
-		})
-		.refine((value) => (value.kind === "check") === (value.id !== undefined));
-	return z.strictObject({ kind: z.literal("official"), closure: result });
-}
+/** What the server answers when it stored one result of a trial. */
+export const reported = z.strictObject({ kind: z.literal("trial"), report: ref });
 
 function proven(
 	c: Pick<z.infer<typeof missing>, "scope" | "expected" | "search">,

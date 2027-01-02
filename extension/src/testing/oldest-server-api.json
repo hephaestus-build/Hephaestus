@@ -423,6 +423,16 @@
 						},
 						"description": "Workspace list"
 					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProblemDetail"
+								}
+							}
+						},
+						"description": "The organization is unavailable at this address"
+					},
 					"4XX": {
 						"content": {
 							"application/problem+json": {
@@ -444,154 +454,13 @@
 						"description": "A problem. Its type names the kind."
 					}
 				},
-				"summary": "List all workspaces",
+				"summary": "List the team workspaces that you can open",
 				"tags": ["workspace-registry"]
-			}
-		},
-		"/workspaces/{workspaceSlug}/practices/checks": {
-			"get": {
-				"description": "Paginated checks for the authenticated developer with optional filters",
-				"operationId": "listOwnChecks",
-				"parameters": [
-					{
-						"description": "Workspace slug",
-						"in": "path",
-						"name": "workspaceSlug",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"maxLength": 51,
-							"minLength": 3,
-							"pattern": "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-						}
-					},
-					{
-						"in": "query",
-						"name": "practiceSlug",
-						"required": false,
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"in": "query",
-						"name": "groupSlug",
-						"required": false,
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"in": "query",
-						"name": "outcome",
-						"required": false,
-						"schema": {
-							"$ref": "#/components/schemas/CheckOutcome"
-						}
-					},
-					{
-						"in": "query",
-						"name": "itemKind",
-						"required": false,
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"in": "query",
-						"name": "itemId",
-						"required": false,
-						"schema": {
-							"type": "string",
-							"maxLength": 19,
-							"pattern": "^[1-9][0-9]*$"
-						}
-					},
-					{
-						"in": "query",
-						"name": "severity",
-						"required": false,
-						"schema": {
-							"type": "array",
-							"items": {
-								"$ref": "#/components/schemas/Severity"
-							}
-						}
-					},
-					{
-						"in": "query",
-						"name": "displayableOnly",
-						"required": false,
-						"schema": {
-							"type": "boolean"
-						}
-					},
-					{
-						"in": "query",
-						"name": "sort",
-						"required": false,
-						"schema": {
-							"$ref": "#/components/schemas/CheckSort"
-						}
-					},
-					{
-						"in": "query",
-						"name": "page",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"format": "int32"
-						}
-					},
-					{
-						"in": "query",
-						"name": "size",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"format": "int32"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/OffsetPageDTOCheckList"
-								}
-							}
-						},
-						"description": "Paginated checks returned"
-					},
-					"4XX": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ProblemDetail"
-								}
-							}
-						},
-						"description": "A problem. Its type names the kind."
-					},
-					"5XX": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ProblemDetail"
-								}
-							}
-						},
-						"description": "A problem. Its type names the kind."
-					}
-				},
-				"summary": "List checks for current developer",
-				"tags": ["Practice Checks"]
 			}
 		},
 		"/workspaces/{workspaceSlug}/practices/feedback/on-work": {
 			"get": {
-				"description": "Read-only metadata for up to 50 in-context pieces of feedback addressed to the caller with recorded provider comments, newest delivery first. Uses the exact connected-provider work lookup. Only recorded successful deliveries are included, even when the remaining delivery failed. Incomplete reviews omit draft practice metadata. No bodies, private conversations or replaced feedback; admin status does not broaden the recipient. Permalinks are recorded provider links, not live existence checks.",
+				"description": "Up to 50 Findings with confirmed comments that Hephaestus can still read on this work, newest first. The response omits comment text and personal conversations.",
 				"operationId": "getOwnDeliveredWorkFeedback",
 				"parameters": [
 					{
@@ -649,7 +518,7 @@
 						"description": "A problem. Its type names the kind."
 					}
 				},
-				"summary": "The caller's recorded feedback comments on this work",
+				"summary": "Your feedback comments on this work",
 				"tags": ["Practice feedback"]
 			}
 		},
@@ -805,7 +674,7 @@
 								}
 							}
 						},
-						"description": "Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know"
+						"description": "Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.no-ai-choice or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know"
 					},
 					"503": {
 						"content": {
@@ -840,6 +709,99 @@
 				},
 				"summary": "Ask for a review of an item",
 				"tags": ["review-request"]
+			}
+		},
+		"/workspaces/{workspaceSlug}/reviews/items/{itemId}/checks": {
+			"get": {
+				"description": "A pull request includes its direct reviews. You must be able to open each item. Admins also see only their own answers here. Set currentOnly to exclude past answers and show unmet, partly met, then inconclusive answers first.",
+				"operationId": "listChecksOfItem",
+				"parameters": [
+					{
+						"description": "Workspace slug",
+						"in": "path",
+						"name": "workspaceSlug",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"maxLength": 51,
+							"minLength": 3,
+							"pattern": "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+						}
+					},
+					{
+						"in": "path",
+						"name": "itemId",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"maxLength": 19,
+							"pattern": "^[1-9][0-9]*$"
+						}
+					},
+					{
+						"in": "query",
+						"name": "currentOnly",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"default": false
+						}
+					},
+					{
+						"in": "query",
+						"name": "cursor",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "query",
+						"name": "size",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int32",
+							"default": 20,
+							"maximum": 100,
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CursorPageDTOQuestionCheck"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"4XX": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProblemDetail"
+								}
+							}
+						},
+						"description": "A problem. Its type names the kind."
+					},
+					"5XX": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProblemDetail"
+								}
+							}
+						},
+						"description": "A problem. Its type names the kind."
+					}
+				},
+				"summary": "List the answers about you on one item, newest review first",
+				"tags": ["Review questions"]
 			}
 		}
 	},
@@ -891,16 +853,6 @@
 							"installation_unusable"
 						]
 					},
-					"conflicts": {
-						"type": "array",
-						"description": "The practices that changed after the client read them",
-						"items": {
-							"$ref": "#/components/schemas/PracticeConflict"
-						}
-					},
-					"currentVersionId": {
-						"type": "string"
-					},
 					"declaredTier": {
 						"type": "string"
 					},
@@ -924,38 +876,9 @@
 					"label": {
 						"$ref": "#/components/schemas/Label"
 					},
-					"largestFiles": {
-						"type": "array",
-						"description": "The largest files of a practice that is too large, the largest first",
-						"items": {
-							"$ref": "#/components/schemas/PracticeFileSize"
-						}
-					},
-					"limitBytes": {
-						"type": "integer",
-						"format": "int64"
-					},
 					"maxAgeSeconds": {
 						"type": "integer",
 						"format": "int64"
-					},
-					"minPeople": {
-						"type": "integer",
-						"format": "int32"
-					},
-					"people": {
-						"type": "integer",
-						"format": "int32"
-					},
-					"practiceSlug": {
-						"type": "string"
-					},
-					"problems": {
-						"type": "array",
-						"description": "Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column",
-						"items": {
-							"$ref": "#/components/schemas/PracticeFileProblem"
-						}
 					},
 					"reason": {
 						"type": "string",
@@ -971,10 +894,6 @@
 						"pattern": "^[0-9a-f]{32}$"
 					},
 					"retryAfterSeconds": {
-						"type": "integer",
-						"format": "int64"
-					},
-					"sizeBytes": {
 						"type": "integer",
 						"format": "int64"
 					},
@@ -1000,67 +919,374 @@
 				},
 				"required": ["status", "title"]
 			},
-			"PracticeConflict": {
+			"Label": {
 				"type": "object",
-				"description": "A practice that changed after the client read it",
+				"description": "Text that a client can render from a message catalog",
 				"properties": {
-					"by": {
-						"$ref": "#/components/schemas/AccountRef",
-						"description": "Who saved the current version; absent when nobody is recorded"
+					"code": {
+						"type": "string",
+						"description": "Extensible enum: a catalog key. Accept keys that the client does not know."
 					},
-					"changed": {
-						"type": "array",
-						"description": "What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions",
-						"items": {
-							"$ref": "#/components/schemas/PracticeFieldChange"
+					"params": {
+						"type": "object",
+						"additionalProperties": {
+							"$ref": "#/components/schemas/LabelParam"
 						}
 					},
-					"currentVersionId": {
+					"text": {
+						"type": "string",
+						"description": "English fallback text. Use it when the client has no copy for this key."
+					}
+				},
+				"required": ["code", "text"]
+			},
+			"LabelParam": {
+				"type": "object",
+				"description": "One named value for a label template",
+				"properties": {
+					"count": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"instant": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"ownWords": {
 						"type": "string"
 					},
-					"expectedVersionId": {
+					"type": {
 						"type": "string",
-						"description": "The version that the request named"
+						"description": "Extensible enum: value, instant, count or ownWords. Accept other kinds."
 					},
-					"practiceSlug": {
+					"value": {
 						"type": "string"
 					}
 				},
-				"required": ["currentVersionId", "expectedVersionId", "practiceSlug"]
+				"required": ["type"]
 			},
-			"AccountRef": {
+			"ProblemType": {
+				"type": "string",
+				"format": "uri-reference",
+				"description": "Extensible enum: a client accepts a value that the examples do not name. The problem's kind. A client branches on it, never on the title or the detail. A problem without a type is about:blank: its status is its kind.",
+				"examples": [
+					"about:blank",
+					"https://docs.hephaestus.build/contributor/api-error-handling#account-changed",
+					"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
+					"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
+					"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
+					"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
+					"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
+					"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
+					"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
+					"https://docs.hephaestus.build/contributor/api-error-handling#document-refused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
+					"https://docs.hephaestus.build/contributor/api-error-handling#installation-workspace-refused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#invalid-input",
+					"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
+					"https://docs.hephaestus.build/contributor/api-error-handling#learning-entry-in-use",
+					"https://docs.hephaestus.build/contributor/api-error-handling#learning-key-in-use",
+					"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-in-use",
+					"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-slug-conflict",
+					"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-in-use",
+					"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-slug-conflict",
+					"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-upstream-id-conflict",
+					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-lease-lost",
+					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-turn-stopped",
+					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-refused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected",
+					"https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown",
+					"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
+					"https://docs.hephaestus.build/contributor/api-error-handling#no-ai-choice",
+					"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
+					"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
+					"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
+					"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
+					"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
+					"https://docs.hephaestus.build/contributor/api-error-handling#own-ai-choice",
+					"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
+					"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
+					"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
+					"https://docs.hephaestus.build/contributor/api-error-handling#board-reviews-off",
+					"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
+					"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
+					"https://docs.hephaestus.build/contributor/api-error-handling#review-refused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
+					"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
+					"https://docs.hephaestus.build/contributor/api-error-handling#submission-busy",
+					"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
+					"https://docs.hephaestus.build/contributor/api-error-handling#trial-refused",
+					"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
+					"https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace",
+					"https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind",
+					"https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable",
+					"https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required"
+				]
+			},
+			"ClientRefreshRequest": {
 				"type": "object",
 				"properties": {
-					"avatarUrl": {
+					"refreshToken": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_-]{43}$"
+					}
+				},
+				"required": ["refreshToken"]
+			},
+			"ClientSessionTokens": {
+				"type": "object",
+				"properties": {
+					"accessToken": {
+						"type": "string"
+					},
+					"accessTokenExpiresAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"refreshToken": {
+						"type": "string"
+					},
+					"sessionExpiresAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": ["accessToken", "accessTokenExpiresAt", "refreshToken", "sessionExpiresAt"]
+			},
+			"IdentityProviderView": {
+				"type": "object",
+				"description": "The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer.",
+				"properties": {
+					"baseUrl": {
 						"type": "string"
 					},
 					"displayName": {
 						"type": "string"
 					},
+					"providerType": {
+						"type": "string"
+					},
+					"registrationId": {
+						"type": "string"
+					},
+					"serverId": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"use": {
+						"$ref": "#/components/schemas/IdentityProviderUse"
+					}
+				},
+				"required": ["use"]
+			},
+			"IdentityProviderUse": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["SIGN_IN", "LINK_ONLY", "DEV_SIGN_IN"]
+			},
+			"CurrentUserView": {
+				"type": "object",
+				"properties": {
+					"accessTokenExpiresAt": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"appRole": {
+						"type": "string"
+					},
+					"avatarUrl": {
+						"type": "string"
+					},
+					"consent": {
+						"$ref": "#/components/schemas/ConsentStatus",
+						"description": "The account's consent, so that a client decides the consent gate before it sends a read the gate refuses"
+					},
+					"displayName": {
+						"type": "string"
+					},
+					"gitProviderId": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"identityProvider": {
+						"type": "string"
+					},
+					"linkedProviders": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/LinkedProvider"
+						}
+					},
+					"organizationSuspended": {
+						"type": "boolean"
+					},
+					"primaryEmail": {
+						"type": "string"
+					},
+					"profileUrl": {
+						"type": "string"
+					},
+					"roles": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"status": {
+						"type": "string"
+					},
+					"username": {
+						"type": "string"
+					}
+				},
+				"required": ["consent"]
+			},
+			"ConsentStatus": {
+				"type": "object",
+				"properties": {
+					"completed": {
+						"type": "boolean"
+					},
+					"noticeVersion": {
+						"type": "string",
+						"description": "Version of the first-login wording the client must be rendering"
+					},
+					"participateInResearch": {
+						"type": "boolean"
+					},
+					"researchOrganization": {
+						"type": "string",
+						"description": "Organization that runs the optional research program, or null when this instance runs none"
+					}
+				},
+				"required": ["completed", "noticeVersion", "participateInResearch"]
+			},
+			"LinkedProvider": {
+				"type": "object",
+				"description": "A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.",
+				"properties": {
+					"serverId": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"serverUrl": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					}
+				}
+			},
+			"WorkAcrossWorkspaces": {
+				"type": "object",
+				"description": "The workspaces of the caller that know a piece of work, by workspace name",
+				"properties": {
+					"unavailable": {
+						"type": "array",
+						"description": "The workspaces of the caller that could not be asked. Whether they know the work is not known",
+						"items": {
+							"$ref": "#/components/schemas/WorkspaceRef"
+						}
+					},
+					"workspaces": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/WorkInWorkspace"
+						}
+					}
+				},
+				"required": ["unavailable", "workspaces"]
+			},
+			"WorkspaceRef": {
+				"type": "object",
+				"description": "A workspace of the caller",
+				"properties": {
+					"displayName": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					}
+				},
+				"required": ["displayName", "slug"]
+			},
+			"WorkInWorkspace": {
+				"type": "object",
+				"description": "A workspace of the caller that knows a piece of work",
+				"properties": {
+					"context": {
+						"$ref": "#/components/schemas/ReviewContext"
+					},
+					"trace": {
+						"$ref": "#/components/schemas/OwnItemReview",
+						"description": "The trace of the caller's latest own review, if one exists and could be read"
+					},
+					"traceUnavailable": {
+						"type": "boolean",
+						"description": "The trace could not be read, so its absence does not mean there is no review"
+					},
+					"workspace": {
+						"$ref": "#/components/schemas/WorkspaceRef"
+					}
+				},
+				"required": ["context", "traceUnavailable", "workspace"]
+			},
+			"ReviewContext": {
+				"type": "object",
+				"properties": {
+					"canInspectReviewDetails": {
+						"type": "boolean"
+					},
+					"item": {
+						"$ref": "#/components/schemas/ItemRef"
+					},
+					"reasonDescription": {
+						"type": "string"
+					},
+					"reasonLabel": {
+						"$ref": "#/components/schemas/Label"
+					},
+					"requestAllowed": {
+						"type": "boolean"
+					},
+					"workspaceId": {
+						"type": "string",
+						"pattern": "^[1-9][0-9]*$"
+					},
+					"workspaceSlug": {
+						"type": "string"
+					}
+				},
+				"required": ["canInspectReviewDetails", "requestAllowed", "workspaceId", "workspaceSlug"]
+			},
+			"ItemRef": {
+				"type": "object",
+				"properties": {
 					"id": {
 						"type": "string",
 						"pattern": "^[1-9][0-9]*$"
 					},
-					"identities": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/ProviderIdentityRef"
-						}
+					"kind": {
+						"type": "string"
 					},
-					"status": {
-						"$ref": "#/components/schemas/AccountStatus"
-					}
-				},
-				"required": ["id", "identities", "status"]
-			},
-			"ProviderIdentityRef": {
-				"type": "object",
-				"properties": {
+					"parentId": {
+						"type": "string",
+						"pattern": "^[1-9][0-9]*$"
+					},
 					"reference": {
 						"$ref": "#/components/schemas/ProviderReference"
+					},
+					"removedAt": {
+						"type": "string",
+						"format": "date-time"
 					}
 				},
-				"required": ["reference"]
+				"required": ["id", "kind", "reference"]
 			},
 			"ProviderReference": {
 				"description": "A reference is local to a workspace. A visible object is identified by its source, kind and opaque id.",
@@ -1283,472 +1509,9 @@
 				},
 				"required": ["availability"]
 			},
-			"AccountStatus": {
-				"type": "string",
-				"description": "Extensible enum: a client accepts a value that the examples do not name.",
-				"examples": ["UNCLAIMED", "ACTIVE", "BLOCKED", "DELETING", "DELETED"]
-			},
-			"PracticeFieldChange": {
-				"type": "object",
-				"description": "One field that differs between two versions of a practice",
-				"properties": {
-					"after": {
-						"type": "string",
-						"description": "The later value; absent when there is none"
-					},
-					"before": {
-						"type": "string",
-						"description": "The earlier value; absent when there was none"
-					},
-					"field": {
-						"type": "string",
-						"description": "Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.",
-						"examples": ["CRITERIA", "READS", "WORKFLOW"]
-					}
-				},
-				"required": ["field"]
-			},
-			"Label": {
-				"type": "object",
-				"description": "Text that a client can render from a message catalog",
-				"properties": {
-					"code": {
-						"type": "string",
-						"description": "Extensible enum: a catalog key. Accept keys that the client does not know."
-					},
-					"params": {
-						"type": "object",
-						"additionalProperties": {
-							"$ref": "#/components/schemas/LabelParam"
-						}
-					},
-					"text": {
-						"type": "string",
-						"description": "English fallback text. Use it when the client has no copy for this key."
-					}
-				},
-				"required": ["code", "text"]
-			},
-			"LabelParam": {
-				"type": "object",
-				"description": "One named value for a label template",
-				"properties": {
-					"count": {
-						"type": "integer",
-						"format": "int32"
-					},
-					"instant": {
-						"type": "string",
-						"format": "date-time"
-					},
-					"ownWords": {
-						"type": "string"
-					},
-					"type": {
-						"type": "string",
-						"description": "Extensible enum: value, instant, count or ownWords. Accept other kinds."
-					},
-					"value": {
-						"type": "string"
-					}
-				},
-				"required": ["type"]
-			},
-			"PracticeFileSize": {
-				"type": "object",
-				"description": "One file of a practice folder with its size",
-				"properties": {
-					"path": {
-						"type": "string"
-					},
-					"sizeBytes": {
-						"type": "integer",
-						"format": "int64"
-					}
-				},
-				"required": ["path", "sizeBytes"]
-			},
-			"PracticeFileProblem": {
-				"type": "object",
-				"description": "One reason why a practice folder cannot become a practice",
-				"properties": {
-					"code": {
-						"type": "string",
-						"description": "Extensible enum: a client must accept other values.",
-						"examples": [
-							"PRACTICE_MISSING",
-							"UNKNOWN_FILE",
-							"FOLDER_TOO_LARGE",
-							"SLUG_INVALID",
-							"FRONT_MATTER_MISSING",
-							"FRONT_MATTER_INVALID",
-							"YAML_INVALID",
-							"KEY_MISSING",
-							"UNKNOWN_KEY",
-							"FORMAT_UNSUPPORTED",
-							"FIELD_INVALID",
-							"VISUAL_MISSING",
-							"VISUAL_ALT_MISSING",
-							"FILE_INVALID",
-							"FIGURE_UNUSED",
-							"DEFINITION_INVALID",
-							"UNKNOWN_GROUP"
-						]
-					},
-					"column": {
-						"type": "integer",
-						"format": "int32",
-						"description": "The column, counting from 1, when the problem has one"
-					},
-					"file": {
-						"type": "string",
-						"description": "The file, relative to the practice folder, such as practice.md"
-					},
-					"line": {
-						"type": "integer",
-						"format": "int32",
-						"description": "The line, counting from 1, when the problem has one"
-					},
-					"message": {
-						"type": "string",
-						"description": "What to change, in plain words"
-					}
-				}
-			},
-			"ProblemType": {
-				"type": "string",
-				"format": "uri-reference",
-				"description": "Extensible enum: a client accepts a value that the examples do not name. The problem's kind. A client branches on it, never on the title or the detail. A problem without a type is about:blank: its status is its kind.",
-				"examples": [
-					"about:blank",
-					"https://docs.hephaestus.build/contributor/api-error-handling#account-changed",
-					"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
-					"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
-					"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
-					"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
-					"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
-					"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
-					"https://docs.hephaestus.build/contributor/api-error-handling#document-refused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
-					"https://docs.hephaestus.build/contributor/api-error-handling#invalid-input",
-					"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
-					"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-in-use",
-					"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-slug-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-in-use",
-					"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-slug-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-upstream-id-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-lease-lost",
-					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-turn-stopped",
-					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-refused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#conversation-rejected",
-					"https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown",
-					"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
-					"https://docs.hephaestus.build/contributor/api-error-handling#no-ai-choice",
-					"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
-					"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
-					"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
-					"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
-					"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
-					"https://docs.hephaestus.build/contributor/api-error-handling#own-ai-choice",
-					"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
-					"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
-					"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
-					"https://docs.hephaestus.build/contributor/api-error-handling#practice-change-refused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history",
-					"https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft",
-					"https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#practice-too-large",
-					"https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed",
-					"https://docs.hephaestus.build/contributor/api-error-handling#board-reviews-off",
-					"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
-					"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
-					"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
-					"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#review-refused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
-					"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
-					"https://docs.hephaestus.build/contributor/api-error-handling#submission-busy",
-					"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
-					"https://docs.hephaestus.build/contributor/api-error-handling#trial-refused",
-					"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
-					"https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace",
-					"https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind",
-					"https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable",
-					"https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required"
-				]
-			},
-			"ClientRefreshRequest": {
+			"OwnItemReview": {
 				"type": "object",
 				"properties": {
-					"refreshToken": {
-						"type": "string",
-						"pattern": "^[A-Za-z0-9_-]{43}$"
-					}
-				},
-				"required": ["refreshToken"]
-			},
-			"ClientSessionTokens": {
-				"type": "object",
-				"properties": {
-					"accessToken": {
-						"type": "string"
-					},
-					"accessTokenExpiresAt": {
-						"type": "string",
-						"format": "date-time"
-					},
-					"refreshToken": {
-						"type": "string"
-					},
-					"sessionExpiresAt": {
-						"type": "string",
-						"format": "date-time"
-					}
-				},
-				"required": ["accessToken", "accessTokenExpiresAt", "refreshToken", "sessionExpiresAt"]
-			},
-			"IdentityProviderView": {
-				"type": "object",
-				"description": "The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer.",
-				"properties": {
-					"baseUrl": {
-						"type": "string"
-					},
-					"displayName": {
-						"type": "string"
-					},
-					"providerType": {
-						"type": "string"
-					},
-					"registrationId": {
-						"type": "string"
-					},
-					"serverId": {
-						"type": "integer",
-						"format": "int64"
-					},
-					"use": {
-						"$ref": "#/components/schemas/IdentityProviderUse"
-					}
-				},
-				"required": ["use"]
-			},
-			"IdentityProviderUse": {
-				"type": "string",
-				"description": "Extensible enum: a client accepts a value that the examples do not name.",
-				"examples": ["SIGN_IN", "LINK_ONLY", "DEV_SIGN_IN"]
-			},
-			"CurrentUserView": {
-				"type": "object",
-				"properties": {
-					"accessTokenExpiresAt": {
-						"type": "integer",
-						"format": "int64"
-					},
-					"appRole": {
-						"type": "string"
-					},
-					"avatarUrl": {
-						"type": "string"
-					},
-					"consent": {
-						"$ref": "#/components/schemas/ConsentStatus",
-						"description": "The account's consent, so that a client decides the consent gate before it sends a read the gate refuses"
-					},
-					"displayName": {
-						"type": "string"
-					},
-					"gitProviderId": {
-						"type": "string"
-					},
-					"id": {
-						"type": "integer",
-						"format": "int64"
-					},
-					"identityProvider": {
-						"type": "string"
-					},
-					"linkedProviders": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/LinkedProvider"
-						}
-					},
-					"primaryEmail": {
-						"type": "string"
-					},
-					"profileUrl": {
-						"type": "string"
-					},
-					"roles": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					},
-					"status": {
-						"type": "string"
-					},
-					"username": {
-						"type": "string"
-					}
-				},
-				"required": ["consent"]
-			},
-			"ConsentStatus": {
-				"type": "object",
-				"properties": {
-					"completed": {
-						"type": "boolean"
-					},
-					"noticeVersion": {
-						"type": "string",
-						"description": "Version of the first-login wording the client must be rendering"
-					},
-					"participateInResearch": {
-						"type": "boolean"
-					},
-					"researchOrganization": {
-						"type": "string",
-						"description": "Organization that runs the optional research program, or null when this instance runs none"
-					}
-				},
-				"required": ["completed", "noticeVersion", "participateInResearch"]
-			},
-			"LinkedProvider": {
-				"type": "object",
-				"description": "A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.",
-				"properties": {
-					"serverId": {
-						"type": "integer",
-						"format": "int64"
-					},
-					"serverUrl": {
-						"type": "string"
-					},
-					"type": {
-						"type": "string"
-					}
-				}
-			},
-			"WorkAcrossWorkspaces": {
-				"type": "object",
-				"description": "The workspaces of the caller that know a piece of work, by workspace name",
-				"properties": {
-					"unavailable": {
-						"type": "array",
-						"description": "The workspaces of the caller that could not be asked. Whether they know the work is not known",
-						"items": {
-							"$ref": "#/components/schemas/WorkspaceRef"
-						}
-					},
-					"workspaces": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/WorkInWorkspace"
-						}
-					}
-				},
-				"required": ["unavailable", "workspaces"]
-			},
-			"WorkspaceRef": {
-				"type": "object",
-				"description": "A workspace of the caller",
-				"properties": {
-					"displayName": {
-						"type": "string"
-					},
-					"slug": {
-						"type": "string"
-					}
-				},
-				"required": ["displayName", "slug"]
-			},
-			"WorkInWorkspace": {
-				"type": "object",
-				"description": "A workspace of the caller that knows a piece of work",
-				"properties": {
-					"context": {
-						"$ref": "#/components/schemas/ReviewContext"
-					},
-					"trace": {
-						"$ref": "#/components/schemas/OwnItemTrace",
-						"description": "The trace of the caller's latest own review, if one exists and could be read"
-					},
-					"traceUnavailable": {
-						"type": "boolean",
-						"description": "The trace could not be read, so its absence does not mean there is no review"
-					},
-					"workspace": {
-						"$ref": "#/components/schemas/WorkspaceRef"
-					}
-				},
-				"required": ["context", "traceUnavailable", "workspace"]
-			},
-			"ReviewContext": {
-				"type": "object",
-				"properties": {
-					"canInspectReviewDetails": {
-						"type": "boolean"
-					},
-					"item": {
-						"$ref": "#/components/schemas/ItemRef"
-					},
-					"reasonDescription": {
-						"type": "string"
-					},
-					"reasonLabel": {
-						"$ref": "#/components/schemas/Label"
-					},
-					"requestAllowed": {
-						"type": "boolean"
-					},
-					"workspaceId": {
-						"type": "string",
-						"pattern": "^[1-9][0-9]*$"
-					},
-					"workspaceSlug": {
-						"type": "string"
-					}
-				},
-				"required": ["canInspectReviewDetails", "requestAllowed", "workspaceId", "workspaceSlug"]
-			},
-			"ItemRef": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"pattern": "^[1-9][0-9]*$"
-					},
-					"kind": {
-						"type": "string"
-					},
-					"parentId": {
-						"type": "string",
-						"pattern": "^[1-9][0-9]*$"
-					},
-					"reference": {
-						"$ref": "#/components/schemas/ProviderReference"
-					},
-					"removedAt": {
-						"type": "string",
-						"format": "date-time"
-					}
-				},
-				"required": ["id", "kind", "reference"]
-			},
-			"OwnItemTrace": {
-				"type": "object",
-				"properties": {
-					"checks": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/CheckList"
-						}
-					},
 					"events": {
 						"type": "array",
 						"items": {
@@ -1762,141 +1525,7 @@
 						"$ref": "#/components/schemas/ReviewRef"
 					}
 				},
-				"required": ["checks", "events", "item", "review"]
-			},
-			"CheckList": {
-				"type": "object",
-				"properties": {
-					"acceptedAt": {
-						"type": "string",
-						"format": "date-time"
-					},
-					"capturedAt": {
-						"type": "string",
-						"format": "date-time",
-						"description": "When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Absent when the capture record is missing."
-					},
-					"currentness": {
-						"$ref": "#/components/schemas/Currentness"
-					},
-					"currentnessLabel": {
-						"$ref": "#/components/schemas/Label"
-					},
-					"id": {
-						"type": "string",
-						"format": "uuid"
-					},
-					"item": {
-						"$ref": "#/components/schemas/ItemRef"
-					},
-					"markedIncorrectAt": {
-						"type": "string",
-						"format": "date-time"
-					},
-					"origin": {
-						"$ref": "#/components/schemas/ReviewOrigin"
-					},
-					"originLabel": {
-						"$ref": "#/components/schemas/Label"
-					},
-					"outcome": {
-						"$ref": "#/components/schemas/CheckOutcome"
-					},
-					"outcomeLabel": {
-						"$ref": "#/components/schemas/Label"
-					},
-					"practiceName": {
-						"type": "string"
-					},
-					"practiceSlug": {
-						"type": "string"
-					},
-					"problems": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/ProblemSummary"
-						}
-					},
-					"recordedAt": {
-						"type": "string",
-						"format": "date-time"
-					},
-					"reviewId": {
-						"type": "string",
-						"format": "uuid"
-					},
-					"severity": {
-						"$ref": "#/components/schemas/Severity"
-					},
-					"severityLabel": {
-						"$ref": "#/components/schemas/Label"
-					},
-					"summary": {
-						"type": "string"
-					},
-					"unverifiableReason": {
-						"$ref": "#/components/schemas/UnverifiableReason",
-						"description": "Why an unverifiable check cannot be checked against the work; absent unless currentness is UNVERIFIABLE."
-					},
-					"unverifiableReasonLabel": {
-						"$ref": "#/components/schemas/Label",
-						"description": "Absent unless currentness is UNVERIFIABLE."
-					}
-				},
-				"required": [
-					"currentness",
-					"id",
-					"item",
-					"origin",
-					"outcome",
-					"practiceName",
-					"practiceSlug",
-					"problems",
-					"recordedAt",
-					"reviewId"
-				]
-			},
-			"Currentness": {
-				"type": "string",
-				"description": "Extensible enum: a client accepts a value that the examples do not name.",
-				"examples": ["CURRENT", "STALE", "UNVERIFIABLE"]
-			},
-			"ReviewOrigin": {
-				"type": "string",
-				"description": "Extensible enum: a client accepts a value that the examples do not name.",
-				"examples": ["EVENT", "REQUEST", "SCHEDULE", "BACKFILL", "TRIAL"]
-			},
-			"CheckOutcome": {
-				"type": "string",
-				"enum": ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]
-			},
-			"ProblemSummary": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid"
-					},
-					"severity": {
-						"$ref": "#/components/schemas/Severity"
-					},
-					"severityLabel": {
-						"$ref": "#/components/schemas/Label"
-					},
-					"summary": {
-						"type": "string"
-					}
-				},
-				"required": ["id", "severity", "summary"]
-			},
-			"Severity": {
-				"type": "string",
-				"enum": ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]
-			},
-			"UnverifiableReason": {
-				"type": "string",
-				"description": "Extensible enum: a client accepts a value that the examples do not name.",
-				"examples": ["RECORD_MISSING", "WORK_UNREADABLE"]
+				"required": ["events", "item", "review"]
 			},
 			"OwnItemEvent": {
 				"type": "object",
@@ -1996,6 +1625,11 @@
 				"description": "Extensible enum: a client accepts a value that the examples do not name.",
 				"examples": ["ITEM", "TRIAL"]
 			},
+			"ReviewOrigin": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["EVENT", "REQUEST", "SCHEDULE", "BACKFILL", "TRIAL"]
+			},
 			"ReviewStatus": {
 				"type": "string",
 				"description": "Extensible enum: a client accepts a value that the examples do not name. Where the review stands.",
@@ -2019,7 +1653,7 @@
 					"closingAt": {
 						"type": "string",
 						"format": "date-time",
-						"description": "When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed"
+						"description": "When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until an owner deletes it or its erasure date comes. A new installation does not reopen it. Null if it is not closed"
 					},
 					"createdAt": {
 						"type": "string",
@@ -2038,7 +1672,7 @@
 					"eraseAfter": {
 						"type": "string",
 						"format": "date-time",
-						"description": "When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set"
+						"description": "When the closed workspace is erased. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set"
 					},
 					"id": {
 						"type": "integer",
@@ -2060,6 +1694,10 @@
 					"practicesEnabled": {
 						"type": "boolean",
 						"description": "Whether practice reviews are on"
+					},
+					"role": {
+						"$ref": "#/components/schemas/MembershipWorkspaceRole",
+						"description": "Your role as a member of this workspace"
 					},
 					"sites": {
 						"type": "array",
@@ -2095,6 +1733,7 @@
 					"linkHosts",
 					"onlyOwner",
 					"practicesEnabled",
+					"role",
 					"sites",
 					"status",
 					"workSources",
@@ -2102,47 +1741,15 @@
 					"workspaceSlug"
 				]
 			},
+			"MembershipWorkspaceRole": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["OWNER", "ADMIN", "MEMBER"]
+			},
 			"WorkspaceStatus": {
 				"type": "string",
 				"description": "Extensible enum: a client accepts a value that the examples do not name.",
 				"examples": ["ACTIVE", "SUSPENDED", "PURGED"]
-			},
-			"CheckSort": {
-				"type": "string",
-				"enum": ["NEWEST", "OLDEST", "ACTIONABILITY"]
-			},
-			"OffsetPageDTOCheckList": {
-				"type": "object",
-				"description": "One numbered page of a list",
-				"properties": {
-					"content": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/CheckList"
-						}
-					},
-					"page": {
-						"type": "integer",
-						"format": "int32",
-						"description": "This page's number, from 0"
-					},
-					"size": {
-						"type": "integer",
-						"format": "int32",
-						"description": "The most rows a page holds"
-					},
-					"totalElements": {
-						"type": "integer",
-						"format": "int64",
-						"description": "Rows in the whole list"
-					},
-					"totalPages": {
-						"type": "integer",
-						"format": "int32",
-						"description": "Pages in the whole list"
-					}
-				},
-				"required": ["content", "page", "size", "totalElements", "totalPages"]
 			},
 			"DeliveredWorkFeedback": {
 				"type": "object",
@@ -2298,15 +1905,15 @@
 					"COALESCED",
 					"OUT_OF_REVIEW_SCOPE",
 					"BOT_AUTHOR",
-					"BOT_REVIEWER",
 					"STALE_ROLLOUT_REVISION",
 					"WORKSPACE_INACTIVE",
 					"PRACTICES_DISABLED",
 					"NO_ACTIVE_PRACTICE",
 					"REVIEW_MODEL_UNBOUND",
 					"MEMBER_AI_DECLINED",
+					"MEMBER_AI_NOT_CHOSEN",
+					"REQUESTER_UNLINKED",
 					"PERSON_DATA_ERASED",
-					"FEEDBACK_MODE_OFF",
 					"SUBJECT_UNLINKED",
 					"MERGE_ACTOR_UNAVAILABLE",
 					"MODEL_UNAVAILABLE",
@@ -2315,6 +1922,7 @@
 					"VERSION_SUPERSEDED",
 					"PENDING_DEADLINE_EXCEEDED",
 					"ITEM_GONE",
+					"ITEM_CLOSED",
 					"LEGACY_REVIEW_UNBOUND",
 					"OCCASION_EVIDENCE_UNAVAILABLE",
 					"EVIDENCE_TOO_LARGE",
@@ -2331,6 +1939,107 @@
 				"type": "string",
 				"description": "Extensible enum: a client accepts a value that the examples do not name.",
 				"examples": ["SUBMITTED", "REFUSED"]
+			},
+			"CursorPageDTOQuestionCheck": {
+				"type": "object",
+				"description": "One page of a list that a client reads forward with a cursor",
+				"properties": {
+					"content": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/QuestionCheck"
+						}
+					},
+					"nextCursor": {
+						"type": "string",
+						"description": "Pass as cursor to read the next page; absent on the last page"
+					}
+				},
+				"required": ["content"]
+			},
+			"QuestionCheck": {
+				"type": "object",
+				"description": "One answer to a question, in the words of its time.",
+				"properties": {
+					"answer": {
+						"type": "string",
+						"description": "The name of the chosen option"
+					},
+					"endReason": {
+						"$ref": "#/components/schemas/AnswerEnd",
+						"description": "Why it does not count any more. Absent while it counts"
+					},
+					"id": {
+						"type": "string",
+						"format": "uuid"
+					},
+					"inconclusiveReason": {
+						"$ref": "#/components/schemas/InconclusiveReason"
+					},
+					"interpretation": {
+						"$ref": "#/components/schemas/Interpretation"
+					},
+					"occurredAt": {
+						"type": "string",
+						"format": "date-time",
+						"description": "When the work happened that it is about"
+					},
+					"partKey": {
+						"type": "string"
+					},
+					"partType": {
+						"type": "string"
+					},
+					"question": {
+						"type": "string"
+					},
+					"reviewId": {
+						"type": "string",
+						"format": "uuid"
+					},
+					"reviewedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"status": {
+						"$ref": "#/components/schemas/AnswerStatus"
+					},
+					"total": {
+						"type": "number",
+						"format": "decimal"
+					},
+					"unit": {
+						"type": "string"
+					},
+					"value": {
+						"type": "number",
+						"format": "decimal"
+					},
+					"work": {
+						"$ref": "#/components/schemas/ItemRef"
+					}
+				},
+				"required": ["id", "occurredAt", "question", "reviewId", "reviewedAt", "status", "work"]
+			},
+			"AnswerEnd": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["REPLACED", "CORRECTED", "SUBJECT_CHANGED", "NO_LONGER_ASKED"]
+			},
+			"InconclusiveReason": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["NOT_ENOUGH_EVIDENCE", "EVALUATORS_DISAGREE", "BELOW_THRESHOLD", "REFUSED"]
+			},
+			"Interpretation": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["MET", "PARTLY_MET", "NOT_MET"]
+			},
+			"AnswerStatus": {
+				"type": "string",
+				"description": "Extensible enum: a client accepts a value that the examples do not name.",
+				"examples": ["ANSWERED", "NOT_APPLICABLE", "INCONCLUSIVE"]
 			}
 		}
 	}

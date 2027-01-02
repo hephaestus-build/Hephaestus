@@ -8,13 +8,9 @@ WORK artifact artifact_dependency artifact_reference
 ACCOUNTS event_publication
 WORK captured_version
 MENTORING feedback_response
+MENTORING recurring_feedback
 MENTORING slack_reply_deletion
-MENTORING work_copy_generation
-MENTORING feedback_copy
-MENTORING feedback_basis
 MENTORING trial
-MENTORING feedback
-MENTORING feedback_decision_actor
 MENTORING check_mark_created_actor
 MENTORING check_mark_removed_actor
 REVIEWS evidence_author
@@ -23,17 +19,16 @@ REVIEWS check_person
 REVIEWS dispute_created_actor
 REVIEWS dispute_decided_actor
 REVIEWS evaluator_output_actor
+REVIEWS board_answer
 MENTORING review
 MENTORING review_batch
 MENTORING review_schedule
-MENTORING feedback_decision
 MENTORING review_feedback
 MENTORING review_item
 REVIEWS review_person
 MENTORING review_check finding problem_absence evidence
 MENTORING problem
 MENTORING check_mark
-MENTORING feedback_copy_location
 WORKSPACES host_pairing
 AI llm_usage_event
 WORK activity_automation
@@ -133,9 +128,7 @@ WORK item_event_change
 WORK item_event_evidence
 WORK item_event_requester
 NOTIFICATIONS notification_subscription
-PRACTICES practice_version
 WORK sync_job
-PRACTICES practice_version_publication
 PRACTICES workflow_decision
 PRACTICES learning_entry_version
 CONNECTIONS connection_member

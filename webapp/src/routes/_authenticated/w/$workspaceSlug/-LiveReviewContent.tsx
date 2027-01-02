@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { RunDetailContainer } from "@/app/reviews/RunDetailContainer";
@@ -10,8 +10,8 @@ import { feedbackSentences } from "@/areas/reviews/runs/feedback-after-review";
 import { CommentsOnWorkContainer } from "@/areas/reviews/runs/live-review/CommentsOnWorkContainer";
 import type { LiveReviewAddress } from "@/areas/reviews/runs/live-review/live-review";
 import { LiveReviewContainer } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
+import { OwnReviewSummary } from "@/areas/reviews/runs/live-review/OwnReviewSummary";
+import { panelState } from "@/lib/panel-state";
 import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
 
 /**
@@ -24,7 +24,10 @@ export function LiveReviewContent({
 	onPlaceChange,
 	...address
 }: LiveReviewAddress &
-	Pick<ComponentProps<typeof LiveReviewContainer>, "fallback" | "place" | "onPlaceChange">) {
+	Pick<ComponentProps<typeof LiveReviewContainer>, "place" | "onPlaceChange"> & {
+		/** Shown for a review without a run that the reader may see. Without it, the state of their own review. */
+		fallback?: ReactElement;
+	}) {
 	const { workspaceSlug, reviewId, own } = address;
 	const { isAdmin } = useWorkspaceAccess();
 	const live = useLiveReview(address);
@@ -55,14 +58,22 @@ export function LiveReviewContent({
 					isAdmin={isAdmin}
 					practiceLink={(slug) => (
 						<Link
-							to="/w/$workspaceSlug/practices"
-							params={{ workspaceSlug }}
-							search={detailSearch(practiceLevel(slug))}
+							to="/w/$workspaceSlug/learning/resources/$key"
+							params={{ workspaceSlug, key: slug }}
 						/>
 					)}
 				/>
 			}
-			fallback={fallback}
+			fallback={
+				fallback ?? (
+					// A review without workflow runs is a reading column, also on a wide page.
+					<div className="max-w-3xl">
+						<OwnReviewSummary
+							state={panelState(live.personal, ({ review }) => ({ status: "ready", review }))}
+						/>
+					</div>
+				)
+			}
 			place={place}
 			onPlaceChange={onPlaceChange}
 		/>

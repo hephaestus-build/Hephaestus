@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { WorkLink } from "@/domain/items/WorkLink";
 import { EntryManageContainer } from "@/modules/learning/entry/EntryManageContainer";
@@ -30,6 +30,7 @@ function ManageRoute() {
 			entryKey={key}
 			kind="RESOURCE"
 			kindText={(type) => (type === "PRACTICE" ? practiceText : elsewhere)}
+			practiceReviews={<Outlet />}
 		/>
 	);
 }

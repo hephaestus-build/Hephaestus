@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.context.connections.contract.UnansweredMessages;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlaceNews;
@@ -59,7 +60,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final SessionCalls calls;
     private final AnotherLook reviews;
     private final OpenQuestions questions;
-    private final BoardFeedbackDesk boards;
+    private final BoardFeedbackDoor boards;
     private final OnWork work;
     private final SessionDeliveries deliveries;
     private final ObservedItems items;
@@ -167,14 +168,6 @@ class WorkCallbacks implements SessionCallbacks {
         if (op.equals("offers")) return offers(workspace, session);
         if (op.equals("asked")) return asked(workspace, item(session));
         if (op.equals("answer")) return answer(workspace, item(session), body);
-        if (op.equals("together")) {
-            String operation = body.path("op").asString("");
-            if (operation.equals("look") || operation.equals("say")) {
-                transactions.executeWithoutResult(status -> hold(workspace, session));
-                var prepared = work.prepare(workspace, item(session));
-                if (prepared.isPresent()) return prepared.get().call(() -> invokePrepared(b, op, body));
-            }
-        }
         return invokePrepared(b, op, body);
     }
 

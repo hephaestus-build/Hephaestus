@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import type {
 	CreateConnectionRequest,
 	ProviderResourceCleanup,
@@ -72,6 +73,12 @@ export interface Setup {
 	offers: string;
 	scope: ScopeWords;
 	select?: (scope: ScopeWords, name: string) => string;
+	/** Convert a link or an ID from the form to a scope and back. */
+	scopeInput?: {
+		parse: (value: string) => string | undefined;
+		format: (scope: string) => string;
+	};
+	scopeIcon?: ComponentType<{ name: string }>;
 	syncProgress?: boolean;
 	credentials: CredentialWords;
 	scm?: ScmSettings;

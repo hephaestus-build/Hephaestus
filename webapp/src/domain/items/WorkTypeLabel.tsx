@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { ItemEventOption } from "@/api/types.gen";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
 import { toolByProvider } from "@/domain/integrations/tools";
 import { itemKindLabel } from "@/domain/items/item-kinds";
@@ -10,31 +9,17 @@ export interface WorkTypeLabelProps {
 	itemKind: string | undefined;
 	/** Keep the filter's plural or the count in a summary. */
 	label?: string;
-	/** The tools of a kind that the workspace has no work options for. */
-	events?: readonly ItemEventOption[];
 	fallbackLabel?: string;
 	className?: string;
 }
 
 /** The kind of work a practice reviews. A shared kind can belong to more than one tool. */
-export function WorkTypeLabel({
-	itemKind,
-	label,
-	events,
-	fallbackLabel,
-	className,
-}: WorkTypeLabelProps) {
+export function WorkTypeLabel({ itemKind, label, fallbackLabel, className }: WorkTypeLabelProps) {
 	const options = useWorkOptions().filter(
 		(option) =>
 			itemKind !== undefined && (option.kind === itemKind || option.practiceKind === itemKind),
 	);
-	const providers = [
-		...new Set(
-			options.length > 0
-				? options.map((option) => option.provider)
-				: events?.flatMap((event) => event.raisedBy),
-		),
-	];
+	const providers = [...new Set(options.map((option) => option.provider))];
 	const Icon = useWorkGlyph(itemKind ?? "", providers.length === 1 ? providers[0] : undefined);
 	const tools = providers.flatMap((provider) => toolByProvider.get(provider) ?? []);
 	const shared = providers.length > 1 && tools.length === providers.length;

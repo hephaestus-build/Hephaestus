@@ -1,8 +1,10 @@
 import type { Setup } from "@/domain/integrations/setup";
+import { scopeText, selectionScope } from "./selection";
 import { tool } from "./tool";
 
 export const setup = {
 	source: tool,
+	scopeInput: { parse: selectionScope, format: scopeText },
 	sharedConversation:
 		"Hephaestus comments and answers in the files of this connection. Everybody who can open the file can read that.",
 	reviewChange: "design",

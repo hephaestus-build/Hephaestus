@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.sql.SQLException;
@@ -98,6 +99,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private PublishedCriteria published;
 
     @Autowired
     private ItemRepository items;
@@ -182,9 +186,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var reply = UUID.randomUUID();
         String comment = "I disagree with the suggested fix.";
         assertThat(rows.update("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment)
-            SELECT ?,workspace_id,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
-            """, reply, comment, workspace, check)).isOne();
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,comment)
+            SELECT ?,workspace_id,?,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
+            """, reply, base.account().getId(), comment, workspace, check))
+                .isOne();
         var author = new PersonScope(base.account().getId(), List.of(), List.of());
         var request = new TextErasure.Request(UUID.randomUUID(), workspace, author);
         var originals = new ArrayList<String>();
@@ -552,7 +557,6 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var review = pending.review().getId();
         long ws = pending.review().getWorkspaceId();
         long item = Objects.requireNonNull(pending.scenario().item().getId());
-        var practice = pending.scenario().practice();
         var run = owner.queryForObject(
                 "SELECT run_id FROM review_assignment WHERE review_id=? AND ended_at IS NULL", UUID.class, review);
         // The runtime names the copy that the review reads by the review.
@@ -572,19 +576,12 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 INSERT INTO run_event(workspace_id,run_id,position,digest,event)
                 VALUES (?,?,1,repeat('a',64),'{"kind":"progress"}')
                 """, ws, run);
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
                     closed_at,closure_digest,closure)
-                VALUES (?,?,?,?,?,?,?,now(),repeat('a',64),'{"kind":"unchecked"}')
-                """,
-                UUID.randomUUID(),
-                ws,
-                review,
-                run,
-                practice.getCurrentVersion().getId(),
-                practice.getId(),
-                item);
+                SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,?,now(),repeat('a',64),'{"kind":"unchecked"}'
+                FROM review_practice WHERE workspace_id=? AND review_id=?
+                """, UUID.randomUUID(), run, item, ws, review);
     }
 
     /** The steps, the closures and the pin of the review, and the state of the copy that it read. */
@@ -698,6 +695,12 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     private ReviewRequest request() {
+        published.use(
+                workspace,
+                PublishedCriteria.InUse.builder()
+                        .workflow(ReviewIntegrationData.WORKFLOW)
+                        .item("pull_request")
+                        .build());
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -710,7 +713,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(base.account().getId())
-                .practiceIds(List.of(base.practice().getId()))
+                .workflows(List.of(ReviewIntegrationData.WORKFLOW))
                 .build();
     }
 
@@ -724,7 +727,6 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
             AtomicReference<Runnable> unlocked,
             AtomicReference<Runnable> inTransaction) {
         var ref = OrganizationJobs.workspace(workspace).call(() -> productItems.require(workspace, request.itemId()));
-        // Without an author, the practice of an author is withheld and the review ends at once.
         var snapshot = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, linkedAuthor(), true, false)))

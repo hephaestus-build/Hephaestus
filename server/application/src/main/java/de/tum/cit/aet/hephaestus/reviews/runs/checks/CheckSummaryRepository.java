@@ -27,11 +27,7 @@ class CheckSummaryRepository {
          JOIN reviews.criterion_version q ON q.id=one.version AND q.workspace_id=:workspace
         """ + CriterionAnswersRepository.QUESTION;
 
-    private static final String PIECES = """
-        SELECT one.*,q.question,links.*
-        FROM (SELECT c.item_id,c.criterion_id,bool_or(c.status='INCONCLUSIVE') AS inconclusive,
-                max(c.occurred_at) AS occurred_at,max(c.criterion_version_id) AS version,
-                avg(CASE o.interpretation WHEN 'MET' THEN 1 WHEN 'PARTLY_MET' THEN 0.5 WHEN 'NOT_MET' THEN 0 END) AS score
+    private static final String CHECKED = """
             FROM %s reviews.review_check c %s
             JOIN public.review v ON v.id=c.review_id AND v.workspace_id=c.workspace_id AND v.origin<>'TRIAL'
               AND\s""" + BoardAudience.REVIEW_V + """
@@ -43,9 +39,27 @@ class CheckSummaryRepository {
             WHERE c.workspace_id=:workspace AND c.ended_at IS NULL AND c.occurred_at>=CAST(:since AS timestamptz) %s
               AND NOT EXISTS (
         """ + AnswerPeople.CHECK_LEAVES + """
-            ) GROUP BY c.item_id,c.criterion_id) one
-        """ + ASKED
-            + " ORDER BY one.occurred_at DESC,one.item_id DESC";
+            )
+        """;
+
+    List<ReviewAnswerCounts.OnItem> byItem(long workspace, Instant since) {
+        return jdbc.sql("SELECT c.item_id, count(DISTINCT c.criterion_id) "
+                        + CHECKED.formatted("", "", " AND v.audience='OPERATIONAL'") + " GROUP BY c.item_id")
+                .param("workspace", workspace)
+                .param("since", Timestamp.from(since))
+                .query((row, _) -> new ReviewAnswerCounts.OnItem(row.getLong(1), row.getLong(2)))
+                .list();
+    }
+
+    private static final String PIECES =
+            """
+        SELECT one.*,q.question,links.*
+        FROM (SELECT c.item_id,c.criterion_id,bool_or(c.status='INCONCLUSIVE') AS inconclusive,
+                max(c.occurred_at) AS occurred_at,max(c.criterion_version_id) AS version,
+                avg(CASE o.interpretation WHEN 'MET' THEN 1 WHEN 'PARTLY_MET' THEN 0.5 WHEN 'NOT_MET' THEN 0 END) AS score
+        """ + CHECKED + """
+            GROUP BY c.item_id,c.criterion_id) one
+        """ + ASKED + " ORDER BY one.occurred_at DESC,one.item_id DESC";
     private static final String LEFT_OUT = """
         SELECT one.*,q.question,links.*
         FROM (SELECT n.item_id,n.criterion_id,max(g.criterion_version_id) AS version FROM reviews.review_not_checked n

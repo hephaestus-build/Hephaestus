@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.actions.outbox.MessageRule.Step;
 import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelJoinActions;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -477,7 +476,7 @@ class WaitingWorkTest extends BaseUnitTest {
         assertThat(WORK)
                 .extracting(Work::name)
                 .containsAll(ActionTestSupport.KINDS.stream()
-                        .filter(kind -> !kind.equals(FeedbackSendAdapter.KIND))
+                        .filter(kind -> !kind.equals(ActionTestSupport.WORK_COMMENT))
                         .map(ActionKind::name)
                         .toList())
                 .contains("WORK_COMMENT POST", "WORK_COMMENT RETRACT")
@@ -570,7 +569,7 @@ class WaitingWorkTest extends BaseUnitTest {
 
         /** A comment on the work. */
         Sent(FeedbackSendAction operation, String key) {
-            this(FeedbackSendAdapter.KIND, operation, key);
+            this(ActionTestSupport.WORK_COMMENT, operation, key);
         }
 
         private Sent(ActionKind kind, @Nullable FeedbackSendAction operation, String key) {

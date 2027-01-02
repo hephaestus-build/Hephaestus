@@ -5,12 +5,12 @@ it("canonicalizes invalid URL filters", () => {
 	const feedback = feedbackSearchSchema.parse({
 		state: ["DELIVERED", "made-up"],
 		destination: ["ON_WORK", "IN_CHAT", "CONVERSATION"],
-		location: "made-up",
+		tool: "made-up",
 		from: "not-a-date",
 		page: -4,
 	});
 	expect(feedback).toMatchObject({ state: ["DELIVERED"], destination: ["ON_WORK"] });
-	expect(feedback.location).toBeUndefined();
+	expect(feedback.tool).toBeUndefined();
 	expect(feedback.from).toBeUndefined();
 	// The lists have no pages, so a `page` in the URL is dropped.
 	expect("page" in feedback).toBe(false);

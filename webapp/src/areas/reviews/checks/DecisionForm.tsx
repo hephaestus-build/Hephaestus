@@ -14,7 +14,7 @@ import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
-import { NO_ANSWER_DEFS } from "./check-answer";
+import { NO_ANSWER_DEFS } from "@/domain/reviews/check-answer";
 import { Choices } from "./Choices";
 import { REASON_MAX_LENGTH } from "./dispute-defs";
 

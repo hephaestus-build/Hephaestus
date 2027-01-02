@@ -1,10 +1,11 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FollowedItemTrace, MyReview, ReviewLive } from "@/api/types.gen";
+import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import {
 	feedbackSentence,
 	feedbackSentenceAfterEarlyEnd,
 } from "@/areas/reviews/runs/feedback-after-review";
+import { ReviewWorkflows } from "@/areas/reviews/runs/ReviewWorkflows";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -20,7 +21,6 @@ import {
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import {
 	endedEarly,
 	isActiveReview,
@@ -43,26 +43,12 @@ interface Props {
 	earlierPage?: boolean;
 	stale?: boolean;
 	detail: Read<FollowedItemTrace>;
-	profile?: ReactNode;
+	/** The way to the page of the open review, which has its answers with their evidence. */
+	reviewLink?: ReactNode;
 	runs?: ReactNode;
 }
 
-/**
- * What the review did. A review that ran to the end says how many checks the reader can read,
- * because those stand under the sentence. The review can hold more: the server sends only the
- * checks about the reader that they may see.
- */
-function statusSentence(status: ReviewLive["status"], checks: number) {
-	if (status === "RUNNING") {
-		return "The review is running.";
-	}
-	if (status === "COMPLETE" && checks > 0) {
-		return `The review ran to the end. It has ${checks === 1 ? "1 check" : `${checks} checks`} for you to read.`;
-	}
-	return definitionFor(OWN_REVIEW_STATUS_DEFS, status).description;
-}
-
-function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | "runs">) {
+function progress({ detail, runs, reviewLink }: Pick<Props, "detail" | "reviewLink" | "runs">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
 	}
@@ -76,72 +62,64 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 			/>
 		);
 	}
-	const trace = detail.data;
-	const { live, review } = trace;
-	const running = isActiveReview(live.status);
-	const checks = running ? [] : trace.checks;
+	const { live, review } = detail.data;
+	const status = live?.status ?? review.status;
+	const running = isActiveReview(status);
 	const feedback = review.feedbackAfterReview;
-	const sentence = endedEarly(live.status) ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
+	const sentence = endedEarly(status) ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
 	const work = sentence(feedback, "work");
 	const personal = sentence(feedback, "personal");
-	const description = statusSentence(live.status, checks.length);
-	const done = running ? "The review is still running." : "There is no check to show.";
+	const description =
+		status === "RUNNING"
+			? "The review is running."
+			: definitionFor(OWN_REVIEW_STATUS_DEFS, status).description;
 	return (
 		<div className="space-y-3">
-			<p role="status">{live.stopping ? "Hephaestus is stopping the review." : description}</p>
-			<ul className="divide-y">
-				{live.practices
-					.filter((p) => !checks.some((r) => r.practiceSlug === p.slug))
-					.map((p) => {
-						const def = reviewPracticeStatusDef(p.status, p.reason ?? null);
-						// Here the server also gives this reason for a missing consent, so the sentence names no cause.
-						const reason =
-							p.reason === "ROLE_UNAVAILABLE"
-								? "It was not reviewed. This says nothing about the work."
-								: reviewReasonSentence(p.reason ?? null);
-						return (
-							<li key={p.slug} className="space-y-1 py-3">
-								<div className="flex flex-wrap items-center gap-2">
-									<h3 className="font-medium">{p.name}</h3>
-									<StatusBadge def={def} />
-								</div>
-								<div className="text-muted-foreground">
-									{reason ?? (p.status === "DONE" ? done : def.description)}
-								</div>
-							</li>
-						);
-					})}
-				{checks.map((check) => (
-					<li key={check.id} className="space-y-1 py-3">
-						<div className="flex flex-wrap items-center gap-2">
-							<h3 className="font-medium">{check.practiceName}</h3>
-							<StatusBadge def={definitionFor(OUTCOME_DEFS, check.outcome)} />
-						</div>
-						{check.summary !== undefined && <p>{check.summary}</p>}
-						{check.problems.length > 0 && (
-							<ul
-								aria-label={`Findings of ${check.practiceName}`}
-								className="list-disc space-y-0.5 ps-5 text-muted-foreground"
-							>
-								{check.problems.map((finding) => (
-									<li key={finding.id}>{finding.summary}</li>
-								))}
-							</ul>
-						)}
-					</li>
-				))}
-			</ul>
-			{!running && checks.length === 0 && live.practices.length === 0 && (
-				<p>There is no check to show.</p>
+			<p role="status">
+				{live?.stopping === true ? "Hephaestus is stopping the review." : description}
+			</p>
+			{live === null && (
+				<p className="text-muted-foreground">
+					You asked for this review. You cannot open its work now, so you see only the state of the
+					review.
+				</p>
 			)}
+			{live !== null && live.workflows.length > 0 && (
+				<Section level={3} size="sm" title="Workflows">
+					<ReviewWorkflows workflows={live.workflows} own />
+				</Section>
+			)}
+			<ul className="divide-y">
+				{live?.practices.map((p) => {
+					const def = reviewPracticeStatusDef(p.status, p.reason ?? null);
+					// Here the server also gives this reason for a missing consent, so the sentence names no cause.
+					const reason =
+						p.reason === "ROLE_UNAVAILABLE"
+							? "It was not reviewed. This says nothing about the work."
+							: reviewReasonSentence(p.reason ?? null);
+					return (
+						<li key={p.slug} className="space-y-1 py-3">
+							<div className="flex flex-wrap items-center gap-2">
+								<h3 className="font-medium">{p.name}</h3>
+								<StatusBadge def={def} />
+							</div>
+							<div className="text-muted-foreground">{reason ?? def.description}</div>
+						</li>
+					);
+				})}
+			</ul>
 			{!running && (work !== undefined || personal !== undefined) && (
 				<Section level={3} size="sm" title="Feedback">
 					<div>{work}</div>
 					<div>{personal}</div>
 				</Section>
 			)}
-			{checks.length > 0 && profile}
-			{runs !== undefined && <div className="flex flex-wrap gap-3">{runs}</div>}
+			{live !== null && (reviewLink !== undefined || runs !== undefined) && (
+				<div className="flex flex-wrap gap-3">
+					{reviewLink}
+					{runs}
+				</div>
+			)}
 		</div>
 	);
 }
@@ -154,7 +132,7 @@ export function MyReviewsPage({
 	onPage,
 	detail,
 	runs,
-	profile,
+	reviewLink,
 	earlierPage = false,
 	stale = false,
 }: Props) {
@@ -167,7 +145,7 @@ export function MyReviewsPage({
 			<PageHeader
 				back={back}
 				title="My reviews"
-				description="Open a review to see which practices Hephaestus checked and where your feedback went."
+				description="Open a review to see which workflows Hephaestus ran and where your feedback went."
 			/>
 			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 			{outside && (
@@ -180,7 +158,7 @@ export function MyReviewsPage({
 						)
 					}
 				>
-					{progress({ detail, profile, runs })}
+					{progress({ detail, reviewLink, runs })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
 					</Button>
@@ -209,7 +187,9 @@ export function MyReviewsPage({
 								const key = `${row.reviewId}/${row.itemId}`;
 								const open = key === selected;
 								const status =
-									open && detail.status === "ready" ? detail.data.live.status : row.status;
+									open && detail.status === "ready"
+										? (detail.data.live?.status ?? detail.data.review.status)
+										: row.status;
 								return (
 									<AccordionItem key={key} value={key}>
 										<AccordionTrigger headingLevel={2}>
@@ -227,7 +207,7 @@ export function MyReviewsPage({
 											</span>
 										</AccordionTrigger>
 										<AccordionContent>
-											{open && progress({ detail, profile, runs })}
+											{open && progress({ detail, reviewLink, runs })}
 										</AccordionContent>
 									</AccordionItem>
 								);

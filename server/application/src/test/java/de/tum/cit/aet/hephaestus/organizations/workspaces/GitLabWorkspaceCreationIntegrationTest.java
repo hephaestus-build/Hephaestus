@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -64,6 +63,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -933,7 +933,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldKeepNoWorkspaceWhenItsPracticesCannotBeInstalledAndCreateItOnTheNextTry() {
+    void shouldKeepNoWorkspaceWhenItsLearningCannotBeInstalledAndCreateItOnTheNextTry() {
         Consumer<HttpHeaders> caller = gitLabCaller("catalog-failure");
         databaseTestUtils.withFailingCatalogCopy(() -> post(caller, "gitlab-catalog")
                 .expectStatus()
@@ -943,21 +943,12 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-catalog")).isEmpty();
 
         Workspace workspace = startWorkspace(caller, "gitlab-catalog");
-        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
-                .singleElement()
-                .isNotNull();
-        assertThat(jdbc.queryForList(
-                        "SELECT DISTINCT v.created_by_account_id FROM practice p"
-                                + " JOIN practice_version v ON v.id = p.current_version_id WHERE p.workspace_id = ?",
-                        Long.class,
-                        workspace.getId()))
-                .as("the practices are there, and the caller created them")
-                .singleElement()
-                .isEqualTo(accountRepository.findAll().stream()
-                        .filter(account -> "catalog-failure".equals(account.getDisplayName()))
-                        .map(Account::getId)
-                        .findFirst()
-                        .orElseThrow());
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM learning_entry WHERE workspace_id=?",
+                                Long.class,
+                                workspace.getId()))
+                .isPositive();
     }
 
     @Test

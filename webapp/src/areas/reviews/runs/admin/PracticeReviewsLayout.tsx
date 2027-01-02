@@ -11,9 +11,8 @@ export interface PracticeReviewsLayoutProps {
 	workspaceSlug: string;
 	/** The overview is a sidebar entry of its own, so it has its own title and no tabs. */
 	overview?: boolean;
-	/** The count behind each list tab's name, under the shared scope. */
+	/** The count behind each list tab's name. */
 	counts?: ReviewTabCounts;
-	description?: ReactNode;
 	/** The id of the page's heading, for a page that gives it focus when a drawer closes. */
 	headingId?: string;
 	/**
@@ -28,7 +27,6 @@ export function PracticeReviewsLayout({
 	workspaceSlug,
 	overview = false,
 	counts,
-	description,
 	headingId,
 	selection,
 	children,
@@ -36,19 +34,18 @@ export function PracticeReviewsLayout({
 	const [scopeElement, setScopeElement] = useState<HTMLDivElement | null>(null);
 	return (
 		<PageLayout>
-			<GlobalScopeSlot element={scopeElement} selection={selection} label="Applies to every list">
+			<GlobalScopeSlot
+				element={scopeElement}
+				selection={selection}
+				label="Applies to reviews and feedback"
+			>
 				<div className="space-y-4">
 					{overview ? (
-						<PageHeader
-							title={PAGE_LABELS["practice-reviews"]}
-							description={description}
-							headingId={headingId}
-						/>
+						<PageHeader title={PAGE_LABELS["practice-reviews"]} headingId={headingId} />
 					) : (
 						<PageHeader
 							title={entryLabel("all-reviews")}
 							tabs={<ReviewTabs workspaceSlug={workspaceSlug} counts={counts} />}
-							description={description}
 							headingId={headingId}
 						/>
 					)}

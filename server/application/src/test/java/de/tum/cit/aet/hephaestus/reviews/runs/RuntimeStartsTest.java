@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
@@ -37,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class RuntimeStartsTest {
+    private static final ItemRef ITEM = new ItemRef(7, 9, new ItemKind("github.pull_request"), null);
+
     @Test
     void shouldPreserveTheConversionRefusalAfterMaintenanceWithoutCapturingEvidenceOrStartingARun() {
         var runs = mock(ReviewRunRepository.class);
@@ -62,7 +66,8 @@ class RuntimeStartsTest {
         var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();
         var version = json.createObjectNode().put("blocked", "NO_EQUIVALENT");
         var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
-        var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
+        var held = new RunAuthority.Locked(
+                review, run, ITEM, Set.of(), List.of(), List.of(), Map.of(), Set.of(), _ -> false);
         when(tx.writeOfWorkspace(eq(7L), any())).thenAnswer(i -> {
             assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
             return i.<Supplier<?>>getArgument(1).get();
@@ -122,6 +127,9 @@ class RuntimeStartsTest {
         var held = new RunAuthority.Locked(
                 review,
                 run,
+                ITEM,
+                Set.of(13L),
+                List.of(),
                 List.of(new ReviewTarget(run, 5, 6, 9, 13L, "AUTHOR")),
                 Map.of(),
                 Set.of(),
@@ -188,7 +196,8 @@ class RuntimeStartsTest {
         review.setRuntimePin(pin);
         var run =
                 new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
-        var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
+        var held = new RunAuthority.Locked(
+                review, run, ITEM, Set.of(), List.of(), List.of(), Map.of(), Set.of(), _ -> false);
         var reply = json.readTree("{\"ok\":true,\"value\":{\"state\":\"running\"}}");
         when(tx.maintenanceBarrierLifted()).thenReturn(true);
         when(tx.writeOfWorkspace(eq(7L), any()))

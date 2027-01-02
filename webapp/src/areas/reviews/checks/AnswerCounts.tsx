@@ -1,10 +1,10 @@
 import { cn } from "cn";
 
 import { ShareBar } from "@/components/patterns/metrics/ShareBar";
-import { statusToneClass } from "@/components/patterns/status/status-def";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { formatNumber } from "@/lib/numbers";
 
-import { type AnswerOption, optionDef } from "./check-answer";
+import { type AnswerOption, optionDef } from "@/domain/reviews/check-answer";
 
 /** How many Checks chose one option. */
 export interface AnswerCount extends AnswerOption {
@@ -66,7 +66,7 @@ export function AnswerCounts({ answers, label }: AnswerCountsProps) {
 				fill:
 					answer.interpretation === undefined
 						? PLAIN_FILL
-						: INTERPRETATION_FILL[answer.interpretation],
+						: definitionFor(INTERPRETATION_FILL, answer.interpretation, PLAIN_FILL),
 				icon: <OptionIcon option={answer} />,
 			}))}
 		/>

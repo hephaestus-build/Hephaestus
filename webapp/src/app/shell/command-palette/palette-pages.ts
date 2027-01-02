@@ -1,12 +1,8 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 import type { ReactElement } from "react";
+import type { LinkedLearningEntry, ManagedLearningEntry } from "@/api/types.gen";
 import type { Command } from "@/app/shell/commands/command-list";
 import type { Place } from "@/areas/context/items/hooks/use-places";
-import {
-	type DetailStackEntry,
-	detailSearch,
-} from "@/components/patterns/details/drawer/detail-stack";
-import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 
 /**
  * The headings of the pages that workspace data names, in this order, after the command list's own.
@@ -16,7 +12,7 @@ export const DATA_PAGE_GROUPS = [
 	"Practices",
 	"Repositories",
 	"Projects",
-	"Practice settings",
+	"Learning resources",
 	"Members",
 ] as const;
 
@@ -43,20 +39,15 @@ export interface DataPage {
 /** A page that the palette can list under Recent: a command's page or a page that data names. */
 export type PalettePage = Extract<Command, { kind: "page" }> | DataPage;
 
-interface PracticeDestination {
-	name: string;
-	level: DetailStackEntry;
-}
-
 export interface DataPageInputs {
 	workspaceSlug: string;
 	/** At least an admin of the workspace. */
 	isAdmin: boolean;
 	practicesEnabled: boolean;
-	/** The person's own practices, as their practice profile reads them. */
-	practices?: readonly PracticeDestination[];
-	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
-	practiceSettings?: readonly PracticeDestination[];
+	/** The practices that the workspace uses, as Learning lists them. */
+	practices?: readonly Pick<LinkedLearningEntry, "key" | "name">[];
+	/** Every practice of the workspace, as the lists of Learning read it. Only an admin can read it. */
+	managedPractices?: readonly Pick<ManagedLearningEntry, "key" | "name">[];
 	places?: readonly Place[];
 }
 
@@ -75,7 +66,7 @@ export function dataPages({
 	isAdmin,
 	practicesEnabled,
 	practices = [],
-	practiceSettings = [],
+	managedPractices = [],
 	places = [],
 }: DataPageInputs): DataPage[] {
 	const params = { workspaceSlug };
@@ -84,16 +75,14 @@ export function dataPages({
 		for (const practice of practices) {
 			pages.push({
 				kind: "data-page",
-				id: `practice:${workspaceSlug}:${practice.level.id}`,
+				id: `practice:${workspaceSlug}:${practice.key}`,
 				label: practice.name,
 				group: "Practices",
 				keywords: ["practice"],
 				link: linkOptions({
-					to: "/w/$workspaceSlug/practices",
-					params,
-					search: { view: "yours", ...detailSearch(practice.level) },
+					to: "/w/$workspaceSlug/learning/resources/$key",
+					params: { workspaceSlug, key: practice.key },
 				}),
-				loadWrites: OPENS_PRACTICE_PROFILE,
 			});
 		}
 	}
@@ -118,17 +107,16 @@ export function dataPages({
 	if (!isAdmin) {
 		return pages;
 	}
-	for (const practice of practiceSettings) {
+	for (const { key, name } of managedPractices) {
 		pages.push({
 			kind: "data-page",
-			id: `practice-settings:${workspaceSlug}:${practice.level.id}`,
-			label: practice.name,
-			group: "Practice settings",
+			id: `practice-page:${workspaceSlug}:${key}`,
+			label: name,
+			group: "Learning resources",
 			keywords: ["practice", "setup", "edit"],
 			link: linkOptions({
-				to: "/w/$workspaceSlug/admin/practices",
-				params,
-				search: detailSearch(practice.level),
+				to: "/w/$workspaceSlug/admin/learning/resources/$key",
+				params: { ...params, key },
 			}),
 		});
 	}

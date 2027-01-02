@@ -5,10 +5,10 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
-import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingVersions;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;

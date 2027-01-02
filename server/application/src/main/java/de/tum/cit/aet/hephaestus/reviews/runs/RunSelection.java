@@ -1,20 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
-
-import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewRequested;
 import de.tum.cit.aet.hephaestus.reviews.review.contract.ReviewStarted;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
-import java.util.LinkedHashMap;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -32,6 +29,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class RunSelection {
     private final ReviewRepository reviews;
     private final ReviewAssignmentQuery assignments;
+    private final ReviewWorkflows workflows;
     private final RuntimePackages packages;
     private final OwnerScope owners;
     private final ReviewRunRepository runs;
@@ -55,70 +53,68 @@ class RunSelection {
         }
         owners.ofWorkspaceJob(ws);
         if (!runs.findByWorkspaceIdAndReviewId(ws, id).isEmpty()) return;
-        var selected = assignments.executable(ws, id, review.getItemId());
-        var snapshots = assignments.findForItem(
-                ws,
-                id,
-                review.getItemId(),
-                selected.stream().map(ReviewAssignmentId::practiceId).toList());
-        // One read for all practices: a review can have many, and most share one package.
-        var workflows = packages.active(
-                ws,
-                snapshots.values().stream()
-                        .map(snapshot -> snapshot.practice().practiceVersionId())
-                        .toList());
-        var grouped = new LinkedHashMap<String, ReviewRun>();
-        for (var assignment : selected) {
-            var snapshot = snapshots.get(assignment.practiceId());
-            if (snapshot == null) throw new IllegalStateException("A selected practice is unavailable.");
-            var practice = snapshot.practice();
-            var selection = workflows.get(practice.practiceVersionId());
-            if (selection == null) throw new IllegalStateException("A selected practice version is unavailable.");
-            var active = selection.version();
-            var experiment = review.getChecks().path("experiment");
-            if (review.getKind() == ReviewKind.TRIAL && review.isSavedTrial() && experiment.isObject()) {
-                var key = experiment.path("workflow").asString("");
-                active = packages.trial(
-                        ws,
-                        practice.practiceVersionId(),
-                        key,
-                        Long.parseLong(experiment.required("version").asString()));
-                if (active.isEmpty()) throw new IllegalArgumentException("denied");
-            }
-            var pinned = active;
-            var version = active.map(RuntimePackages.Published::version)
-                    .orElseGet(() -> RuntimeProtocol.object().put("blocked", selection.reason()));
-            var run = grouped.computeIfAbsent(
-                    version.toString(),
-                    ignored -> runs.save(new ReviewRun(
-                            ws,
-                            id,
-                            version,
-                            pinned.map(p -> p.content().required("dependencies"))
-                                    .orElseGet(JsonNodeFactory.instance::arrayNode),
-                            review.getKind() == ReviewKind.TRIAL || pinned.isEmpty()
-                                    ? null
-                                    : runs.earlier(ws, review.getItemId(), id, text(version, "workflow"))
-                                            .orElse(null),
-                            clock.instant())));
-            if (practice.about() == null) {
-                entities.persist(new ReviewTarget(
-                        run, practice.practiceId(), practice.practiceVersionId(), assignment.itemId(), null, null));
-            } else {
-                if (snapshot.people().isEmpty()) throw new IllegalStateException("The selected role has no holder.");
-                for (long account : snapshot.people().stream().distinct().toList())
-                    entities.persist(new ReviewTarget(
-                            run,
-                            practice.practiceId(),
-                            practice.practiceVersionId(),
-                            assignment.itemId(),
-                            account,
-                            Objects.requireNonNull(practice.about()).name()));
-            }
+        if (review.getKind() == ReviewKind.TRIAL) selectTrial(review);
+        else selectWorkflows(review);
+    }
+
+    private void selectWorkflows(Review review) {
+        long ws = review.getWorkspaceId();
+        var id = review.getId();
+        boolean selected = false;
+        for (var workflow : workflows.of(ws, id)) {
+            if (workflow.state() != ReviewWorkflowState.OPEN) continue;
+            selected = true;
+            var published = packages.runnable(ws, workflow.versionId());
+            runs.save(new ReviewRun(
+                    ws,
+                    id,
+                    published
+                            .map(RuntimePackages.Published::version)
+                            .orElseGet(() -> RuntimeProtocol.object()
+                                    .put("blocked", "UNSUPPORTED")
+                                    .put("workflow", workflow.key())),
+                    published
+                            .map(one -> one.content().required("dependencies"))
+                            .orElseGet(JsonNodeFactory.instance::arrayNode),
+                    runs.earlier(ws, review.getItemId(), id, workflow.key()).orElse(null),
+                    clock.instant()));
         }
-        if (grouped.isEmpty())
+        if (selected) events.publishEvent(new ReviewStarted(ws, review.getItemId(), id));
+        else closure.close(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, clock.instant());
+    }
+
+    private void selectTrial(Review review) {
+        long ws = review.getWorkspaceId();
+        var id = review.getId();
+        var selected = assignments.executable(ws, id, review.getItemId());
+        if (selected.size() != 1) {
             closure.close(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, clock.instant());
-        else if (review.getKind() == ReviewKind.ITEM)
-            events.publishEvent(new ReviewStarted(ws, review.getItemId(), id));
+            return;
+        }
+        var snapshot = selected.getFirst();
+        var practice = snapshot.practice();
+        var pinned = packages.runnable(ws, practice.questions().workflowVersionId())
+                .orElseThrow(() -> ReviewRequestRejected.trialRefused(TrialRefusal.CANNOT_RUN));
+        var run = runs.save(new ReviewRun(
+                ws, id, pinned.version(), pinned.content().required("dependencies"), null, clock.instant()));
+        if (practice.questions().about() == null) {
+            entities.persist(new ReviewTarget(
+                    run,
+                    practice.practiceId(),
+                    practice.practiceVersionId(),
+                    snapshot.id().itemId(),
+                    null,
+                    null));
+        } else {
+            if (snapshot.people().isEmpty()) throw new IllegalStateException("The selected role has no holder.");
+            for (long account : snapshot.people().stream().distinct().toList())
+                entities.persist(new ReviewTarget(
+                        run,
+                        practice.practiceId(),
+                        practice.practiceVersionId(),
+                        snapshot.id().itemId(),
+                        account,
+                        Objects.requireNonNull(practice.questions().about()).name()));
+        }
     }
 }

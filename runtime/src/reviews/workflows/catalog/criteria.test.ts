@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { workflowData } from "#src/platform/runtime/schema.ts";
 import type { ByCode, CheckKit, Told } from "#src/reviews/workflows/contract/checks.ts";
+import { itemKinds } from "#src/reviews/workflows/contract/items.ts";
 import type { Page, Pin, PinnedRead } from "#src/reviews/workflows/contract/kit.ts";
 import merge from "./methods/merge.ts";
-import { catalog as practices } from "./packages.ts";
-import { releaseOfCriteria } from "./release.ts";
+import { releaseForPractices, releaseOfCriteria } from "./release.ts";
 
 const pin: Pin = {
 	work: "work",
@@ -105,10 +106,29 @@ await test("a thread counts as open when nobody had resolved it at the merge", a
 
 await test("each Workflow on criteria is published with its questions", () => {
 	assert.equal(new Set(releaseOfCriteria.map(({ workflow }) => workflow)).size, 15);
-	for (const { workflow, files, runtimePackage } of releaseOfCriteria) {
-		assert.ok(!practices.has(workflow));
+	for (const { files, runtimePackage } of releaseOfCriteria) {
 		assert.partialDeepStrictEqual(JSON.parse(files["criteria.json"]), {
 			name: runtimePackage.graph.name,
 		});
+	}
+});
+
+await test("one package asks about a practice of an admin, for each kind of work", () => {
+	assert.deepEqual(
+		releaseForPractices.map(({ item }) => item),
+		Object.keys(itemKinds),
+	);
+	assert.equal(
+		new Set(releaseForPractices.map(({ runtimePackage }) => runtimePackage.source)).size,
+		1,
+	);
+	for (const { item, files } of releaseForPractices) {
+		const data = workflowData.parse(
+			JSON.parse(files["criteria.json"].replace("{{key}}", "own-practice")),
+		);
+		assert.equal(data.on.item, item);
+		// The server replaces exactly these. Another mark would reach the model as it is.
+		const marks = new Set(files["criteria.json"].match(/\{\{\w+\}\}/gu));
+		assert.deepEqual(marks, new Set(["{{name}}", "{{summary}}", "{{page}}", "{{key}}"]));
 	}
 });

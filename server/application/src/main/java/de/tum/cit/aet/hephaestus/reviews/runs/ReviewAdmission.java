@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class ReviewAdmission {
+    private final ReviewRepository reviews;
     private final CriterionChecks checks;
     private final FindingVersions findings;
     private final ReviewEvidence sources;
@@ -27,6 +28,7 @@ public class ReviewAdmission {
         var evidence = new ArrayList<>(findings.record(by, answers, recorded.active(), at));
         evidence.addAll(recorded.evidence());
         sources.record(by.workspace(), evidence);
+        if (!answers.answers().isEmpty()) reviews.recordFirstSeal(by.workspace(), by.review(), at);
         return recorded.askAgain();
     }
 }

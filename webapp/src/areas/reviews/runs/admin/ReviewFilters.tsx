@@ -35,7 +35,6 @@ export interface ReviewFiltersProps {
 	onPatch: (patch: Partial<ReviewsSearch>) => void;
 	onReset: () => void;
 	onClearScope: () => void;
-	groups: FacetSource;
 	practices: FacetSource<PracticeFacetOption>;
 	total: number | undefined;
 	record?: ScopeRecordFilter;
@@ -46,7 +45,6 @@ export function ReviewFilters({
 	onPatch,
 	onReset,
 	onClearScope,
-	groups,
 	practices,
 	total,
 	record,
@@ -61,7 +59,6 @@ export function ReviewFilters({
 			onChange={onPatch}
 			onClearScope={onClearScope}
 			dateTitle="Created"
-			groups={groups}
 			practices={practices}
 			record={record}
 			facets={status.control}

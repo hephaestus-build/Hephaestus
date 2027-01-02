@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.AnswerPeople;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Conclusion;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Disagreement;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
@@ -42,7 +43,8 @@ class CriterionAnswersRepository {
             WHERE i.account_id=:account)
         """;
 
-    static final String MINE = OF_PERSON + """
+    static final String MINE =
+            OF_PERSON + """
         SELECT c.id,c.review_id,c.item_id,c.recorded_at,c.ended_at,c.end_reason,c.criterion_version_id,
             q.question,o.label,o.interpretation,c.criterion_id,v.origin,
             (SELECT min(e.recorded_at) FROM reviews.review_check e WHERE e.workspace_id=c.workspace_id
@@ -53,7 +55,7 @@ class CriterionAnswersRepository {
         LEFT JOIN reviews.answer_option o ON o.criterion_version_id=c.criterion_version_id AND o.key=c.option_key
           AND o.workspace_id=c.workspace_id
         WHERE c.criterion_id IN (:criteria) AND c.status<>'NOT_APPLICABLE' AND q.expectation IS NOT NULL AND NOT EXISTS (
-        """ + AnswerPeople.CHECK_LEAVES + ") AND ";
+        """ + AnswerPeople.CHECK_LEAVES + ") AND " + BoardAudience.REVIEW_V + " AND ";
 
     /** The links of the question version {@code q}, and whether a workflow in use asks the question. */
     static final String QUESTION = """
@@ -104,6 +106,18 @@ class CriterionAnswersRepository {
         return rows(workspace, account, criteria, "c.ended_at IS NULL", List.of());
     }
 
+    /** The questions that {@link #standing} gives a problem for that is not older than {@code since}. */
+    Set<Long> unmet(long workspace, long account, Instant since) {
+        return Set.copyOf(jdbc.sql("SELECT DISTINCT a.criterion_id FROM (" + MINE + """
+                c.ended_at IS NULL AND c.recorded_at>=CAST(:since AS timestamptz) AND o.interpretation='NOT_MET') a
+                """)
+                .param("workspace", workspace)
+                .param("account", account)
+                .param("since", Timestamp.from(since))
+                .query(Long.class)
+                .list());
+    }
+
     /** These answers, also when they no longer stand. */
     List<Row> written(long workspace, long account, Collection<Long> criteria, Collection<UUID> checks) {
         return rows(workspace, account, criteria, "c.id = ANY(CAST(:checks AS uuid[]))", checks);
@@ -111,7 +125,7 @@ class CriterionAnswersRepository {
 
     private List<Row> rows(
             long workspace, long account, Collection<Long> criteria, String which, Collection<UUID> checks) {
-        return jdbc.sql(MINE + which + " ORDER BY c.recorded_at DESC,c.id")
+        return jdbc.sql(MINE + "c.criterion_id IN (:criteria) AND " + which + " ORDER BY c.recorded_at DESC,c.id")
                 .param("workspace", workspace)
                 .param("account", account)
                 .param("criteria", criteria)
@@ -164,7 +178,10 @@ class CriterionAnswersRepository {
                         Collectors.groupingBy(Linked::check, Collectors.mapping(Linked::finding, Collectors.toList())));
     }
 
-    /** Of these question versions, the ones that the workflow now asks with other words, and since when they exist. */
+    /**
+     * Of these question versions, the ones that the workflow now asks with other words, and since when they exist. A
+     * practice with a better name or help also gives its question a new version, and that one asks the same.
+     */
     Map<Long, Instant> changed(long workspace, Collection<Long> questions) {
         var changed = new HashMap<Long, Instant>();
         jdbc.sql("""
@@ -174,6 +191,8 @@ class CriterionAnswersRepository {
                 JOIN reviews.workflow_version_criterion l ON l.criterion_version_id=now.id AND l.workspace_id=now.workspace_id
                 JOIN public.workflow_head h ON h.active_version_id=l.workflow_version_id AND h.workspace_id=l.workspace_id
                 WHERE old.workspace_id=:workspace AND old.id = ANY(CAST(:questions AS bigint[]))
+                  AND (now.question,now.expectation,now.applies_when,now.instructions)
+                    IS DISTINCT FROM (old.question,old.expectation,old.applies_when,old.instructions)
                 """)
                 .param("workspace", workspace)
                 .param("questions", questions.toArray(Long[]::new))

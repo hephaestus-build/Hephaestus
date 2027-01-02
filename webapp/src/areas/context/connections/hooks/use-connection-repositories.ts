@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 
 import {
 	endConnectionRepositoryMutation,
@@ -7,9 +7,15 @@ import {
 	includeConnectionRepositoriesMutation,
 	listAvailableConnectionRepositoriesOptions,
 	listConnectionRepositoriesOptions,
+	listConnectionRepositoriesQueryKey,
 	updateConnectionRepositoryMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionRepository } from "@/api/types.gen";
+import type {
+	ConnectionRepository,
+	IntegrationCatalogEntry,
+	ListConnectionRepositoriesData,
+} from "@/api/types.gen";
+import type { WorkspaceGitHubReconnect } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubReconnect";
 import { removalState } from "@/areas/context/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
@@ -17,8 +23,13 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { startConnection } from "./connection-changes-cache";
+
+export const connectionRepositoriesKey = (path: ListConnectionRepositoriesData["path"]) =>
+	listConnectionRepositoriesQueryKey({ path });
 
 interface Target {
+	kind: string | undefined;
 	workspaceSlug: string;
 	connectionId: number | undefined;
 	/** The server refuses each read and step while the connection is not active. */
@@ -49,13 +60,14 @@ function readerNote({ acting, alsoReadBy, reason }: ConnectionRepository) {
 export function useConnectionRepositories({
 	workspaceSlug,
 	connectionId,
+	kind,
 	active,
 	syncing,
 	onChanged,
 }: Target) {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
-	const enabled = active && connectionId !== undefined;
+	const enabled = kind === "GITHUB" && active && connectionId !== undefined;
 
 	const listOptions = listConnectionRepositoriesOptions({ path });
 	const list = useQuery({
@@ -199,5 +211,40 @@ export function useConnectionRepositories({
 				return problemDetailOf(error);
 			}
 		},
+	};
+}
+
+/** The way back to a disconnected app installation. A token connection returns through the token form. */
+export function useGitHubReconnect(
+	workspaceSlug: string,
+	entry: IntegrationCatalogEntry | undefined,
+): ComponentProps<typeof WorkspaceGitHubReconnect> | undefined {
+	const install = useMutation({
+		...startConnection,
+		onSuccess: (result) => {
+			if (result.nextAction?.type !== "REDIRECT") {
+				throw new Error("The answer to connecting GitHub has no page to open.");
+			}
+			window.location.assign(result.nextAction.url);
+		},
+		onError: (e) => {
+			toast.error("Couldn’t reconnect GitHub", { description: problemDetailOf(e) });
+		},
+	});
+	if (
+		entry?.kind !== "GITHUB" ||
+		!entry.managedAtProvider ||
+		entry.connectionState !== "DISCONNECTED" ||
+		entry.noActionReason === "ERASING"
+	) {
+		return undefined;
+	}
+	return {
+		reference: entry.reference,
+		onReconnect:
+			entry.nextAction === "RECONNECT"
+				? () => install.mutate({ path: { workspaceSlug }, body: { kind: "GITHUB" } })
+				: undefined,
+		pending: install.isPending,
 	};
 }

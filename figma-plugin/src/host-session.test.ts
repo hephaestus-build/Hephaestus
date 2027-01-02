@@ -1491,7 +1491,7 @@ await test("a call names the workspace, and the board by its key", async () => {
 	});
 	await pair();
 	assert.deepEqual(await session.listWorkspaces(), [autumn, winter]);
-	assert.deepEqual(await session.listPractices(winter.slug), { ok: true, value: [] });
+	assert.deepEqual(await session.listWorkflows(winter.slug), { ok: true, value: [] });
 	assert.deepEqual(await session.listReviews(winter.slug, boardKey), { ok: true, value: [] });
 	const deletion = await session.deleteBoard(boardKey);
 	assert.equal(deletion?.ok, true);
@@ -1499,7 +1499,7 @@ await test("a call names the workspace, and the board by its key", async () => {
 		requests.map(({ path }) => path),
 		[
 			route.list,
-			"/api/workspaces/winter-course/host/practices",
+			"/api/workspaces/winter-course/host/workflows",
 			`/api/workspaces/winter-course/host/boards/${boardKey}/reviews`,
 			`/api/host/captures/${boardKey}`,
 		],
@@ -1727,7 +1727,7 @@ const draft = {
 	sourceKey: boardKey,
 	extent: "WHOLE_PAGE",
 } as const;
-const asked = { versionId, practiceIds: [1] };
+const asked = { versionId, workflows: ["one-flow"] };
 const problemBody = (slug: string, status: number, detail = "The server's words.") => ({
 	type: `https://docs.hephaestus.build/contributor/api-error-handling#${slug}`,
 	title: "Problem",
@@ -1741,13 +1741,13 @@ const problem = (slug: string, status: number, headers: Record<string, string> =
 	});
 
 await test("a list with a wrong entry is refused, not shown in part", async () => {
-	const practice = { practiceId: 1, name: "Show one flow" };
-	const answers = [[practice], [practice, { practiceId: "2", name: "Name each step" }], {}];
+	const workflow = { key: "one-flow", name: "Show one flow" };
+	const answers = [[workflow], [workflow, { key: 2, name: "Name each step" }], {}];
 	const { session, pair } = harness(() => Response.json(answers.shift()));
 	await pair();
-	assert.deepEqual(await session.listPractices(autumn.slug), { ok: true, value: [practice] });
-	await assert.rejects(session.listPractices(autumn.slug), /expected response/u);
-	await assert.rejects(session.listPractices(autumn.slug), /expected response/u);
+	assert.deepEqual(await session.listWorkflows(autumn.slug), { ok: true, value: [workflow] });
+	await assert.rejects(session.listWorkflows(autumn.slug), /expected response/u);
+	await assert.rejects(session.listWorkflows(autumn.slug), /expected response/u);
 });
 
 await test("a submission sends the draft with its request key and returns the stored version", async () => {
@@ -1851,15 +1851,21 @@ await test("board history checks reference availability, identity and the shallo
 });
 
 await test("a review request and a review read check what the server answers", async () => {
-	const issue = { problemId: "p-1", severity: "FUTURE_SEVERITY", severityText: "Important" };
+	const finding = {
+		findingVersionId: "p-1",
+		severity: "FUTURE_SEVERITY",
+		severityText: "Important",
+		statement: "Nobody returns the cup.",
+		checkIds: ["o-1"],
+		citations: [],
+	};
 	const check = {
 		checkId: "o-1",
-		practiceName: "Cup return",
+		question: "Does somebody return the cup?",
 		recordedAt: "2026-12-01T10:00:00Z",
 		outcome: "FUTURE_OUTCOME",
-		outcomeText: "Needs work",
+		answerText: "Nobody",
 		citations: [],
-		problems: [issue],
 	};
 	const summary = {
 		reviewId,
@@ -1871,20 +1877,25 @@ await test("a review request and a review read check what the server answers", a
 			feedbackId: "f-1",
 			text: "Return the cup.",
 			writtenAt: "2026-12-01T10:01:00Z",
-			checkIds: ["o-1"],
+			findingVersionIds: ["p-1"],
 		},
 	};
-	const review = { review: summary, checks: [check] };
+	const review = { review: summary, checks: [check], findings: [finding] };
 	const answers = [
 		{ reviewId },
 		{},
 		review,
 		{ ...review, checks: [{ ...check, outcome: 1 }] },
-		{ ...review, checks: [{ ...check, notReadText: 1 }] },
-		{ ...review, checks: [{ ...check, problems: [{ ...issue, severity: false }] }] },
+		{ ...review, checks: [{ ...check, answerText: undefined }] },
+		{ ...review, findings: [{ ...finding, severity: false }] },
+		{ ...review, findings: undefined },
 		{ ...review, review: { ...summary, closed: undefined } },
-		{ ...review, review: { ...summary, feedback: { ...summary.feedback, checkIds: [1] } } },
+		{
+			...review,
+			review: { ...summary, feedback: { ...summary.feedback, findingVersionIds: [1] } },
+		},
 		{ ...review, checksText: 7 },
+		{ ...review, notReadText: 1 },
 	];
 	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();
@@ -1905,7 +1916,7 @@ await test("a review request and a review read check what the server answers", a
 		[
 			`${hostPath}/reviews`,
 			`${hostPath}/reviews`,
-			...Array.from({ length: 7 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
+			...Array.from({ length: 8 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
 		],
 	);
 });
@@ -2009,7 +2020,7 @@ await test("a submission keeps its request key when its reply and then the sessi
 		return path.endsWith("/submissions")
 			? Response.json(submitted, { status: 201 })
 			: Response.json(
-					path.endsWith("/practices") ? [{ practiceId: 1, name: "Show one flow" }] : [],
+					path.endsWith("/workflows") ? [{ key: "one-flow", name: "Show one flow" }] : [],
 				);
 	});
 	const { flow, show, connect } = flowOn(session);
@@ -2030,7 +2041,7 @@ await test("a limited submission is refused at once and is never sent later to t
 		path.endsWith("/submissions")
 			? problem("too-many-requests", 429, { "Retry-After": "600" })
 			: Response.json(
-					path.endsWith("/practices") ? [{ practiceId: 1, name: "Show one flow" }] : [],
+					path.endsWith("/workflows") ? [{ key: "one-flow", name: "Show one flow" }] : [],
 				),
 	);
 	const { flow, show, connect } = flowOn(session);

@@ -10,16 +10,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Instant;
@@ -56,12 +51,6 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     ItemRepository storedItems;
 
     @Autowired
-    PracticeRepository practices;
-
-    @Autowired
-    PracticeVersionService versions;
-
-    @Autowired
     ProductReferenceQuery references;
 
     @Autowired
@@ -96,8 +85,8 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var document = historyItem(DocumentEvents.DOCUMENT, 102);
         var refs = List.of(github, thread, document);
         for (var ref : refs) {
-            var check = data.check(history(ref), CheckOutcome.MET, Instant.now().minusSeconds(60));
-            get("/practices/reviews/" + check.getReviewId())
+            var review = data.answered(history(ref), Instant.now().minusSeconds(60), ReviewAudience.OPERATIONAL);
+            get("/practices/reviews/" + review.getId())
                     .expectStatus()
                     .isOk()
                     .expectBody()
@@ -115,14 +104,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("The item has no reader.");
         }
-        for (var route : List.of(
-                "/practice-groups/standings",
-                "/practices/standings",
-                "/practice-profile/overview",
-                "/practices/reviews",
-                "/practices/checks")) {
-            get(route).expectStatus().isOk().expectBody();
-        }
+        get("/practices/reviews").expectStatus().isOk().expectBody();
         assertThat(references.items(
                         foreign.workspace().getId(),
                         refs.stream().map(ItemRef::itemId).toList()))
@@ -137,12 +119,12 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var ref = lookup.work(scenario.workspace(), provider, true);
         merged(ref, null);
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
-        var check = data.check(history(ref), CheckOutcome.MET, at);
-        assertThat(timing.timelines(ref.workspaceId(), List.of(check.getReviewId()))
+        var review = data.answered(history(ref), at, ReviewAudience.OPERATIONAL);
+        assertThat(timing.timelines(ref.workspaceId(), List.of(review.getId()))
                         .getFirst()
                         .mergedAt())
                 .isNull();
-        assertThat(timing.facts(ref.workspaceId(), List.of(check.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
+        assertThat(timing.facts(ref.workspaceId(), List.of(review.getId()), at.minusSeconds(1), at.plusSeconds(1))
                         .finishedAfterMerge())
                 .isEmpty();
         get("/practices/reviews/timing?allTime=true")
@@ -152,13 +134,13 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
                 .jsonPath("$.finishedAfterMerge")
                 .isEqualTo(0);
         merged(ref, at.minusSeconds(30));
-        assertThat(timing.timelines(ref.workspaceId(), List.of(check.getReviewId()))
+        assertThat(timing.timelines(ref.workspaceId(), List.of(review.getId()))
                         .getFirst()
                         .mergedAt())
                 .isEqualTo(at.minusSeconds(30));
-        assertThat(timing.facts(ref.workspaceId(), List.of(check.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
+        assertThat(timing.facts(ref.workspaceId(), List.of(review.getId()), at.minusSeconds(1), at.plusSeconds(1))
                         .finishedAfterMerge())
-                .containsExactly(check.getReviewId());
+                .containsExactly(review.getId());
     }
 
     private void merged(ItemRef ref, @Nullable Instant at) {
@@ -177,9 +159,9 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
         var ref = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         merged(ref, at.minusSeconds(30));
-        data.check(history(ref), CheckOutcome.MET, at);
+        data.answered(history(ref), at, ReviewAudience.OPERATIONAL);
         // The scenario's pull request item has no pull request row, so it has no merge facts.
-        data.check(scenario, CheckOutcome.MET, at);
+        data.answered(scenario, at, ReviewAudience.OPERATIONAL);
 
         // One such review: the count is withheld, where a failed read of the merge facts would count zero.
         get("/practices/reviews/timing?allTime=true")
@@ -196,28 +178,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     }
 
     private Scenario history(ItemRef ref) {
-        var connected = scenario.item().getKind();
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
-                "history-" + ref.itemId(),
-                PracticeKinds.of(connected),
-                DefinitionTestFixtures.definition(connected, "Describe the work", "Explain the purpose.", null),
-                null,
-                0,
-                scenario.account().getId()));
-        long practiceId = practice.getId();
-        // No new practice can read a disabled integration. This one is older than the switch.
-        // The database refuses to change the kind of a stored practice, so write the old row without that trigger.
-        OrganizationJobs.workspace(scenario.workspace().getId())
-                .run(() -> fixtureSql.write(jdbc -> {
-                    jdbc.execute("SET LOCAL session_replication_role = replica");
-                    assertThat(jdbc.update(
-                                    "UPDATE practice SET kind = ? WHERE id = ?",
-                                    ref.kind().value(),
-                                    practiceId))
-                            .isOne();
-                }));
-        practice = practices.findById(practiceId).orElseThrow();
+        var practice = data.onOtherPractice(scenario).practice();
         var item = storedItems
                 .findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId())
                 .orElseThrow();

@@ -112,19 +112,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                             "The walk sees only catches in this class. SessionReviews turns each of these into an"
                                     + " answer, and the listener ends with it")),
             Map.entry(
-                    "context.integrations.slack.entities.lifecycle.SlackPersonErasureService.onOptOutCheckErasure(context.integrations.slack.entities.lifecycle.SlackPersonErasureService$OptOutCheckErasure)",
-                    new Escape(
-                            Set.of(
-                                    "platform.privacy.spi.PersonDataCopyUnresolved",
-                                    "platform.web.errors.InvalidInputException",
-                                    "context.entities.items.spi.ItemCaptureException"),
-                            "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
-                                    + " write or an answer that nothing settled yet. The erasure must not delete the"
-                                    + " feedback past it, and a later attempt finds the copy settled. The other two"
-                                    + " come from the read of an item's current version when the review of that item"
-                                    + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
-                                    + " reads no source for the version of a thread, but the walk cannot tell")),
-            Map.entry(
                     "context.integrations.slack.actions.interactivity.SlackInteractivityHandler.onOptOutConfirmation(context.integrations.slack.actions.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(

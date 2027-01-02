@@ -40,7 +40,6 @@ export const OWN_TRACE: OwnItemReview = {
 			occurredAt: minutesBefore(50),
 		},
 	],
-	checks: [],
 };
 
 export const READY: ReadyContext = {
@@ -99,99 +98,56 @@ export const READY_ON_GITHUB: ReadyContext = {
 
 export const NOT_MET_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000001",
-	practiceName: "Explain the change",
-	practiceSlug: "explain-the-change",
-	summary:
-		"The description lists the changed files but never says what problem the login screen solves or which issue it closes.",
-	outcome: "NOT_MET",
-	severity: "MAJOR",
-	currentness: "CURRENT",
-	capturedAt: minutesBefore(45),
-	recordedAt: minutesBefore(42),
-	problems: [
-		{
-			id: "5e6f7a8b-0000-4000-8000-000000000001",
-			severity: "MAJOR",
-			summary: "The description does not say which issue the change closes.",
-		},
-		{
-			id: "5e6f7a8b-0000-4000-8000-000000000002",
-			severity: "MINOR",
-			summary: "The description lists the changed files instead of what the login screen does.",
-		},
-	],
+	question: "Does the description explain why the login screen changed?",
+	status: "ANSWERED",
+	interpretation: "NOT_MET",
+	answer: "No reason given",
 };
-
 export const MET_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000002",
-	practiceName: "Small, focused changes",
-	practiceSlug: "small-focused-changes",
-	summary: "The change touches one feature and stays under two hundred lines.",
-	outcome: "MET",
-	currentness: "CURRENT",
-	capturedAt: minutesBefore(45),
-	recordedAt: minutesBefore(42),
-	problems: [],
+	question: "Does the title name the screen?",
+	status: "ANSWERED",
+	interpretation: "MET",
+	answer: "Met",
 };
-
-export const COULD_NOT_DETERMINE_ROW: CheckRow = {
+export const MEASUREMENT_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000003",
-	practiceName: "Tests cover the change",
-	practiceSlug: "tests-cover-the-change",
-	summary:
-		"The diff adds a form but it is unclear whether the existing end-to-end suite reaches it.",
-	outcome: "COULD_NOT_DETERMINE",
-	currentness: "CURRENT",
-	capturedAt: minutesBefore(45),
-	recordedAt: minutesBefore(42),
-	problems: [],
+	question: "How many changed files have tests?",
+	status: "ANSWERED",
+	value: 0,
+	total: 3,
+	unit: "files",
 };
-
-export const DOES_NOT_APPLY_ROW: CheckRow = {
-	...MET_ROW,
-	id: "1a2b3c4d-0000-4000-8000-000000000005",
-	practiceName: "Explain breaking changes",
-	practiceSlug: "explain-breaking-changes",
-	outcome: "DOES_NOT_APPLY",
-	summary: "The change does not alter a public interface.",
-};
-
-export const HISTORICAL_ROW: CheckRow = {
-	...NOT_MET_ROW,
+export const INCONCLUSIVE_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000004",
-	practiceName: "Commit messages explain why",
-	severity: "MINOR",
-	summary: "Two commits are titled only “fix”.",
-	currentness: "UNVERIFIABLE",
-	unverifiableReason: "RECORD_MISSING",
-	problems: [],
+	question: "Does the test reproduce the login failure?",
+	status: "INCONCLUSIVE",
+	inconclusiveReason: "NOT_ENOUGH_EVIDENCE",
 };
-
-/** Its record is there, but this server could not read the current work to check it. */
-export const UNREADABLE_ROW: CheckRow = {
-	...MET_ROW,
-	id: "1a2b3c4d-0000-4000-8000-000000000006",
-	practiceName: "Link the issue the change closes",
-	practiceSlug: "issue-traceability-and-lifecycle",
-	summary: "The description and a commit name the issue that the change closes.",
-	currentness: "UNVERIFIABLE",
-	unverifiableReason: "WORK_UNREADABLE",
-};
-
 export const OWN_PAGE: CheckPage = {
-	rows: [NOT_MET_ROW, HISTORICAL_ROW, MET_ROW, COULD_NOT_DETERMINE_ROW, DOES_NOT_APPLY_ROW],
-	total: 5,
+	rows: [
+		NOT_MET_ROW,
+		INCONCLUSIVE_ROW,
+		MET_ROW,
+		MEASUREMENT_ROW,
+		{
+			id: "1a2b3c4d-0000-4000-8000-000000000005",
+			question: "Does the description explain the change to the API?",
+			status: "NOT_APPLICABLE",
+		},
+	],
+	hasMore: false,
 	fetchedAt: minutesBefore(1),
 };
-
-/** A long first page of a longer list: 25 shown of 40 recorded. */
 export const LONG_PAGE: CheckPage = {
 	rows: Array.from({ length: 25 }, (_, index) => ({
 		...(index < 3 ? NOT_MET_ROW : MET_ROW),
-		id: `1a2b3c4d-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
-		practiceName: `${index < 3 ? "Needs work" : "Followed"}: practice ${index + 1} with a name long enough to wrap on a narrow window`,
+		id: String(index),
+		question: `Does the description explain how to test the change to screen ${
+			index + 1
+		} on a narrow window?`,
 	})),
-	total: 40,
+	hasMore: true,
 	fetchedAt: minutesBefore(1),
 };
 
@@ -201,7 +157,7 @@ export const WORK_FEEDBACK: WorkFeedback = {
 	comments: [
 		{
 			kind: "SUMMARY",
-			practices: [NOT_MET_ROW.practiceName, MET_ROW.practiceName],
+			practices: ["Explain the change", "Small, focused changes"],
 			postedAt: minutesBefore(40),
 			permalink: `${PR_URL}#issuecomment-2211`,
 		},

@@ -111,20 +111,19 @@ Practice reviews run in the [workflow runtime](./sandboxes), which each chart pr
 Use a repository that you control. A review can post feedback as soon as the workspace permits it.
 If you want to inspect a review first, turn off **Post on the work** before you request the review.
 
-A new team workspace starts with **Automatic** and **Post on the work** on.
-Existing workspaces keep their settings when you upgrade.
+Hephaestus comments on the work only while **Shared conversations** is on for the organization, the workspace and the connection.
+A new connection starts with it off.
 Everyone who can see the work can read its feedback comments.
 
-1. In the workspace, open **Administration → Practices → Practice setup**.
+1. In the workspace, open **Learning**.
    A new workspace starts with every practice that Hephaestus ships.
-   All of them are active.
-   After you turn on practice reviews, Hephaestus reviews work against each of them, except those that people review.
-   Delete the practices that you do not want before the first review, as [Delete a practice](/user/practices#delete-a-practice) describes.
-2. Under **Administration → Practices**, open **Review settings**.
-3. Under **Workspace default**, check that **Feedback mode** is **Automatic** for this trial.
-   To keep feedback off the work, turn off **Post on the work** before you start reviews.
-   If you want a work copy in an existing workspace, check that **Post on the work** is on.
-4. Open **Automated review**, and turn on **Start practice reviews**.
+   The workspace also gets the workflows that check work against them.
+   Archive the practices that do not fit your team before the first review. [Manage Learning](/user/manage-learning) explains how.
+2. Open **Administration → Integrations**, and open the connection.
+3. To get a comment on the work in this trial, turn on **Shared conversations** for the connection.
+   To keep feedback off the work, leave it off.
+   [Where Hephaestus takes part](/user/workspace#conversations) explains the switches.
+4. Open **Administration → Reviews → Settings**. Open **Automated review**, and turn on **Start practice reviews**.
    You can turn it on when the model that you assigned in [Connect an AI provider](#6-connect-an-ai-provider) is ready.
 5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to tell the members first and to save the settings.
 6. From **Work**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
@@ -139,4 +138,4 @@ Everyone who can see the work can read its feedback comments.
 - [Connect GitLab](./connect-gitlab), [Connect Slack](./connect-slack), [Connect Outline](./connect-outline), or [Set up email](./set-up-email).
 - [Publish your imprint, privacy notice and accessibility statement](./legal-pages) before you give other people access.
 - [Set up the Chrome extension](./browser-extension): show practice reviews on GitHub or GitLab work pages.
-- [Practice reviews and feedback mode](/user/practice-reviews): widen review scope or raise the feedback mode.
+- [Practice reviews](/user/practice-reviews): widen the review scope.

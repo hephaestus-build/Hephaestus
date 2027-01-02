@@ -294,18 +294,18 @@ class OpenAPIConfigurationTest {
 
     @Test
     void shouldRefuseAnEnumThatTakesTheNameOfADto() {
-        Schema<Object> standing = new Schema<>();
-        standing.addEnumItemObject("STRENGTH");
+        Schema<Object> state = new Schema<>();
+        state.addEnumItemObject("READY");
         var api = api(
                 new Components()
-                        .addSchemas("PracticeStandingDTO", objectWithFields("standing"))
-                        .addSchemas("PracticeStanding", standing),
-                responseOperation("PracticeStandingDTO"));
+                        .addSchemas("SampleStateDTO", objectWithFields("state"))
+                        .addSchemas("SampleState", state),
+                responseOperation("SampleStateDTO"));
 
         assertThatThrownBy(() ->
                         new OpenAPIConfiguration().schemaCustomizer("test").customise(api))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("PracticeStanding");
+                .hasMessageContaining("SampleState");
     }
 
     @Test

@@ -970,6 +970,8 @@ void test("the model sees the facts of the item and the text of a linked one", a
 	assert.match(shown, /"people":\[\{"role":"author","name":"Mara"\}\]/u);
 	assert.match(shown, /a linked item[^\n]*\n\nFacts: [^\n]*"title":"Count the retries"/u);
 	assert.match(shown, /Every retry is counted\./u);
+	// Without its reference, the model cannot open another part of it.
+	assert.ok(shown.includes(`"item":${JSON.stringify(pin.work)},"partTypes":["text"]`));
 	assert.doesNotMatch(shown, /serverId|"56"/u);
 	// An answer can rest on a fact, which no line holds.
 	const [answered] = checking.result(undefined).checks;

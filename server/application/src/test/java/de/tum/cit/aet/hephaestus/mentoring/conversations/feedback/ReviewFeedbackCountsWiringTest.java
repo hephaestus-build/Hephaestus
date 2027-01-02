@@ -5,8 +5,9 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewFeedbackTabCount;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCounts;
-import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckQueryService;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -18,13 +19,11 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
 
     /**
-     * The beans on the path from the review check list to the feedback reads. FeedbackBasisRead reads checks through
-     * FeedbackViews, which binds them with ReviewCheckQueryService, so a count port that needed FeedbackReadService
-     * would close a constructor cycle. The implementation of FeedbackViews is internal to Reviews.
+     * The list and its tabs ask Mentoring for counts. Neither read can depend on the review page again.
      */
     private static final List<Class<?>> PATH = List.of(
-            ReviewCheckQueryService.class,
-            reviewsClass("runs.checks.FeedbackViewsService"),
+            ReviewSummaryController.class,
+            ReviewSummaryQueryService.class,
             ReviewFeedbackCounts.class,
             ReviewFeedbackTabCountAdapter.class,
             FeedbackReadService.class,
@@ -46,14 +45,6 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewFeedbackCounts.class);
             assertThat(app).hasSingleBean(ReviewFeedbackTabCount.class);
         });
-    }
-
-    private static Class<?> reviewsClass(String name) {
-        try {
-            return Class.forName("de.tum.cit.aet.hephaestus.reviews." + name);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /** Every constructor dependency of the path that the path does not provide itself. */

@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommentLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
@@ -28,10 +31,20 @@ class SendPlacesTest extends BaseUnitTest {
 
     private final WorkItems work = mock(WorkItems.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
-    private final SendPlaces places = new SendPlaces(work, labels, mock(OwnerScope.class));
+    private final CommentLinks links = mock(CommentLinks.class);
+    private final SendPlaces places = new SendPlaces(work, labels, links, mock(OwnerScope.class));
 
     @Test
-    void shouldLinkTheWorkOfACommentThatIsThere() {
+    void shouldLinkTheCommentThatIsThere() {
+        onGitHub();
+        when(links.link(IntegrationKind.GITHUB, URL, "issue:1")).thenReturn(URL + "#issuecomment-1");
+
+        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, Intent.State.CONFIRMED, "issue:1"))
+                .contains(new ExternalDelivery(WS, URL + "#issuecomment-1"));
+    }
+
+    @Test
+    void shouldLinkTheWorkWhenTheToolHasNoAddressForOneComment() {
         onGitHub();
 
         assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, Intent.State.CONFIRMED, "issue:1"))
@@ -77,6 +90,8 @@ class SendPlacesTest extends BaseUnitTest {
                 .thenReturn(List.of(new WorkItems.Stored(ITEM, "github.pull_request", null, null, null, null)));
         lenient()
                 .when(labels.labels(eq(WS), any()))
-                .thenReturn(Map.of(ITEM, new ItemLabel(ITEM, "#7", "Upload", "pull request", 7, "a/b", URL, null)));
+                .thenReturn(Map.of(
+                        ITEM,
+                        new ItemLabel(ITEM, "#7", "Upload", "pull request", 7, "a/b", URL, IntegrationKind.GITHUB)));
     }
 }

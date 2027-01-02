@@ -105,11 +105,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         List.of("save"),
                         "SavedCasesService",
                         List.of("editNote", "delete"),
-                        "TrialComparisonsService",
-                        List.of("start", "cancelTrial"))
+                        "CalibrationTrials",
+                        List.of("start"),
+                        "TrialReviewsService",
+                        List.of("cancelSaved"))
                 .forEach((type, writes) -> writes.forEach(write -> assertThat(classes
                                 .get("de.tum.cit.aet.hephaestus."
-                                        + (type.equals("TrialComparisonsService")
+                                        + (Set.of("CalibrationTrials", "TrialReviewsService")
+                                                        .contains(type)
                                                 ? "reviews.runs."
                                                 : "evaluation.cases.")
                                         + type)
@@ -119,7 +122,12 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                 .flatMap(m -> m.getMethodCallsFromSelf().stream()))
                         .as("%s.%s", type, write)
                         .anyMatch(call -> call.getTargetOwner().equals(holds)
-                                && call.getName().equals(type.equals("TrialComparisonsService") ? "trial" : "hold"))));
+                                && call.getName()
+                                        .equals(
+                                                Set.of("CalibrationTrials", "TrialReviewsService")
+                                                                .contains(type)
+                                                        ? "trial"
+                                                        : "hold"))));
     }
 
     /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */

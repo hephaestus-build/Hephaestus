@@ -26,21 +26,15 @@ class PracticeSchemaDatabaseTest {
                                 database,
                                 "SELECT count(*)::text FROM information_schema.tables WHERE table_schema='public' AND"
                                         + " table_name IN"
-                                        + " ('item','item_event','review','review_practice','review_item','review_check','problem','check_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version')"))
-                .containsExactly("17");
+                                        + " ('item','item_event','review','review_practice','review_item','review_check','problem','check_mark','membership','identity','identity_restriction','feedback_response','learning_entry_version','learning_catalog_entry')"))
+                .containsExactly("14");
         assertThat(
                         PracticeDatabase.column(
                                 database,
-                                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='public.review_check'::regclass AND contype='f' AND confrelid='public.practice_version'::regclass"))
+                                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='public.review_practice'::regclass AND contype='f' AND confrelid='public.learning_entry_version'::regclass"))
                 .containsExactly(
-                        "FOREIGN KEY (practice_version_id, practice_id, workspace_id) REFERENCES practice_version(id,"
-                                + " practice_id, workspace_id) ON DELETE RESTRICT");
-        assertThat(PracticeDatabase.column(
-                        database,
-                        "SELECT column_name || '|' || is_generated FROM information_schema.columns WHERE"
-                                + " table_schema='public' AND table_name='practice_version' AND column_name IN"
-                                + " ('name','review_digest') ORDER BY column_name"))
-                .containsExactly("name|ALWAYS", "review_digest|ALWAYS");
+                        "FOREIGN KEY (practice_version_id, practice_id, workspace_id) REFERENCES learning_entry_version(id,"
+                                + " learning_entry_id, workspace_id) ON DELETE RESTRICT");
         assertThat(PracticeDatabase.column(
                         database,
                         "SELECT (count(*)=1)::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE"

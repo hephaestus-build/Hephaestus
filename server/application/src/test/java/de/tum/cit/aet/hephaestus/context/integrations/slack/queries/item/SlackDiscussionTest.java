@@ -280,6 +280,11 @@ class SlackDiscussionTest extends BaseUnitTest {
                         SourceDependencies.writer(new PersonIdentity(3, "U1", "T1")),
                         SlackDependencies.account(7, "T1", 56));
         assertThat(first.accounts()).containsExactly(55L, 56L);
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(false);
+        assertThat(discussion.authorize(access, item, version))
+                .as("a part of a long thread is no evidence of the whole")
+                .isEmpty();
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
         when(thread.getIngestAfter()).thenReturn(Instant.ofEpochSecond(2));
         assertThat(discussion.authorize(access, item, version).orElseThrow().dependencies())
                 .isNotEqualTo(first.dependencies());
@@ -354,6 +359,12 @@ class SlackDiscussionTest extends BaseUnitTest {
             assertThat(entry.writers()).containsExactly(new PersonIdentity(3, "U1", "T1"));
             assertThat(entry.path()).isEqualTo("item/messages/" + REPLY + ".txt");
         });
+        // Evidence is the whole thread or nothing, so a thread that is too long gives none.
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(false);
+        assertThat(discussion.open(access, pinned)).isEmpty();
+        assertThat(discussion.read(access, pinned)).isEmpty();
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
+        assertThat(discussion.open(access, pinned)).isPresent();
         reply.put("text", "changed");
         assertThat(discussion.read(access, pinned)).isEmpty();
     }

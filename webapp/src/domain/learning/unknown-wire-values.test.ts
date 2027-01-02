@@ -18,7 +18,6 @@ import {
 	reviewStopReasonSentence,
 	shownReviewStatusDef,
 } from "@/domain/reviews/review-status-defs";
-import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
 import { itemEventReasonSentence } from "./item-event-defs";
 
 // Provider vocabularies can reach the client before labels do; unknown values must not become misleading copy.
@@ -130,14 +129,6 @@ describe("an open enum value that this build does not know", () => {
 
 	it("names no scope for a review kind", () => {
 		expect(partialReviewScope(value)).toBeUndefined();
-	});
-
-	it("reads a check's currentness as unknown, never as current", () => {
-		expect(currentnessCopy({ currentness: value })).toBe(UNKNOWN_CURRENTNESS);
-		expect(UNKNOWN_CURRENTNESS.badge).toBe("Status unknown");
-		expect(claimCurrentnessNote({ currentness: value })).toBe(
-			"This version of Hephaestus cannot tell whether this Check is current.",
-		);
 	});
 
 	it("counts a copy of an unknown kind as a copy of another kind", () => {

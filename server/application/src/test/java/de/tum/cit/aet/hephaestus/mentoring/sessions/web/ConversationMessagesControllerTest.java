@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEp
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Objects;
@@ -47,8 +47,8 @@ class ConversationMessagesControllerTest {
     private final ConversationAgentProperties properties = mock(ConversationAgentProperties.class);
     private final WorkspaceContext workspace = mock(WorkspaceContext.class);
     private final ConversationSubjects subjects = new ConversationSubjects(work);
-    private final AssessmentPort assessments = mock(AssessmentPort.class);
-    private final ConversationLinks links = new ConversationLinks(assessments, work);
+    private final OwnChecks own = mock(OwnChecks.class);
+    private final ConversationLinks links = new ConversationLinks(own, work);
     private final ConversationTimeline timeline = new ConversationTimeline(operations, json, subjects, links);
     private final ConversationMessagesController controller = new ConversationMessagesController(
             operations,

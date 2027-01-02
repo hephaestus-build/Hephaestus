@@ -1,8 +1,9 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
+import type { FollowedItemTrace, MyReview, ReviewLive } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { InlineLink } from "@/components/ui/inline-link";
+import { unavailable } from "@/domain/items/token-fixtures";
 import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { MyReviewsPage } from "./MyReviewsPage";
@@ -15,11 +16,12 @@ const row: MyReview = {
 	createdAt: review.createdAt,
 	status: "COMPLETE",
 };
+const live: ReviewLive = { status: "COMPLETE", stopping: false, workflows: [], practices: [] };
 const trace: FollowedItemTrace = {
 	...ownItemTrace,
 	runs: [],
 	outcomes: [],
-	live: { status: "COMPLETE", stopping: false, practices: [] },
+	live,
 };
 const loading = { status: "loading" } as const;
 const error = {
@@ -40,12 +42,27 @@ const meta = preview.meta({
 		detail: { status: "ready", data: trace },
 	},
 });
-/**
- * A review that ran to the end says what it found: how many checks it recorded, the sentence of
- * each check, and the findings of a check that has some.
- */
+/** The answers of a review stand on its own page, so this page leads there. */
 export const Completed = meta.story({
 	args: {
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				live: {
+					...live,
+					practices: [
+						{ slug: "description", name: "Descriptive pull requests", status: "DONE" },
+						{ slug: "links", name: "Linked issues", status: "DONE" },
+					],
+				},
+			},
+		},
+		reviewLink: (
+			<InlineLink tone="action" href="/review">
+				Open review
+			</InlineLink>
+		),
 		runs: (
 			<InlineLink tone="action" href="/runs">
 				See how the review ran
@@ -53,50 +70,33 @@ export const Completed = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("The review ran to the end. It has 3 checks for you to read."),
-		).toBeVisible();
-		await expect(canvas.getByText("Two controllers query the database directly")).toBeVisible();
-		const findings = canvas.getByRole("list", { name: "Findings of Thin controllers" });
-		await expect(within(findings).getAllByRole("listitem")).toHaveLength(2);
-		await expect(within(findings).getByText("OrderController builds its own SQL")).toBeVisible();
-		// A check without a finding has no empty list.
-		await expect(canvas.getAllByRole("list", { name: /^Findings of/u })).toHaveLength(1);
+		await expect(canvas.getByText(/^The review ran to the end\./u)).toBeVisible();
+		await expect(canvas.getAllByText("Done")).toHaveLength(2);
+		await expect(canvas.getByRole("link", { name: "Open review" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "See how the review ran" })).toBeVisible();
 	},
 });
 
-/** One check: the sentence counts one. */
-export const OneCheck = meta.story({
-	args: { detail: { status: "ready", data: { ...trace, checks: trace.checks.slice(0, 1) } } },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("The review ran to the end. It has 1 check for you to read."),
-		).toBeVisible();
-	},
-});
+const LONG_NAME =
+	"Each rule about who may read the rows of orders, invoices and refunds stands in one place of the code";
 
-const LONG_SENTENCE =
-	"The controllers of orders, invoices and refunds each build their own query, format the rows for the export and decide which columns a role may read, so one rule about access now has three homes";
-
-/** Long sentences of a check and its findings wrap on a phone, and the page does not scroll sideways. */
-export const LongSentencesOnAPhone = meta.story({
+/** A long name of a practice wraps on a phone, and the page does not scroll sideways. */
+export const LongNameOnAPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: {
 		detail: {
 			status: "ready",
 			data: {
 				...trace,
-				checks: trace.checks.map((check) => ({
-					...check,
-					summary: LONG_SENTENCE,
-					problems: check.problems.map((finding) => ({ ...finding, summary: LONG_SENTENCE })),
-				})),
+				live: {
+					...live,
+					practices: [{ slug: "one-rule", name: LONG_NAME, status: "DONE" }],
+				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText(LONG_SENTENCE).length).toBeGreaterThan(3);
+		await expect(canvas.getByRole("heading", { name: LONG_NAME })).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -122,28 +122,27 @@ export const Running = meta.story({
 			status: "ready",
 			data: {
 				...trace,
-				checks: [],
 				live: {
-					...trace.live,
+					...live,
 					status: "RUNNING",
-					practices: [
-						{ slug: "description", name: "Descriptive pull requests", status: "RUNNING" },
+					workflows: [
+						{ key: "description", name: "Description of the change", state: "ANSWERED" },
+						{ key: "tests", name: "Tests and failure paths", state: "OPEN" },
 						{
-							slug: "links",
-							name: "Linked issues",
-							status: "WITHHELD",
+							key: "checks",
+							name: "CI checks",
+							state: "WITHHELD",
 							reason: "CHECKS_PENDING",
 						},
-						{ slug: "changes", name: "Small changes", status: "READY" },
 					],
 				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Being reviewed now.")).toBeVisible();
-		await expect(canvas.getByText(/needs the checks/u)).toBeVisible();
-		await expect(canvas.queryByText("Met")).not.toBeInTheDocument();
+		const workflows = within(canvas.getByRole("list", { name: "Workflows" }));
+		await expect(workflows.getByText("Not answered yet")).toBeVisible();
+		await expect(workflows.getByText(/needs the CI checks/u)).toBeVisible();
 	},
 });
 /** A review that stopped says so about the review, and shows no result it did not record. */
@@ -155,8 +154,7 @@ export const Failed = meta.story({
 			data: {
 				...trace,
 				review: { ...review, feedbackAfterReview: { work: "NO_FEEDBACK" } },
-				checks: [],
-				live: { ...trace.live, status: "FAILED", practices: [] },
+				live: { ...live, status: "FAILED", practices: [] },
 			},
 		},
 	},
@@ -166,62 +164,49 @@ export const Failed = meta.story({
 				"The review stopped before it finished. What it recorded up to then still stands.",
 			),
 		).toBeVisible();
-		await expect(canvas.getByText("There is no check to show.")).toBeVisible();
-		await expect(canvas.queryByText(/Not met/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("heading", { name: "Feedback" })).not.toBeInTheDocument();
 	},
 });
-export const NoCheck = meta.story({
+/** Each workflow without an answer says why, and a reason that can be another person's names no cause. */
+export const NoAnswer = meta.story({
 	args: {
 		detail: {
 			status: "ready",
 			data: {
 				...trace,
-				checks: [],
 				live: {
-					...trace.live,
+					...live,
 					status: "PARTIAL",
-					practices: [
+					workflows: [
 						{
-							slug: "description",
-							name: "Descriptive pull requests",
-							status: "WITHHELD",
+							key: "description",
+							name: "Description of the change",
+							state: "WITHHELD",
 							reason: "OUTSIDE_REVIEW_SCOPE",
 						},
-						{ slug: "links", name: "Linked issues", status: "FAILED", reason: "ERROR" },
-						{ slug: "changes", name: "Small changes", status: "WITHHELD", reason: "BUDGET" },
+						{ key: "tests", name: "Tests", state: "WITHHELD", reason: "WORKFLOW_FAILED" },
+						{ key: "small", name: "Small changes", state: "ANSWERED", reason: "LIMIT" },
 						{
-							slug: "tests",
-							name: "Tests for changes",
-							status: "WITHHELD",
-							reason: "CHECK_WITHHELD",
-						},
-						{ slug: "docs", name: "Documentation", status: "WITHHELD", reason: "PRACTICE_STOPPED" },
-						{
-							slug: "handover",
+							key: "handover",
 							name: "Clear handover",
-							status: "WITHHELD",
+							state: "WITHHELD",
 							reason: "ROLE_UNAVAILABLE",
 						},
-						{
-							slug: "boards",
-							name: "Readable boards",
-							status: "WITHHELD",
-							reason: "item_capability_unsupported",
-						},
+						{ key: "boards", name: "Readable boards", state: "WITHHELD", reason: "NEW_REASON" },
 					],
 				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
+		const workflows = within(canvas.getByRole("list", { name: "Workflows" }));
+		await expect(workflows.getAllByText("No answer")).toHaveLength(4);
+		await expect(workflows.getByText("Partly answered")).toBeVisible();
 		await expect(
-			canvas.getByText("It was not reviewed. This says nothing about the work."),
+			workflows.getByText("It was not reviewed. This says nothing about the work."),
 		).toBeVisible();
-		// Only the practice that an admin has to repair says that somebody has to act.
-		await expect(canvas.getAllByText("Withheld", { exact: true })).toHaveLength(5);
-		const act = canvas.getByText("Withheld, needs action");
-		await expect(act.closest("li")).toHaveTextContent(/Readable boards.*Ask a workspace admin/u);
+		// A newer server can know a reason that this page does not.
+		await expect(workflows.getByText("The reason is unavailable.")).toBeVisible();
 	},
 });
 export const FeedbackHeldBack = meta.story({
@@ -247,7 +232,7 @@ export const Stopping = meta.story({
 	args: {
 		detail: {
 			status: "ready",
-			data: { ...trace, checks: [], live: { ...trace.live, status: "RUNNING", stopping: true } },
+			data: { ...trace, live: { ...live, status: "RUNNING", stopping: true } },
 		},
 	},
 });
@@ -267,12 +252,47 @@ export const RequestStatus = meta.story({
 		reviews: { status: "ready", data: { content: [] } },
 		detail: {
 			status: "ready",
-			data: { ...trace, checks: [], live: { ...trace.live, status: "RUNNING", practices: [] } },
+			data: { ...trace, live: { ...live, status: "RUNNING", practices: [] } },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The review is running.")).toBeVisible();
 		await expect(canvas.queryByText(/Checks appear/u)).not.toBeInTheDocument();
+	},
+});
+
+/** Somebody asked for the review and then lost access to the work: nothing of the work is left. */
+export const AccessToTheWorkLost = meta.story({
+	args: {
+		reviews: {
+			status: "ready",
+			data: { content: [{ ...row, reference: unavailable, status: "RUNNING" }] },
+		},
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				item: { ...item, reference: unavailable },
+				review: {
+					...review,
+					item: { ...item, reference: unavailable },
+					status: "RUNNING",
+					feedbackAfterReview: undefined,
+				},
+				events: [],
+				live: null,
+			},
+		},
+		reviewLink: (
+			<InlineLink tone="action" href="/review">
+				Open review
+			</InlineLink>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The review is running.")).toBeVisible();
+		await expect(canvas.getByText(/^You asked for this review\./u)).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: "Open review" })).not.toBeInTheDocument();
 	},
 });
 

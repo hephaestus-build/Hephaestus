@@ -17,11 +17,6 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturedVersionDTO;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -36,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -56,13 +52,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A submitted version whose time ends (ADR 0165), or whose workspace is deleted, while a run reviews it. Every write of a
  * run goes through its authority.
  */
 class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest {
+    private static final String WORKFLOW = "ended-version";
+
     @Autowired
     private RunAuthority authority;
 
@@ -85,10 +82,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
     private WorkspaceModelAssignmentRepository bindings;
 
     @Autowired
-    private PracticeVersionService practiceVersions;
-
-    @Autowired
-    private TransactionTemplate transactions;
+    private PublishedCriteria published;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -108,7 +102,6 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
 
     private Workspace workspace;
     private long workspaceId;
-    private Practice practice;
     private String token;
 
     @BeforeEach
@@ -119,17 +112,12 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
         boards.takesBoardReviews(workspace, true);
         AdmittedReviewJobFixtures.declaredReviewBinding(
                 workspace, LlmDataOperator.PROVIDER, connections, models, bindings);
-        practice = Objects.requireNonNull(
-                transactions.execute(status -> practiceVersions.create(new PracticeVersionService.NewPractice(
-                        workspaceId,
-                        "ended-version",
-                        new PracticeKind("design"),
-                        DefinitionTestFixtures.capturedBoard(),
-                        null,
-                        0,
-                        scenario.account().getId(),
-                        PracticeState.ACTIVE,
-                        false))));
+        published.use(
+                workspaceId,
+                PublishedCriteria.InUse.builder()
+                        .workflow(WORKFLOW)
+                        .item("design")
+                        .build());
         var host = new HostSessionClient(http, cookieName);
         var cookie = host.signIn("board-asker");
         long asker = McpAuthorizationFlow.accountId(cookie);
@@ -280,7 +268,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
     private UUID requested(UUID version) {
         return post(
                         "/reviews",
-                        Map.of("versionId", version, "practiceIds", List.of(practice.getId())),
+                        Map.of("versionId", version, "workflows", List.of(WORKFLOW)),
                         HostBoardReviewStartedDTO.class)
                 .reviewId();
     }

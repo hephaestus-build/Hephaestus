@@ -12,10 +12,16 @@ public record ReviewOverviewCheckCountsDTO(
         Integer met,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
+        Integer partlyMet,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer notMet,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer doesNotApply,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        Integer couldNotDetermine) {}
+        Integer couldNotDetermine,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
+        Integer answered) {}

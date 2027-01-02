@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCardDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringCards;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class FeedbackCardController {
 
     private final DeliveredFeedback delivered;
+    private final RecurringCards recurring;
     private final CurrentDeveloperLookup currentDeveloper;
 
     @RateLimited(RateLimit.WORK_READ)
@@ -51,16 +53,15 @@ public class FeedbackCardController {
         long reader = currentDeveloper
                 .currentDeveloperId()
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
-        var card = delivered.read(workspace.id(), reader).stream()
-                .filter(row -> row.id().equals(feedbackId))
-                .findFirst()
+        var card = recurring
+                .comment(workspace.id(), reader, feedbackId)
+                .or(() -> delivered.read(workspace.id(), reader).stream()
+                        .filter(row -> row.id().equals(feedbackId))
+                        .findFirst())
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
         if (!card.onWork()) return ResponseEntity.ok(new FeedbackCardDTO.NoCopy(card.item()));
-        var summary = card.check().summary();
-        var problems = summary == null
-                ? List.<FeedbackCardDTO.CardProblemDTO>of()
-                : List.of(
-                        new FeedbackCardDTO.CardProblemDTO(card.delivery().key().problem(), summary));
+        var problems =
+                List.of(new FeedbackCardDTO.CardProblemDTO(card.delivery().key().problem(), card.statement()));
         return ResponseEntity.ok(
                 new FeedbackCardDTO.Posted(card.item(), card.at(), List.of(card.copy()), null, problems));
     }

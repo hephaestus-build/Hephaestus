@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
-import de.tum.cit.aet.hephaestus.learning.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -89,18 +88,26 @@ public class DatabaseTestUtils {
     }
 
     /**
-     * Runs {@code creation} while the database refuses the last group of the practice catalog, so the copy into a new
-     * workspace fails after it wrote other groups.
+     * Runs {@code creation} while the database refuses the entry that the catalog of Learning installs last, so the copy
+     * into a new workspace fails after it wrote other entries.
      */
     public void withFailingCatalogCopy(Runnable creation) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        var groups = ShippedPractices.index().path("groups");
-        owner.execute("ALTER TABLE practice_group ADD CONSTRAINT ck_refused_copy CHECK (slug <> '"
-                + groups.path(groups.size() - 1).path("slug").asString() + "') NOT VALID");
+        owner.execute("""
+                CREATE FUNCTION public.refuse_copy() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  IF (SELECT count(*) FROM public.learning_entry WHERE workspace_id=NEW.workspace_id)>10 THEN
+                    RAISE EXCEPTION 'refused copy' USING ERRCODE='check_violation';
+                  END IF;
+                  RETURN NEW;
+                END $$;
+                CREATE TRIGGER refused_copy BEFORE INSERT ON learning_entry
+                  FOR EACH ROW EXECUTE FUNCTION public.refuse_copy()
+                """);
         try {
             creation.run();
         } finally {
-            owner.execute("ALTER TABLE practice_group DROP CONSTRAINT ck_refused_copy");
+            owner.execute("DROP TRIGGER refused_copy ON learning_entry; DROP FUNCTION public.refuse_copy()");
         }
     }
 

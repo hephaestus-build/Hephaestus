@@ -29,7 +29,6 @@
 		"extension/.wxt/**",
 		"figma-plugin/src/api/**",
 		"ios/**/*.xcassets/**/Contents.json",
-		"server/application/src/main/resources/practices/**/practice.md",
 		"server/**/*.{json,yml,yaml,graphql}",
 		"**/*.mdx",
 		".vale/styles/**",

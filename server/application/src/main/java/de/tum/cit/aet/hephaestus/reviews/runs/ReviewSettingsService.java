@@ -105,6 +105,7 @@ public class ReviewSettingsService {
                 coverageService.wireScope(workspace),
                 coverageService.summary(workspace, recentVolume),
                 coverageService.generatedPaths(workspace),
+                Boolean.TRUE.equals(workspace.features().practicesEnabled()),
                 !permission.enabled());
     }
 

@@ -20,6 +20,7 @@ const words = (quote: string) => (
 			{
 				kind: "LOCATION",
 				ofReviewedWork: true,
+				quoteErased: false,
 				partType: "comment",
 				open: true,
 				quote,

@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.review;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.learning.contract.Practices;
-import de.tum.cit.aet.hephaestus.learning.contract.VersionFacts;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredFeedbackPracticeDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.CommentsOnWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -12,10 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class DeliveredWorkFeedbackService {
+    private static final int MAX_COMMENTS = 50;
+
     private final ProductItemQuery items;
     private final ProductReferenceQuery references;
-    private final DeliveredFeedback feedback;
-    private final Practices practices;
+    private final CommentsOnWork feedback;
     private final CurrentDeveloperLookup developer;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -38,30 +33,20 @@ public class DeliveredWorkFeedbackService {
         var ref = references.items(ws, List.of(id)).get(id);
         var account = developer.currentDeveloperId();
         var comments = account.isEmpty() || ref == null
-                ? List.<DeliveredFeedback.OnWork>of()
-                : feedback.onWork(ws, account.get(), id);
+                ? List.<CommentsOnWork.Comment>of()
+                : feedback.onWork(ws, account.get(), id).stream()
+                        .limit(MAX_COMMENTS)
+                        .toList();
         if (comments.isEmpty()) {
             if (ref != null && ref.reference() instanceof ProviderReference.Visible)
                 return new DeliveredWorkFeedbackDTO(ref, List.of());
-            // Work that this person may not open gets the answer of unknown work. Their own feedback stays readable.
+            // Work that this person may not open gets the answer of unknown work.
             items.requireToolAnswers(ws, url);
             return new DeliveredWorkFeedbackDTO(null, List.of());
         }
-        var versions = practices.versions(
-                ws, comments.stream().map(DeliveredFeedback.OnWork::version).collect(Collectors.toSet()));
         var pieces = comments.stream()
-                .map(comment -> new DeliveredWorkFeedbackItemDTO(
-                        comment.finding(),
-                        comment.copy().postedAt(),
-                        names(versions.get(comment.version())),
-                        List.of(comment.copy())))
+                .map(one -> new DeliveredWorkFeedbackItemDTO(one.id(), one.at(), one.practices(), List.of(one.copy())))
                 .toList();
         return new DeliveredWorkFeedbackDTO(ref, pieces);
-    }
-
-    private static List<DeliveredFeedbackPracticeDTO> names(@Nullable VersionFacts version) {
-        if (version == null) return List.of();
-        return List.of(new DeliveredFeedbackPracticeDTO(
-                version.practiceSlug(), Objects.requireNonNullElse(version.title(), version.practiceSlug())));
     }
 }

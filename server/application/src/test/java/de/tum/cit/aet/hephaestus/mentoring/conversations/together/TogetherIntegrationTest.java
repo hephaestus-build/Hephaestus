@@ -6,7 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.errorprone.annotations.FormatMethod;
 import com.google.errorprone.annotations.FormatString;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Became;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
@@ -23,6 +24,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,9 +94,10 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(P1, List.of(person), true, false, false, null, List.of("nightly"))));
+                List.of(PlanUpdates.said(P1, List.of("nightly"), Told.onWork(person))));
     }
 
     @Test
@@ -190,6 +194,25 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
+    /** The session words the message as a correction only when the answer names what the person already heard. */
+    @Test
+    void shouldNameThePointsThatASessionTakesToCorrectThem() {
+        String take = "{'item':'%d','personal':'%s','token':'%s','entries':['%s']}";
+        assertThat(call(personal, "take", take, item, personal, "m1", inPrivate).path("takeBack"))
+                .isEmpty();
+        call(
+                personal,
+                "spoken",
+                "{'item':'%d','personal':'%s','token':'m1','outcome':'said','text':'The nightly job stops.'}",
+                item,
+                personal);
+        plans.disputeDecided(ws, item, UUID.randomUUID(), List.of(PlanUpdates.gone(P1, Became.WITHDRAWN)));
+
+        assertThat(call(personal, "take", take, item, personal, "m2", inPrivate).path("takeBack"))
+                .extracting(JsonNode::asString)
+                .containsExactly(inPrivate);
+    }
+
     /** Hephaestus saw a free point, and then the shared session decided to tell it. One of the two tells it. */
     @Test
     void shouldRefuseAMentorThePointThatTheWorkSessionTookMeanwhile() {
@@ -229,9 +252,10 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-2",
                 "A",
-                List.of(new ProblemUpdate(P2, List.of(person), true, true, false, null, List.of("reviewTone"))));
+                List.of(PlanUpdates.said(P2, List.of("reviewTone"), Told.inPrivate(person))));
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
         assertThat(call(other, "look", look, other, item).toString()).contains(P2.toString(), "reviewTone");
@@ -240,6 +264,51 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .contains(P1.toString())
                     .doesNotContain(P2.toString(), "reviewTone");
         }
+    }
+
+    /** The author reads the work too, so the words for a reviewer must not appear there. */
+    @Test
+    void shouldKeepWhatAReviewerIsToldOffTheWorkWhenTheAuthorIsToldTheSameProblemThere() {
+        String author = People.person(Long.parseLong(personal.split("/", -1)[1]));
+        String reviewer = People.person(jonas);
+        plans.reviewCompleted(
+                ws,
+                item,
+                UUID.randomUUID(),
+                "review-2",
+                "A",
+                List.of(PlanUpdates.said(P2, Told.onWork(author), Told.inPrivate(reviewer))));
+
+        assertThat(problem(work)).isEqualTo(Map.entry(Set.of(author), false));
+        assertThat(problem(personal)).isEqualTo(Map.entry(Set.of(author), false));
+        assertThat(problem(other)).isEqualTo(Map.entry(Set.of(author, reviewer), true));
+        assertThat(entries(work)).containsExactly(P2 + "|" + author + "|work");
+        assertThat(entries(personal))
+                .containsExactlyInAnyOrder(P2 + "|" + author + "|work", P2 + "|" + author + "|private");
+        assertThat(entries(other))
+                .containsExactlyInAnyOrder(P2 + "|" + author + "|work", P2 + "|" + reviewer + "|private");
+    }
+
+    /** Whom the session sees on the second problem, and whether it is for the person of the session only. */
+    private Map.Entry<Set<String>, Boolean> problem(String session) {
+        JsonNode seen = planned(session, "problems")
+                .filter(one -> P2.toString().equals(one.path("id").asString()))
+                .findFirst()
+                .orElseThrow();
+        Set<String> people =
+                seen.path("people").valueStream().map(JsonNode::asString).collect(Collectors.toSet());
+        return Map.entry(people, seen.path("personal").asBoolean(false));
+    }
+
+    private List<String> entries(String session) {
+        return planned(session, "entries")
+                .filter(one -> P2.toString().equals(one.path("problem").asString()))
+                .map(one -> one.path("key").asString())
+                .toList();
+    }
+
+    private Stream<JsonNode> planned(String session, String part) {
+        return look(session).path("item").path(part).valueStream();
     }
 
     @Test
@@ -328,10 +397,10 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.reviewCompleted(
                 ws,
                 item,
+                UUID.randomUUID(),
                 "review-2",
                 "A",
-                List.of(new ProblemUpdate(
-                        P2, List.of(People.person(jonas)), true, false, false, null, List.of("weekly"))));
+                List.of(PlanUpdates.said(P2, List.of("weekly"), Told.onWork(People.person(jonas)))));
         List<JsonNode> before = List.of(received(work), received(other));
 
         call(

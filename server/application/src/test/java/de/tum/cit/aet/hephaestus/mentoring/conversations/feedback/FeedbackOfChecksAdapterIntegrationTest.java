@@ -35,10 +35,10 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
         var first = data.operationalCheck(scenario, CheckOutcome.NOT_MET, at);
         var other = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
         var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
-        var selected = List.of(first.getId(), personal.getId());
         data.commentAt(personal, at);
         data.commentAt(other, at);
-        assertThat(feedback.forStaff(ws, selected, QuoteAccess.CLOSED)).isEmpty();
+        for (var review : List.of(first.getReviewId(), personal.getReviewId()))
+            assertThat(feedback.forStaff(ws, review, QuoteAccess.CLOSED)).isEmpty();
         var reviews = List.of(first.getReviewId(), personal.getReviewId());
         var finding = data.commentAt(first, at);
         var shared = feedback.afterReviews(ws, reviews, false);
@@ -47,7 +47,7 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
                 .containsEntry(
                         first.getReviewId(), new FeedbackAfterReviewDTO(FeedbackAfterReviewDTO.Outcome.FEEDBACK, null))
                 .containsEntry(personal.getReviewId(), none);
-        var piece = onWork(ws, selected);
+        var piece = onWork(ws, first.getReviewId());
         assertThat(piece.checkIds()).containsExactly(first.getId());
         assertThat(piece.state()).isEqualTo(State.DELIVERED);
         assertThat(piece.deliveredAt()).isEqualTo(at);
@@ -55,16 +55,17 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(piece.textHidden()).isTrue();
         assertThat(piece.copies()).containsExactly(new Copy(Kind.SUMMARY, CopyState.UNKNOWN, at, null));
         assertThat(feedback.forStaff(
-                        data.inAnotherWorkspace(scenario).workspace().getId(), selected, QuoteAccess.CLOSED))
+                        data.inAnotherWorkspace(scenario).workspace().getId(), first.getReviewId(), QuoteAccess.CLOSED))
                 .isEmpty();
 
         data.removeComment(first, finding);
         assertThat(feedback.afterReviews(ws, reviews, false)).containsEntry(first.getReviewId(), none);
-        assertThat(onWork(ws, selected).copies()).containsExactly(new Copy(Kind.SUMMARY, CopyState.REMOVED, at, null));
+        assertThat(onWork(ws, first.getReviewId()).copies())
+                .containsExactly(new Copy(Kind.SUMMARY, CopyState.REMOVED, at, null));
     }
 
-    private OnWork onWork(long ws, List<UUID> ids) {
-        var pieces = feedback.forStaff(ws, ids, QuoteAccess.CLOSED);
+    private OnWork onWork(long ws, UUID review) {
+        var pieces = feedback.forStaff(ws, review, QuoteAccess.CLOSED);
         assertThat(pieces).hasSize(1);
         return (OnWork) pieces.getFirst();
     }

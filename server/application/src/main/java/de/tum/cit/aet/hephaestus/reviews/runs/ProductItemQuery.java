@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
@@ -26,6 +28,7 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,6 +90,23 @@ public class ProductItemQuery {
                     if (row.parentId() != null) parents.put(row.id(), row.parentId());
                 });
         return refs;
+    }
+
+    /**
+     * Those of {@code itemIds} that Hephaestus may use in a conversation now: nobody whose work one is, or who wrote a
+     * part of its change, keeps it from AI. What a stored answer says about the work follows the same choice.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> readableByAi(long workspaceId, Collection<Long> itemIds) {
+        var readable = new HashSet<Long>();
+        findAll(workspaceId, itemIds).forEach((id, item) -> {
+            var access = stored.permissions(item).orElse(null);
+            if (access != null
+                    && access.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    && access.partlyWithheld(Set.of(item), SourceReadAudience.PROCESSING)
+                            .isEmpty()) readable.add(id);
+        });
+        return readable;
     }
 
     static ItemRef ref(long workspaceId, WorkItems.Stored row) {

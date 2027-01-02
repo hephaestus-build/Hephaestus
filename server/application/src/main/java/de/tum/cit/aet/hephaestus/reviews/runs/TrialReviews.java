@@ -22,8 +22,6 @@ import tools.jackson.databind.JsonNode;
 /** The trials that Reviews stores for Calibration. */
 @NamedInterface(name = "review", propagate = false)
 public interface TrialReviews {
-    Optional<UUID> replay(long workspaceId, UUID key, String digest);
-
     /** The trial, if this account may read it. */
     Optional<Trial> find(long workspaceId, UUID reviewId, long accountId);
 

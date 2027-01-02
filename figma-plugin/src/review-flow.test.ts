@@ -8,7 +8,7 @@ import type {
 	HostBoardReviewSummary,
 	HostCapturedVersion,
 	HostCaptureRequest,
-	HostPracticeChoice,
+	HostWorkflowChoice,
 	HostWorkspace,
 } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
@@ -31,8 +31,8 @@ const winter: HostWorkspace = {
 	boardReviews: true,
 	managesPractices: false,
 };
-const flows: HostPracticeChoice = { practiceId: 1, name: "Show one flow" };
-const names: HostPracticeChoice = { practiceId: 2, name: "Name each step" };
+const flows: HostWorkflowChoice = { key: "one-flow", name: "Show one flow" };
+const names: HostWorkflowChoice = { key: "named-steps", name: "Name each step" };
 const version: HostCapturedVersion = {
 	created: true,
 	versionId: "v-4",
@@ -61,7 +61,7 @@ const written: HostBoardReviewSummary = {
 		feedbackId: "f-1",
 		text: "Join the two flows.",
 		writtenAt: "2026-12-10T12:05:00Z",
-		checkIds: ["o-1"],
+		findingVersionIds: ["p-1"],
 	},
 };
 const earlier: HostBoardReviewSummary = {
@@ -71,14 +71,11 @@ const earlier: HostBoardReviewSummary = {
 };
 const check: HostBoardReview["checks"][number] = {
 	checkId: "o-1",
-	practiceName: "Show one flow",
+	question: "Does the board show one flow?",
 	outcome: "NOT_MET",
-	outcomeText: "Not met",
-	summary: "Two flows start here.",
+	answerText: "Two flows",
+	explanation: "Two flows start here.",
 	recordedAt: "2026-12-10T12:04:00Z",
-	problems: [
-		{ problemId: "p-1", severity: "MINOR", severityText: "Minor", summary: "They never meet." },
-	],
 	citations: [
 		{ elementId: "1:3/0/0", label: "Table, row 1" },
 		{ elementId: "1:3/0/1", label: "Table, row 1" },
@@ -88,11 +85,32 @@ const check: HostBoardReview["checks"][number] = {
 const met: HostBoardReview["checks"][number] = {
 	...check,
 	checkId: "o-2",
-	practiceName: "Name each step",
+	question: "Does each step have a name?",
 	outcome: "MET",
-	outcomeText: "Met",
-	notReadText: "Not read: one linked page.",
-	problems: [],
+	answerText: "Every step",
+	citations: [],
+};
+/** A count has no expectation that it can meet. */
+const counted: HostBoardReview["checks"][number] = {
+	checkId: "o-3",
+	question: "How many steps have an owner?",
+	answerText: "3 of 5 steps",
+	recordedAt: check.recordedAt,
+	citations: [],
+};
+const finding: HostBoardReview["findings"][number] = {
+	findingVersionId: "p-1",
+	severity: "MINOR",
+	severityText: "Minor",
+	statement: "The two flows never meet.",
+	explanation: "A reader cannot tell which one is the plan.",
+	checkIds: ["o-1"],
+	citations: [{ elementId: "1:2", label: "Start" }],
+};
+const praise: HostBoardReview["findings"][number] = {
+	findingVersionId: "p-2",
+	statement: "Each step says who acts.",
+	checkIds: ["o-2"],
 	citations: [],
 };
 const document: SelectionDocument = {
@@ -119,8 +137,8 @@ function setup() {
 	/** The reviews that Hephaestus has, by workspace and board key, the newest first. */
 	const stored = new Map<string, HostBoardReviewSummary[]>();
 	const session = {
-		listPractices: mock.fn(
-			async (_slug: string) => ok([flows, names]) as Answer<HostPracticeChoice[]> | undefined,
+		listWorkflows: mock.fn(
+			async (_slug: string) => ok([flows, names]) as Answer<HostWorkflowChoice[]> | undefined,
 		),
 		submitBoard: mock.fn(
 			async (_slug: string, _body: HostCaptureRequest, _cancel?: AbortSignal) =>
@@ -146,8 +164,11 @@ function setup() {
 					? refused({ status: 404 })
 					: ok({
 							review,
-							checks: review.feedback === undefined ? [] : [check, met],
-							...(review.feedback === undefined ? { checksText: "None yet." } : {}),
+							checks: review.feedback === undefined ? [] : [check, met, counted],
+							findings: review.feedback === undefined ? [] : [finding, praise],
+							...(review.feedback === undefined
+								? { checksText: "None yet." }
+								: { notReadText: "Images were not read." }),
 						});
 			return found;
 		}),
@@ -239,29 +260,35 @@ await test("a closed review without feedback says why it shows no check", async 
 	assert.deepEqual(texts(h.flow.view().reviews[0]?.lines), ["Review failed", "None yet."]);
 });
 
-await test("a workspace member sees board feedback, the practice and the checks, whoever asked", async () => {
+await test("a workspace member sees board feedback, the findings and the checks, whoever asked", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [written]);
 	await ready(h, [autumn], BOARD);
 	const [card] = h.flow.view().reviews;
 	assert.equal(card?.time, `FigJam ${isolated("board")} · ${local(written.createdAt)}`);
-	// The feedback names only the practice that it rests on. The checks hold both.
-	assert.deepEqual(texts(card.lines), ["Show one flow", "Join the two flows."]);
+	assert.deepEqual(texts(card.lines), ["Join the two flows."]);
 	assert.deepEqual(texts(card.checks), [
-		"Show one flow",
-		"Not met",
+		"The two flows never meet.",
+		"Minor",
+		"A reader cannot tell which one is the plan.",
+		"On the board",
+		isolated("Start"),
+		"Show in file",
+		"Each step says who acts.",
+		"Does the board show one flow?",
+		"Two flows",
 		"Two flows start here.",
 		"On the board",
 		`${isolated("Table, row 1")} · 1 of 2`,
 		`${isolated("Table, row 1")} · 2 of 2`,
 		"An unnamed element",
 		"Show in file",
-		"Minor",
-		"They never meet.",
-		"Name each step",
-		"Met",
+		"Does each step have a name?",
+		"Every step",
 		"Two flows start here.",
-		"Not read: one linked page.",
+		"How many steps have an owner?",
+		"3 of 5 steps",
+		"Images were not read.",
 	]);
 	assert.equal(h.session.submitBoard.mock.callCount(), 0);
 	assert.equal(h.sleepers.length, 0);
@@ -292,7 +319,7 @@ await test("each named citation selects its own node, including when names repea
 		{ elementId: "1:6", label: "Start" },
 	];
 	h.session.readReview.mock.mockImplementationOnce(async () =>
-		ok({ review: written, checks: [{ ...check, citations }] }),
+		ok({ review: written, checks: [{ ...check, citations }], findings: [] }),
 	);
 	await ready(h, [autumn], BOARD);
 	assert.deepEqual(
@@ -312,7 +339,10 @@ await test("Show in file selects the table of a cited cell once, and each other 
 	await ready(h, [autumn], BOARD);
 	assert.deepEqual(
 		h.flow.view().reviews[0]?.checks.filter(({ tag }) => tag === "button"),
-		[{ tag: "button", text: "Show in file", nodes: ["1:3", "1:2"] }],
+		[
+			{ tag: "button", text: "Show in file", nodes: ["1:2"] },
+			{ tag: "button", text: "Show in file", nodes: ["1:3", "1:2"] },
+		],
 	);
 });
 
@@ -330,10 +360,7 @@ await test("an earlier review shows its time, and its content once the member op
 	});
 	assert.equal(h.session.readReview.mock.callCount(), 1);
 	await h.flow.showReview("r-0", true);
-	assert.deepEqual(texts(h.flow.view().reviews[1]?.lines), [
-		"Show one flow",
-		"Join the two flows.",
-	]);
+	assert.deepEqual(texts(h.flow.view().reviews[1]?.lines), ["Join the two flows."]);
 	await h.flow.showReview("r-0", false);
 	await h.flow.showReview("r-0", true);
 	assert.equal(h.session.readReview.mock.callCount(), 2);
@@ -342,7 +369,7 @@ await test("an earlier review shows its time, and its content once the member op
 await test("the submission is exactly the previewed document with the board's key, then its review is requested", async () => {
 	const h = setup();
 	await ready(h);
-	h.flow.choosePractice("2", false);
+	h.flow.chooseWorkflow("named-steps", false);
 	await h.flow.submit();
 	const [body] = h.bodies();
 	assert.ok(body);
@@ -357,7 +384,7 @@ await test("the submission is exactly the previewed document with the board's ke
 	assert.equal(h.session.submitBoard.mock.calls[0]?.arguments[0], "autumn");
 	assert.deepEqual(h.session.requestReview.mock.calls[0]?.arguments, [
 		"autumn",
-		{ versionId: "v-4", practiceIds: [1] },
+		{ versionId: "v-4", workflows: ["one-flow"] },
 	]);
 	const view = h.flow.view();
 	assert.deepEqual(texts(view.reviews[0]?.lines), ["Review is running"]);
@@ -418,7 +445,7 @@ await test("a change of the preview cancels a submission that is not sent yet", 
 	assert.equal(h.session.requestReview.mock.callCount(), 0);
 });
 
-await test("a too large or missing preview, no practice, and a workspace without boards send nothing", async () => {
+await test("a too large or missing preview, no workflow, and a workspace without boards send nothing", async () => {
 	const h = setup();
 	await ready(h);
 	assert.equal(h.flow.view().canSubmit, true);
@@ -427,8 +454,8 @@ await test("a too large or missing preview, no practice, and a workspace without
 	h.flow.setPreview(undefined);
 	assert.equal(h.flow.view().canSubmit, false);
 	h.flow.setPreview(preview);
-	h.flow.choosePractice("1", false);
-	h.flow.choosePractice("2", false);
+	h.flow.chooseWorkflow("one-flow", false);
+	h.flow.chooseWorkflow("named-steps", false);
 	assert.equal(h.flow.view().canSubmit, false);
 	await h.flow.submit();
 	assert.equal(h.session.submitBoard.mock.callCount(), 0);
@@ -442,32 +469,29 @@ await test("a too large or missing preview, no practice, and a workspace without
 	assert.equal(off.flow.view().reviews.length, 1);
 
 	const none = setup();
-	none.session.listPractices.mock.mockImplementation(async () => ok([]));
+	none.session.listWorkflows.mock.mockImplementation(async () => ok([]));
 	await ready(none);
 	assert.equal(none.flow.view().canSubmit, false);
 	assert.equal(none.flow.view().form, false);
-	assert.equal(
-		none.flow.view().message,
-		"This workspace has no practice that gives feedback on a board.",
-	);
+	assert.equal(none.flow.view().message, "This workspace has no workflow that reviews a board.");
 	const admin = setup();
-	admin.session.listPractices.mock.mockImplementation(async () => ok([]));
+	admin.session.listWorkflows.mock.mockImplementation(async () => ok([]));
 	await ready(admin, [{ ...autumn, managesPractices: true }]);
 	assert.match(
 		admin.flow.view().message,
-		/Add one in Practice setup, or change its feedback mode/u,
+		/Open a practice in Learning to check boards against it/u,
 	);
 });
 
-await test("a review asks for at most 50 practices", async () => {
+await test("a review asks for at most 50 workflows", async () => {
 	const h = setup();
-	h.session.listPractices.mock.mockImplementation(async () =>
-		ok(Array.from({ length: 51 }, (_, index) => ({ practiceId: index, name: `P${index}` }))),
+	h.session.listWorkflows.mock.mockImplementation(async () =>
+		ok(Array.from({ length: 51 }, (_, index) => ({ key: `w${index}`, name: `W${index}` }))),
 	);
 	await ready(h);
-	assert.equal(h.flow.view().practices.filter(({ checked }) => checked).length, 50);
+	assert.equal(h.flow.view().workflows.filter(({ checked }) => checked).length, 50);
 	assert.equal(h.flow.view().canSubmit, true);
-	h.flow.choosePractice("50", true);
+	h.flow.chooseWorkflow("w50", true);
 	assert.equal(h.flow.view().canSubmit, false);
 });
 
@@ -679,9 +703,9 @@ await test("a submission holds the choices, and its answer is dropped after a si
 	await setImmediate();
 	assert.equal(h.flow.view().locked, true);
 	h.flow.chooseWorkspace("winter");
-	h.flow.choosePractice("1", false);
+	h.flow.chooseWorkflow("one-flow", false);
 	assert.equal(h.flow.view().workspace, "autumn");
-	assert.equal(h.flow.view().practices[0]?.checked, true);
+	assert.equal(h.flow.view().workflows[0]?.checked, true);
 	h.flow.setWorkspaces(undefined);
 	finish?.(ok(version));
 	await pending;
@@ -708,11 +732,11 @@ await test("a workspace that is gone is never replaced, and its message stays", 
 	assert.equal(view.canSubmit, false);
 });
 
-await test("the practices are read again on Try again", async () => {
+await test("the workflows are read again on Try again", async () => {
 	const h = setup();
-	h.session.listPractices.mock.mockImplementationOnce(async () => refused({ status: 502 }));
+	h.session.listWorkflows.mock.mockImplementationOnce(async () => refused({ status: 502 }));
 	await ready(h);
-	assert.match(h.flow.view().message, /could not read the practices/u);
+	assert.match(h.flow.view().message, /could not read the workflows/u);
 	assert.equal(h.flow.view().retry, true);
 	await h.flow.retry();
 	assert.equal(h.flow.view().message, "");
@@ -859,7 +883,7 @@ await test("the reading ends once the newest review has closed, and shows what c
 	assert.equal(h.sleepers.length, 0);
 	const view = h.flow.view();
 	assert.equal(view.announcement, "Review complete");
-	assert.deepEqual(texts(view.reviews[0]?.lines), ["Show one flow", "Join the two flows."]);
+	assert.deepEqual(texts(view.reviews[0]?.lines), ["Join the two flows."]);
 	assert.equal(view.checkAgain, false);
 });
 
@@ -868,7 +892,7 @@ await test("feedback that is gone at the next read leaves the panel", async () =
 	h.stored.set(`autumn ${BOARD}`, [{ ...running, reviewId: "r-2" }, written]);
 	await ready(h, [autumn], BOARD);
 	await h.flow.showReview("r-1", true);
-	assert.equal(h.flow.view().reviews[1]?.lines.length, 2);
+	assert.equal(h.flow.view().reviews[1]?.lines.length, 1);
 	h.stored.set(`autumn ${BOARD}`, [{ ...running, reviewId: "r-2" }]);
 	await h.tick();
 	assert.equal(h.flow.view().reviews.length, 1);
@@ -906,6 +930,7 @@ await test("badge tones use the host codes and keep the server's words for unkno
 	const badges = textElements(
 		[
 			{ tag: "span", kind: "outcome", code: "MET", text: "Erfüllt" },
+			{ tag: "span", kind: "outcome", code: "PARTLY_MET", text: "Teilweise" },
 			{ tag: "span", kind: "outcome", code: "FUTURE", text: "Met" },
 			{ tag: "span", kind: "severity", code: "MINOR", text: "Hinweis" },
 			{ tag: "span", kind: "severity", code: "MET", text: "Other" },
@@ -914,6 +939,7 @@ await test("badge tones use the host codes and keep the server's words for unkno
 	);
 	assert.deepEqual(badges, [
 		{ tone: "success", textContent: "Erfüllt" },
+		{ tone: "warning", textContent: "Teilweise" },
 		{ tone: "secondary", textContent: "Met" },
 		{ tone: "warning", textContent: "Hinweis" },
 		{ tone: "secondary", textContent: "Other" },

@@ -214,7 +214,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         assertThat(file.path("feedbackReceived").path(0).propertyNames())
                 .containsExactly("workspace", "findingId", "place", "deliveredAt", "withdrawn", "erasurePending");
         assertThat(file.path("feedbackResponses").path(0).propertyNames())
-                .containsSubsequence("workspace", "findingId", "resolution", "comment", "createdAt");
+                .containsSubsequence("workspace", "findingIds", "resolution", "comment", "createdAt");
         assertThat(file.path("workspaceMemberships"))
                 .extracting(row -> row.path("slug").asString())
                 .contains(scenario.workspace().getWorkspaceSlug());
@@ -228,7 +228,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         });
         assertThat(bundle.feedbackReceived().getLast().withdrawn()).isTrue();
         assertThat(bundle.feedbackResponses()).singleElement().satisfies(response -> {
-            assertThat(response.findingId()).isEqualTo(delivered);
+            assertThat(response.findingIds()).containsExactly(delivered);
             assertThat(response.resolution()).isEqualTo("DISAGREE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
             assertThat(response.adminsMayRead()).isTrue();
@@ -268,17 +268,18 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .singleElement()
                 .satisfies(check -> {
                     assertThat(check.versionId()).isEqualTo(own.versionId().toString());
-                    assertThat(check.outcome()).isEqualTo("NOT_MET");
-                    assertThat(check.summary()).isEqualTo("Who returns the cups?");
-                    assertThat(check.problems()).containsExactly("Who returns the cups?");
+                    assertThat(check.question()).isEqualTo("Does the board say who does what?");
+                    assertThat(check.answer()).isEqualTo("No");
+                    assertThat(check.explanation()).isEqualTo("Who returns the cups?");
+                    assertThat(check.findings()).containsExactly("Who returns the cups?");
                     assertThat(check.recordedAt()).isEqualTo(at);
                 });
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM review_check WHERE workspace_id = ? AND id IN (?, ?)",
-                        UUID.class,
-                        scenario.workspace().getId(),
-                        expired.checkId(),
-                        deleted.checkId()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT id FROM reviews.review_check WHERE review_id IN (?, ?)",
+                                UUID.class,
+                                expired.reviewId(),
+                                deleted.reviewId()))
                 .as("the hourly job has not deleted the checks yet")
                 .hasSize(2);
         assertThat(mapper.writeValueAsString(file))
@@ -321,7 +322,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
-                        + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
+                        + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses recurringFeedback"
                         + " profile? conversationHistory? slackDirectMessages personalMessages capturedWork boardReviewChecks goals planSteps");
         fields(
                 file.path("account"),
@@ -336,13 +337,14 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(file.path("feedbackReceived"), "workspace findingId place deliveredAt withdrawn erasurePending");
         fields(
                 file.path("feedbackResponses"),
-                "workspace findingId resolution? usefulness? comment? adminsMayRead createdAt");
+                "workspace recurringFeedbackId? findingIds resolution? usefulness? comment? adminsMayRead createdAt");
+        fields(file.path("recurringFeedback"), "workspace headline? text? nextStep? preparedAt readAt? erasurePending");
         fields(file.path("slackDirectMessages"), "workspace? grantedAt");
         fields(file.path("personalMessages"), "removed delivery? updatedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
                 file.path("boardReviewChecks"),
-                "workspace reviewId versionId? practice outcome summary? explanation? problems recordedAt");
+                "workspace reviewId versionId? question status answer? value? total? unit? explanation? findings recordedAt");
         fields(file.path("planSteps"), "workspace programId step daysLater leftOut doneAt?");
         return file;
     }
@@ -362,8 +364,11 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,admins_may_read,created_at)
-            VALUES(:id,:ws,:feedback,:resolution,:comment,true,:at)
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,comment,admins_may_read,
+                created_at)
+            SELECT :id,c.workspace_id,c.about_account_id,f.id,:resolution,:comment,true,:at
+            FROM finding f JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+            WHERE f.workspace_id=:ws AND f.id=:feedback
             """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspace)

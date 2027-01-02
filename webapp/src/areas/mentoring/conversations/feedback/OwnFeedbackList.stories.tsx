@@ -12,7 +12,7 @@ import type { FeedbackResponseControls } from "@/domain/feedback/feedback-respon
 import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
-import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
+import { detailFeedback, ownFeedback } from "@/stories/own-feedback-examples";
 import { daysBefore } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 

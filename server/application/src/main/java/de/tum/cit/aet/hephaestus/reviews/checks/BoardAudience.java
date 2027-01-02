@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 /**
  * The spelling of "not the content of a board review ({@code BoardReviews})" for the routes, jobs and exports that read
  * the tables of Reviews (ADR 0167 decision 3). Only the routes of the editor host show that content, to a member who
- * opens the board. The database refuses a board review to {@code feedback}, so a feedback read needs no rule about boards.
+ * opens the board. Feedback on a practice starts from {@code CriterionAnswers}, which reads no board review, so a read
+ * of that feedback needs no rule about boards.
  *
  * <p>Shared feedback reads also exclude private conversations before selecting or counting pieces. The fragments are
  * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name the row it guards, so
@@ -55,13 +56,6 @@ public final class BoardAudience {
     public static final String STAFF_CHECK = "EXISTS (SELECT 1 FROM review staff_review"
             + " WHERE staff_review.id = r.review_id AND staff_review.workspace_id = r.workspace_id"
             + " AND staff_review.audience = 'OPERATIONAL')";
-
-    /**
-     * Native SQL for a shared feedback read, on alias {@code f}. A copy in a person's conversation is private, including
-     * its existence and delivery time (ADR 0125). Apply this before any shared projection, including counts on an
-     * already authorized review or result.
-     */
-    public static final String FEEDBACK_READABLE = "f.destination IN ('ON_WORK','PRACTICE_PAGE')";
 
     private BoardAudience() {}
 }

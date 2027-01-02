@@ -1,19 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewTabCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,9 +22,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
-    private static final Instant AT = Instant.parse("2026-01-15T12:00:00Z");
-    private static final List<String> FIELDS = List.of("reviews", "checks", "problems", "feedback");
-    private static final List<String> LISTS = List.of("?", "/checks?", "/problems?openOnly=false&", "/feedback?");
+    private Instant at;
+    private static final List<String> FIELDS = List.of("reviews", "checks", "findings", "feedback");
+    private static final List<String> LISTS = List.of("?", "/feedback?");
     private static final ReviewTabCountsDTO EMPTY = new ReviewTabCountsDTO(0, 0, 0, 0);
     private static final ReviewTabCountsDTO ONE_EACH = new ReviewTabCountsDTO(1, 1, 1, 1);
 
@@ -34,10 +32,10 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private PracticeVersionService versions;
+    private MonitoredPullRequestData monitored;
 
     @Autowired
-    private FindingRepository findings;
+    private Clock clock;
 
     @Autowired
     @FixtureSql.Rows
@@ -50,27 +48,34 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     private Scenario scenario;
-    private BoardReviewRows rows;
     private String root;
     private String owner;
 
     @BeforeEach
     void setUp() {
-        scenario = data.scenario();
-        rows = new BoardReviewRows(jdbc);
-        root = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews";
+        scenario = monitored.of(data.scenario());
+        at = clock.instant().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        assertThat(jdbc.sql("""
+            UPDATE github.connected_repository SET visibility_class='WORKSPACE',proof_state='PROVEN',
+                proof_reason='PUBLIC_ON_PROVIDER',repository_visibility_confirmed_at=statement_timestamp(),
+                public_observation_at=statement_timestamp(),%s WHERE workspace_id=:ws
+            """.formatted(WITH_CURRENT_ACCESS))
+                        .param("ws", scenario.workspace().getId())
+                        .update())
+                .isPositive();
+        root = "/workspaces/" + scenario.workspace().getWorkspaceSlug();
         owner = ReviewIntegrationData.memberToken(scenario);
     }
 
     @Test
     void shouldMatchTheTotalsOfEmptyListsInThisWorkspace() {
-        seed(data.inAnotherWorkspace(scenario), AT);
+        seed(data.inAnotherWorkspace(scenario), at);
         assertParity("", EMPTY);
     }
 
     @Test
     void shouldCountThePopulatedListsWithoutReadingTheirRows() {
-        var ids = seed(scenario, AT);
+        var ids = seed(scenario, at);
         var scope = "reviewId=" + ids.getFirst();
         var counts = trace.measure(http, client -> body(get(client, "/tab-counts?" + scope, owner)));
         var totals = assertCounts(counts.value(), ONE_EACH);
@@ -79,52 +84,44 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
             assertThat(list.path("totalElements").asLong()).isEqualTo(totals.get(index));
             assertThat(list.path("content").path(0).path("id").asString()).isEqualTo(ids.get(index));
         }
-        assertThat(counts.sql().stream()
-                        .filter(sql ->
-                                sql.contains("SELECT count(*)") || sql.contains("count(*) AS count FROM filtered")))
-                .hasSize(4);
+        assertWorkLists(ONE_EACH);
+        assertThat(counts.sql())
+                .anyMatch(sql -> sql.contains("count(DISTINCT c.criterion_id)"))
+                .anyMatch(sql -> sql.contains("SELECT f.item_id, count(*)"));
         assertThat(counts.sql())
                 .noneMatch(sql -> sql.contains("SELECT q.* FROM review")
-                        || sql.contains("SELECT r.* FROM review_check")
+                        || sql.contains("SELECT c.* FROM reviews.review_check")
                         || sql.contains("SELECT child.* FROM")
                         || sql.contains("SELECT f.* FROM filtered"));
     }
 
     @Test
     void shouldMatchTheListsForTheHalfOpenDateWindow() {
-        seed(scenario, AT.minusSeconds(1));
-        seed(data.onOtherWork(scenario), AT);
-        seed(data.onOtherWork(scenario), AT.plusSeconds(60));
-        assertParity("from=" + AT + "&to=" + AT.plusSeconds(60), ONE_EACH);
+        seed(scenario, at.minusSeconds(1));
+        seed(monitored.another(scenario), at);
+        seed(monitored.another(scenario), at.plusSeconds(60));
+        assertParity("from=" + at + "&to=" + at.plusSeconds(60), new ReviewTabCountsDTO(1, 3, 3, 1));
     }
 
     @Test
     void shouldMatchTheListsForTheSelectedPractice() {
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
-                "another-practice",
-                PracticeKinds.of(scenario.item().getKind()),
-                DefinitionTestFixtures.definition(),
-                null,
-                0,
-                scenario.account().getId()));
-        seed(scenario, AT);
-        seed(new Scenario(scenario.workspace(), scenario.account(), practice, scenario.item()), AT);
-        assertParity("practiceSlug=" + scenario.practice().getSlug(), ONE_EACH);
+        seed(scenario, at);
+        seed(data.onOtherPractice(monitored.another(scenario)), at);
+        assertParity("practiceSlug=" + scenario.practice().key(), new ReviewTabCountsDTO(1, 2, 2, 1));
     }
 
     @Test
-    void shouldApplyTheSelectedResultToTheProblemsTab() {
-        var selected = seed(scenario, AT);
-        seed(data.onOtherWork(scenario), AT.plusSeconds(1));
-        assertParity("checkId=" + selected.get(1), new ReviewTabCountsDTO(2, 2, 1, 2));
+    void shouldCountTheLastNinetyDaysAcrossReviewsOnlyForTheWorkTabs() {
+        var selected = seed(scenario, at);
+        seed(monitored.another(scenario), at.plusSeconds(1));
+        seed(monitored.another(scenario), at.minus(91, ChronoUnit.DAYS));
+        assertParity("reviewId=" + selected.getFirst(), new ReviewTabCountsDTO(1, 2, 2, 1));
     }
 
     @Test
     void shouldCountOnlyTheSummaryOfABoardReview() {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        rows.asBoardReview(check.getReviewId());
-        var scope = "reviewId=" + check.getReviewId();
+        var review = data.answered(scenario, at, ReviewAudience.BOARD);
+        var scope = "reviewId=" + review.getId();
 
         assertParity(scope, new ReviewTabCountsDTO(1, 0, 0, 0));
         get(http, "?" + scope, owner)
@@ -132,15 +129,15 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[0].id")
-                .isEqualTo(check.getReviewId().toString())
+                .isEqualTo(review.getId().toString())
                 .jsonPath("$.content[0].contentState")
                 .isEqualTo("HIDDEN");
-        assertParity(scope + "&practiceSlug=" + scenario.practice().getSlug(), EMPTY);
+        assertParity(scope + "&practiceSlug=" + scenario.practice().key(), EMPTY);
     }
 
     @Test
     void shouldRefuseTheSameWorkspaceMemberAsTheLists() {
-        var ids = seed(scenario, AT);
+        var ids = seed(scenario, at);
         var member = data.member(scenario.workspace().getId());
         var token = "mock-jwt-member-" + member.getId();
         var scope = "reviewId=" + ids.getFirst();
@@ -151,22 +148,37 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> seed(Scenario target, Instant at) {
-        return withFeedback(data.operationalCheck(target, CheckOutcome.NOT_MET, at));
+        var review = data.answered(target, at, ReviewAudience.OPERATIONAL);
+        var version = data.commentAt(review, at);
+        return List.of(review.getId().toString(), version.toString());
     }
 
-    private List<String> withFeedback(ReviewCheck check) {
-        var problem = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
-                .getFirst();
-        var feedback = rows.feedback(check.getReviewId(), check, "PRACTICE_PAGE", "READY", null, false);
-        return List.of(
-                check.getReviewId().toString(),
-                check.getId().toString(),
-                problem.requireProblemId().toString(),
-                feedback.toString());
+    private void assertWorkLists(ReviewTabCountsDTO expected) {
+        var questions = body(workList("questions?work=EVERYONE")).path("questions");
+        long count = 0;
+        for (var question : questions.values()) {
+            var work = question.path("work");
+            for (var key : List.of("met", "partlyMet", "notMet", "inconclusive", "notApplicable"))
+                count += work.path(key).asLong();
+        }
+        assertThat(count).isEqualTo(expected.checks());
+        var findings = body(workList("findings?work=EVERYONE"));
+        assertThat(findings.path("nextCursor").isMissingNode()
+                        || findings.path("nextCursor").isNull())
+                .isTrue();
+        assertThat(findings.path("content").size()).isEqualTo(expected.findings());
+    }
+
+    private WebTestClient.ResponseSpec workList(String path) {
+        return http.get()
+                .uri(root + "/reviews/" + path)
+                .headers(h -> h.setBearerAuth(owner))
+                .exchange();
     }
 
     private void assertParity(String scope, ReviewTabCountsDTO expected) {
         var totals = assertCounts(body(get(http, "/tab-counts?" + scope, owner)), expected);
+        assertWorkLists(expected);
         for (int index = 0; index < LISTS.size(); index++) {
             get(http, LISTS.get(index) + "size=1&" + scope, owner)
                     .expectStatus()
@@ -181,13 +193,13 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(body.propertyNames()).containsExactlyInAnyOrderElementsOf(FIELDS);
         var totals = FIELDS.stream().map(field -> body.path(field).asLong()).toList();
         assertThat(totals)
-                .containsExactly(expected.reviews(), expected.checks(), expected.problems(), expected.feedback());
-        return totals;
+                .containsExactly(expected.reviews(), expected.checks(), expected.findings(), expected.feedback());
+        return List.of(expected.reviews(), expected.feedback());
     }
 
     private WebTestClient.ResponseSpec get(WebTestClient client, String path, String token) {
         return client.get()
-                .uri(root + path)
+                .uri(root + "/practices/reviews" + path)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange();
     }

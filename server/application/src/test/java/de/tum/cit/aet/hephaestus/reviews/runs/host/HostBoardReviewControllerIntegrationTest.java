@@ -21,10 +21,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedVersionRepository;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -40,14 +36,15 @@ import de.tum.cit.aet.hephaestus.reviews.runs.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostBoardReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostBoardReviewDTO.HostBoardCitationDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -90,6 +87,7 @@ import tools.jackson.databind.JsonNode;
  * (ADR 0165, ADR 0175). Every current member who has the board's key reads the board's reviews.
  */
 class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegrationTest {
+    private static final String WORKFLOW = "board-clarity";
     private static final String REVIEWS = "/reviews";
     private static final String SUBMISSIONS = "/submissions";
     private static final String PREVIEWS = "/previews";
@@ -123,16 +121,13 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     private WorkspaceModelAssignmentRepository bindings;
 
     @Autowired
-    private PracticeVersionService practiceVersions;
+    private PublishedCriteria published;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
     private BoardCaptures captures;
-
-    @Autowired
-    private StoppedPractices stoppedPractices;
 
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -160,7 +155,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
     private Person asker;
-    private long practice;
 
     private record Person(long account, String token) {}
 
@@ -171,7 +165,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         course = scenario.workspace();
         rows.takesBoardReviews(course, true);
         model(LlmDataOperator.PROVIDER);
-        practice = practice(PracticeState.ACTIVE);
+        workflow(WORKFLOW, "design", null);
         asker = person("board-asker", WorkspaceRole.MEMBER);
         choose(asker, "CLOUD");
     }
@@ -201,30 +195,43 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     }
 
     @Test
-    void shouldRunNoPracticeWhoseFeedbackBecamePrivateAfterTheRequest() {
-        var stored =
-                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
-        UUID review = started(asker, stored.versionId());
-        assertThat(stoppedPractices.ofReview(workspace(), review)).isEmpty();
+    void shouldListOnlyTheWorkflowsThatCanReviewABoardNow() {
+        var off = workflow("board-off", "design", null);
+        published.turnOff(workspace(), off);
+        // Nobody has a role on a captured board, so nobody could be asked about.
+        workflow("board-author", "design", "author");
+        workflow("pull-request", "pull_request", "author");
+        workflow("file-node", "design", null, "design.file.node");
 
-        jdbc.update("UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE id = ?", practice);
-
-        assertThat(stoppedPractices.ofReview(workspace(), review)).containsExactly(practice);
-        assertThat(refusal(ask(asker, stored.versionId(), practice)))
-                .isEqualTo("review.refused.practices-not-eligible");
+        assertThat(read(asker, path("/workflows"), JsonNode.class)
+                        .valueStream()
+                        .map(one -> one.path("key").asString()))
+                .containsExactly(WORKFLOW);
     }
 
     @Test
-    void shouldListOnlyThePracticesThatCanReviewABoardNow() {
-        practice(PracticeState.DRAFT);
-        // Its feedback is private, and everybody who opens the board would read it.
-        long privateFeedback = practice(PracticeState.ACTIVE);
-        jdbc.update("UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE id = ?", privateFeedback);
-
-        assertThat(read(asker, path("/practices"), JsonNode.class)
+    void shouldReviewABoardAgainstAPracticeThatAnAdminWrote() {
+        long version = published.followPractice(
+                workspace(), "starts-with-the-goal", "The board starts with the goal.", "design");
+        assertThat(read(asker, path("/workflows"), JsonNode.class)
                         .valueStream()
-                        .map(one -> one.path("practiceId").asLong()))
-                .containsExactly(practice);
+                        .map(one -> one.path("name").asString()))
+                .contains("Clear words");
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+
+        var review = ask(asker, stored.versionId(), "starts-with-the-goal")
+                .expectStatus()
+                .isOk()
+                .expectBody(HostBoardReviewStartedDTO.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(jdbc.queryForList(
+                        "SELECT workflow_version_id FROM reviews.review_workflow WHERE review_id = ?",
+                        Long.class,
+                        Objects.requireNonNull(review).reviewId()))
+                .containsExactly(version);
     }
 
     // --- The capture
@@ -377,7 +384,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
 
-        var answers = together(() -> ask(asker, stored.versionId(), practice)
+        var answers = together(() -> ask(asker, stored.versionId(), WORKFLOW)
                 .expectBody(JsonNode.class)
                 .returnResult()
                 .getStatus()
@@ -398,11 +405,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         UUID review = started(asker, stored.versionId());
 
-        assertThat(jdbc.queryForList(
-                        "SELECT coalesce(about, 'nobody') FROM review_practice WHERE review_id = ?",
-                        String.class,
-                        review))
-                .containsExactly("nobody");
         assertThat(jdbc.queryForList("SELECT account_id FROM review_person WHERE review_id = ?", Long.class, review))
                 .isEmpty();
     }
@@ -428,12 +430,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     }
 
     @Test
-    void shouldRefuseAPracticeThatCannotReviewABoardAndStartNothing() {
+    void shouldRefuseAWorkflowThatCannotReviewABoardAndStartNothing() {
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
-        long ofPullRequests = Objects.requireNonNull(scenario.practice().getId());
+        String ofPullRequests = workflow("pull-request", "pull_request", "author");
 
-        assertThat(refusal(ask(asker, stored.versionId(), practice, ofPullRequests)))
+        assertThat(refusal(ask(asker, stored.versionId(), WORKFLOW, ofPullRequests)))
                 .isEqualTo("review.refused.practices-not-eligible");
         problem(ask(asker, stored.versionId()), HttpStatus.BAD_REQUEST);
         assertThat(reviews()).isEmpty();
@@ -444,12 +446,11 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         UUID source = UUID.randomUUID();
         var stored = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(stored);
-        UUID result = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM review_check WHERE review_id = ?", UUID.class, review));
+        UUID finding = BoardAnswerRows.findingVersionOf(review);
         long board = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM captured_work WHERE source_key = ?", Long.class, source));
         UUID feedback = new BoardReviewRows(JdbcClient.create(jdbc))
-                .boardFeedback(workspace(), board, review, "Say who returns the cups.", result);
+                .boardFeedback(workspace(), board, review, "Say who returns the cups.", finding);
 
         var shown = read(asker, board(source, review), HostBoardReviewDTO.class);
 
@@ -462,13 +463,29 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
             var text = Objects.requireNonNull(written);
             assertThat(text.feedbackId()).isEqualTo(feedback);
             assertThat(text.text()).isEqualTo("Say who returns the cups.");
-            assertThat(text.checkIds()).containsExactly(result);
+            assertThat(text.findingVersionIds()).containsExactly(finding);
         });
         assertThat(shown.checksText()).isNull();
-        assertThat(shown.checks())
-                .singleElement()
-                .satisfies(check -> assertThat(check.citations())
-                        .containsExactly(new HostBoardCitationDTO(BoardStorageData.ELEMENT, "Sticky note")));
+        assertThat(shown.checks()).singleElement().satisfies(check -> {
+            assertThat(check.outcome()).isEqualTo(HostBoardReviewDTO.Outcome.NOT_MET);
+            assertThat(check.citations())
+                    .containsExactly(new HostBoardCitationDTO(BoardStorageData.ELEMENT, "Sticky note"));
+        });
+        assertThat(shown.findings()).singleElement().satisfies(one -> {
+            assertThat(one.findingVersionId()).isEqualTo(finding);
+            assertThat(one.severity()).isEqualTo(HostBoardReviewDTO.Severity.MAJOR);
+            assertThat(one.statement()).isEqualTo("Name who returns the cups");
+            assertThat(one.checkIds()).containsExactly(BoardAnswerRows.answerOf(review));
+            assertThat(one.citations())
+                    .containsExactly(new HostBoardCitationDTO(BoardStorageData.ELEMENT, "Sticky note"));
+        });
+        assertThat(read(
+                                asker,
+                                board(source, review) + "/checks/" + BoardAnswerRows.answerOf(review) + "/evidence/0",
+                                JsonNode.class)
+                        .toString())
+                .as("the place on the board that the answer cites")
+                .contains("Return the cup");
         assertThat(reviewsOfBoard(asker, source)).containsExactly(review);
 
         // Switching board reviews off stops new ones only.
@@ -483,18 +500,39 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     }
 
     @Test
+    void shouldSayWhatTheReviewDidNotRead() {
+        UUID source = UUID.randomUUID();
+        var draft = new HashMap<>(draft(source, "Return the cup"));
+        var document = BoardStorageData.document("Return the cup")
+                .replace(
+                        "\"limitations\":[]",
+                        "\"limitations\":[{\"code\":\"IMAGE\",\"count\":2,\"nodeTypes\":{\"RECTANGLE\":2}}]");
+        draft.put("document", Base64.getEncoder().encodeToString(document.getBytes(StandardCharsets.UTF_8)));
+        UUID partly = observed(submitted(asker, draft, UUID.randomUUID(), HttpStatus.CREATED));
+        UUID whole = observed(submitted(asker, draft(source, "Another text"), UUID.randomUUID(), HttpStatus.CREATED));
+
+        assertThat(read(asker, board(source, partly), HostBoardReviewDTO.class).notReadText())
+                .isEqualTo("Images were not read.");
+        assertThat(read(asker, board(source, whole), HostBoardReviewDTO.class).notReadText())
+                .isNull();
+    }
+
+    @Test
     void shouldHideFeedbackThatRestsOnAnExpiredEarlierVersion() {
         UUID source = UUID.randomUUID();
         var earlier = submitted(asker, draft(source, "First board"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID earlierReview = observed(earlier);
-        UUID earlierResult = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM review_check WHERE review_id = ?", UUID.class, earlierReview));
         var later = submitted(asker, draft(source, "Second board"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(later);
         long board = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM captured_work WHERE source_key = ?", Long.class, source));
         new BoardReviewRows(JdbcClient.create(jdbc))
-                .boardFeedback(workspace(), board, review, "Feedback from the first board.", earlierResult);
+                .boardFeedback(
+                        workspace(),
+                        board,
+                        review,
+                        "Feedback from the first board.",
+                        BoardAnswerRows.findingVersionOf(earlierReview));
 
         assertThat(read(asker, board(source, review), HostBoardReviewDTO.class)
                         .review()
@@ -576,7 +614,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 .checks()
                 .getFirst()
                 .checkId();
-        var unknownVersion = refusal(ask(asker, UUID.randomUUID(), practice));
+        var unknownVersion = refusal(ask(asker, UUID.randomUUID(), WORKFLOW));
 
         for (var role : List.of(WorkspaceRole.MEMBER, WorkspaceRole.ADMIN)) {
             var other = person("board-reader", role);
@@ -600,7 +638,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         .as("%s", role)
                         .isEqualTo(unknownReview);
             }
-            assertThat(refusal(ask(other, stored.versionId(), practice)))
+            assertThat(refusal(ask(other, stored.versionId(), WORKFLOW)))
                     .as("a review of another member's version for %s", role)
                     .isEqualTo(unknownVersion);
         }
@@ -646,19 +684,19 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 McpAuthorizationFlow.accountId(cookie), host.pair(cookie).accessToken());
         memberships.leave(workspace(), asker.account());
         var unknown =
-                stable(problem(get(stranger, "/workspaces/no-such-workspace/host/practices"), HttpStatus.NOT_FOUND));
+                stable(problem(get(stranger, "/workspaces/no-such-workspace/host/workflows"), HttpStatus.NOT_FOUND));
 
         assertThat(unknown)
                 .containsEntry("type", ProblemType.UNKNOWN_WORKSPACE.uri().toString());
         for (var reader : List.of(asker, stranger)) {
             var draft = draft(source, "Return the cup");
             for (var refused : Map.of(
-                            "practices", get(reader, path("/practices")),
+                            "workflows", get(reader, path("/workflows")),
                             "review", get(reader, board(source, review)),
                             "reviews of the board", get(reader, path("/boards/" + source + REVIEWS)),
                             "preview", post(reader, PREVIEWS, draft),
                             "submission", submit(reader, draft, UUID.randomUUID()),
-                            "request", ask(reader, stored.versionId(), practice))
+                            "request", ask(reader, stored.versionId(), WORKFLOW))
                     .entrySet()) {
                 assertThat(stable(problem(refused.getValue(), HttpStatus.NOT_FOUND)))
                         .as(refused.getKey())
@@ -688,7 +726,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         choose(asker, choice);
 
         assertTakesNoBoard(captureRefusal, captureText);
-        assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo(reason);
+        assertThat(refusal(ask(asker, stored.versionId(), WORKFLOW))).isEqualTo(reason);
         assertThat(reviews()).isEmpty();
 
         choose(asker, "CLOUD");
@@ -704,7 +742,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         undeclaredModel();
 
         assertTakesNoBoard(ProblemType.OWN_AI_CHOICE, "Your AI choice allows no AI model");
-        assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo("review.refused.no-allowed-ai");
+        assertThat(refusal(ask(asker, stored.versionId(), WORKFLOW))).isEqualTo("review.refused.no-allowed-ai");
         assertThat(reviews()).isEmpty();
     }
 
@@ -715,7 +753,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         turnOffTheReviewModels();
 
-        problem(ask(asker, stored.versionId(), practice), HttpStatus.SERVICE_UNAVAILABLE);
+        problem(ask(asker, stored.versionId(), WORKFLOW), HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(reviews()).isEmpty();
         post(asker, PREVIEWS, draft(UUID.randomUUID(), "Another board"))
                 .expectStatus()
@@ -730,7 +768,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         rows.takesBoardReviews(course, false);
 
         assertTakesNoBoard(ProblemType.BOARD_REVIEWS_OFF, "does not take board reviews");
-        assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo("review.refused.board-reviews-off");
+        assertThat(refusal(ask(asker, stored.versionId(), WORKFLOW))).isEqualTo("review.refused.board-reviews-off");
         assertThat(reviews()).isEmpty();
         assertThat(rows.versions(workspace())).isEqualTo(1);
     }
@@ -796,8 +834,8 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(rows.versions(workspace())).as("the other member's version").isEqualTo(1);
         assertThat(exportStatus(export)).as("an export from before the delete").isEqualTo("EXPIRED");
         problem(get(asker, board(source, review)), HttpStatus.NOT_FOUND);
-        assertThat(refusal(ask(asker, first.versionId(), practice)))
-                .isEqualTo(refusal(ask(asker, UUID.randomUUID(), practice)));
+        assertThat(refusal(ask(asker, first.versionId(), WORKFLOW)))
+                .isEqualTo(refusal(ask(asker, UUID.randomUUID(), WORKFLOW)));
 
         delete(asker, source);
         submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
@@ -867,9 +905,14 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.boards(workspace())).isZero();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
-                .isZero();
+        for (var table : List.of("public.review_check", "reviews.review_check", "reviews.finding", "reviews.evidence"))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT count(*) FROM " + table + " WHERE workspace_id = ?",
+                                    Long.class,
+                                    workspace()))
+                    .as(table)
+                    .isZero();
     }
 
     /** One board has a version of each of two members, the other only of the member who is erased. */
@@ -887,7 +930,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         observed(alone, erased);
         long sharedBoard = boardOf(mine);
         long ownBoard = boardOf(alone);
-        assertThat(tablesWith(erased)).contains("public.captured_version", "public.review_check", "public.evidence");
+        assertThat(tablesWith(erased))
+                .contains(
+                        "public.captured_version",
+                        "reviews.review_check",
+                        "reviews.finding_version",
+                        "reviews.evidence");
 
         eraseAccount(asker.account());
 
@@ -922,7 +970,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         "DELETE",
                         "/host/workspaces",
                         "GET",
-                        path("/practices"),
+                        path("/workflows"),
                         "GET",
                         path(PREVIEWS),
                         "POST",
@@ -1006,19 +1054,17 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 workspace());
     }
 
-    private long practice(PracticeState state) {
-        return Objects.requireNonNull(transactions.execute(status -> practiceVersions
-                .create(new PracticeVersionService.NewPractice(
-                        workspace(),
-                        "board-" + UUID.randomUUID().toString().substring(0, 8),
-                        new PracticeKind("design"),
-                        DefinitionTestFixtures.capturedBoard(),
-                        null,
-                        0,
-                        scenario.account().getId(),
-                        state,
-                        false))
-                .getId()));
+    /** A Workflow in use for {@code item}. It asks about the holder of {@code role}, or about the work. */
+    private String workflow(String key, String item, @Nullable String role, String... required) {
+        published.use(
+                workspace(),
+                PublishedCriteria.InUse.builder()
+                        .workflow(key)
+                        .item(item)
+                        .role(role)
+                        .required(List.of(required))
+                        .build());
+        return key;
     }
 
     private static Map<String, Object> draft(UUID source, String text) {
@@ -1058,12 +1104,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 .getResponseBody());
     }
 
-    private WebTestClient.ResponseSpec ask(Person person, UUID version, Long... practices) {
-        return post(person, REVIEWS, Map.of("versionId", version, "practiceIds", List.of(practices)));
+    private WebTestClient.ResponseSpec ask(Person person, UUID version, String... workflows) {
+        return post(person, REVIEWS, Map.of("versionId", version, "workflows", List.of(workflows)));
     }
 
     private UUID started(Person person, UUID version) {
-        return Objects.requireNonNull(ask(person, version, practice)
+        return Objects.requireNonNull(ask(person, version, WORKFLOW)
                         .expectStatus()
                         .isOk()
                         .expectBody(HostBoardReviewStartedDTO.class)

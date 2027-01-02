@@ -151,18 +151,6 @@ public class OpenAPIConfiguration {
      */
     private static final List<String> ALLOWED_DOMAIN_OBJECTS = List.of(
             "ProblemDetail",
-            "PracticeDefinition",
-            "ReviewOn",
-            "AppliesWhen",
-            "AppliesWhenClause",
-            "PracticeReads",
-            "PracticeReadSource",
-            "ReviewedBy",
-            "ReviewLimit",
-            "PracticeGuidance",
-            "PracticeVisual",
-            "PracticeGuide",
-            "PracticeDefinitionField",
             "SourceContractVersion",
             "SourceKind",
             "WorkspaceReviewScope",
@@ -430,21 +418,14 @@ public class OpenAPIConfiguration {
                 new MapSchema()
                         .additionalProperties(new ArraySchema().items(new StringSchema()))
                         .description("Validation messages for each field that needs a change"));
-        members.put(
-                "problems",
-                new ArraySchema()
-                        .items(new Schema<>().$ref("#/components/schemas/PracticeFileProblem"))
-                        .description("Why a practice folder cannot become a practice: each problem with its file and,"
-                                + " where known, its line and column"));
-        for (String number : List.of("sizeBytes", "limitBytes", "maxAgeSeconds", "retryAfterSeconds")) {
+        for (String number : List.of("maxAgeSeconds", "retryAfterSeconds")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
         members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
-        for (String text :
-                List.of("practiceSlug", "currentVersionId", "declaredTier", "slackError", "what", "withheldReason")) {
+        for (String text : List.of("declaredTier", "slackError", "what", "withheldReason")) {
             members.put(text, new StringSchema());
         }
         members.forEach(problem::addProperty);

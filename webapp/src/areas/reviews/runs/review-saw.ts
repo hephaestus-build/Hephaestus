@@ -1,49 +1,31 @@
 import type { ReviewRef, ReviewCheckCounts } from "@/api/types.gen";
-import { statusValues } from "@/components/patterns/status/status-def";
-import { type Outcome, OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import { CHECK_COUNT_DEFS, CHECK_COUNTS, type CheckCount } from "@/domain/reviews/check-count-defs";
 
-/** What a review saw of the reader's work: its status and how its practices came out. */
+/** What a review saw of the reader's work: its status and how its Checks came out. */
 export interface ReviewSaw {
 	status: ReviewRef["status"];
 	checks: ReviewCheckCounts;
 }
 
-/** Where each outcome is counted in a review's counts. */
-export const OUTCOME_COUNT_KEYS = {
-	MET: "met",
-	NOT_MET: "notMet",
-	DOES_NOT_APPLY: "doesNotApply",
-	COULD_NOT_DETERMINE: "couldNotDetermine",
-} as const satisfies Record<Outcome, keyof ReviewCheckCounts>;
-
-/** How many practices the review recorded something about for the reader. */
-function practicesReviewed(saw: ReviewSaw): number {
-	const { met, notMet, doesNotApply, couldNotDetermine } = saw.checks;
-	return met + notMet + doesNotApply + couldNotDetermine;
-}
-
-/** "8 practices": the lead of the cell, in digits like the counts after it. */
-export function practicesLabel(saw: ReviewSaw): string {
-	const n = practicesReviewed(saw);
-	if (n === 0) {
-		return saw.status === "QUEUED" || saw.status === "RUNNING"
-			? "No practices yet"
-			: "No practices";
+/** "8 checks": the lead of the cell, in digits like the counts after it. */
+export function checksLabel(saw: ReviewSaw): string {
+	let n = 0;
+	for (const key of CHECK_COUNTS) {
+		n += saw.checks[key];
 	}
-	return `${n} ${n === 1 ? "practice" : "practices"}`;
+	if (n === 0) {
+		return saw.status === "QUEUED" || saw.status === "RUNNING" ? "No checks yet" : "No checks";
+	}
+	return `${n} ${n === 1 ? "check" : "checks"}`;
 }
 
-/**
- * Each outcome the review, or one practice of it, recorded, in the registry's order, with its count: "5 met", "2 not
- * met". An outcome with none is left out.
- */
-export function outcomeCounts(
-	saw: Pick<ReviewSaw, "checks">,
-): { outcome: Outcome; n: number; text: string }[] {
-	return statusValues(OUTCOME_DEFS)
-		.map((outcome) => {
-			const n = saw.checks[OUTCOME_COUNT_KEYS[outcome]];
-			return { outcome, n, text: `${n} ${OUTCOME_DEFS[outcome].label.toLowerCase()}` };
-		})
-		.filter((entry) => entry.n > 0);
+/** Each kind of answer that the review recorded, with its count: "5 met", "2 not met". One with none is left out. */
+export function checkCounts(
+	checks: ReviewCheckCounts,
+): { key: CheckCount; def: StatusDef; text: string }[] {
+	return CHECK_COUNTS.filter((key) => checks[key] > 0).map((key) => {
+		const def = definitionFor(CHECK_COUNT_DEFS, key);
+		return { key, def, text: `${checks[key]} ${def.label.toLowerCase()}` };
+	});
 }

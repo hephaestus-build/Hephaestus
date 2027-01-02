@@ -1,28 +1,12 @@
-import { CircleCheckIcon, SparklesIcon, Undo2Icon } from "lucide-react";
+import { CircleCheckIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import {
-	definitionFor,
-	type StatusDef,
-	type StatusDefs,
-} from "@/components/patterns/status/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
-import { SEVERITY_DEFS, type Severity } from "@/domain/reviews/severity-defs";
 
+import { FindingBadge, type FindingBadgeProps } from "./FindingBadge";
 import { type Responsible, ResponsiblePeople } from "./SubjectChecks";
-
-const STRENGTH_DEF: StatusDef = {
-	label: "Strength",
-	icon: SparklesIcon,
-	badgeVariant: "success",
-	description: "Something in this work that is done well, with the place that shows it.",
-};
-
-/** A Finding has three levels of severity. */
-export type FindingSeverity = Exclude<Severity, "TRIVIAL">;
-
-export type FindingKind = { kind: "POSITIVE" } | { kind: "NEGATIVE"; severity: FindingSeverity };
 
 /** A Finding that is no longer active says so. An active one says nothing. */
 export type FindingState = "ACTIVE" | "RESOLVED" | "WITHDRAWN";
@@ -50,7 +34,7 @@ export interface ExplainedAnswer {
 	href?: string;
 }
 
-export type FindingRecordProps = FindingKind & {
+export type FindingRecordProps = FindingBadgeProps & {
 	state?: FindingState;
 	/** What Hephaestus concluded, in one sentence. */
 	claim: string;
@@ -107,16 +91,7 @@ export function FindingRecord({
 		>
 			<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-					<StatusBadge
-						def={
-							finding.kind === "POSITIVE"
-								? STRENGTH_DEF
-								: definitionFor(SEVERITY_DEFS, finding.severity)
-						}
-					/>
-					{finding.kind === "NEGATIVE" && (
-						<span className="text-xs text-muted-foreground">Problem</span>
-					)}
+					<FindingBadge {...finding} />
 					{state !== "ACTIVE" && <StatusBadge def={definitionFor(ENDED_DEFS, state)} />}
 				</div>
 				{action}

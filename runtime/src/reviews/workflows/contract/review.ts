@@ -182,9 +182,6 @@ export type Closure = {
 	target: string;
 	coverage: Some<Coverage>;
 } & Answer;
-export type ReviewCheck = Extract<Closure, { kind: "check" }> & {
-	id: string;
-};
 export type Detail<T> =
 	| { state: "available"; value: T }
 	| { state: "expired" | "deleted" | "unavailable" };

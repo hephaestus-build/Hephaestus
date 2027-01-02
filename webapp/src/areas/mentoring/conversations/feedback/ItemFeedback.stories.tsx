@@ -1,154 +1,127 @@
-import type { ComponentProps } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { OwnItemFeedback } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
-
+import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
+import { detailFeedback, ownFeedback } from "@/stories/own-feedback-examples";
 import {
 	expectNoPageOverflow,
 	expectReachableControls,
 	expectReachableInlineLinks,
 } from "@/stories/reflow";
+import { daysBefore } from "@/stories/story-clock";
 
-import { ItemReviewsExample } from "@/app/own-feedback-example";
-import { detailReviews } from "@/stories/practice-detail-story-mock-data";
+import { ItemFeedback, type ItemFeedbackProps } from "./ItemFeedback";
 
-import { ItemFeedback } from "./ItemFeedback";
+const feedback: OwnItemFeedback[] = [
+	{ reviewId: "00000000-0000-4000-8000-000000000101", feedback: detailFeedback },
+	{
+		reviewId: "00000000-0000-4000-8000-000000000111",
+		feedback: ownFeedback("00000000-0000-4000-8000-000000000113", {
+			deliveredAt: daysBefore(4),
+			response: {
+				resolution: "ADDRESSED",
+				usefulness: "HELPFUL",
+				comment: "Moved the bump to its own pull request.",
+				createdAt: daysBefore(3),
+			},
+		}),
+	},
+];
 
-/** The reviews the route reads, which it draws into the page. */
-type ReviewFeedState = ComponentProps<typeof ItemReviewsExample>["feed"];
+const onRetry = fn();
 
-const readyFeed = {
-	status: "ready",
-	reviews: detailReviews,
-	hasMore: false,
-	isLoadingMore: false,
-	onLoadMore: fn(),
-} satisfies ReviewFeedState;
+function AnswerableItemFeedback(props: ItemFeedbackProps) {
+	return <ItemFeedback {...props} responses={useStoryFeedbackResponses()} />;
+}
 
-const failedFeed = {
-	status: "error",
-	pending: false,
-	error: { status: 500, detail: "The review history is temporarily unavailable." },
-	onRetry: fn(),
-} satisfies ReviewFeedState;
-
-/** The reviews and the work they are of, as the route reads them: the reader may answer. */
 const meta = preview.meta({
 	decorators: [withStandardPage],
 	component: ItemFeedback,
 	parameters: { layout: "fullscreen" },
 	args: {
-		answerable: true,
-		reviews: <ItemReviewsExample feed={readyFeed} answerable />,
+		state: { status: "ready", feedback },
+		responses: { responseOf: fn(), pendingResponses: new Map(), write: fn(), clear: fn() },
+		reviewLink: (reviewId: string) => <a href={`#review-${reviewId}`} />,
+		allFeedbackLink: <a href="#feedback" />,
 	},
 	argTypes: {
-		// A drawn element, which no control can produce.
-		reviews: { control: false },
+		state: { control: false },
+		responses: { control: false },
+		allFeedbackLink: { control: false },
 	},
+	render: (args) => <AnswerableItemFeedback {...args} />,
 });
 
-/** Read the effects of a disagreement before you decide how to respond. */
+/** Each piece of feedback leads to the review that it came from. The effects of a disagreement wait behind a question. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
+		const reviews = canvas.getAllByRole("link", { name: "Open the review" });
+		await expect(reviews.map((link) => link.getAttribute("href"))).toStrictEqual(
+			feedback.map(({ reviewId }) => `#review-${reviewId}`),
+		);
+		await expect(canvas.getByRole("link", { name: "See all your feedback" })).toHaveAttribute(
+			"href",
+			"#feedback",
+		);
 		const help = canvas.getByRole("button", { name: "What happens if I disagree?" });
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(help);
 		await expect(canvas.getByText(/later reviews of this work/u)).toBeVisible();
-		await expect(canvas.getByText(/unless you ask about it/u)).toBeVisible();
-		await expect(canvas.getByText(/unless something else closed it/u)).toBeVisible();
 		await userEvent.keyboard("{Enter}");
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await expect(help).toHaveFocus();
-		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
-		await expect(
-			canvas.getAllByRole("group", { name: /^Your response to the feedback/u }),
-		).toHaveLength(2);
 	},
 });
 
-/** A reader who arrives from a comment on the work finds the way to all their feedback. */
-export const WithProfileLink = meta.story({
-	args: {
-		profileLink: <a href="#practice-profile" />,
-	},
-	play: async ({ canvas }) => {
-		const back = canvas.getByRole("link", { name: "See all your feedback" });
-		await expect(back).toHaveAttribute("href", "#practice-profile");
-		await expect(back).toBeVisible();
-	},
-});
-export const NoReadableResults = meta.story({
-	args: {
-		answerable: false,
-		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} answerable />,
-	},
+/** Anyone who sees the comment can follow its link. A reader without feedback is not told how to answer it. */
+export const NoFeedback = meta.story({
+	args: { state: { status: "ready", feedback: [] }, allFeedbackLink: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no feedback on this work")).toBeVisible();
-		canvas.getByText(/Only the author can respond to feedback here/u);
-		canvas.getByText(/hides checks when it cannot verify access/u);
-		// Nothing is here to mark or disagree with, so the page does not say how.
 		await expect(canvas.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
-		await expect(canvas.queryByText(/written for somebody else/u)).toBeNull();
-		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 
 export const Loading = meta.story({
-	args: {
-		answerable: false,
-		reviews: <ItemReviewsExample feed={{ status: "loading" }} answerable />,
-	},
+	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("Loading reviews…");
-		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
+		await canvas.findByText("Loading your feedback on this work");
 	},
 });
 
 export const LoadFailed = meta.story({
 	args: {
-		answerable: false,
-		reviews: <ItemReviewsExample feed={failedFeed} answerable />,
+		state: {
+			status: "error",
+			pending: false,
+			error: { status: 500, detail: "Your feedback is temporarily unavailable." },
+			onRetry,
+		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load reviews")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		await expect(failedFeed.onRetry).toHaveBeenCalledOnce();
+		await expect(canvas.getByText("We could not load your feedback on this work")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
+		await expect(onRetry).toHaveBeenCalledOnce();
 	},
 });
 
-export const ReadOnly = meta.story({
-	args: { answerable: false, reviews: <ItemReviewsExample feed={readyFeed} /> },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
-		await expect(canvas.queryByRole("group")).toBeNull();
-		// No responses here, so the page does not tell the reader how to give one.
-		await expect(canvas.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
-	},
-});
-
-export const Reflow = meta.story({
-	...WithProfileLink.input,
+export const NarrowScreen = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "What happens if I disagree?" }));
+	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
-		for (const number of ["#898", "#884"]) {
-			const identity = canvas.getByText((text) => text.endsWith(number));
-			await expect(identity.scrollWidth).toBeLessThanOrEqual(identity.clientWidth);
-		}
 		await expectReachableControls([canvas.getByRole("link", { name: "See all your feedback" })]);
-		for (const review of canvas.getAllByRole("group", {
+		for (const answers of canvas.getAllByRole("group", {
 			name: /^Your response to the feedback/u,
 		})) {
 			await expectReachableControls(
-				within(review).getAllByRole("button", {
+				within(answers).getAllByRole("button", {
 					name: /Addressed|Disagree|Not applicable|Clear response/u,
 				}),
 			);
 		}
-		await expectReachableInlineLinks(
-			canvas.getAllByRole("link", { name: /^(?!See all your feedback$)\S/u }),
-		);
+		await expectReachableInlineLinks(canvas.getAllByRole("link", { name: "Open the review" }));
 	},
 });

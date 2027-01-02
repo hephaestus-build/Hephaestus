@@ -22,7 +22,7 @@ class CorsPreflightIntegrationTest extends BaseIntegrationTest {
     void shouldAllowIfMatchWhenAnAllowedOriginAsksBeforeAConditionalWrite() {
         webTestClient
                 .options()
-                .uri("/workspaces/any/practices/any")
+                .uri("/workspaces/any/learning/entries/any")
                 .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, HttpHeaders.IF_MATCH)

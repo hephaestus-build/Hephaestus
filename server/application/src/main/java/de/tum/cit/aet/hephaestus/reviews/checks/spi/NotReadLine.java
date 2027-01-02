@@ -35,6 +35,11 @@ public final class NotReadLine {
         return of(omitted);
     }
 
+    /** @param codes what the one source of a review left out */
+    public static @Nullable String from(Collection<String> codes) {
+        return codes.isEmpty() ? null : of(Map.of("", List.copyOf(codes)));
+    }
+
     private static final String MESSAGES = "some messages";
     private static final String FILES = "some files";
 

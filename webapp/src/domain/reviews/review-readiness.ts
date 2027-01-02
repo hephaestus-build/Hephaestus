@@ -36,7 +36,7 @@ export const REVIEW_READINESS_DEFS: StatusDefs<ReviewReadinessTone> = {
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
 		description:
-			"Practice reviews are on and a review model is ready. Members who chose No AI get no review. Members who chose In-house get one only from an In-house model. Feedback mode decides separately where checks become feedback.",
+			"Practice reviews are on and a review model is ready. Members who chose No AI get no review. Members who chose In-house get one only from an In-house model.",
 	},
 	checking: {
 		label: "Checking reviews",
@@ -98,7 +98,7 @@ export function reviewReadinessDescription(readiness: ReviewReadinessState): str
 	const leftOut = readiness.model.binding.servedTiers.includes("IN_HOUSE")
 		? "No AI"
 		: "No AI or In-house";
-	return `Practice reviews are on and ${model}. It reviews the work of every member except those who chose ${leftOut}. Feedback mode decides separately where checks become feedback.`;
+	return `Practice reviews are on and ${model}. It reviews the work of every member except those who chose ${leftOut}.`;
 }
 
 export function availableReviewBinding(bindings: ModelAssignment[]): ModelAssignment | undefined {

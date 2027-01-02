@@ -56,6 +56,29 @@ public class RunCheckCustody {
         });
     }
 
+    /** One original capture per run that answered a question on the items that Activity lists. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Map<UUID, List<Long>> answerAccounts(long workspace, long reader, Map<UUID, Review> runs) {
+        return transactions.writeOfWorkspace(workspace, () -> {
+            var operational = runs.values().stream()
+                    .filter(review ->
+                            review.getWorkspaceId() == workspace && review.getAudience() == ReviewAudience.OPERATIONAL)
+                    .map(Reviewed::of)
+                    .collect(Collectors.toSet());
+            var readable = work.readable(workspace, operational, reader);
+            var permitted = new HashMap<UUID, List<Long>>();
+            runs.forEach((run, review) -> {
+                if (review.getWorkspaceId() != workspace
+                        || review.getKind() != ReviewKind.ITEM
+                        || review.getAudience() == ReviewAudience.BOARD
+                        || (review.getAudience() == ReviewAudience.OPERATIONAL
+                                && !readable.contains(Reviewed.of(review)))) return;
+                accounts(review, run, Optional.of(reader)).ifPresent(copy -> permitted.put(run, copy));
+            });
+            return permitted;
+        });
+    }
+
     private Optional<List<Long>> accounts(Review review, UUID run, Optional<Long> reader) {
         var pin = review.getRuntimePin();
         var manifest = review.getRuntimeManifestId();

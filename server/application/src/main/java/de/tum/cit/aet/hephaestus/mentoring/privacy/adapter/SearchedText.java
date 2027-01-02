@@ -7,10 +7,8 @@ import java.util.List;
  * depth of a JSON column. It reads no column name, no JSON key, no number, and no value that is as a whole a UUID.
  *
  * <p>{@link #unsearched} names the places that hold a code, a time, a hash, a signature, or an id that no person or
- * model writes. By decision it also names two places that can hold words:
- * {@code path} and {@code chat_last_error} of a copy. A place is a column, or a path in a JSON column in which
- * {@code []} stands for each element of an array, and everything inside it is left out too. A column or a field that is
- * not named here is searched.
+ * model writes. A place is a column, or a path in a JSON column in which {@code []} stands for each element of an
+ * array, and everything inside it is left out too. A column or a field that is not named here is searched.
  */
 enum SearchedText {
     REVIEW_CHECK(
@@ -42,44 +40,7 @@ enum SearchedText {
             "digest",
             "source_digest",
             "writer_keys",
-            "writer_account_ids"),
-    /**
-     * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there. It
-     * goes in each workspace where the person was active, whatever its text says. {@code provenance} is a signed record
-     * with a hash of the body.
-     */
-    FEEDBACK(
-            "item_kind",
-            "item_tool",
-            "audience",
-            "destination",
-            "state",
-            "stop_reason",
-            "provenance",
-            "checks",
-            "created_at",
-            "delivered_at",
-            "composition.omittedEvidenceOrdinals",
-            "composition.readAt",
-            "composition.readback[].status",
-            "composition.readback[].anchor.side"),
-    /** {@code path} is the place of a note, and {@code chat_last_error} is what a send reported. */
-    FEEDBACK_COPY(
-            "kind",
-            "path",
-            "side",
-            "stop_reason",
-            "provenance",
-            "chat_readback",
-            "chat_last_error",
-            "chat_state",
-            "chat_write_started_at",
-            "chat_write_key",
-            "chat_posted_at",
-            "chat_locator",
-            "chat_earlier",
-            "removal_asked_at",
-            "created_at");
+            "writer_account_ids");
 
     @SuppressWarnings("ImmutableEnumChecker") // List.of returns an unmodifiable list.
     private final List<String> unsearched;

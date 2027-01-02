@@ -35,10 +35,9 @@ public class ReviewTraceController {
     @Operation(
             operationId = "getReviewEvaluationTrace",
             summary = "Follow a review from its event to the comments on the work",
-            description = "Each planned practice with its check or the reason why it has none, and the feedback that"
-                    + " rests on the checks. A personal review and a review whose work may not be read any more have"
-                    + " a state and a day, and no content. How a person reacted to feedback is private and is never"
-                    + " part of the answer.")
+            description = "Shows the questions, answer counts, reasons for omissions and feedback on the work."
+                    + " If the content is hidden, the trace gives the review ID, audience, status and day."
+                    + " Reactions to feedback stay private.")
     public ReviewTraceDTO trace(WorkspaceContext workspace, @PathVariable UUID reviewId) {
         return traces.forStaff(
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
@@ -49,7 +48,7 @@ public class ReviewTraceController {
     @Operation(
             operationId = "listEvaluationTraceCalls",
             summary = "List the calls of a review",
-            description = "Lists calls with their state and the workflow phases the reader may see.")
+            description = "Lists the calls the reader can see, with their status, model and token counts.")
     public ReviewCallsDTO listCalls(WorkspaceContext workspace, @PathVariable UUID reviewId) {
         return steps.ofReview(
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
@@ -60,7 +59,7 @@ public class ReviewTraceController {
     @Operation(
             operationId = "getEvaluationTraceCall",
             summary = "Open a review call",
-            description = "Shows the answer, refusals, failure and log when the reader can open the captured work.")
+            description = "Shows the call and, if its content is available, a reference to the run and its details.")
     public ReviewCallDetailDTO getCall(
             WorkspaceContext workspace, @PathVariable UUID reviewId, @PathVariable UUID callId) {
         return steps.one(

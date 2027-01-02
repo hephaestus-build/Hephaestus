@@ -38,4 +38,4 @@ export const FEEDBACK_USEFULNESS_DEFS = {
 			placeholder: "Optional: what was missing or off",
 		},
 	},
-} satisfies Record<string, FeedbackUsefulnessDef>;
+} satisfies Record<FeedbackUsefulness, FeedbackUsefulnessDef>;

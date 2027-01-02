@@ -22,14 +22,14 @@ export interface Problem {
 	id: string;
 	/** The people it is told to. `tool:<id>` is a tool account that no person has linked. */
 	people: string[];
-	/** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
+	/** For the person of this session only. Nobody may tell it to them on the work, where others read it. */
 	personal?: true;
 	/** Severity MAJOR or CRITICAL. A private talk does not close it on the work, and quiet does not delay it there. */
 	serious?: true;
 	/** Where it is, and the names in it: of a function, a column, a heading. They show whether a text is about it. */
 	where?: Where[];
 	names?: string[];
-	state: "open" | "repaired" | "withdrawn";
+	state: "open" | "repaired" | "withdrawn" | "lapsed";
 	version: number;
 	revision: string;
 }

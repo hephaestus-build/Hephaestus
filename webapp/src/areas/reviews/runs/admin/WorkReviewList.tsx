@@ -1,5 +1,5 @@
 import type { ReviewSummary } from "@/api/types.gen";
-import { outcomeCounts } from "@/areas/reviews/runs/review-saw";
+import { checkCounts } from "@/areas/reviews/runs/review-saw";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -148,10 +148,10 @@ function Observed({ review }: { review: ReviewSummary }) {
 			? PERSONAL_OUTCOMES
 			: `${reviewStopReasonSentence(review.stopReason)} ${PERSONAL_OUTCOMES}`;
 	}
-	const outcomes = outcomeCounts({ checks: review.checks });
-	if (outcomes.length > 0) {
-		return outcomes.map(({ outcome, text }, index) => (
-			<span key={outcome}>
+	const counts = checkCounts(review.checks);
+	if (counts.length > 0) {
+		return counts.map(({ key, text }, index) => (
+			<span key={key}>
 				{index > 0 && <DotSeparator inline />}
 				{text}
 			</span>

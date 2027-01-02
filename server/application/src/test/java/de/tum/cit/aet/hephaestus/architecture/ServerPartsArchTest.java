@@ -30,9 +30,9 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
                 .map(ServerParts::line)
                 .collect(Collectors.toCollection(TreeSet::new));
         found.addAll(parts.misplaced());
-        Files.createDirectories(Path.of("build/architecture"));
-        Files.write(Path.of("build/architecture/server-parts.txt"), found);
-        LegacyBoundaryBaseline.assertMatches("server-parts", found);
+        assertThat(found)
+                .as("Each server part must use only its declared dependencies")
+                .isEmpty();
     }
 
     @Test

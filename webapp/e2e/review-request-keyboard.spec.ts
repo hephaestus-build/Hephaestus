@@ -15,10 +15,6 @@ import { getResponse, http, HttpResponse } from "msw";
 import type { FeedbackPlan, ReviewAnswers, ReviewDetail } from "@/api/types.gen";
 import { reviewDetail, reviewDetailRunning } from "@/mocks/fixtures/review-records";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
-import {
-	ACROSS_WORKSPACE,
-	ACROSS_WORKSPACE_TILES,
-} from "@/stories/practices-across-the-workspace-story-data";
 
 import { expect, motionEnded, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
@@ -62,8 +58,6 @@ function reviewServer() {
 		http.get(`*/workspaces/${WORKSPACE}/people`, () => HttpResponse.json({ content: [] })),
 		http.get(`*/workspaces/${WORKSPACE}/work/github/teams`, () => HttpResponse.json([])),
 		http.get(`*/workspaces/${WORKSPACE}/work/items`, () => HttpResponse.json({ content: [] })),
-		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
-		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),
 		http.get(`${ws}/items/:item/feedback-plan`, () =>
 			HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
 		),

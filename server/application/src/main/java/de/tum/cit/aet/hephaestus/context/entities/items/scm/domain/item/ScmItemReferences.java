@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,12 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                 .filter(item -> item.workspaceId() == workspaceId && ScmItemEvents.ALL.contains(item.kind()))
                 .map(ItemRef::itemId)
                 .toList();
-        var visible = readIds(workspaceId, accountId, ids, currentOnly);
+        var preferred = new HashMap<Long, Long>();
+        for (var item : items) {
+            if (item.workspaceId() == workspaceId && item.connectionId() != null)
+                preferred.put(item.itemId(), item.connectionId());
+        }
+        var visible = readIds(workspaceId, accountId, ids, currentOnly, preferred);
         var result = new HashMap<Long, Preview>();
         for (var item : items) {
             var preview = visible.get(item.itemId());
@@ -68,10 +74,11 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
      * connection never shows what another connection knows.
      */
     public Map<Long, Preview> currentPreviews(long workspaceId, long accountId, List<Long> ids) {
-        return readIds(workspaceId, accountId, ids, true);
+        return readIds(workspaceId, accountId, ids, true, Map.of());
     }
 
-    private Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
+    private Map<Long, Preview> readIds(
+            long workspaceId, long accountId, List<Long> ids, boolean currentOnly, Map<Long, Long> preferred) {
         if (ids.isEmpty()) return Map.of();
         var rows = items.find(workspaceId, ids).stream()
                 .filter(ScmItemReferences::isShown)
@@ -93,7 +100,8 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                         var granted = granted(allowed, one, repositoryId);
                         return kind.isRepository() ? !granted.isEmpty() : granted.contains(feature(kind));
                     })
-                    .findFirst();
+                    .min(Comparator.comparing(
+                            one -> !one.equals(preferred.get(row.item().getId()))));
             if (connection.isEmpty()) continue;
             var page = all.onConnection(connection.get());
             var provider = row.repository().serverId();

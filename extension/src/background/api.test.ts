@@ -265,18 +265,11 @@ async function reportApi(respond: (request: Request) => Promise<Response>) {
 
 describe("the report's calls", () => {
 	it("asks for the reader's own checks on one exact item, most actionable first", async () => {
-		const { built, requests } = await reportApi(async () =>
-			json({ content: [], totalElements: 0 }),
-		);
+		const { built, requests } = await reportApi(async () => json({ content: [] }));
 		await built.ownChecks("team", "16", 25);
 		const url = new URL(required(requests[0], "the request").url);
-		expect(url.pathname).toBe("/api/workspaces/team/practices/checks");
-		expect(Object.fromEntries(url.searchParams)).toStrictEqual({
-			itemId: "16",
-			displayableOnly: "true",
-			sort: "ACTIONABILITY",
-			size: "25",
-		});
+		expect(url.pathname).toBe("/api/workspaces/team/reviews/items/16/checks");
+		expect(Object.fromEntries(url.searchParams)).toStrictEqual({ currentOnly: "true", size: "25" });
 	});
 
 	it("posts one review request, and returns a refusal as the server's answer", async () => {
@@ -385,9 +378,7 @@ describe("the report's calls", () => {
 	});
 
 	it("never reads the in-app feedback endpoint, which records delivery", async () => {
-		const { built, requests } = await reportApi(async () =>
-			json({ content: [], totalElements: 0 }),
-		);
+		const { built, requests } = await reportApi(async () => json({ content: [] }));
 		await built.ownChecks("team", "16", 25);
 		await built.workFeedback("team", "https://github.com/octo/app/pull/16").catch(() => undefined);
 		expect(requests.some((request) => request.url.includes("/feedback/in-app"))).toBe(false);

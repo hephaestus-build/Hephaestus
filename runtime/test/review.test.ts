@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-	admission,
 	start,
 	query,
 	answers,
@@ -38,14 +37,15 @@ export const assignment = {
 	roles: { id: "roles", digest: "d" },
 	dependencies: [],
 	cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
-	mode: "official",
+	mode: "trial",
+	trial: { mode: "full", version: { id: "v", digest: "a".repeat(64), workflow: "w" }, pin },
 };
 void test("reject ambiguous identity, mixed trials and traversal before reads", () => {
 	assert.ok(start.safeParse(assignment).success);
 	for (const bad of [
 		{ targets: [] },
 		{ targets: [target, target] },
-		{ mode: "trial" },
+		{ mode: "official" },
 		{ trial: {} },
 		{ workspace: "2" },
 		{ cause: { source: "event", id: "", at: "2026-01-01T00:00:00.000Z" } },
@@ -131,24 +131,6 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 	}
 	assert.equal(
 		read.safeParse({ receipt: { ...receipt, cursor: "more" }, pages: [] }).success,
-		false,
-	);
-});
-void test("an admission must identify the same target without disclosing recipients", () => {
-	const value = {
-		kind: "official",
-		closure: { ...assignment, target: "a", kind: "check", id: "check" },
-	};
-	const schema = admission("official", "rv", "r", "a");
-	assert.equal(schema.safeParse(value).success, true);
-	for (const change of [{ target: "b" }, { readers: [] }, { id: undefined }]) {
-		assert.equal(
-			schema.safeParse({ ...value, closure: { ...value.closure, ...change } }).success,
-			false,
-		);
-	}
-	assert.equal(
-		schema.safeParse({ kind: "trial", report: { id: "a", digest: "d" } }).success,
 		false,
 	);
 });

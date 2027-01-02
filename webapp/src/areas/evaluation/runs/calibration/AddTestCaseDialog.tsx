@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 
 export interface AddTestCaseDialogProps {
 	open: boolean;
+	live?: boolean;
 	onOpenChange: (open: boolean) => void;
 	/** The practices that this workflow checks, by the id of the version in use. */
 	practices: readonly { value: string; label: string }[];
@@ -28,7 +29,7 @@ export interface AddTestCaseDialogProps {
 	onAdd: (testCase: { url: string; practice: string }) => void;
 }
 
-/** Saves a copy of one piece of work as a test case for one practice. */
+/** Selects work for a test or saves it as a test case. */
 export function AddTestCaseDialog({ open, onOpenChange, ...form }: AddTestCaseDialogProps) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -40,6 +41,7 @@ export function AddTestCaseDialog({ open, onOpenChange, ...form }: AddTestCaseDi
 function AddForm({
 	practices,
 	pending = false,
+	live = false,
 	error,
 	onAdd,
 }: Omit<AddTestCaseDialogProps, "open" | "onOpenChange">) {
@@ -51,6 +53,8 @@ function AddForm({
 	const address = url.trim();
 	const missingUrl = submitted && !URL.canParse(address);
 	const missingPractice = submitted && practice === null;
+	const submitLabel = live ? "Estimate cost" : "Add test case";
+	const pendingLabel = live ? "Estimating cost…" : "Saving the work…";
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -65,10 +69,11 @@ function AddForm({
 		<DialogContent>
 			<DialogForm onSubmit={submit} noValidate>
 				<DialogHeader>
-					<DialogTitle>Add test case</DialogTitle>
+					<DialogTitle>{live ? "Test one item" : "Add test case"}</DialogTitle>
 					<DialogDescription>
-						Hephaestus saves a copy of the work as it is now. Tests run on that copy, send no
-						feedback and record no review result.
+						{live
+							? "Test the current work without saving a test case or sending feedback. You can check the estimated cost before you start."
+							: "Hephaestus saves a copy of the work as it is now. Tests run on that copy, send no feedback and record no review result."}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="py-1">
@@ -76,7 +81,7 @@ function AddForm({
 						<AlertRegion>
 							{error !== undefined && (
 								<Alert variant="destructive">
-									<AlertTitle>Not added</AlertTitle>
+									<AlertTitle>{live ? "Could not estimate the cost" : "Not added"}</AlertTitle>
 									<AlertDescription>{error}</AlertDescription>
 								</Alert>
 							)}
@@ -110,7 +115,7 @@ function AddForm({
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
 					<Button type="submit" pending={pending}>
-						{pending ? "Saving the work…" : "Add test case"}
+						{pending ? pendingLabel : submitLabel}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

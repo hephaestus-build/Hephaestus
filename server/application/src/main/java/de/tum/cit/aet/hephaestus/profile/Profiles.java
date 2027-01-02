@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.profile;
 
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.profile.ProfileDTO.OwnNoteDTO;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreference;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository;
+import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository.OnItem;
 import de.tum.cit.aet.hephaestus.profile.privacy.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNote;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNoteRepository;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -39,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class Profiles {
     private final FeedbackPreferenceRepository preferences;
+    private final LearningEntries learning;
     private final OwnNoteRepository notes;
     private final OwnerScope owners;
     private final Removals removals;
@@ -65,7 +69,24 @@ public class Profiles {
     @Transactional(readOnly = true)
     public List<FeedbackPreferenceOnItem> feedbackPreferencesOn(long workspace, long item) {
         owners.keepWorkspaceJob(workspace);
-        return preferences.onItem(workspace, item);
+        var found = preferences.onItem(workspace, item);
+        var keys = found.stream()
+                .filter(Profiles::onPractice)
+                .map(OnItem::getOnId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        var names = learning.withKeys(workspace, keys).stream()
+                .collect(Collectors.toMap(LearningEntries.Entry::key, LearningEntries.Entry::name));
+        // A person can have a preference for a practice of another workspace. This one does not know it.
+        return found.stream()
+                .filter(one -> !onPractice(one) || names.containsKey(one.getOnId()))
+                .map(one -> new FeedbackPreferenceOnItem(
+                        one.getAccountId(), onPractice(one) ? names.get(one.getOnId()) : null, one.getWords()))
+                .toList();
+    }
+
+    private static boolean onPractice(OnItem one) {
+        return "practice".equals(one.getOnKind());
     }
 
     private ProfileDTO view(long account) {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Section } from "@/components/patterns/page/Section";
 
-import { countOf } from "./check-answer";
+import { countOf } from "@/domain/reviews/check-answer";
 
 export interface ReviewChecksProps {
 	/** How many Findings are active. */

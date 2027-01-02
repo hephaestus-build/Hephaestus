@@ -134,7 +134,7 @@ describe("open_page", () => {
 		await registerBrowserTools(options({ openPage }));
 		const openTool = registered.find((tool) => tool.name === "open_page");
 
-		expect(openTool?.execute({ page: "practice-profile" })).toMatchObject({ ok: false });
+		expect(openTool?.execute({ page: "profile" })).toMatchObject({ ok: false });
 		expect(openTool?.execute("activity")).toMatchObject({ ok: false });
 		expect(openTool?.execute(undefined)).toMatchObject({ ok: false });
 		expect(openPage).not.toHaveBeenCalled();

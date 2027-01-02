@@ -19,12 +19,11 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
+import java.math.BigDecimal;
 import java.time.Duration;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,6 +35,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
@@ -56,14 +56,111 @@ public class ReviewServiceImpl implements ReviewService {
     private final ProductItemQuery items;
     private final ReviewRequestTransactions transactions;
     private final ReviewPlanner planner;
-    private final ReviewReadinessEdge readinessEdge;
+    private final TrialPlanner trials;
+    private final TestPrices prices;
+    private final JsonMapper json;
     private final ReviewRequestAdmission requestAdmission;
     private final ReviewRecorder recorder;
     private final ReviewTermination termination;
     private final ReviewOccasions events;
 
+    @Override
+    public Optional<BigDecimal> estimateTest(ReviewRequest request) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("A test estimate runs only outside a database transaction");
+        validate(request);
+        if (request.kind() != ReviewKind.TRIAL || request.testWorkflow() == null)
+            throw new InvalidInputException("Choose a Workflow version to test.");
+        var item = transactions.read(
+                () -> admitNewTest(request, workspace(request)).item());
+        var pinned = pin(request, item);
+        requireNoHold(request, pinned);
+        return transactions.writeOfWorkspace(request.workspaceId(), () -> {
+            if (!transactions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
+            var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
+            shareContext(request.workspaceId());
+            var admitted = admitNewTest(request, workspace);
+            requirePinnedVersion(request, pinned);
+            requireSource(request, admitted.item());
+            if (request.guard() != null) request.guard().run();
+            var plan = trials.plan(request, workspace, admitted.item(), pinned);
+            return prices.estimate(request.workspaceId(), Objects.requireNonNull(request.requestedById()), plan);
+        });
+    }
+
+    private ReviewRequestAdmission.Admission.Admitted admitNewTest(ReviewRequest request, ReviewWorkspace workspace) {
+        if (requestAdmission.admit(request, workspace) instanceof ReviewRequestAdmission.Admission.Admitted admitted)
+            return admitted;
+        throw new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key was already used.");
+    }
+
+    @Override
+    public List<UUID> compareTests(ReviewRequest first, ReviewRequest second) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Tests run only outside a database transaction");
+        validate(first);
+        validate(second);
+        var selected = first.testWorkflow();
+        var other = second.testWorkflow();
+        if (first.kind() != ReviewKind.TRIAL
+                || second.kind() != ReviewKind.TRIAL
+                || selected == null
+                || other == null
+                || !selected.key().equals(other.key())
+                || selected.versionId() == other.versionId()
+                || first.workspaceId() != second.workspaceId()
+                || first.itemId() != second.itemId()
+                || !Objects.equals(first.requestedById(), second.requestedById())
+                || !first.practiceIds().equals(second.practiceIds())
+                || Objects.equals(first.requestKey(), second.requestKey()))
+            throw new InvalidInputException("Choose two versions of one Workflow for the same item and practice.");
+        var initial = transactions.read(() -> requestAdmission.admit(first, workspace(first)));
+        if (initial instanceof ReviewRequestAdmission.Admission.Replay replay)
+            return transactions.read(() -> replayPair(replay, second));
+        var item = ((ReviewRequestAdmission.Admission.Admitted) initial).item();
+        var pinned = pin(first, item);
+        requireNoHold(first, pinned);
+        return new RetryTemplate(ERASURE_WAIT)
+                .invoke(() -> transactions.writeOfWorkspace(first.workspaceId(), () -> {
+                    if (!transactions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
+                    var workspace = lockWorkspace(first.workspaceId()).orElseThrow();
+                    shareContext(first.workspaceId());
+                    var left = requestAdmission.admit(first, workspace);
+                    if (left instanceof ReviewRequestAdmission.Admission.Replay replay)
+                        return replayPair(replay, second);
+                    var right = admitNewTest(second, workspace);
+                    return List.of(
+                            recordTest(first, workspace, pinned, (ReviewRequestAdmission.Admission.Admitted) left),
+                            recordTest(second, workspace, pinned, right));
+                }));
+    }
+
+    private List<UUID> replayPair(ReviewRequestAdmission.Admission.Replay replay, ReviewRequest second) {
+        var right = requestAdmission
+                .replay(
+                        second.workspaceId(),
+                        Objects.requireNonNull(second.requestKey()),
+                        second.requestDigest(),
+                        ReviewKind.TRIAL)
+                .orElseThrow(() -> new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key was already used."));
+        return List.of(replay.reviewId(), right);
+    }
+
+    private UUID recordTest(
+            ReviewRequest request,
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            ReviewRequestAdmission.Admission.Admitted admitted) {
+        requirePinnedVersion(request, pinned);
+        requireSource(request, admitted.item());
+        if (request.guard() != null) request.guard().run();
+        return record(request, workspace, pinned, admitted);
+    }
+
     /**
-     * Admits the request without a lock. Then it pins the item, judges the item's results and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
+     * Admits the request without a lock. Then it pins the item and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
      * the review under the workspace lock, which admits the request again and plans it. A replay returns its review without a pin.
      *
      * <p>That last step also shares the workspace's context fence, which every erasure of reviewed work holds. The
@@ -78,7 +175,6 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Replay replay -> replayed(request, replay.reviewId());
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
-                var currentness = readinessEdge.currentness(request, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
@@ -97,12 +193,7 @@ public class ReviewServiceImpl implements ReviewService {
                                     requirePinnedVersion(request, pinned);
                                     requireSource(request, locked.item());
                                     if (request.guard() != null) request.guard().run();
-                                    var reviewId = recorder.record(
-                                            request,
-                                            workspace,
-                                            pinned,
-                                            locked.checkBudget(planner.plan(
-                                                    request, workspace, locked.item(), pinned, currentness)));
+                                    var reviewId = record(request, workspace, pinned, locked);
                                     settleRecorded(request);
                                     yield reviewId;
                                 }
@@ -110,6 +201,21 @@ public class ReviewServiceImpl implements ReviewService {
                         }));
             }
         };
+    }
+
+    private UUID record(
+            ReviewRequest request,
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            ReviewRequestAdmission.Admission.Admitted admitted) {
+        if (request.kind() == ReviewKind.TRIAL) {
+            var plan = trials.plan(request, workspace, admitted.item(), pinned);
+            admitted.requireBudget(plan.needsModel());
+            return recorder.recordTrial(request, pinned, plan, json.createObjectNode(), null);
+        }
+        var plan = planner.plan(request, workspace, admitted.item(), pinned);
+        admitted.requireBudget(plan.needsModel());
+        return recorder.record(request, pinned, plan);
     }
 
     /**
@@ -319,12 +425,6 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
-        return snapshots.findPinned(workspaceId, reviewIds);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
         return snapshots.audienceFacts(workspaceId, reviewId);
     }
@@ -350,19 +450,20 @@ public class ReviewServiceImpl implements ReviewService {
     private static void validate(ReviewRequest r) {
         if (r.workspaceId() <= 0
                 || r.itemId() <= 0
-                || r.practiceIds().stream().distinct().count()
-                        != r.practiceIds().size())
-            throw new InvalidInputException("Use positive item ids and distinct practices.");
+                || r.workflows().stream().distinct().count() != r.workflows().size())
+            throw new InvalidInputException("Use positive item ids and distinct Workflows.");
         if ((r.origin() == ReviewOrigin.EVENT && r.eventId() == null)
                 || ((r.origin() == ReviewOrigin.REQUEST || r.origin() == ReviewOrigin.TRIAL)
                         && (r.requestedById() == null) != r.bySession())
                 || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
                 || (r.kind() == ReviewKind.TRIAL
                         && (r.practiceIds().size() != 1
+                                || !r.workflows().isEmpty()
                                 || r.requestKey() == null
                                 || r.requestDigest() == null
                                 || r.commentAnswer() != null))
-                || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
+                || (r.kind() == ReviewKind.ITEM
+                        && (!r.practiceIds().isEmpty() || r.practiceVersionId() != null || r.testWorkflow() != null))
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL) && r.batchId() == null)
                 || (r.bySession()
                         ? r.origin() != ReviewOrigin.REQUEST

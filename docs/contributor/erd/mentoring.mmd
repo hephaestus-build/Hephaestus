@@ -28,80 +28,7 @@ erDiagram
         BOOLEAN cited "NOT NULL"
     }
 
-    Feedback {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID review_id FK "NOT NULL"
-        BIGINT item_id FK
-        BIGINT person_account_id FK,UK "NOT NULL"
-        VARCHAR(24) destination "NOT NULL"
-        VARCHAR(24) state "NOT NULL"
-        VARCHAR(48) stop_reason
-        TEXT body
-        JSONB checks "NOT NULL"
-        UUID replaces_id FK
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ delivered_at
-        JSONB composition "NOT NULL"
-        TEXT provenance
-        VARCHAR(64) item_kind
-        VARCHAR(32) item_tool
-        VARCHAR(16) audience "NOT NULL"
-        BIGINT reviewed_item_id "NOT NULL"
-    }
-
-    FeedbackCopy {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID feedback_id FK,UK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        INTEGER position UK "NOT NULL"
-        TEXT body
-        TEXT path
-        INTEGER start_line
-        INTEGER end_line
-        VARCHAR(3) side
-        VARCHAR(48) stop_reason
-        VARCHAR(16) chat_readback
-        VARCHAR(512) chat_last_error
-        VARCHAR(16) chat_state
-        TIMESTAMPTZ chat_write_started_at
-        TEXT chat_write_key
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ chat_posted_at
-        TEXT provenance
-        TIMESTAMPTZ removal_asked_at
-        TEXT chat_locator
-        TEXT chat_earlier
-    }
-
-    FeedbackCopyLocation {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID copy_id "NOT NULL"
-        TEXT locator "NOT NULL"
-        TIMESTAMPTZ recorded_at
-        BIGINT person_account_id FK
-        VARCHAR(16) provider_type FK
-        BIGINT server_id FK
-        VARCHAR(255) subject
-        VARCHAR(255) team_id
-    }
-
-    FeedbackDecision {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID feedback_id FK "NOT NULL"
-        VARCHAR(8) action "NOT NULL"
-        BIGINT actor_account_id FK
-        VARCHAR(500) reason
-        TEXT note
-        VARCHAR(64) content_digest
-        TIMESTAMPTZ decided_at "NOT NULL"
-    }
-
     FeedbackPlan {
-        TIMESTAMPTZ page_read_at
         TIMESTAMPTZ delivered_at
         BIGINT item_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -134,7 +61,6 @@ erDiagram
         VARCHAR(16) state "NOT NULL"
         INTEGER version "NOT NULL"
         TEXT revision "NOT NULL"
-        BOOLEAN personal "NOT NULL"
         BOOLEAN serious "NOT NULL"
         ARRAY places "NOT NULL"
         ARRAY names "NOT NULL"
@@ -143,7 +69,10 @@ erDiagram
     FeedbackResponse {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        UUID feedback_id FK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        UUID recurring_feedback_id FK
+        TEXT comment_key FK
+        UUID finding_id FK
         VARCHAR(16) resolution
         VARCHAR(16) usefulness
         TEXT comment
@@ -251,44 +180,13 @@ erDiagram
         TEXT subject PK
     }
 
-    TextSource {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID feedback_id FK
-        UUID check_id FK
-        UUID problem_id FK
-        BIGINT person_account_id FK
-        INTEGER ordinal
-        UUID composed_id FK
-        UUID basis_id UK
-        UUID entry_id UK
-        UUID turn_id
-        VARCHAR(64) read_id UK
-        VARCHAR(32) source_kind UK "NOT NULL"
-        VARCHAR(64) source_id "NOT NULL"
-        TEXT source_revision
-        VARCHAR(16) via UK
-        VARCHAR(128) file UK
-        BIGINT practice_id
-        UUID review_id
-        VARCHAR(16) review_audience
-    }
-
-    WorkCopyGeneration {
-        BIGINT workspace_id PK,FK
-        TEXT copy_lane PK
-        BIGINT account_id FK "NOT NULL"
-        INTEGER last_generation "NOT NULL"
-    }
-
     Account["Account · Accounts"]
     AgreedMoment["AgreedMoment · Reviews"]
     CapturedVersion["CapturedVersion · Context evidence"]
     CapturedWork["CapturedWork · Context evidence"]
     Finding["Finding · Reviews"]
-    IntegrationServer["IntegrationServer · Accounts"]
     Item["Item · Context entities"]
-    Membership["Membership · Organizations"]
+    RecurringFeedback["RecurringFeedback · Tables without an entity"]
     Review["Review · Reviews"]
     ReviewCheck["ReviewCheck · Reviews"]
     Workspace["Workspace · Organizations"]
@@ -303,26 +201,16 @@ erDiagram
     BoardFeedback ||--o{ BoardFeedbackSource : has
     ReviewCheck ||--o{ BoardFeedbackSource : has
     CapturedVersion ||--o{ BoardFeedbackSource : has
-    Membership ||--o{ Feedback : references
-    Item ||--o{ Feedback : has
-    Feedback ||--o{ Feedback : references
-    Review ||--o{ Feedback : has
-    Workspace ||--o{ Feedback : has
-    Feedback ||--o{ FeedbackCopy : has
-    Workspace ||--o{ FeedbackCopy : has
-    IntegrationServer ||--o{ FeedbackCopyLocation : has
-    Account ||--o{ FeedbackCopyLocation : has
-    Workspace ||--o{ FeedbackCopyLocation : has
-    Account ||--o{ FeedbackDecision : has
-    Feedback ||--o{ FeedbackDecision : has
-    Workspace ||--o{ FeedbackDecision : has
     Account ||--o{ FeedbackPlan : has
     Finding ||--o{ FeedbackPlan : has
     ItemNewsHead ||--o{ FeedbackPlan : has
     FeedbackPlanProblem ||--o{ FeedbackPlan : references
     ItemNewsHead ||--o{ FeedbackPlanEndedSession : has
     ItemNewsHead ||--o{ FeedbackPlanProblem : has
-    Finding ||--o{ FeedbackResponse : references
+    Account ||--o{ FeedbackResponse : has
+    SendIntent ||--o{ FeedbackResponse : references
+    Finding ||--o{ FeedbackResponse : has
+    RecurringFeedback ||--o{ FeedbackResponse : has
     Workspace ||--o{ FeedbackResponse : has
     ItemNewsHead ||--o{ ItemNew : has
     Account ||--o{ ReviewFeedback : reviewed
@@ -334,20 +222,11 @@ erDiagram
     Workspace ||--o{ Session : has
     ItemNewsHead ||--o{ SessionItemRead : has
     Workspace ||--o{ SessionPerson : has
-    Feedback ||--o{ TextSource : references
-    Feedback ||--o{ TextSource : feedback_id
-    Feedback ||--o{ TextSource : feedback_id
-    Finding ||--o{ TextSource : references
-    ReviewCheck ||--o{ TextSource : check_id
-    ReviewCheck ||--o{ TextSource : check_id
-    Workspace ||--o{ TextSource : has
 
     %% Many-to-Many relationships
     AgreedMoment }o--o{ PersonQuiet : references
     Account }o--o{ PersonQuiet : has
     Workspace }o--o{ PersonQuiet : has
-    Account }o--o{ WorkCopyGeneration : has
-    Workspace }o--o{ WorkCopyGeneration : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -360,9 +239,8 @@ erDiagram
     class CapturedVersion referenceEntity
     class CapturedWork referenceEntity
     class Finding referenceEntity
-    class IntegrationServer referenceEntity
     class Item referenceEntity
-    class Membership referenceEntity
+    class RecurringFeedback referenceEntity
     class Review referenceEntity
     class ReviewCheck referenceEntity
     class Workspace referenceEntity

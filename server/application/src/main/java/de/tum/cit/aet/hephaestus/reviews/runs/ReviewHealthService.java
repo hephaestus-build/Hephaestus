@@ -1,21 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.CommentsOffEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.RunStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.FeedbackSending;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,9 +30,8 @@ public class ReviewHealthService {
     private final ReviewQueueService queue;
     private final ReviewTimingService timing;
     private final ReviewSettingsService settings;
-    private final ReviewPracticeQueries practices;
-    private final FeedbackModeQuery feedbackModes;
-    private final StoppedPractices stopped;
+    private final WorkflowsInUse workflows;
+    private final StoppedWorkflows stopped;
     private final FeedbackSending sending;
 
     /** Each part reads its own moment. The runs take a connection of their own, so no transaction spans the parts. */
@@ -55,10 +50,7 @@ public class ReviewHealthService {
         if (stall != null) {
             problems.add(stall);
         }
-        var practicesInUse = practices.inUse(workspaceId).stream()
-                .filter(practice -> !practice.stopped())
-                .toList();
-        problems.addAll(stopped.problems(workspaceId, practicesInUse));
+        problems.addAll(stopped.problems(workspaceId, workflows.all(workspaceId)));
         var comments = sending.of(workspaceId);
         if (!comments.on()) {
             problems.add(new Problem(
@@ -66,18 +58,6 @@ public class ReviewHealthService {
                     Severity.WARNING,
                     new CommentsOffEvidenceDTO(comments.offForOrganization()),
                     "get_mentoring_settings"));
-        }
-        var inUse = practicesInUse.stream().map(PracticeFacts::id).toList();
-        var modes = feedbackModes.effectiveModes(workspaceId, inUse);
-        long off = inUse.stream()
-                .filter(id -> modes.getOrDefault(id, FeedbackMode.OFF) == FeedbackMode.OFF)
-                .count();
-        if (!inUse.isEmpty() && off == inUse.size()) {
-            problems.add(new Problem(
-                    Code.FEEDBACK_OFF,
-                    Severity.WARNING,
-                    new FeedbackModeEvidenceDTO(inUse.size(), off),
-                    "list_practices"));
         }
         var scope = config.scopeSummary();
         // An empty pool is no scope problem: a Slack or Outline workspace monitors no repository, and a new

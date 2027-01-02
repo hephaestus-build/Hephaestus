@@ -156,12 +156,56 @@ class SessionWakesTest {
     }
 
     @Test
+    void tellsTheSharedSessionOnceWhenTheDeletedMessageWasWrittenForIt() {
+        answer("{\"ok\":true,\"value\":{\"position\":1}}");
+        var wake = SessionWoken.from(11, "shared:4", "inbox:1", Instant.EPOCH, 4L);
+        removed(wake);
+        when(sessions.existsByWorkspaceIdAndAddress(eq(11L), any())).thenReturn(true);
+        wakes.wake(wake);
+        verify(runtime, times(1)).post(any(), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void tellsTheSharedSessionNothingWhenNoMessageWasDeleted() {
+        answer("{\"ok\":true,\"value\":{\"position\":1}}");
+        var wake = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:1", Instant.EPOCH, 4L);
+        var input = json.createObjectNode()
+                .put("kind", "wake")
+                .put("effect", "TURN")
+                .put("item", "4");
+        doReturn(Optional.of(input)).when(deliveries).load(wake);
+        when(sessions.existsByWorkspaceIdAndAddress(eq(11L), any())).thenReturn(true);
+        wakes.wake(wake);
+        verify(runtime, times(1)).post(any(), anyLong(), any(), any(), any(), any());
+        verify(runtime).post(eq("event"), eq(11L), eq("session:shared:11/3/T1/C1"), eq("system"), any(), any());
+    }
+
+    @Test
     void makesNoStoreForAPlaceWhereHephaestusNeverTalked() {
         var wake = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:1", Instant.EPOCH, 4L);
         removed(wake);
         wakes.wake(wake);
         verifyNoInteractions(runtime);
         verify(sessions, never()).record(any(), anyLong(), any(), any());
+    }
+
+    /** The session of the item is told once, also if the wake is its own. Without a deletion nobody else is told. */
+    @Test
+    void tellsTheSessionOfTheItemOnlyOfADeletionAndOnlyOnce() {
+        answer("{\"ok\":true,\"value\":{\"position\":1}}");
+        when(sessions.existsByWorkspaceIdAndAddress(eq(11L), any())).thenReturn(true);
+        var own = SessionWoken.from(11, "shared:4", "inbox:1", Instant.EPOCH, 4L);
+        removed(own);
+        wakes.wake(own);
+        verify(runtime).post(eq("event"), eq(11L), eq("session:shared:4"), eq("system"), any(), any());
+
+        var question = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:2", Instant.EPOCH, 4L);
+        doReturn(Optional.of(json.createObjectNode().put("effect", "TURN").put("item", "4")))
+                .when(deliveries)
+                .load(question);
+        wakes.wake(question);
+        verify(runtime).post(eq("event"), eq(11L), eq("session:shared:11/3/T1/C1"), eq("system"), any(), any());
+        verify(runtime, times(2)).post(any(), anyLong(), any(), any(), any(), any());
     }
 
     private void answer(String answer) {

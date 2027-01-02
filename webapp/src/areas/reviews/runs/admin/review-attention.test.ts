@@ -18,7 +18,9 @@ describe("shareOf and percentText", () => {
 
 const counted = (met: number, notMet: number, doesNotApply: number, couldNotDetermine: number) => ({
 	met,
+	partlyMet: 0,
 	notMet,
+	answered: 0,
 	doesNotApply,
 	couldNotDetermine,
 });
@@ -34,6 +36,8 @@ describe("practiceMarker", () => {
 		// It applied twice, so its label must not say it never applies.
 		expect(PRACTICE_MARKER_DEFS.NEVER_APPLIES.label).toBe("Mostly does not apply");
 		expect(practiceMarker(counted(2, 1, 17, 0))).toBeUndefined();
+		// Partly met and answered belong to the whole that the share is out of.
+		expect(practiceMarker({ ...counted(0, 0, 18, 0), partlyMet: 2, answered: 1 })).toBeUndefined();
 	});
 
 	it("marks a practice that is often undecided from 30% could not determine", () => {
@@ -51,10 +55,10 @@ describe("practiceMarker", () => {
 	});
 });
 
-const row = (name: string, checks: ReturnType<typeof counted>, markedIncorrect = 0) => ({
+const row = (name: string, checks: ReturnType<typeof counted>, disputed = 0) => ({
 	name,
 	checks,
-	resultsMarkedIncorrect: markedIncorrect,
+	disputedAnswers: disputed,
 });
 
 describe("needsALookFirst", () => {
@@ -73,16 +77,16 @@ describe("needsALookFirst", () => {
 		]);
 	});
 
-	it("orders the unmarked by marked incorrect, then could not determine, then as they came", () => {
+	it("orders the unmarked by disputed, then could not determine, then as they came", () => {
 		const rows = [
 			row("busiest", counted(30, 10, 2, 0)),
 			row("one could not determine", counted(10, 4, 0, 1)),
 			row("two could not determine", counted(8, 4, 0, 2)),
-			row("marked incorrect", counted(3, 1, 0, 0), 1),
+			row("disputed", counted(3, 1, 0, 0), 1),
 			row("quiet", counted(3, 1, 0, 0)),
 		];
 		expect(needsALookFirst(rows).map(({ name }) => name)).toStrictEqual([
-			"marked incorrect",
+			"disputed",
 			"two could not determine",
 			"one could not determine",
 			"busiest",
@@ -98,7 +102,7 @@ describe("needsALookFirst", () => {
 
 describe("needsALookFirst with withheld rows", () => {
 	it("keeps a withheld row after the shown rows", () => {
-		const withheld = { name: "withheld", checks: null, resultsMarkedIncorrect: null };
+		const withheld = { name: "withheld", checks: null, disputedAnswers: null };
 		const rows = needsALookFirst([withheld, row("shown", counted(30, 0, 0, 0))]);
 		expect(rows.map(({ name }) => name)).toStrictEqual(["shown", "withheld"]);
 	});

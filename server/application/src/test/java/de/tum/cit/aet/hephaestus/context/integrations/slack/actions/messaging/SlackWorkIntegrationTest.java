@@ -508,6 +508,13 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         get(silent, INSIGHTS + "?channel=0").expectStatus().isNotFound();
         get(silent, INSIGHTS + "?size=1").expectStatus().isBadRequest();
         get(silent, THREADS + "?channel=0").expectStatus().isNotFound();
+        // The reader has three threads, so a page of three is the last one.
+        get(silent, THREADS + "?size=3")
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(3)
+                .jsonPath("$.nextCursor")
+                .doesNotExist();
         get(silent, THREADS + "?size=1")
                 .expectBody()
                 .jsonPath("$.content[0].channelId")
@@ -521,6 +528,12 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.nextCursor")
                 .value(cursor -> assertThat(ids(silent, THREADS + "?size=1&cursor=" + cursor))
                         .containsExactly(unsure));
+        get(silent, THREADS + "?size=3")
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(3)
+                .jsonPath("$.nextCursor")
+                .doesNotExist();
         get(silent, THREADS + "/" + longOne)
                 .expectStatus()
                 .isOk()

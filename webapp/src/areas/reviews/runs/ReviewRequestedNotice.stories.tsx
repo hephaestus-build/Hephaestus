@@ -1,9 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { reviewLevel } from "@/domain/navigation/practice-profile-address";
-import { levelsOpenedBy } from "@/test/detail-stack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 
 import { ReviewRequestedNotice } from "./ReviewRequestedNotice";
 
@@ -14,7 +12,7 @@ const meta = preview.meta({
 	component: ReviewRequestedNotice,
 	parameters: { layout: "padded" },
 	args: {
-		review: <DetailStackLink entry={reviewLevel(REQUESTED_ID)} single />,
+		review: <ReviewLink workspaceSlug="acme" reviewId={REQUESTED_ID} />,
 	},
 	argTypes: { review: { control: false } },
 });
@@ -23,9 +21,10 @@ export const OpensTheRequestedReview = meta.story({
 	play: async ({ canvas }) => {
 		const note = within(canvas.getByRole("note"));
 		await expect(note.getByText("Review requested")).toBeVisible();
-		await expect(
-			levelsOpenedBy(note.getByRole("link", { name: "View requested review" })),
-		).toStrictEqual([`review:${REQUESTED_ID}`]);
+		await expect(note.getByRole("link", { name: "View requested review" })).toHaveAttribute(
+			"href",
+			expect.stringContaining(REQUESTED_ID),
+		);
 		// Accepted is not started: the new review's own level says whether it is queued or running.
 		await expect(note.queryByText(/running|queued|started/iu)).toBeNull();
 		// The toast announced it; a second live region would say it again.

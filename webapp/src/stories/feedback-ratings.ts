@@ -9,12 +9,12 @@ import {
 	withDisagreement,
 	withoutDisagreement,
 } from "@/areas/mentoring/conversations/feedback/use-practice-page-feedback";
+import type { ResponseFormKind, FeedbackRatingProps } from "@/domain/feedback/feedback-card-model";
 import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
 } from "@/domain/feedback/feedback-response";
-import type { ResponseFormKind, FeedbackRatingProps } from "@/domain/feedback/PracticeFeedbackCard";
 import { pending as neverSettles } from "@/test/async";
 
 /** What the reader said about one piece of feedback, and the band still open under it. */

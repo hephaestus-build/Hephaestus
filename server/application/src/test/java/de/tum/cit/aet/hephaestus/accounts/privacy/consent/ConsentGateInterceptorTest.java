@@ -54,7 +54,7 @@ class ConsentGateInterceptorTest extends BaseUnitTest {
                 .isTrue();
         assertThat(ConsentGateInterceptor.isAllowedBeforeConsent("GET", "/host/workspaces"))
                 .isFalse();
-        assertThat(ConsentGateInterceptor.isAllowedBeforeConsent("GET", "/workspaces/course/host/practices"))
+        assertThat(ConsentGateInterceptor.isAllowedBeforeConsent("GET", "/workspaces/course/host/workflows"))
                 .isFalse();
         assertThat(ConsentGateInterceptor.isAllowedBeforeConsent("POST", "/host/session/refresh/x"))
                 .isFalse();

@@ -4,11 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
@@ -37,7 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,14 +49,13 @@ import tools.jackson.databind.node.ObjectNode;
 @TestComponent
 @RequiredArgsConstructor
 public class ReviewAdmissionData {
+    private final PublishedCriteria published;
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final CheckAdmission admission;
     private final OwnerScope owners;
-    private final FeedbackModeQuery modes;
     private final JsonMapper json;
-    private final PracticeVersionService versions;
     private final ReviewIntegrationData checkData;
 
     public record Pending(
@@ -167,21 +162,22 @@ public class ReviewAdmissionData {
                 .createdAt(now)
                 .orderedAt(orderedAt)
                 .build());
+        var pin = scenario.practice();
         practices.saveAndFlush(ReviewPractice.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
-                .practiceId(scenario.practice().getId())
-                .practiceVersionId(scenario.practice().getCurrentVersion().getId())
+                .practiceId(pin.id())
+                .practiceVersionId(pin.versionId())
                 .status(ReviewPracticeStatus.READY)
                 .method(checkData.method())
                 .build());
         var job = UUID.randomUUID();
         var detail = copiesRecorded();
-        checkData.freeze(review, developerId, scenario.practice());
+        checkData.freeze(review, developerId, scenario);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
-                .practiceId(scenario.practice().getId())
+                .practiceId(pin.id())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
                 .itemVersion(review.getItemVersion())
@@ -200,32 +196,27 @@ public class ReviewAdmissionData {
     @Transactional
     public void withheld(Pending pending, String reason) {
         var scenario = pending.scenario();
-        var practice = versions.create(new PracticeVersionService.NewPractice(
+        var practice = published.practiceInUse(
                 scenario.workspace().getId(),
-                "s5-withheld-" + UUID.randomUUID().toString().substring(0, 8),
-                PracticeKinds.of(scenario.item().getKind()),
-                DefinitionTestFixtures.definition(),
-                null,
-                0,
-                scenario.account().getId()));
+                "s5-withheld-" + UUID.randomUUID().toString().substring(0, 8));
         withheld(pending, reason, practice);
     }
 
     /** Planning withheld this practice before the job received its assignments. */
     @Transactional
-    public void withheld(Pending pending, String reason, Practice practice) {
+    public void withheld(Pending pending, String reason, LearningEntries.Entry pin) {
         var scenario = pending.scenario();
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         scenario.workspace().getId(),
                         pending.review().getId(),
-                        scenario.practice().getId())
+                        scenario.practice().id())
                 .orElseThrow();
         practices.saveAndFlush(ReviewPractice.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
-                .practiceId(practice.getId())
-                .practiceVersionId(practice.getCurrentVersion().getId())
+                .practiceId(pin.id())
+                .practiceVersionId(pin.versionId())
                 .status(ReviewPracticeStatus.WITHHELD)
                 .reason(reason)
                 .method(pinned.getMethod())
@@ -233,7 +224,7 @@ public class ReviewAdmissionData {
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
-                .practiceId(practice.getId())
+                .practiceId(pin.id())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
                 .itemVersion(pending.review().getItemVersion())
@@ -245,28 +236,28 @@ public class ReviewAdmissionData {
 
     /** Adds {@code practice} at its current version to the pending review and to its job, still listed. */
     @Transactional
-    public void assigned(Pending pending, Practice practice) {
+    public void assigned(Pending pending, LearningEntries.Entry pin) {
         var scenario = pending.scenario();
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         scenario.workspace().getId(),
                         pending.review().getId(),
-                        scenario.practice().getId())
+                        scenario.practice().id())
                 .orElseThrow();
         practices.saveAndFlush(ReviewPractice.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
-                .practiceId(practice.getId())
-                .practiceVersionId(practice.getCurrentVersion().getId())
+                .practiceId(pin.id())
+                .practiceVersionId(pin.versionId())
                 .status(ReviewPracticeStatus.READY)
                 .method(pinned.getMethod())
                 .build());
         var detail = copiesRecorded();
-        checkData.freeze(pending.review(), pending.developerId(), practice);
+        checkData.freeze(pending.review(), pending.developerId(), scenario);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
-                .practiceId(practice.getId())
+                .practiceId(pin.id())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
                 .itemVersion(pending.review().getItemVersion())
@@ -313,14 +304,8 @@ public class ReviewAdmissionData {
                 if (item.getState() == ReviewItemState.LISTED) item.tried();
                 continue;
             }
-            var practice = practices
-                    .findByWorkspaceIdAndReviewIdAndPracticeId(workspace, review.getId(), answer.practiceId())
-                    .orElseThrow();
-            if (practice.getSealedFeedbackMode() == null)
-                practice.setSealedFeedbackMode(modes.effectiveModes(workspace, List.of(answer.practiceId()))
-                        .getOrDefault(answer.practiceId(), FeedbackMode.OFF));
-            var closed = new CheckAdmission.Closed(
-                    answer, null, null, null, null, null, captured, PinnedEvidence.Reads.empty());
+            var closed =
+                    new CheckAdmission.Closed(answer, null, null, null, null, captured, PinnedEvidence.Reads.empty());
             admitted.add(admission.admit(workspace, review, closed, at).check().getId());
             if (item.getState() == ReviewItemState.LISTED) item.judge();
         }
@@ -328,8 +313,7 @@ public class ReviewAdmissionData {
     }
 
     public CheckCandidate candidate(Pending pending, CheckOutcome outcome) {
-        long versionId = Objects.requireNonNull(
-                pending.scenario().practice().getCurrentVersion().getId());
+        long versionId = pending.scenario().practice().versionId();
         var source = new SourceKind("scm.pull-request.diff");
         var digest = ProblemComparison.sha256("changed();");
         var citation = new EvidenceCitation(
@@ -353,14 +337,11 @@ public class ReviewAdmissionData {
                 new IntroducedBasis(0, "The problem is introduced here."),
                 "Correct the changed branch.");
         return new CheckCandidate(
-                pending.scenario().practice().getId(),
+                pending.scenario().practice().id(),
                 versionId,
                 pending.scenario().item().getId(),
                 Objects.requireNonNull(pending.review().getItemVersion()),
-                pending.developerId() == null
-                        ? About.WORK
-                        : checkData.about(
-                                pending.developerId(), pending.scenario().practice()),
+                pending.developerId() == null ? About.WORK : checkData.about(pending.developerId(), pending.scenario()),
                 outcome,
                 "Recorded check",
                 "The captured work supports this check.",

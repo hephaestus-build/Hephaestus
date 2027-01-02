@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,66 +39,93 @@ public class ItemPlans {
     private final PlanEntryRepository entryRows;
     private final EndedSessionRepository endedRows;
     private final QuietTimes quietTimes;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /**
-     * One update of a completed review. A problem that is not seen at this revision is repaired.
+     * A person whom a problem is told.
      *
-     * @param serious severity MAJOR or CRITICAL
-     * @param where where the review saw it; null keeps what an earlier review said
-     * @param names the names in the finding; null keeps what an earlier review said
+     * @param onWork whether it may also stand on the work, where others read it. Another person of the same problem can
+     *     have another answer
      */
-    public record ProblemUpdate(
-            UUID problem,
-            List<String> people,
-            boolean seen,
-            boolean personal,
-            boolean serious,
-            @Nullable List<Where> where,
-            @Nullable List<String> names) {
-        /**
-         * A problem that a review saw for one person.
-         *
-         * @param statement the words of the review; null when they are gone
-         * @param quotes the places of its quotes from a file
-         */
-        public static ProblemUpdate found(
-                UUID problem,
-                String person,
-                boolean personal,
-                boolean serious,
-                @Nullable String statement,
-                List<Where> quotes) {
-            AboutText.Found found = AboutText.placeOf(statement == null ? "" : statement, quotes);
-            return new ProblemUpdate(problem, List.of(person), true, personal, serious, found.where(), found.names());
+    public record Told(String person, boolean onWork) {
+        public static Told onWork(String person) {
+            return new Told(person, true);
         }
 
-        /** A problem that a review no longer saw. */
-        public static ProblemUpdate gone(UUID problem) {
-            return new ProblemUpdate(problem, List.of(), false, false, false, null, null);
+        public static Told inPrivate(String person) {
+            return new Told(person, false);
         }
     }
+
+    /**
+     * What became of one Finding.
+     *
+     * @param finding its lasting id
+     * @param version its newest version
+     * @param severity CRITICAL, MAJOR or MINOR; null when nobody says it any more
+     * @param people whom it is told. Empty when nobody is told, or nobody says it any more
+     * @param where where it is seen in the files of the item
+     * @param names the names in its statement
+     */
+    public record Update(
+            UUID finding,
+            UUID version,
+            Became became,
+            @Nullable String severity,
+            List<Told> people,
+            List<Where> where,
+            List<String> names) {
+        /** @param quotes the places of the Finding in a file */
+        public static Update said(
+                UUID finding,
+                UUID version,
+                Became became,
+                String severity,
+                List<Told> people,
+                String statement,
+                List<Where> quotes) {
+            AboutText.Found found = AboutText.placeOf(statement, quotes);
+            return new Update(finding, version, became, severity, List.copyOf(people), found.where(), found.names());
+        }
+
+        /** A Finding that nobody says any more. */
+        public static Update gone(UUID finding, UUID version, Became became) {
+            return new Update(finding, version, became, null, List.of(), List.of(), List.of());
+        }
+
+        private boolean isSaid() {
+            return became == Became.SAID || became == Became.CHANGED;
+        }
+    }
+
+    public enum Became {
+        /** In the same words as before, or for the first time. */
+        SAID,
+        /** In other words. */
+        CHANGED,
+        REPAIRED,
+        WITHDRAWN,
+        LAPSED
+    }
+
+    /** The newest version of a Finding, as the plan knows it. */
+    public record Newest(
+            UUID version, UUID review, Instant saidAt, String revision, String severity, Problem.State state) {}
 
     private static final String WAITING_CHANGED = "which points wait has changed";
-
-    /** What another look at the same revision did to a update. */
-    public enum Look {
-        CONFIRMED,
-        CHANGED,
-        WITHDRAWN,
-    }
 
     public record Taken(List<EntryKey> takeBack) {}
 
     public record Held(EntryKey key, @Nullable String hold) {}
 
     public record Delivery(
-            long item, EntryKey key, @Nullable UUID finding, String receipt, Instant deliveredAt) {
+            long item, EntryKey key, @Nullable UUID findingVersion, String receipt, Instant deliveredAt) {
         private static Delivery of(PlanEntry row) {
             return new Delivery(
                     row.getId().itemId(),
                     row.key(),
-                    row.getFindingId(),
+                    row.getFindingVersionId(),
                     Objects.requireNonNull(row.getReceipt()),
                     Objects.requireNonNull(row.getDeliveredAt()));
         }
@@ -106,29 +134,9 @@ public class ItemPlans {
     @Transactional(readOnly = true)
     public List<Delivery> delivered(long workspaceId, long accountId) {
         locks.bind(workspaceId);
-        return entryRows.delivered(workspaceId, accountId, Entry.State.SAID).stream()
+        return entryRows.delivered(workspaceId, accountId, Entry.State.SAID, Problem.State.WITHDRAWN).stream()
                 .map(Delivery::of)
                 .toList();
-    }
-
-    /** Return the previous opening dates. A correction that arrived during the read stays new. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Map<UUID, Instant> openPage(long workspaceId, long accountId, Set<Delivery> shown) {
-        if (shown.isEmpty()) return Map.of();
-        locks.bind(workspaceId);
-        numbers.lockInIdOrder(
-                workspaceId, shown.stream().map(Delivery::item).distinct().toArray(Long[]::new));
-        var previous = new HashMap<UUID, Instant>();
-        var unread = new ArrayList<PlanEntry.Id>();
-        for (var row : entryRows.delivered(workspaceId, accountId, Entry.State.SAID)) {
-            var finding = row.getFindingId();
-            if (finding == null || !shown.contains(Delivery.of(row))) continue;
-            var at = row.getPageReadAt();
-            if (at == null) unread.add(row.getId());
-            else previous.put(finding, at);
-        }
-        if (!unread.isEmpty()) entryRows.opened(workspaceId, accountId, unread, clock.instant());
-        return previous;
     }
 
     /** A new revision. It stops every send that was decided before it. */
@@ -183,12 +191,12 @@ public class ItemPlans {
     }
 
     /**
-     * The updates of a review. A new problem gets a planned entry for each person and place. A known problem keeps
-     * its entries: what was said is not said again.
+     * What a review that completed found. A new problem gets a planned entry for each person and place. A known problem
+     * keeps its entries: what was said is not said again.
      */
     @Transactional
     public long reviewCompleted(
-            long workspaceId, long itemId, String id, String revision, List<ProblemUpdate> updates) {
+            long workspaceId, long itemId, UUID review, String id, String revision, List<Update> updates) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         if (step.arrived(id) != null) {
             return step.n();
@@ -197,29 +205,78 @@ public class ItemPlans {
             // The item was reviewed before its first push arrived here.
             step.head.revision(revision);
         }
+        Instant now = clock.instant();
         List<String> touches = new ArrayList<>();
-        for (ProblemUpdate update : updates) {
-            PlanProblem known = step.problems.get(update.problem());
-            if (known != null) {
-                known.located(update.where(), update.names());
-            }
-            Problem.State state = update.seen() ? Problem.State.OPEN : Problem.State.REPAIRED;
-            if (known == null) {
-                if (update.seen()) {
-                    PlanProblem problem = problemRows.save(new PlanProblem(
-                            workspaceId, itemId, update.problem(), revision, update.personal(), update.serious()));
-                    problem.located(update.where(), update.names());
-                    step.problems.put(update.problem(), problem);
+        for (Update update : updates) {
+            if (!step.problems.containsKey(update.finding())) {
+                // Nobody was told what nobody is told now.
+                if (update.isSaid() && !update.people().isEmpty()) {
+                    PlanProblem problem =
+                            problemRows.save(new PlanProblem(workspaceId, itemId, review, now, revision, update));
+                    step.problems.put(update.finding(), problem);
                     step.plan(problem, update.people());
                 }
-            } else if (known.getState() != state && known.getState() != Problem.State.WITHDRAWN) {
-                known.changed(state, revision);
-                touches.add(Touch.problem(known.problemId()));
-                step.changed(known);
+            } else {
+                if (update.isSaid()) {
+                    PlanProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
+                    problem.said(review, now, revision, update);
+                    step.planNew(problem, update.people());
+                }
+                if (known(step, update)) touches.add(Touch.problem(update.finding()));
             }
         }
         return step.arrive(
                 id, PlanLock.COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
+    }
+
+    /** What an admin decided about a dispute. It says nothing about a Finding that nobody is told. */
+    @Transactional
+    public void disputeDecided(long workspaceId, long itemId, UUID dispute, List<Update> updates) {
+        PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        String id = "dispute:" + dispute;
+        if (step == null || step.arrived(id) != null) return;
+        List<String> touches = new ArrayList<>();
+        for (Update update : updates) {
+            PlanProblem problem = step.problems.get(update.finding());
+            if (problem == null) continue;
+            if (update.isSaid()) problem.reworded(update);
+            if (known(step, update)) touches.add(Touch.problem(update.finding()));
+        }
+        if (!touches.isEmpty()) step.arrive(id, "a dispute was decided", touches, Stops.ALWAYS, null);
+    }
+
+    /** Whether a text that was decided before is no longer right. */
+    private static boolean known(PlanLock.Step step, Update update) {
+        PlanProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
+        Problem.State next = switch (update.became()) {
+            case SAID, CHANGED -> Problem.State.OPEN;
+            case REPAIRED -> Problem.State.REPAIRED;
+            case WITHDRAWN -> Problem.State.WITHDRAWN;
+            case LAPSED -> Problem.State.LAPSED;
+        };
+        boolean moved = problem.getState() != next;
+        if (moved ? !problem.getState().canTransitionTo(next) : update.became() != Became.CHANGED) return false;
+        problem.changed(next);
+        if (moved && next == Problem.State.OPEN) step.returned(problem);
+        step.changed(problem);
+        return true;
+    }
+
+    /** What the plan knows of these Findings. One that it does not know is missing. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Newest> newest(long workspaceId, long itemId, Collection<UUID> findings) {
+        if (findings.isEmpty()) return Map.of();
+        locks.bind(workspaceId);
+        return problemRows.newest(workspaceId, itemId, findings).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        PlanProblemRepository.Newest::getFinding,
+                        row -> new Newest(
+                                row.getVersion(),
+                                row.getReview(),
+                                row.getSaidAt(),
+                                row.getRevision(),
+                                row.getSeverity(),
+                                row.getState())));
     }
 
     @Transactional(readOnly = true)
@@ -252,49 +309,6 @@ public class ItemPlans {
         }
     }
 
-    /** A mark concerns only the messages that used these Findings, even if a later Check reports the same problem. */
-    @Transactional
-    public void reconsider(long workspaceId, long itemId, UUID markId, boolean removed, Set<UUID> findings) {
-        var step = locks.lockExisting(workspaceId, itemId).orElse(null);
-        String id = (removed ? "unmark:" : "mark:") + markId;
-        if (step == null || step.arrived(id) != null) return;
-        var affected = step.entries.values().stream()
-                .filter(entry -> entry.getFindingId() != null && findings.contains(entry.getFindingId()))
-                .toList();
-        if (affected.isEmpty()) return;
-        var touches = affected.stream()
-                .map(entry -> Touch.problem(entry.problemId()))
-                .distinct()
-                .toList();
-        step.arrive(id, removed ? "incorrect mark removed" : "check marked incorrect", touches, Stops.ALWAYS, null);
-        for (var entry : affected) {
-            var problem = step.problems.get(entry.problemId());
-            if (problem != null) step.changed(problem, entry);
-        }
-    }
-
-    /** Another look confirmed, changed or withdrew a Finding. Confirmed is known and stops nothing. */
-    @Transactional
-    public long checkChanged(long workspaceId, long itemId, String id, UUID problemId, Look look) {
-        PlanLock.Step step = locks.lock(workspaceId, itemId);
-        PlanProblem problem = step.problems.get(problemId);
-        if (step.arrived(id) != null || problem == null || problem.getState() == Problem.State.WITHDRAWN) {
-            return step.n();
-        }
-        if (look == Look.CONFIRMED) {
-            return step.arrive(id, "update confirmed", List.of(), Stops.NEVER, null);
-        }
-        problem.changed(look == Look.WITHDRAWN ? Problem.State.WITHDRAWN : problem.getState());
-        long n = step.arrive(
-                id,
-                "update " + look.name().toLowerCase(Locale.ROOT),
-                List.of(Touch.problem(problemId)),
-                Stops.ALWAYS,
-                null);
-        step.changed(problem);
-        return n;
-    }
-
     /**
      * A person wants quiet until a time, or no longer ({@code until} null). It
      * holds for every item, so each item with something still to tell them gets the news. Something serious does not
@@ -305,6 +319,9 @@ public class ItemPlans {
         locks.bind(workspaceId);
         quietTimes.change(workspaceId, person, id, until);
         tellItemsOf(workspaceId, person, id, by);
+        if (until == null) {
+            wake(workspaceId, person);
+        }
     }
 
     /** The time of a quiet time has come. One that the person made longer meanwhile stays. */
@@ -315,7 +332,13 @@ public class ItemPlans {
             return false;
         }
         tellItemsOf(over.workspaceId(), over.person(), "quiet-over:" + over.cause(), null);
+        wake(over.workspaceId(), over.person());
         return true;
+    }
+
+    /** Recurring feedback that waited for the end of the quiet time has no item whose session could hear of it. */
+    private void wake(long workspaceId, long person) {
+        events.publishEvent(new SessionWoken(workspaceId, Sessions.personal(workspaceId, person)));
     }
 
     /** The sessions learn that something changed, and not who asked for what: the person said it in private. */
@@ -486,7 +509,7 @@ public class ItemPlans {
             if (receipt != null
                     && !correction
                     && entry.place() == Place.PRIVATE
-                    && entry.getFindingId() != null
+                    && entry.getFindingVersionId() != null
                     && !entry.isOwes()
                     && Objects.equals(entry.getAccountId(), Sessions.personOf(workspaceId, by)))
                 confirmedAt = entry.getDeliveredAt();

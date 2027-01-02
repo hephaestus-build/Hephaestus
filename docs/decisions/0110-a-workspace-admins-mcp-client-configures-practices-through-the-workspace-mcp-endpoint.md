@@ -987,5 +987,16 @@ A stored report gives no right to read those words.
 ## Update — 2027-01-02: one set of test case tools
 
 The three test case tools replace the separate tools for saved work.
-[List and compare test cases](../admin/mcp-clients.mdx#compare-practice-versions-on-saved-work) gives the names and permissions.
+[List and compare test cases](../admin/mcp-clients.mdx#compare-workflow-versions-on-saved-work) gives the names and permissions.
 A read grant alone does not give a client access to the private notes of the requester.
+
+## Update — 2027-01-02: practices are entries of Learning
+
+The tools for practices, their versions, drafts, proposals, files and settings are gone, and so are their operations in the web API.
+A practice is a resource of Learning. The tools of Learning write, publish, archive and delete it:
+`list_learning_entries`, `get_learning_entry`, `get_learning_draft`, `create_learning_entry`, `save_learning_draft`, `discard_learning_draft`, `publish_learning_draft`, `list_learning_versions`, `get_learning_version`, `use_learning_version`, `set_learning_entry_state`, `delete_learning_entry`, `set_learning_helped_by` and `set_learning_helps_with`.
+
+- The reverse of a publication is `use_learning_version` with the earlier version.
+- The reverse of an archive is `set_learning_entry_state` with `ACTIVE`.
+- `practices:publish` covers each change of the words that people read.
+- No tool turns on the check of a practice. An admin does this on the page of the practice.

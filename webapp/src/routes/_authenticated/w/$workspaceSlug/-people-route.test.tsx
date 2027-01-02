@@ -4,8 +4,9 @@ import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoPerson, GitHubTeam, Tool, WorkspaceGitLabGroup } from "@/api/types.gen";
+import { workspaceToolsOptions } from "@/areas/context/items/work-cache";
+import { peopleRead } from "@/areas/context/people/people-cache";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -18,7 +19,7 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
-import { preloadPeople, peopleRead } from "./-people-read";
+import { preloadPeople } from "./-people-read";
 
 beforeAll(
 	async () => loadRouteCode("/w/acme/people", "/w/globex/people"),
@@ -479,7 +480,7 @@ it("keeps the directory during a tools outage and hides it when the retry is ref
 	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))));
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
-	const queryKey = listToolsQueryKey({ path: { workspaceSlug: "acme" } });
+	const { queryKey } = workspaceToolsOptions("acme");
 	server.use(http.get("*/workspaces/acme/tools", () => new HttpResponse(null, { status: 503 })));
 	await act(async () => queryClient.invalidateQueries({ queryKey, exact: true }));
 	await screen.findByText("Couldn’t refresh filters");

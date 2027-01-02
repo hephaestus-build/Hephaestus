@@ -74,6 +74,7 @@ public class ReviewDetailQueryService {
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),
+                s.workflows(),
                 s.practices(),
                 s.checks(),
                 s.feedback(),

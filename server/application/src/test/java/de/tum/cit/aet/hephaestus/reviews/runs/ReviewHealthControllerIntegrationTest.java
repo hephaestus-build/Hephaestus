@@ -1,10 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroup;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupRepository;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -27,12 +22,6 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    private PracticeRepository practices;
-
-    @Autowired
-    private PracticeGroupRepository groups;
 
     @Test
     void shouldReturnOnlyTheAdminsWorkspaceProblems() {
@@ -59,52 +48,11 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportFeedbackOffWhenThePracticeItsGroupOrTheWorkspaceTurnsEveryPracticeOff() {
-        var local = data.scenario();
-        setRole(local, Membership.WorkspaceRole.ADMIN);
-        var practice = practices.findById(local.practice().getId()).orElseThrow();
-        practice.setFeedbackMode(FeedbackMode.OFF);
-        practice = practices.saveAndFlush(practice);
-        expectFeedbackOff(local, true);
-
-        var group = new PracticeGroup();
-        group.setWorkspaceId(local.workspace().getId());
-        group.setSlug("health-off");
-        group.setName("Health off");
-        group.setFeedbackMode(FeedbackMode.OFF);
-        group = groups.saveAndFlush(group);
-        practice.setFeedbackMode(null);
-        practice.setGroup(group);
-        practices.saveAndFlush(practice);
-        expectFeedbackOff(local, true);
-
-        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
-        group = groups.saveAndFlush(group);
-        expectFeedbackOff(local, false);
-
-        group.setFeedbackMode(null);
-        groups.saveAndFlush(group);
-        expectFeedbackOff(local, false);
-        PracticeSettingsFixtures.defaultMode(local.workspace().getId(), FeedbackMode.OFF.name());
-        expectFeedbackOff(local, true);
-    }
-
-    @Test
     void shouldRefuseAMemberWithoutAnAdminRole() {
         var local = data.scenario();
         setRole(local, Membership.WorkspaceRole.MEMBER);
 
         getHealth(local).expectStatus().isForbidden().expectBody(Void.class);
-    }
-
-    private void expectFeedbackOff(Scenario scenario, boolean off) {
-        var body = getHealth(scenario).expectStatus().isOk().expectBody();
-        if (off) {
-            body.jsonPath("$.problems[?(@.code == 'FEEDBACK_OFF')].evidence.practicesOff")
-                    .isEqualTo(1);
-        } else {
-            body.jsonPath("$.problems[?(@.code == 'FEEDBACK_OFF')]").isEmpty();
-        }
     }
 
     private WebTestClient.ResponseSpec getHealth(Scenario scenario) {

@@ -27,47 +27,69 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "review", propagate = false)
 @Transactional(readOnly = true)
 public interface ReviewRepository extends JpaRepository<Review, UUID> {
+    /** Only a transaction of the workspace reads the people of its reviews. */
+    @Query(value = """
+        SELECT q.id FROM review q
+        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
+          AND (q.origin='REQUEST' AND q.requested_by_id=:account
+            OR EXISTS (SELECT 1 FROM public.review_person p WHERE p.workspace_id=q.workspace_id AND p.review_id=q.id
+              AND p.account_id=:account))
+        ORDER BY q.created_at DESC,q.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
+
+    /**
+     * The reviews that the person is in. A request for someone else's work gives a receipt, but does not make the work
+     * the requester's. Only a transaction of the workspace reads the people of its reviews.
+     */
+    @Query(value = """
+        SELECT q.id AS reviewId,q.item_id AS itemId,q.status,q.created_at AS createdAt,
+          (q.origin='REQUEST' AND q.requested_by_id=:account) IS TRUE AS requested FROM review q
+        WHERE q.workspace_id=:workspaceId AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
+          AND q.id IN (SELECT p.review_id FROM public.review_person p
+            WHERE p.workspace_id=:workspaceId AND p.account_id=:account)
+          AND (q.created_at,q.id)<(:before,:beforeId)
+        ORDER BY q.created_at DESC,q.id DESC LIMIT :limit
+        """, nativeQuery = true)
+    List<OwnItem> ownItems(long workspaceId, long account, Instant before, UUID beforeId, int limit);
+
+    interface OwnItem {
+        boolean getRequested();
+
+        UUID getReviewId();
+
+        long getItemId();
+
+        String getStatus();
+
+        Instant getCreatedAt();
+    }
+
     String REVIEWED_WORK = "kind='ITEM'";
 
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
     String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
 
-    /** Whether Hephaestus may give feedback on this review of a board. */
+    /** Writes when the review recorded its first check, once. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+        UPDATE review SET sealed_at = :at
+        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
+        """, nativeQuery = true)
+    int recordFirstSeal(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
+
+    /** Whether it is a review of a board and a run of it stored its answers. */
     @Query(
             value = "SELECT EXISTS (SELECT 1 FROM review WHERE workspace_id = :workspaceId AND id = :reviewId"
-                    + " AND feedback_approved)",
+                    + " AND kind = 'ITEM' AND audience = 'BOARD' AND admitted_at IS NOT NULL)",
             nativeQuery = true)
-    boolean isFeedbackApproved(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    boolean isAnsweredBoardReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /** The review's status, without loading the review. */
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /** The entity never writes the column. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query(value = """
-        UPDATE review SET feedback_approved = true
-        WHERE workspace_id = :workspaceId AND id = :reviewId AND audience = 'BOARD'
-        """, nativeQuery = true)
-    int approveFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /**
-     * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it
-     * already judged it, or it is still open with the practice selected. A later review that ended without
-     * measuring the practice takes nothing over.
-     */
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
-          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
-            AND r.ordered_at>o.ordered_at AND r.status<>'CANCELLED'
-            AND (EXISTS(SELECT 1 FROM review_item n WHERE n.workspace_id=r.workspace_id AND n.review_id=r.id
-                   AND n.item_id=r.item_id AND n.practice_id=:practiceId AND n.state='JUDGED')
-              OR (r.status IN ('QUEUED','RUNNING') AND EXISTS(SELECT 1 FROM review_practice p
-                   WHERE p.workspace_id=r.workspace_id AND p.review_id=r.id AND p.practice_id=:practiceId
-                     AND p.status IN ('QUEUED','READY','RUNNING')))))
-        """, nativeQuery = true)
-    boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
     /**
      * Whether newer reviews of the same item, not trials, ended complete or partial with a result and judged every
@@ -111,37 +133,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         ORDER BY r.ordered_at DESC, r.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<UUID> newestEventOccasionAtVersion(long workspaceId, long itemId, String version);
-
-    /**
-     * The result counts of item reviews, per review and practice: the results each review recorded, of those that
-     * {@link BoardAudience#STAFF_CHECK} admits.
-     */
-    @Query(value = """
-        SELECT r.review_id AS reviewId,r.practice_id AS practiceId,
-          COUNT(*) FILTER(WHERE r.outcome='MET') AS met,
-          COUNT(*) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
-          COUNT(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
-          COUNT(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM review_check r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_CHECK + """
-         GROUP BY r.review_id,r.practice_id
-        """, nativeQuery = true)
-    List<PracticeCheckCounts> itemCheckCounts(long ws, Collection<UUID> ids);
-
-    interface PracticeCheckCounts extends CheckCounts {
-        UUID getReviewId();
-
-        long getPracticeId();
-    }
-
-    interface CheckCounts {
-        long getMet();
-
-        long getNotMet();
-
-        long getDoesNotApply();
-
-        long getCouldNotDetermine();
-    }
 
     @WorkspaceAgnostic("Route unfinished reviews to their workspace before reading protected assignments")
     @Query(value = """
@@ -197,9 +188,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         SELECT r.id FROM review r JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
         WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:accountId AND r.kind='TRIAL'
           AND r.status='COMPLETE' AND p.practice_version_id=:versionId
+          AND r.checks->>'trialWorkflowVersion'=cast(:workflowVersion AS text)
         ORDER BY r.completed_at DESC,r.id DESC LIMIT 1
         """, nativeQuery = true)
-    Optional<UUID> lastTrialForEstimate(long workspaceId, long accountId, long versionId);
+    Optional<UUID> lastTrialForEstimate(long workspaceId, long accountId, long versionId, long workflowVersion);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews$TrialRun(
@@ -368,20 +360,20 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("limit") int limit);
 
     /**
-     * How many of the member's board reviews of the version, made with exactly these practice versions, failed,
+     * How many of the member's board reviews of the version, made with exactly these Workflow versions, failed,
      * stopped partway or were cancelled: each one lets the member ask again.
      *
-     * @param practiceVersions {@code practiceId:versionId} in practice order, joined with commas
+     * @param versions {@code key:versionId} in the order of the keys, joined with commas
      */
     @Query(
             value = "SELECT count(*) FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
                     + " AND v.item_version = :version AND v.requested_by_id = :accountId AND "
                     + BoardReviews.REVIEW_V + """
                      AND v.status IN ('FAILED', 'PARTIAL', 'CANCELLED')
-                     AND CAST(:practiceVersions AS text) = (
-                         SELECT string_agg(rp.practice_id || ':' || rp.practice_version_id, ',' ORDER BY rp.practice_id)
-                         FROM review_practice rp
-                         WHERE rp.review_id = v.id AND rp.workspace_id = v.workspace_id)
+                     AND CAST(:versions AS text) = (
+                         SELECT string_agg(w.workflow_key || ':' || w.workflow_version_id, ',' ORDER BY w.workflow_key)
+                         FROM reviews.review_workflow w
+                         WHERE w.review_id = v.id AND w.workspace_id = v.workspace_id)
                     """,
             nativeQuery = true)
     long countRetriableOfBoard(
@@ -389,7 +381,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
             @Param("itemId") long itemId,
             @Param("version") String version,
             @Param("accountId") long accountId,
-            @Param("practiceVersions") String practiceVersions);
+            @Param("versions") String versions);
 
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
@@ -404,6 +396,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
         WHERE r.workspace_id=:workspaceId AND r.id IN (:ids)
           AND (o.id=r.id OR ((r.completed_at IS NULL OR o.created_at<=r.completed_at)
             AND (o.runtime_manifest_id IS NOT NULL OR o.checks->>'startedAt' IS NOT NULL
+              OR EXISTS(SELECT 1 FROM reviews.review_workflow w WHERE w.workspace_id=o.workspace_id
+                AND w.review_id=o.id AND w.state='ANSWERED')
               OR EXISTS(SELECT 1 FROM review_check x WHERE x.workspace_id=o.workspace_id AND x.review_id=o.id))))
         """, nativeQuery = true)
     List<ReadCopy> readCopies(long workspaceId, Collection<UUID> ids);
@@ -418,9 +412,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
     }
 
     Optional<Review> findByWorkspaceIdAndRequestKey(long workspaceId, UUID requestKey);
-
-    List<Review> findByWorkspaceIdAndRequestedByIdAndRequestKeyIn(
-            long workspaceId, long requestedById, Collection<UUID> requestKeys);
 
     Optional<Review> findByWorkspaceIdAndEventId(long workspaceId, UUID eventId);
 

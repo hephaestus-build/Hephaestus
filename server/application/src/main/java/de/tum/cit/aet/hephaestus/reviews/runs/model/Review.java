@@ -144,11 +144,6 @@ public class Review {
     @Column(name = "engine_build", length = 64)
     private @Nullable String engineBuild;
 
-    /** Whether Hephaestus may give feedback on this review of a board. The first accepted check decides it. */
-    @Column(name = "feedback_approved", nullable = false, insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private boolean feedbackApproved;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "stop_reason", length = 48)
     @Setter(AccessLevel.NONE)

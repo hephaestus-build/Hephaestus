@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.ItemTestResultDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -40,6 +41,14 @@ public class CalibrationController {
 
     private final CalibrationOperations operations;
     private final TestCaseOperations testCases;
+    private final ItemTests items;
+
+    @GetMapping("/tests/{testId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @Operation(operationId = "getWorkflowTest", summary = "Read your test of one work item")
+    public ItemTestResultDTO itemTest(WorkspaceContext workspace, @PathVariable UUID testId) {
+        return items.get(workspace.id(), testId, caller());
+    }
 
     @GetMapping("/workflows")
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
@@ -104,14 +113,23 @@ public class CalibrationController {
         return testCases.setExpectation(workspace.id(), caller(), caseId, body);
     }
 
+    @PostMapping("/tests/plan")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @AuditExempt(reason = "A test estimate starts no work and changes no settings")
+    @Operation(operationId = "planWorkflowTests", summary = "Estimate the cost of the selected tests")
+    public CalibrationDTO.TestEstimateDTO estimate(
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.RunTestsDTO body) {
+        return testCases.estimate(workspace.id(), caller(), body);
+    }
+
     @PostMapping("/tests")
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "A test posts nothing and records no review result")
     @Operation(
             operationId = "runWorkflowTests",
             summary = "Run a workflow version on test cases without posting",
-            description = "One test for each case and each practice that the case has an expectation for. The version"
-                    + " in use is tested too where it has no complete test. The same requestKey starts the same tests.")
+            description = "One test for each case and each practice that the case has an expectation for. The optional"
+                    + " second version runs where it has no complete test. The same requestKey starts the same tests.")
     public CalibrationDTO.TestReportDTO runTests(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.RunTestsDTO body) {
         return testCases.runTests(workspace.id(), caller(), body);
@@ -127,11 +145,13 @@ public class CalibrationController {
             WorkspaceContext workspace,
             @RequestParam String workflow,
             @RequestParam String version,
+            @RequestParam(required = false) @Nullable String compareWith,
             @RequestParam(required = false) @Nullable List<UUID> cases) {
         return testCases.testReport(
                 workspace.id(),
                 caller(),
-                new CalibrationDTO.TestReportRequestDTO(workflow, version, cases == null ? List.of() : cases));
+                new CalibrationDTO.TestReportRequestDTO(
+                        workflow, version, compareWith, cases == null ? List.of() : cases));
     }
 
     @PostMapping("/tryVersion")

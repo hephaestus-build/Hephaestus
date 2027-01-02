@@ -62,6 +62,8 @@ public class IntegrationManifestRegistry {
 
     /** Whether a version has at most one event of this type. So it is for a type that the kind does not declare. */
     public boolean oncePerVersion(ItemKind kind, EventType name) {
+        // The pull request can keep its version while its issue changes again.
+        if (name.equals(EventType.CLOSED_ISSUE_EDITED)) return false;
         return kind(kind)
                 .map(item -> item.events().get(name))
                 .map(EventUse::oncePerVersion)

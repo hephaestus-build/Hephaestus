@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoardDescriptor;
 import java.util.List;
 import java.util.Set;
@@ -45,10 +44,5 @@ public class FigmaFileDescriptor implements ItemDescriptor {
                 CapturedBoardDescriptor.CONTENT,
                 new ReviewPart(NODES, PartType.NODE.wire(), "Design pages, frames and what is on them", false),
                 new ReviewPart(COMMENTS, PartType.COMMENT.wire(), "File comments", true));
-    }
-
-    @Override
-    public ReviewCapabilities reviewCapabilities() {
-        return new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of());
     }
 }

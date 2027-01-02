@@ -7,7 +7,7 @@
 --     authored by the second, so own work is resolved through any of an account's identities;
 --   two reviews of !4 that never run: 7d5e0c3a-…-000000000001 is QUEUED without a run, and
 --     7d5e0c3a-…-000000000002 FAILED while processing. This suite neither cancels nor retries them.
---     Neither has output, and the fixture origin does not resolve;
+--     Neither has output;
 --   workspace `ext-e2e-alternate` (21) monitors ext/choice with ext-e2e: issue #1 is item 922110 in
 --     ext-e2e and item 922111 in ext-e2e-alternate.
 -- Run after dev-login has created the `e2e` and `e2e-dev` accounts. Re-running resets both reviews.
@@ -43,7 +43,7 @@ LANGUAGE sql IMMUTABLE AS $$
 $$;
 
 INSERT INTO integration_server (type, server_url, created_at)
-VALUES ('GITLAB', 'https://gitlab.example.test', now())
+VALUES ('GITLAB', 'http://127.0.0.1:8099', now())
 ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING;
 
 INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
@@ -57,20 +57,17 @@ SELECT w.* FROM (VALUES
 -- The slug reservation trigger runs before ON CONFLICT could skip an existing workspace.
 WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1);
 
-INSERT INTO practice_settings (workspace_id, version)
-VALUES (20, 0), (21, 0)
-ON CONFLICT DO NOTHING;
 INSERT INTO review_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO connection (workspace_id, server_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, root_native_id, root_type, root_path, config, created_at, updated_at, version)
-SELECT workspaces.workspace_id, server.id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000, 920000, 'ORG', 'ext',
+SELECT workspaces.workspace_id, server.id, 'GITLAB', 'http://127.0.0.1:8099:', 'ACTIVE', 'http://127.0.0.1:8099', 'http://127.0.0.1:8099', 920001, 920001, 'ORG', 'ext',
   '{"mode":"GITLAB"}'::jsonb,
   now(), now(), 0
 FROM (VALUES (20), (21)) AS workspaces(workspace_id)
 JOIN integration_server server ON server.organization_id = current_organization() AND server.workspace_id IS NULL
-  AND server.type = 'GITLAB' AND server.server_url = 'https://gitlab.example.test'
+  AND server.type = 'GITLAB' AND server.server_url = 'http://127.0.0.1:8099'
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
 -- Only the workspace with the two reviews sends comments to the GitLab stand-in.
@@ -80,10 +77,10 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO gitlab.project (id, server_id, native_id, path_with_namespace, name, web_url, visibility, archived,
   issues_access, merge_requests_access, repository_access, feature_access_read_at, created_at, updated_at)
-SELECT r.id, p.id, r.id, 'ext/' || r.name, r.name, 'https://gitlab.example.test/ext/' || r.name, 'PUBLIC', false,
+SELECT r.id, p.id, r.id, 'ext/' || r.name, r.name, 'http://127.0.0.1:8099/ext/' || r.name, 'PUBLIC', false,
   'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp(), now(), now()
 FROM (VALUES (920001, 'demo'), (922001, 'choice')) AS r(id, name)
-JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:8099'
 ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
   merge_requests_access = EXCLUDED.merge_requests_access, repository_access = EXCLUDED.repository_access,
   feature_access_read_at = EXCLUDED.feature_access_read_at;
@@ -94,15 +91,15 @@ SELECT m.id, r.path_with_namespace, m.workspace_id, c.id, r.server_id, r.native_
   statement_timestamp(), statement_timestamp(), c.id, c.repository_access_generation
 FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, project_id)
 JOIN gitlab.project r ON r.id = m.project_id
-JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
+JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920001
 ON CONFLICT (id) DO NOTHING;
 
 -- Provider users. ext-developer and the GitHub e2e-dev are the `e2e-dev` account's two identities.
 INSERT INTO provider_user (id, provider_user_key, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
 SELECT u.id, u.id, p.id, u.login, u.name, 'USER', '', u.html_url, now(), now()
 FROM (VALUES
-  (920002, 'GITLAB', 'https://gitlab.example.test', 'ext-author', 'Ext Author', 'https://gitlab.example.test/ext-author'),
-  (920003, 'GITLAB', 'https://gitlab.example.test', 'ext-developer', 'Ext Developer', 'https://gitlab.example.test/ext-developer'),
+  (920002, 'GITLAB', 'http://127.0.0.1:8099', 'ext-author', 'Ext Author', 'http://127.0.0.1:8099/ext-author'),
+  (920003, 'GITLAB', 'http://127.0.0.1:8099', 'ext-developer', 'Ext Developer', 'http://127.0.0.1:8099/ext-developer'),
   (920004, 'GITHUB', 'https://github.com', 'e2e-dev', 'E2E Developer', 'https://github.com/e2e-dev')
 ) AS u(id, provider_type, server_url, login, name, html_url)
 JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = u.provider_type AND p.server_url = u.server_url
@@ -112,7 +109,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO gitlab.merge_request (id, server_id, native_id, project_id, iid, title, web_url, state, draft,
   source_branch, target_branch, head_sha, base_sha, author_id, additions, deletions, changed_files, commits,
   user_notes_count, created_at, updated_at)
-SELECT w.id, p.id, w.id, 920001, w.iid, w.title, 'https://gitlab.example.test/ext/demo/-/merge_requests/' || w.iid,
+SELECT w.id, p.id, w.id, 920001, w.iid, w.title, 'http://127.0.0.1:8099/ext/demo/-/merge_requests/' || w.iid,
   'opened', false, 'e2e-' || w.iid, 'main', pg_temp.object_id('e2e1', w.iid), pg_temp.object_id('e2e0', w.iid),
   w.author_id, w.additions, w.deletions, w.changed_files, 1, 0, now(), now()
 FROM (VALUES
@@ -120,7 +117,7 @@ FROM (VALUES
   (920012, 5, 'Add the settings page', 8, 1, 1, 920002),
   (920013, 6, 'Tidy the README', 2, 2, 1, 920003)
 ) AS w(id, iid, title, additions, deletions, changed_files, author_id)
-JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:8099'
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO gitlab.issue (id, server_id, native_id, project_id, iid, title, web_url, state, author_id,
@@ -141,9 +138,9 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO identity (id, account_id, server_id, provider_user_key, linked_via, linked_at)
 SELECT i.id, a.id, p.id, i.provider_user_key, i.linked_via, i.linked_at
 FROM (VALUES
-  (920002, 'ext-author', 'GITLAB', 'https://gitlab.example.test', '920002', 'ROSTER', timestamptz '2026-09-01 08:00:00+00'),
+  (920002, 'ext-author', 'GITLAB', 'http://127.0.0.1:8099', '920002', 'ROSTER', timestamptz '2026-09-01 08:00:00+00'),
   (920004, 'e2e-dev', 'GITHUB', 'https://github.com', '920004', 'SIGN_IN', timestamptz '2026-09-01 08:00:00+00'),
-  (920003, 'e2e-dev', 'GITLAB', 'https://gitlab.example.test', '920003', 'SIGN_IN', timestamptz '2026-09-02 08:00:00+00')
+  (920003, 'e2e-dev', 'GITLAB', 'http://127.0.0.1:8099', '920003', 'SIGN_IN', timestamptz '2026-09-02 08:00:00+00')
 ) AS i(id, owner, provider_type, server_url, provider_user_key, linked_via, linked_at)
 JOIN account a ON (i.owner = 'ext-author' AND a.id = 920002) OR a.primary_email = i.owner || '@dev.invalid'
 JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = i.provider_type AND p.server_url = i.server_url
@@ -171,7 +168,7 @@ WITH selected AS (
   (922101, 21, 'gitlab.project', NULL, 922001),
   (922111, 21, 'gitlab.work_item', 922101, 922010)
 ) AS i(id, workspace_id, kind, parent_item_id, native_id)
-  JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
+  JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920001
 ), inserted AS (
   INSERT INTO item (id, workspace_id, kind, native_id, server_id, source_tool)
   SELECT id, workspace_id, kind, native_id::text, server_id, 'GITLAB' FROM selected
@@ -181,26 +178,22 @@ INSERT INTO item_connection (item_id, workspace_id, connection_id, server_id, so
 SELECT id, workspace_id, connection_id, server_id, 'GITLAB', parent_item_id FROM selected
 ON CONFLICT DO NOTHING;
 
--- Synthetic practices. They name no event, so no provider event starts a review of them.
-INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, feedback_mode, created_at)
-SELECT d.id, 20, d.slug, 'pull_request', d.id, 'OFF', timestamptz '2026-09-27 08:00:00+00'
+-- Synthetic practices. No Workflow names them, so no provider event starts a review against them.
+INSERT INTO learning_entry (id, workspace_id, type, key, created_at)
+SELECT d.id, 20, 'PRACTICE', d.key, timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'e2e-explain-validation'), (923102, 'e2e-keep-changes-focused'),
-  (923103, 'e2e-unposted-proposal')) AS d(id, slug)
+  (923103, 'e2e-unposted-proposal')) AS d(id, key)
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, created_at)
-SELECT d.id, 20, d.id, 1, jsonb_build_object(
-    'name', d.name,
-    'reviewOn', '{"events":[],"state":{}}'::jsonb,
-    'appliesWhen', NULL, 'about', 'AUTHOR',
-    'reads', '{"sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
-    'reviewedBy', '{"by":"HEPHAESTUS","humanReason":null,"limits":[]}'::jsonb,
-    'criteria', 'Synthetic extension fixture only. No model reviews this practice.',
-    'script', NULL, 'commentAtPlace', true,
-    'guidance', '{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}'::jsonb),
-  timestamptz '2026-09-27 08:00:00+00'
+INSERT INTO learning_entry_version (id, workspace_id, learning_entry_id, type, number, name, summary, page, source,
+  created_at, published_at)
+SELECT d.id, 20, d.id, 'PRACTICE', 1, d.name, 'Synthetic extension fixture only.',
+  'Synthetic extension fixture only. No model reviews work against this practice.', 'PAGE',
+  timestamptz '2026-09-27 08:00:00+00', timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'Explain validation'), (923102, 'Keep changes focused'),
   (923103, 'E2E_UNPOSTED_PROPOSAL_PRACTICE')) AS d(id, name)
 ON CONFLICT (id) DO NOTHING;
+UPDATE learning_entry SET state = 'ACTIVE', current_version_id = id
+WHERE id IN (923101, 923102, 923103) AND state = 'DRAFT';
 
 -- !4's history: an event withheld for want of a model, and two reviews that never run.
 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, recorded_at, found_by)
@@ -244,45 +237,51 @@ SELECT 20, r.id, 923101, 920110, 'gitlab.merge_request', r.item_version, 'LISTED
 FROM review r WHERE r.id IN ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', '7d5e0c3a-1b2c-4d3e-8f40-000000000002')
 ON CONFLICT DO NOTHING;
 
--- Recorded on-work comment scenarios, confined to this disposable fixture origin. These rows simulate
--- provider outcomes; no model ran, nothing was posted and no send exists. One completed review per
--- work, for the reader of that work: `e2e` on !4 and `e2e-dev` on !6. Feedback k has id
--- 8f1e2026-000N-4b00-8000-00000000000k, where N is the work's number:
---   1  posted summary copy (note N001) and a separate line-note copy, README.md:12 (note N002);
---   2  a second feedback whose summary copy is the same provider comment (note N001);
---   3  a partially failed package: only its README.md:18 line note (note N003) was posted. It rests on
---      no check, so no practice is named for it; the failed copy keeps its private path and body;
---   4  another account's feedback, with convincing provider refs;
---   5  practice-page feedback and 6 conversation feedback, both with convincing refs;
---   7  failed feedback with no posted copy;
---   8  replaced feedback (feedback 1 replaces it), with a convincing ref.
--- So the reader has exactly three provider comments. The three checks are about the reader: check 1 is
--- not met with one cited problem, checks 2 and 3 are met. Feedback 1 rests on check 1 and feedback 2 on
--- check 2. Comment URLs are fixture anchors, never addresses of real external comments.
+-- One completed review per work, for the reader of that work: `e2e` on !4 and `e2e-dev` on !6. No model
+-- ran. The three checks are about the reader: check 1 is not met with one cited problem, checks 2 and 3
+-- are met. After this seed, scripts/promises/extension-comments.ts sends one comment for each reader.
+-- The report reads the answers to questions.
+INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+VALUES (20, 'extension-title', 1, repeat('a',64), '{"criteria.json":"{}"}', now())
+ON CONFLICT DO NOTHING;
+INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
+SELECT workspace_id, workflow_key, id, 1 FROM workflow_version WHERE workspace_id=20 AND workflow_key='extension-title'
+ON CONFLICT DO NOTHING;
+INSERT INTO reviews.criterion(id, workspace_id, workflow_key, answer_form, responsible_scope, responsible_role)
+SELECT n, 20, 'extension-title', 'DECISION', 'ITEM', 'author' FROM generate_series(923101,923103) AS n
+ON CONFLICT DO NOTHING;
+INSERT INTO reviews.criterion_version(id, workspace_id, criterion_id, number, question, expectation, instructions)
+SELECT n, 20, n, 1, question, expectation, 'Read the title.' FROM (VALUES
+  (923101, 'Does the title explain why?', 'Give a reason.'),
+  (923102, 'Does the title start with a verb?', 'Start with a verb.'),
+  (923103, 'Does the title name the change?', 'Name the change.')
+) AS words(n,question,expectation) ON CONFLICT DO NOTHING;
+INSERT INTO reviews.answer_option(workspace_id, criterion_version_id, key, position, label, description, interpretation)
+SELECT 20, n, key, ordinal, label, label, interpretation FROM generate_series(923101,923103) AS n CROSS JOIN
+  (VALUES ('met', 0, 'Yes', 'MET'), ('not_met', 1, 'No', 'NOT_MET')) AS option(key, ordinal, label, interpretation)
+ON CONFLICT DO NOTHING;
+INSERT INTO reviews.workflow_version_criterion(workspace_id, workflow_version_id, workflow_key, key,
+    criterion_version_id, criterion_id, position)
+SELECT 20, id, workflow_key, 'title-' || n, n, n, n-923101 FROM workflow_version CROSS JOIN generate_series(923101,923103) AS n
+WHERE workspace_id=20 AND workflow_key='extension-title' ON CONFLICT DO NOTHING;
+
 DO $$
 DECLARE
   target record;
   f record;
   reader bigint;
-  other bigint;
   this_review uuid;
-  this_feedback uuid;
   this_check uuid;
   version text;
-  page_url text;
-  note_base bigint;
   this_problem uuid;
   cited_line text := 'Synthetic line';
   fixture_time timestamptz := '2026-09-27 08:00:00+00';
 BEGIN
-  SELECT id INTO other FROM account WHERE id = 920002;
   FOR target IN SELECT * FROM (VALUES (4, 920110, 'Add the login screen', 'e2e@dev.invalid'),
       (6, 920113, 'Tidy the README', 'e2e-dev@dev.invalid')) AS targets(number, item_id, title, email) LOOP
     SELECT id INTO reader FROM account WHERE primary_email = target.email;
     this_review := format('8f1e2026-%s-4a00-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
     version := pg_temp.pull_request_version(target.number, target.title);
-    page_url := format('https://gitlab.example.test/ext/demo/-/merge_requests/%s', target.number);
-    note_base := 920000 + target.number * 1000;
 
     INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, base_version, origin, requested_by_id, status,
       ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
@@ -292,6 +291,22 @@ BEGIN
     FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS checks(ordinal, outcome) LOOP
       this_check := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
+      INSERT INTO reviews.review_coverage(workspace_id, review_id, item_id, item_version, workflow_version_id,
+          criterion_version_id, criterion_id, complete)
+      SELECT 20, this_review, target.item_id, (SELECT r.item_version FROM review r WHERE r.id=this_review), w.id, 923100+f.ordinal, 923100+f.ordinal, true
+      FROM workflow_version w WHERE w.workspace_id=20 AND w.workflow_key='extension-title'
+      ON CONFLICT DO NOTHING;
+      INSERT INTO reviews.review_check(id, workspace_id, review_id, item_id, item_version, criterion_id,
+          criterion_version_id, answer_form, status, option_key, occurred_at)
+      VALUES (this_check, 20, this_review, target.item_id, version, 923100+f.ordinal, 923100+f.ordinal,
+          'DECISION', 'ANSWERED', lower(f.outcome), fixture_time)
+      ON CONFLICT DO NOTHING;
+      INSERT INTO reviews.check_person(workspace_id, check_id, account_id) VALUES (20, this_check, reader)
+      ON CONFLICT DO NOTHING;
+      INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote)
+      VALUES (this_check, 20, this_check, 0, 'LOCATION', target.item_id, version, 'title', target.title)
+      ON CONFLICT DO NOTHING;
+
       INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status)
       VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
       ON CONFLICT DO NOTHING;
@@ -333,79 +348,6 @@ BEGIN
       WHERE review_item.review_id = this_review AND practice_id = 923100 + f.ordinal AND item_id = target.item_id
         AND state = 'LISTED';
     END LOOP;
-
-    -- Feedback 8 first: feedback 1 replaces it.
-    FOR f IN SELECT * FROM (VALUES
-      (8, 'ON_WORK', 'REPLACED', false, 'E2E_REPLACED_SUMMARY_BODY'),
-      (1, 'ON_WORK', 'DELIVERED', false, 'E2E_POSTED_SUMMARY_BODY'),
-      (2, 'ON_WORK', 'DELIVERED', false, 'E2E_SHARED_SUMMARY_BODY'),
-      (3, 'ON_WORK', 'DELIVERED', false, 'E2E_PARTIAL_PACKAGE_BODY'),
-      (4, 'ON_WORK', 'DELIVERED', true, 'E2E_OTHER_ACCOUNT_BODY'),
-      (5, 'PRACTICE_PAGE', 'DELIVERED', false, 'E2E_PRIVATE_PRACTICE_PAGE_BODY'),
-      (6, 'CONVERSATION', 'DELIVERED', false, 'E2E_PRIVATE_CONVERSATION_BODY'),
-      (7, 'ON_WORK', 'FAILED', false, 'E2E_UNPOSTED_FAILED_BODY')
-    ) AS feedback(ordinal, destination, state, other_account, body) LOOP
-      this_feedback := format('8f1e2026-%s-4b00-8000-%s', lpad(target.number::text, 4, '0'),
-        lpad(f.ordinal::text, 12, '0'))::uuid;
-      INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, item_tool, person_account_id, destination, state, body,
-        replaces_id, created_at, delivered_at)
-      VALUES (this_feedback, 20, this_review,
-        CASE WHEN f.destination = 'PRACTICE_PAGE' THEN NULL ELSE target.item_id END,
-        CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'gitlab.merge_request' END,
-        CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'GITLAB' END,
-        CASE WHEN f.other_account THEN other ELSE reader END, f.destination, f.state,
-        f.body || '_MR' || target.number,
-        CASE WHEN f.ordinal = 1 THEN format('8f1e2026-%s-4b00-8000-000000000008',
-          lpad(target.number::text, 4, '0'))::uuid END,
-        fixture_time + f.ordinal * interval '1 minute',
-        CASE WHEN f.state = 'FAILED' THEN NULL ELSE fixture_time + f.ordinal * interval '1 minute' END)
-      ON CONFLICT (id) DO NOTHING;
-      IF f.ordinal IN (1, 2) THEN
-        INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
-        VALUES (format('8f1e2026-%s-4f00-8000-%s', lpad(target.number::text, 4, '0'),
-            lpad(f.ordinal::text, 12, '0'))::uuid, 20, this_feedback,
-          format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
-            lpad(f.ordinal::text, 12, '0'))::uuid, reader, 0)
-        ON CONFLICT DO NOTHING;
-      END IF;
-    END LOOP;
-
-    -- Copy p of feedback k has id 8f1e2026-000N-4c0p-8000-00000000000k.
-    WITH sample (id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
-      state, last_error, external_ref, external_url, created_at, posted_at) AS (
-    SELECT format('8f1e2026-%s-4c0%s-8000-%s', lpad(target.number::text, 4, '0'), c.position,
-        lpad(c.ordinal::text, 12, '0'))::uuid, 20,
-      format('8f1e2026-%s-4b00-8000-%s', lpad(target.number::text, 4, '0'), lpad(c.ordinal::text, 12, '0'))::uuid,
-      c.kind, c.position, c.body, c.path, c.line, c.line, CASE WHEN c.path IS NULL THEN NULL ELSE 'NEW' END, c.state,
-      CASE WHEN c.state = 'FAILED' THEN 'Synthetic provider refusal.' END,
-      CASE WHEN c.note IS NULL THEN NULL ELSE 'gid://gitlab/Note/' || (note_base + c.note) END,
-      CASE WHEN c.note IS NULL THEN NULL ELSE page_url || '#note_' || (note_base + c.note) END,
-      fixture_time + c.ordinal * interval '1 minute',
-      CASE WHEN c.state = 'POSTED' THEN fixture_time + c.ordinal * interval '1 minute' END
-    FROM (VALUES
-      (1, 0, 'SUMMARY', NULL, NULL, NULL::integer, 'POSTED', 1),
-      (1, 1, 'LINE_NOTE', 'E2E_POSTED_LINE_NOTE_BODY', 'README.md', 12, 'POSTED', 2),
-      (2, 0, 'SUMMARY', NULL, NULL, NULL, 'POSTED', 1),
-      (3, 0, 'LINE_NOTE', 'E2E_PARTIAL_LINE_NOTE_BODY', 'README.md', 18, 'POSTED', 3),
-      (3, 1, 'LINE_NOTE', 'E2E_UNPOSTED_PRIVATE_COPY_BODY', 'E2E_UNPOSTED_PRIVATE_PATH.md', 99, 'FAILED', NULL),
-      (4, 0, 'SUMMARY', NULL, NULL, NULL, 'POSTED', 4),
-      (5, 0, 'SUMMARY', NULL, NULL, NULL, 'POSTED', 5),
-      (6, 0, 'CHAT_TURN', 'E2E_PRIVATE_CONVERSATION_TURN_BODY', NULL, NULL, 'POSTED', 6),
-      (7, 0, 'SUMMARY', NULL, NULL, NULL, 'FAILED', NULL),
-      (8, 0, 'SUMMARY', NULL, NULL, NULL, 'POSTED', 8)
-    ) AS c(ordinal, position, kind, body, path, line, state, note)
-    ), stored AS (
-      INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
-        chat_state, created_at, chat_posted_at)
-      SELECT id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
-        CASE WHEN kind = 'CHAT_TURN' THEN state END, created_at, CASE WHEN kind = 'CHAT_TURN' THEN posted_at END
-      FROM sample ON CONFLICT (id) DO NOTHING RETURNING id
-    )
-    INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, last_error, external_ref,
-      external_url, posted_at)
-    SELECT id, workspace_id, feedback_id, 'PRESENT', CASE WHEN state = 'POSTED' THEN 'PRESENT' ELSE 'NOTHING' END,
-      state, last_error, external_ref, external_url, posted_at
-    FROM sample JOIN stored USING (id) WHERE kind <> 'CHAT_TURN';
   END LOOP;
 END $$;
 
@@ -413,7 +355,7 @@ SELECT setval(pg_get_serial_sequence('workspace', 'id'), GREATEST(21, (SELECT ma
 SELECT setval(pg_get_serial_sequence('account', 'id'), (SELECT max(id) FROM account), true);
 SELECT setval(pg_get_serial_sequence('identity', 'id'), (SELECT max(id) FROM identity), true);
 SELECT setval(pg_get_serial_sequence('item', 'id'), (SELECT max(id) FROM item), true);
-SELECT setval(pg_get_serial_sequence('practice', 'id'), (SELECT max(id) FROM practice), true);
-SELECT setval(pg_get_serial_sequence('practice_version', 'id'), (SELECT max(id) FROM practice_version), true);
+SELECT setval(pg_get_serial_sequence('learning_entry', 'id'), (SELECT max(id) FROM learning_entry), true);
+SELECT setval(pg_get_serial_sequence('learning_entry_version', 'id'), (SELECT max(id) FROM learning_entry_version), true);
 
 COMMIT;

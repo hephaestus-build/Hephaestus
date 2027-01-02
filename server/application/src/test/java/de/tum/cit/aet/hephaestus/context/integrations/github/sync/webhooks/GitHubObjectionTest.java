@@ -75,7 +75,7 @@ class GitHubObjectionTest {
                 .thenReturn(List.of(parent, reply));
         var state = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "review:9", "open"));
         when(integration.current(client, "4", Optional.of("7"))).thenReturn(state);
-        var finding = new EventRouter.Finding("check", "finding", new ProviderVersion("previous"));
+        var finding = new EventRouter.Finding("finding", new ProviderVersion("previous"));
         when(routing.facts(any(), eq(owner), eq(state)))
                 .thenReturn(new EventRouter.Facts(
                         true,

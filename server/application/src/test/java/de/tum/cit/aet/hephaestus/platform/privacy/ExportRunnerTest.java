@@ -68,6 +68,7 @@ class ExportRunnerTest extends BaseUnitTest {
                         "passkeys",
                         "feedbackReceived",
                         "feedbackResponses",
+                        "recurringFeedback",
                         "profile",
                         "conversationHistory",
                         "slackDirectMessages",

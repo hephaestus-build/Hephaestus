@@ -124,10 +124,8 @@ const ROLES: [string, Role, boolean, ("main" | "admin")[]][] = [
 
 const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
-/** The setup pages open from Practices, and the first page of the server is its Overview. */
+/** The first page of the server is its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
-	"Practice setup": "Practices",
-	"Create practice": "Practices",
 	"Instance administration": "Overview",
 };
 
@@ -224,18 +222,8 @@ it("reaches every signed-in page from an entry, the account menu, or a named pla
 
 /** Every kind of record that the palette can name, with the destinations the route supplies. */
 const DATA = {
-	practices: [
-		{
-			name: "Clear pull request descriptions",
-			level: { kind: "practice", id: "clear-descriptions" },
-		},
-	],
-	practiceSettings: [
-		{
-			name: "Clear descriptions",
-			level: { kind: "practice-edit", id: "clear-descriptions" },
-		},
-	],
+	practices: [{ key: "clear-descriptions", name: "Clear pull request descriptions" }],
+	managedPractices: [{ key: "clear-descriptions", name: "Clear descriptions" }],
 } as const;
 
 /**

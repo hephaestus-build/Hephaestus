@@ -15,8 +15,6 @@ export type PracticeReviewsFact =
 	| { status: "off" }
 	| { status: "on"; automatic: boolean; onRequest: boolean };
 
-export type PracticesFact = Unknown | { status: "known"; count: number };
-
 /** Whether a review model serves members, from `reviewModelServes`. */
 export type ReviewModelFact = Unknown | { status: "known"; serves: boolean };
 
@@ -27,9 +25,7 @@ export interface WorkspaceSetupFacts {
 	/** One row for each tool, or one that says there is none. */
 	sources: readonly WorkspaceSetupRow[];
 	practiceReviews: PracticeReviewsFact;
-	practices: PracticesFact;
 	reviewModel: ReviewModelFact;
-	feedbackMode: WorkspaceSetupRow;
 	firstReview: FirstReviewFact;
 }
 
@@ -72,21 +68,6 @@ function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
 				title,
 				"to-do",
 				"No review trigger is active. Turn on automatic reviews or reviews on request.",
-			);
-}
-
-function practicesRow(fact: PracticesFact): WorkspaceSetupRow {
-	const title = "Practices";
-	if (fact.status === "unknown") {
-		return row("practices", title, "unknown", UNKNOWN_SETUP_SUMMARY);
-	}
-	return fact.count === 0
-		? row("practices", title, "to-do", "None yet. Create a practice.")
-		: row(
-				"practices",
-				title,
-				"done",
-				fact.count === 1 ? "1 practice." : `${fact.count} practices.`,
 			);
 }
 
@@ -135,9 +116,7 @@ export function workspaceSetupRows(facts: WorkspaceSetupFacts): WorkspaceSetupRo
 	return [
 		...facts.sources,
 		practiceReviewsRow(facts.practiceReviews),
-		practicesRow(facts.practices),
 		reviewModelRow(facts.reviewModel),
-		facts.feedbackMode,
 		firstReviewRow(facts.firstReview),
 	];
 }

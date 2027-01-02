@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import type { Problem } from "@/api/types.gen";
 import { reviewDetail } from "@/mocks/fixtures/review-records";
 import type { Check, RecordedRun, RunStep, WorkflowRun } from "./live-review";
 import { liveReview, reviewCost, selectionAddress, selectionAt } from "./live-review-data";
@@ -15,42 +14,11 @@ const review = reviewDetail({
 			target: "mine",
 			state: "check",
 			verdict: "NOT_MET",
-			checkId: "check",
 		},
 		{ ...target, practiceId: 2, target: "other", state: "open" },
 	],
-	live: { status: "RUNNING", stopping: false, practices: [] },
+	live: { status: "RUNNING", stopping: false, workflows: [], practices: [] },
 });
-const problem: Problem = {
-	id: "problem",
-	findingId: "finding",
-	checkId: "check",
-	position: 0,
-	severity: "MAJOR",
-	summary: "A trip with no arrival time counts as an overnight trip.",
-	explanation: null,
-	nextStep: "Return false when the arrival is missing.",
-	key: null,
-	basis: null,
-	citations: [
-		{
-			sourceKind: "diff",
-			hidden: null,
-			path: "src/overnight.ts",
-			startLine: 43,
-			endLine: 43,
-			side: "NEW",
-			commit: null,
-			quote: null,
-			sourcePath: null,
-			piece: null,
-			verification: null,
-		},
-	],
-};
-const checksById = new Map([
-	["check", { summary: "No arrival time is handled.", problems: [problem] }],
-]);
 const recordedRun: RecordedRun = {
 	run: {
 		id: "run",
@@ -65,15 +33,14 @@ const recordedRun: RecordedRun = {
 		["other", { name: "Keep tests independent", state: "running" }],
 	]),
 };
-const build = (run = recordedRun) => liveReview({ review, runs: [run], checks: checksById });
+const build = (run = recordedRun) => liveReview({ review, runs: [run] });
 const stateOf = (status: string, stopping: boolean) =>
 	liveReview({
-		review: { ...review, live: { status, stopping, practices: [] } },
+		review: { ...review, live: { status, stopping, workflows: [], practices: [] } },
 		runs: [recordedRun],
-		checks: checksById,
 	}).state;
 
-it("gives a check its outcome, and its problems with their place", () => {
+it("shows the trial outcome without a link to a recorded check", () => {
 	const { checks, cost, tokens } = build();
 	expect(checks).toMatchObject([
 		{
@@ -82,19 +49,12 @@ it("gives a check its outcome, and its problems with their place", () => {
 			practiceName: "Handle missing values",
 			outcome: "NOT_MET",
 			state: "finished",
-			summary: "No arrival time is handled.",
 			step: "mine",
-			checkId: "check",
-			problems: [
-				{
-					summary: problem.summary,
-					nextStep: problem.nextStep,
-					place: "src/overnight.ts:43",
-				},
-			],
+			problems: [],
 		},
 		{ id: "run/other", practice: "2", state: "running", problems: [] },
 	]);
+	expect(checks[0]).not.toHaveProperty("checkId");
 	expect(checks[1]?.outcome).toBeUndefined();
 	expect({ cost, tokens }).toStrictEqual({ cost: 0.12, tokens: 1000 });
 });
@@ -169,25 +129,10 @@ it.each([
 		const data = liveReview({
 			review: { ...reviewDetail(), itemVersion: key },
 			runs: [],
-			checks: new Map(),
 		});
 		expect(data.version).toBe(shown);
 	},
 );
-
-it.each([
-	{ named: "only the file without a line", patch: { startLine: null }, place: "src/overnight.ts" },
-	{ named: "no place without a file", patch: { path: null }, place: undefined },
-])("names $named for a problem", ({ patch, place }) => {
-	const citations = problem.citations.map((citation) => ({ ...citation, ...patch }));
-	const { checks } = liveReview({
-		review,
-		runs: [recordedRun],
-		checks: new Map([["check", { summary: null, problems: [{ ...problem, citations }] }]]),
-	});
-	expect(checks[0]?.problems).toHaveLength(1);
-	expect(checks[0]?.problems[0]?.place).toBe(place);
-});
 
 const step = (id: string, patch: Partial<RunStep>): RunStep => ({
 	id,

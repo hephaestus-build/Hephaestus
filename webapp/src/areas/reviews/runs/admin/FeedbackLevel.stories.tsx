@@ -1,9 +1,9 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
+import type { ReviewFeedbackDetail } from "@/api/types.gen";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { feedbackDestinationDef } from "@/domain/feedback/feedback-destination";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -18,7 +18,6 @@ import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
 import { feedbackMarkdownLoader } from "@/app/feedback-markdown-example";
-import { resultSummary } from "@/domain/reviews/check-words";
 import {
 	awaitingApprovalFeedbackDetail,
 	deliveredFeedbackDetail,
@@ -88,7 +87,7 @@ async function expectHeaderChip(panel: HTMLElement, label: string) {
 
 /** The sheet's title: the developer of feedback on the work and where it goes, never its text. */
 function titleOf(feedback: ReviewFeedbackDetail): string {
-	const where = FEEDBACK_LOCATION_DEFS[feedback.location].label;
+	const where = feedbackDestinationDef(feedback).label;
 	return feedback.person === null
 		? `Feedback · ${where}`
 		: `For ${developerLabel(feedback.person)} · ${where}`;
@@ -107,18 +106,18 @@ export const Withheld = meta.story({
 		await expect(heading).toHaveTextContent(titleOf(reviewFeedbackDetail));
 		await expect(heading).not.toHaveTextContent(/public response/u);
 		await expectHeaderChip(panelElement, "Withheld");
-		const sections = ["What it is", "State and history", "What it says", "Checks", "Technical"];
+		const sections = ["What it is", "State and history", "What it says", "Based on", "Technical"];
 		await expect(
 			panel
 				.getAllByRole("heading", { level: 3 })
 				.map((sectionHeading) => sectionHeading.textContent)
 				.filter((text) => sections.includes(text)),
 		).toStrictEqual(sections);
-		// A sheet links its own relatives only: the checks and problems the feedback rests on. A
-		// reference with nowhere to go has no address.
+		// A sheet links its own relatives only: the review that the feedback is from. A reference with
+		// nowhere to go has no address.
 		for (const link of panel.queryAllByRole("link")) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:check|problem):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=review:[^&]+$/u,
 			);
 		}
 		history(panelElement).getByText(
@@ -146,16 +145,11 @@ export const Delivered = meta.story({
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		// What it is, State and history, What it says, Based on, Checks, Technical.
-		await expectSectionLines(panelElement, 5);
+		// What it is, State and history, What it says, Based on, Technical.
+		await expectSectionLines(panelElement, 4);
 		await expectSectionHeadings(panelElement);
 		await expectSectionsFold(panelElement, userEvent);
 		await expectHeaderChip(panelElement, "Delivered");
-		// The section is called "Checks", so the box under it says no title of its own, and its steps
-		// sit one level below the section.
-		const checks = within(panel.getByRole("region", { name: "Checks" }));
-		await expect(checks.queryByRole("heading", { name: "Feedback checks" })).toBeNull();
-		await expect(checks.getAllByRole("heading", { level: 4 }).length).toBeGreaterThan(0);
 		const events = history(panelElement);
 		events.getByText("Summary posted");
 		await expect(events.getByRole("link", { name: /^Comment/u })).toHaveAttribute(
@@ -554,150 +548,70 @@ export const HiddenSource = meta.story({
 	},
 });
 
-const [basisSource] = reviewFeedbackDetail.basis;
-if (basisSource === undefined) {
-	throw new Error("The feedback fixtures must rest on a check");
-}
-const RESULT_ID = basisSource.checkId;
-const SUMMARY = resultSummary(basisSource.check);
-const PRACTICE = basisSource.check.practiceName;
-const OTHER_RESULT_ID = "cccccccc-0000-4000-8000-000000000001";
-const UNAVAILABLE_RESULT_ID = "cccccccc-0000-4000-8000-000000000002";
-const PROBLEM_ID = "dddddddd-0000-4000-8000-000000000001";
-const SECOND_PROBLEM_ID = "dddddddd-0000-4000-8000-000000000002";
-const OTHER_PROBLEM_ID = "dddddddd-0000-4000-8000-000000000003";
-
-/** The feedback, resting on each basis in the order given. */
-function restingOn(basis: Omit<FeedbackBasis, "ordinal">[]): ReviewFeedbackDetail {
-	return { ...reviewFeedbackDetail, basis: basis.map((entry, ordinal) => ({ ...entry, ordinal })) };
-}
-
-function basisEntries(panel: HTMLElement): HTMLElement[] {
-	return within(within(panel).getByRole("list", { name: "Based on" })).getAllByRole("listitem");
-}
-
-/**
- * Feedback that rests on a whole check and on one problem of the same check names that check
- * once, with both bases under it. The technical facts still list each basis.
- */
-export const BasedOnAResultAndOneOfItsProblems = meta.story({
+/** The question did not apply or stayed open, and nobody can read the work now. */
+export const BasedOnHiddenWork = meta.story({
 	args: {
-		feedback: ready(
-			restingOn([
-				{ checkId: RESULT_ID, problemId: null, check: basisSource.check },
-				{ checkId: RESULT_ID, problemId: PROBLEM_ID, check: basisSource.check },
-			]),
-		),
+		feedback: ready({
+			...reviewFeedbackDetail,
+			finding: {
+				...reviewFeedbackDetail.finding,
+				statement: null,
+				checks: reviewFeedbackDetail.finding.checks.map((check) => ({ ...check, answer: null })),
+			},
+		}),
 	},
 	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const [entry, ...others] = basisEntries(panelElement);
-		if (entry === undefined) {
-			throw new Error("The feedback names no check it rests on");
-		}
-		await expect(others).toHaveLength(0);
-		const check = within(entry);
-		await expect(check.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
-		await expect(entry).toHaveTextContent(
-			`${PRACTICE} · The whole check · One problem of this check`,
+		const basis = within(
+			within(await settledDrawerPanel()).getByRole("region", { name: "Based on" }),
 		);
-		await expect(levelsOpenedBy(check.getByRole("link", { name: SUMMARY }))).toEqual([
-			`check:${RESULT_ID}`,
-		]);
 		await expect(
-			levelsOpenedBy(check.getByRole("link", { name: `One problem of this check: ${SUMMARY}` })),
-		).toEqual([`problem:${PROBLEM_ID}`]);
-		const panel = within(panelElement);
-		await expect(panel.getByRole("button", { name: "Copy basis check 1" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Copy basis check 2" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Copy basis problem 2" })).toBeVisible();
-		await expect(panel.getByText(PROBLEM_ID)).toBeVisible();
-	},
-});
-
-/** The server lists no check of a personal review, so the section says what stays off it. */
-export const BasedOnPersonalChecks = meta.story({
-	args: { feedback: ready(restingOn([])) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		const section = within(panel.getByRole("region", { name: "Based on" }));
-		await expect(
-			section.getByText("No checks listed. Checks from personal reviews stay private."),
+			basis.getByText("What the review found is hidden because you can’t open this work now."),
 		).toBeVisible();
-		await expect(section.queryByRole("list")).toBeNull();
-		await expect(panel.queryByRole("button", { name: /^Copy basis/u })).toBeNull();
+		await expect(basis.getAllByText("No answer")).toHaveLength(
+			reviewFeedbackDetail.finding.checks.length,
+		);
 	},
 });
 
-/**
- * Each check once, in the order the feedback first names it: several problems of one check each
- * open their own, another check with the same summary keeps its own entry, and a check whose text
- * is unavailable still opens.
- */
-export const BasedOnSeveralResults = meta.story({
+/** Two practices and two questions, each with its answer. The review opens in this sheet's place. */
+export const BasedOnSeveralAnswers = meta.story({
 	args: {
-		feedback: ready(
-			restingOn([
-				{ checkId: RESULT_ID, problemId: PROBLEM_ID, check: basisSource.check },
-				{
-					checkId: OTHER_RESULT_ID,
-					problemId: OTHER_PROBLEM_ID,
-					check: { ...basisSource.check, id: OTHER_RESULT_ID },
-				},
-				{ checkId: RESULT_ID, problemId: null, check: basisSource.check },
-				{ checkId: RESULT_ID, problemId: SECOND_PROBLEM_ID, check: basisSource.check },
-				{
-					checkId: UNAVAILABLE_RESULT_ID,
-					problemId: null,
-					check: { ...basisSource.check, id: UNAVAILABLE_RESULT_ID, summary: null },
-				},
-			]),
-		),
+		feedback: ready({
+			...reviewFeedbackDetail,
+			finding: {
+				id: "cccccccc-0000-4000-8000-000000000001",
+				statement: "The error message names no failed operation.",
+				practices: [
+					{ slug: "error-state-visible", name: "Show the error state" },
+					{ slug: "the-change-explains-itself", name: "The change explains itself" },
+				],
+				checks: [
+					{
+						id: "cccccccc-0000-4000-8000-000000000002",
+						question: "Does each error message name the operation that failed?",
+						answer: "No",
+					},
+					{
+						id: "cccccccc-0000-4000-8000-000000000003",
+						question: "Does the description say why the change is needed?",
+						answer: "In part",
+					},
+				],
+			},
+		}),
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
-		const [first, second, third, ...others] = basisEntries(panelElement);
-		if (first === undefined || second === undefined || third === undefined) {
-			throw new Error("The feedback names fewer than three checks");
-		}
-		await expect(others).toHaveLength(0);
-
-		// Two checks with the same summary are still two entries, each opening its own check.
-		await expect(
-			within(panelElement)
-				.getAllByRole("link", { name: SUMMARY })
-				.map((link) => levelsOpenedBy(link)),
-		).toEqual([[`check:${RESULT_ID}`], [`check:${OTHER_RESULT_ID}`]]);
-
-		const check = within(first);
-		await expect(check.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
-		await expect(first).toHaveTextContent(
-			`${PRACTICE} · The whole check · One problem of this check · Another problem of this check`,
-		);
-		for (const [name, problemId] of [
-			[`One problem of this check: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
-			[`Another problem of this check: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
-		] as const) {
-			await expect(levelsOpenedBy(check.getByRole("link", { name }))).toEqual([
-				`problem:${problemId}`,
-			]);
-		}
-
-		const other = within(second);
-		await expect(other.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
-		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this check`);
-		await expect(second).not.toHaveTextContent("The whole check");
-		await expect(second).not.toHaveTextContent("Another problem of this check");
-		await expect(
-			levelsOpenedBy(other.getByRole("link", { name: `One problem of this check: ${SUMMARY}` })),
-		).toEqual([`problem:${OTHER_PROBLEM_ID}`]);
-
-		const unavailable = within(third);
-		await expect(third).toHaveTextContent(`${PRACTICE} · The whole check`);
-		await expect(unavailable.getAllByRole("link")).toHaveLength(1);
-		await expect(
-			levelsOpenedBy(unavailable.getByRole("link", { name: "Check text unavailable" })),
-		).toEqual([`check:${UNAVAILABLE_RESULT_ID}`]);
+		const basis = within(within(panelElement).getByRole("region", { name: "Based on" }));
+		await expect(basis.getByText("The error message names no failed operation.")).toBeVisible();
+		await expect(basis.getByText("Show the error state, The change explains itself")).toBeVisible();
+		await expect(basis.getAllByRole("definition").map((answer) => answer.textContent)).toEqual([
+			"No",
+			"In part",
+		]);
+		await expect(levelsOpenedBy(basis.getByRole("link", { name: "Open the review" }))).toEqual([
+			`review:${reviewFeedbackDetail.reviewId}`,
+		]);
 		await expectNoPanelOverflow(panelElement);
 	},
 });

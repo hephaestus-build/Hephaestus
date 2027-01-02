@@ -24,17 +24,8 @@ public interface OnWork {
      */
     record View(Map<UUID, Finding> findings, Map<EntryKey, String> blocked) {}
 
-    /** @param quotes the exact words of the work that the finding rests on */
     record Finding(
-            String practice,
-            boolean commentAtPlace,
-            String severity,
-            String statement,
-            @Nullable String why,
-            @Nullable String nextStep,
-            List<Quote> quotes) {}
-
-    record Quote(@Nullable String path, @Nullable Integer line, String text) {}
+            String severity, String statement, @Nullable String why) {}
 
     /** An action that the integration, the account and the setting of the workspace allow on the item now. */
     record Offer(
@@ -53,8 +44,6 @@ public interface OnWork {
 
     /** An earlier text of Hephaestus that the action can change. */
     record Own(String key, String name, Instant at, Optional<String> thread, Optional<String> text) {}
-
-    Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId);
 
     Optional<Current> current(long workspaceId, long itemId, Optional<String> thread, String text, String call);
 

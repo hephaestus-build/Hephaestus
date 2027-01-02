@@ -14,22 +14,21 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
-import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +45,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class ReviewOperationsTest {
+    private static final ItemRef ITEM = new ItemRef(5, 6, new ItemKind("github.pull_request"), null);
+
     private final RunAuthority authority = mock(RunAuthority.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
@@ -88,7 +89,8 @@ class ReviewOperationsTest {
 
     @Test
     void onlyATrialReadsWithTheRequestersAccessInAnOperationalReview() {
-        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
+        var locked = new RunAuthority.Locked(
+                review, run, ITEM, Set.of(), List.of(), List.of(), Map.of(), Set.of(), _ -> false);
         assertThat(locked.access().accountId()).isEqualTo(8);
         review.setKind(ReviewKind.ITEM);
         review.setOrigin(ReviewOrigin.REQUEST);
@@ -99,50 +101,6 @@ class ReviewOperationsTest {
         review.setOrigin(ReviewOrigin.EVENT);
         review.setRequestedById(null);
         assertThat(locked.access().accountId()).isZero();
-    }
-
-    @Test
-    void comparesOnlyBeforeAdmissionAndRetriesIfThePersonBecomesEligibleWhileVerifying() {
-        review.setKind(ReviewKind.ITEM);
-        var target = new ReviewTarget(run, 3, 4, 6, 8L, "AUTHOR");
-        var version = new ItemVersion("1", "base");
-        var assignment = mock(ReviewAssignmentSnapshot.class);
-        when(assignment.version()).thenReturn(version);
-        var assignments = Map.of(3L, assignment);
-        var withheld = new RunAuthority.Locked(review, run, List.of(target), assignments, Set.of(), item -> item == 8L);
-        var admitted = new RunAuthority.Locked(review, run, List.of(target), assignments, Set.of(), _ -> false);
-        var locks = List.of(withheld, admitted, admitted, admitted).iterator();
-        when(authority.held(eq(5L), eq(run.getRunId()), any()))
-                .thenAnswer(i ->
-                        i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locks.next()));
-        when(evidence.permits(admitted.access(), review.getId(), run.getRunId(), pin))
-                .thenReturn(true);
-        var body = (ObjectNode) JsonMapper.builder().build().readTree("""
-                {"kind":"check","coverage":[{"step":"judge","receipts":[],"read":[],"presented":[],"omitted":[]}],
-                 "judgment":{"outcome":"MET","summary":"Confirmed","evidence":[{"kind":"observed","statement":"Exact",
-                 "quotes":[{"source":"a","revision":"1","from":1,"to":1,"quote":"exact"}]}]}}
-                """);
-        body.put("review", review.getId().toString())
-                .put("run", run.getRunId().toString())
-                .put("target", target.getId().toString());
-        body.set("version", run.getVersion());
-        body.set("pin", pin);
-        var reads = new PinnedEvidence.Reads(Set.of(UUID.randomUUID()), Set.of());
-        when(evidence.verified(admitted.access(), review.getId(), run.getRunId(), body))
-                .thenReturn(Optional.of(new PinnedEvidence.Verified(Map.of(), List.of(), List.of(), reads)));
-        var check = new ReadVersions.Check(
-                RuntimeBinding.access(review, "review", review.getId()), reads.checkId(), 6, version);
-        ScopedValue<Boolean> prepared = ScopedValue.newInstance();
-        when(evidence.prepareAdmission(check, reads.receipts())).thenReturn(ScopedValue.where(prepared, true));
-        when(outcomes.close(eq(admitted), eq(body), any())).thenAnswer(call -> {
-            assertThat(prepared.isBound()).isTrue();
-            return body;
-        });
-        assertThatThrownBy(() -> operations.invoke(admitted.binding(), "close", body))
-                .isInstanceOf(IllegalStateException.class);
-        verify(outcomes, never()).close(any(), any(), any());
-        assertThat(operations.invoke(admitted.binding(), "close", body)).isEqualTo(body);
-        verify(evidence).prepareAdmission(check, reads.receipts());
     }
 
     private JsonNode checks() {
@@ -156,7 +114,8 @@ class ReviewOperationsTest {
     }
 
     private JsonNode invoke(boolean permitted, String op, JsonNode body) {
-        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
+        var locked = new RunAuthority.Locked(
+                review, run, ITEM, Set.of(), List.of(), List.of(), Map.of(), Set.of(), _ -> false);
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));
@@ -321,7 +280,8 @@ class ReviewOperationsTest {
     @Test
     void shouldEndTheRunAsWithheldWhenThePermissionOfItsSourceEndsWhileTheAnswerIsChecked() {
         var target = new ReviewTarget(run, 3, 4, 6, null, null);
-        var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of(), _ -> false);
+        var locked = new RunAuthority.Locked(
+                review, run, ITEM, Set.of(), List.of(), List.of(target), Map.of(), Set.of(), _ -> false);
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));

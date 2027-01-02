@@ -56,14 +56,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_evaluation_cases(ws bigint, cases uuid[])",
             "public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[])",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
-            "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
-            "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
-            "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"
-                    + " recorded timestamp with time zone)",
-            "public.person_feedback_copy_locations(identities jsonb)",
             "public.review_people(ws bigint, review_key uuid)",
             "public.reassign_review_people(claimed bigint, unclaimed bigint)",
-            "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
             "public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])",
@@ -85,10 +79,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.workspaces_with_session_moments(p_now timestamp with time zone)",
             "public.erase_person_review_feedback()",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
-            "public.practice_workflows(p_workspace bigint, p_ids bigint[])",
-            "public.delete_practice_workflows(p_workspace bigint)",
+            "public.workspaces_with_expired_recurring_feedback(cutoff timestamp with time zone)",
+            "public.workspaces_with_expired_comment_response(cutoff timestamp with time zone)",
+            "public.delete_workflows(p_workspace bigint)",
             "public.take_sessions(rule text, subject_id bigint, other_id bigint)",
-            "public.workspace_feedback_defaults(p_workspace bigint)",
             "public.mentoring_switches(p_workspace bigint, p_connection bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
             "public.llm_organization_totals(p_month date)",
@@ -108,7 +102,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.outcome_names(ids bigint[])",
             "public.own_programs(p_workspace bigint, p_held uuid)",
             "public.person_programs()",
-            "public.erase_person_practice_publications()",
             "public.erase_person_workflow_decisions()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 

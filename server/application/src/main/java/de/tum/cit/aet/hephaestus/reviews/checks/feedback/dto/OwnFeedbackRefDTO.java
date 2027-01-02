@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

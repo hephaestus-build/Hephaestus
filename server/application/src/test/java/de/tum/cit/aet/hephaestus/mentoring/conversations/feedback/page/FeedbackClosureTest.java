@@ -15,12 +15,12 @@ class FeedbackClosureTest {
 
     @Test
     void shouldStayOpenWhenNothingClosedIt() {
-        assertThat(FeedbackClosure.of(null, null, null)).isNull();
+        assertThat(FeedbackClosure.onOwnPage(null, null, null, null)).isNull();
     }
 
     @Test
     void shouldCloseAtThePracticeChangeWhenItCameBeforeTheAnswer() {
-        assertThat(FeedbackClosure.of(null, LATER, EARLIER))
+        assertThat(FeedbackClosure.onOwnPage(null, LATER, EARLIER, null))
                 .isEqualTo(new FeedbackClosure(EARLIER, FeedbackClosedBy.PRACTICE_CHANGED));
     }
 
@@ -34,9 +34,9 @@ class FeedbackClosureTest {
 
     @Test
     void shouldGiveATieToTheWorkThenTheDeveloperWhenTheyHappenedAtOnce() {
-        assertThat(FeedbackClosure.of(EARLIER, EARLIER, EARLIER))
+        assertThat(FeedbackClosure.onOwnPage(EARLIER, EARLIER, EARLIER, null))
                 .isEqualTo(new FeedbackClosure(EARLIER, FeedbackClosedBy.WORK));
-        assertThat(FeedbackClosure.of(null, EARLIER, EARLIER))
+        assertThat(FeedbackClosure.onOwnPage(null, EARLIER, EARLIER, null))
                 .isEqualTo(new FeedbackClosure(EARLIER, FeedbackClosedBy.DEVELOPER));
     }
 }

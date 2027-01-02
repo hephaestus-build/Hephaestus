@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -34,7 +33,7 @@ public class TrialCapture {
     private final EvidenceCopies copies;
     private final PersonDataCopyRecorder recorder;
     private final ProductItemQuery items;
-    private final ReviewPlanner planner;
+    private final TrialPlanner planner;
     private final WorkspaceQueries workspaces;
     private final ReviewRequestTransactions transactions;
     private final Optional<RuntimeClient> runtime;
@@ -45,9 +44,9 @@ public class TrialCapture {
         private final ReviewRequest request;
         private final ItemRef item;
         private final ItemSnapshot snapshot;
-        private final ReviewPlanner.Plan plan;
+        private final TrialPlanner.Plan plan;
 
-        private Selection(ReviewRequest request, ItemRef item, ItemSnapshot snapshot, ReviewPlanner.Plan plan) {
+        private Selection(ReviewRequest request, ItemRef item, ItemSnapshot snapshot, TrialPlanner.Plan plan) {
             this.request = request;
             this.item = item;
             this.snapshot = snapshot;
@@ -80,7 +79,7 @@ public class TrialCapture {
             var item = items.require(ws, request.itemId());
             var pinned = items.pin(item, request.version());
             var plan = transactions.read(
-                    () -> planner.plan(request, workspaces.findById(ws).orElseThrow(), item, pinned, Map.of()));
+                    () -> planner.plan(request, workspaces.findById(ws).orElseThrow(), item, pinned));
             items.hold(pinned, null).ifPresent(reason -> {
                 throw ReviewRequestRejected.held(reason);
             });
@@ -93,8 +92,8 @@ public class TrialCapture {
     public boolean unchanged(Selection selection) {
         var request = selection.request;
         var workspace = workspaces.findById(request.workspaceId()).orElseThrow();
-        return planner.plan(request, workspace, selection.item, selection.snapshot, Map.of())
-                .gatedVersions()
-                .equals(selection.plan.gatedVersions());
+        var current = planner.plan(request, workspace, selection.item, selection.snapshot);
+        return current.version().id() == selection.plan.version().id()
+                && current.questions().equals(selection.plan.questions());
     }
 }

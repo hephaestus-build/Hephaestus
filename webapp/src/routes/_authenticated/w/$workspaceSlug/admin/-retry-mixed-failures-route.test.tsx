@@ -79,7 +79,6 @@ function workspaceReads() {
 				revision: 1,
 			}),
 		),
-		http.get("*/workspaces/acme/practices/feedback-modes", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviews", () =>
 			HttpResponse.json({ content: [], totalElements: 0 }),
 		),

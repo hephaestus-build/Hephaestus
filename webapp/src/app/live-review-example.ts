@@ -1,4 +1,4 @@
-import type { EvidencePiece } from "@/api/types.gen";
+import type { EvidencePiece, ReviewWorkflow } from "@/api/types.gen";
 import type {
 	Check,
 	LiveReviewData,
@@ -325,6 +325,7 @@ export function exampleReview({
 		}
 		return {
 			id: plan.id,
+			workflow: plan.id,
 			name: plan.name,
 			version: member ? undefined : plan.version,
 			state: state === "queued" ? "queued" : runState,
@@ -444,8 +445,30 @@ export function exampleReview({
 		endedAt: ended && state !== "queued" ? new Date(time(Math.min(cut, length))) : undefined,
 		...(priced ? reviewCost(runs) : {}),
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
+		workflows: [],
 		runs,
 		checks,
+	};
+}
+
+/**
+ * The same review as the server gives it for work: it says how each workflow ended, and it has no
+ * check by practice. Only a test has those. The last workflow never started.
+ */
+export function exampleWorkflowReview(
+	options: ExampleOptions = {},
+	ends: readonly Pick<ReviewWorkflow, "state" | "reason">[] = PLANS.map(() => ({
+		state: "ANSWERED",
+	})),
+): LiveReviewData {
+	const names = [...PLANS, { id: "description", name: "Description of the change" }];
+	return {
+		...exampleReview(options),
+		checks: [],
+		workflows: ends.flatMap((end, index) => {
+			const plan = names[index];
+			return plan === undefined ? [] : [{ key: plan.id, name: plan.name, ...end }];
+		}),
 	};
 }
 

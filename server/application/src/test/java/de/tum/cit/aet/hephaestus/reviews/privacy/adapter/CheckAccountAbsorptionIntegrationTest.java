@@ -13,16 +13,14 @@ import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
@@ -110,22 +108,6 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         assertThat(owner(link)).isEqualTo(link.target());
     }
 
-    /** The database lets a citation name only the person of its check, so the three rows move in one transaction. */
-    @Test
-    void shouldMoveACheckWithTheFeedbackThatCitesIt() {
-        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
-
-        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
-
-        assertThat(owner(link)).isEqualTo(link.target());
-        assertThat(jdbc.queryForList("""
-                SELECT ARRAY[s.person_account_id, f.person_account_id]::text
-                FROM text_source s JOIN feedback f ON f.id=s.feedback_id AND f.workspace_id=s.workspace_id
-                WHERE s.workspace_id=? AND s.check_id=?
-                """, String.class, link.workspace(), link.check()))
-                .containsExactly("{" + link.target() + "," + link.target() + "}");
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepAcceptedTargetsAndCloseOnlyThePendingDuplicateOnAbsorption(boolean pending) {
@@ -144,9 +126,9 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
             owner.update("""
                     INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,
                         item_id,person_account_id,role,closed_at,closure_digest)
-                    SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',
+                    SELECT ?,c.workspace_id,c.review_id,?,p.practice_version_id,p.practice_id,c.item_id,?,'AUTHOR',
                         CASE WHEN ? THEN NULL ELSE now() END,?
-                    FROM review_check WHERE workspace_id=? AND id=?
+                    FROM review_check c JOIN review_practice p ON p.workspace_id=c.workspace_id AND p.review_id=c.review_id WHERE c.workspace_id=? AND c.id=?
                     """, id, run, account, open, open ? null : id.toString(), link.workspace(), link.check());
         }
         absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
@@ -236,8 +218,6 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("link-" + UUID.randomUUID()));
         var work = fixtures.work(workspace, "check-links", "slack.thread", 1L);
         var check = fixtures.check(work, source, "Before the accounts were joined");
-        fixtures.feedback(
-                check, FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, "Before the accounts were joined");
         var roster = accounts.findById(source).orElseThrow();
         AccountFixtures.moveTo(roster, sourceStatus);
         accounts.saveAndFlush(roster);

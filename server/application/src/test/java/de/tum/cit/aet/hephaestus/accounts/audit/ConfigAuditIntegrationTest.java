@@ -10,18 +10,11 @@ import de.tum.cit.aet.hephaestus.ai.models.CreateWorkspaceLlmConnectionRequestDT
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeDTO;
-import de.tum.cit.aet.hephaestus.learning.practice.dto.UpdatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
@@ -171,81 +164,6 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(row.getWorkspaceId()).isEqualTo(workspace.getId());
         assertThat(row.changedKeyList()).contains("practicesEnabled");
         assertThat(row.getNewValue()).contains("\"practicesEnabled\":true");
-    }
-
-    @Test
-    @WithAdminUser
-    void practiceDefinitionLifecycleIsRecordedWithoutPersistingCriteria() {
-        Workspace workspace = setupWorkspace("audit-practice");
-        connectActivitySource(workspace, ensureGitHubProvider());
-
-        PracticeDTO practice = webTestClient
-                .post()
-                .uri("/workspaces/{slug}/practices", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreatePracticeRequestDTO(
-                        "focused-reviews",
-                        "pull_request",
-                        DefinitionTestFixtures.authoring(definition(
-                                "Focused reviews", "Initial private criteria describe retained review expectations.")),
-                        null,
-                        null))
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(PracticeDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(practice).isNotNull();
-
-        var updated = Objects.requireNonNull(webTestClient
-                .patch()
-                .uri("/workspaces/{slug}/practices/{practiceSlug}", workspace.getWorkspaceSlug(), practice.slug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdatePracticeRequestDTO(
-                        DefinitionTestFixtures.authoring(definition(
-                                "Focused code reviews",
-                                "Updated private criteria describe retained review expectations.")),
-                        practice.currentVersion().id(),
-                        null))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(PracticeDTO.class)
-                .returnResult()
-                .getResponseBody());
-
-        webTestClient
-                .delete()
-                .uri("/workspaces/{slug}/practices/{practiceSlug}", workspace.getWorkspaceSlug(), practice.slug())
-                .header("If-Match", updated.etag())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        List<ConfigAuditEvent> rows = configAuditEventRepository.findAll().stream()
-                .filter(row -> Objects.equals(row.getWorkspaceId(), workspace.getId()))
-                .filter(row -> row.getEntityType() == ConfigAuditEntityType.PRACTICE_DEFINITION)
-                .filter(row -> row.getEntityId().equals(String.valueOf(practice.id())))
-                .sorted(Comparator.comparing(ConfigAuditEvent::getId))
-                .toList();
-
-        assertThat(rows)
-                .extracting(ConfigAuditEvent::getAction)
-                .containsExactly(ConfigAuditAction.CREATED, ConfigAuditAction.UPDATED, ConfigAuditAction.DELETED);
-        assertThat(rows.get(0).getNewValue())
-                .contains("\"versionId\":", "\"reviewDigest\":")
-                .doesNotContain("Initial private criteria");
-        assertThat(rows.get(1).changedKeyList()).containsExactlyInAnyOrder("versionId", "reviewDigest");
-        assertThat(rows.get(1).getNewValue())
-                .doesNotContain("Updated private criteria")
-                .isNotEqualTo(rows.get(0).getNewValue());
-        assertThat(rows.get(2).getNewValue()).isNull();
-        assertThat(rows.get(2).getOldValue()).isEqualTo(rows.get(1).getNewValue());
     }
 
     @Test
@@ -705,12 +623,5 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
-    }
-
-    private static PracticeDefinition definition(String name, String criteria) {
-        return DefinitionTestFixtures.withCommentAtPlace(
-                DefinitionTestFixtures.withReviewOn(
-                        DefinitionTestFixtures.definition(name, criteria), new ReviewOn(List.of(), Map.of())),
-                false);
     }
 }

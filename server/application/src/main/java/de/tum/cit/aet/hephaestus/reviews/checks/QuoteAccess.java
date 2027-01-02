@@ -16,13 +16,24 @@ public interface QuoteAccess {
         }
 
         @Override
+        public boolean mayQuote(@Nullable Long itemId, @Nullable Long connectionId) {
+            return false;
+        }
+
+        @Override
         public Map<Long, String> links(Collection<Long> items) {
             return Map.of();
         }
     };
 
-    /** False for a quote that names no item: nobody can say who may open it. */
+    /** Whether the reader may open the work itself. Words of it ask {@link #mayQuote}. */
     boolean mayOpen(@Nullable Long itemId);
+
+    /**
+     * Whether the reader may see words of this item that this connection read. Another connection to the same tool, or a
+     * connection that is gone, gives no right to them. Submitted work has no connection.
+     */
+    boolean mayQuote(@Nullable Long itemId, @Nullable Long connectionId);
 
     /** The address of each item in its tool, also of one that stays closed. An item without an address is absent. */
     Map<Long, String> links(Collection<Long> items);

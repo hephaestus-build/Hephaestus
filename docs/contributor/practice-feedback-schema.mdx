@@ -10,10 +10,8 @@ The [generated schema](./database-schema.mdx) owns table and key inventories.
 
 ## Definitions and identity
 
-A practice belongs to one workspace and points to its current practice version.
-Each version owns one immutable definition.
-Name and review digest are database-generated projections of that definition.
-Organization and feedback mode remain operational settings on the practice.
+A practice is a `learning_entry` of one workspace and points to its version in use.
+A published `learning_entry_version` never changes.
 
 Accounts identify people. Provider identities link accounts to provider logins.
 Membership joins an account to a workspace and retains its role and scope selection.
@@ -34,10 +32,7 @@ Historical origin links can be absent after migration or actor erasure.
 A database index permits one active job per review.
 Job cleanup does not remove the product review or its Checks.
 
-`review_practice` freezes the definition and complete method used for each practice.
-It also records the practice's effective feedback mode when the review admits its first Check of that practice.
-Standing skips a Check that was admitted in feedback mode Off or On request.
-A later mode change does not alter that record ([ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)).
+`review_practice` names the practice version that the review used.
 
 `review_item` owns the selected practice/item pairs and their proof references.
 Its stored states are LISTED, JUDGED, WITHHELD and TRIED.

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Clock;
@@ -295,7 +296,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                            'scope-' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0 FROM generate_series(1, 3000) n
                     """);
             long id = accept(server, "github.?.?.installation");
-            fixtureRows.execute("ANALYZE provider_event");
+            // Only the owner of a table can tell the planner its size. PostgreSQL ignores ANALYZE from another role.
+            PostgreSQLTestContainer.ownerJdbc().execute("ANALYZE provider_event");
             var plan = StoredEventHandling.explainClaim(
                     jdbc,
                     List.of("github"),

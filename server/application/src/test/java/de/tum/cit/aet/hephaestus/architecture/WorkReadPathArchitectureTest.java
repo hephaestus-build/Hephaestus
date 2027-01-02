@@ -100,6 +100,7 @@ class WorkReadPathArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "context.integrations.github.entities.items.GitHubWorkController",
                         BASE + "context.integrations.gitlab.entities.items.GitLabWorkController",
                         BASE + "context.integrations.outline.entities.items.item.OutlineDocumentController",
+                        BASE + "context.integrations.slack.queries.item.SlackThreadController",
                         // A board or a selection that a member sends, and what Hephaestus admitted of it.
                         BASE + "context.integrations.figma.entities.items.FigJamBoardController",
                         BASE + "context.integrations.figma.entities.items.FigmaSelectionController",
@@ -113,11 +114,19 @@ class WorkReadPathArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "context.integrations.github.queries.people.GitHubPeopleController",
                         BASE + "context.integrations.gitlab.queries.people.GitLabPeopleController",
                         BASE + "context.integrations.outline.queries.people.OutlinePeopleController",
+                        BASE + "context.integrations.slack.queries.item.SlackChannelController",
+                        BASE + "context.integrations.slack.access.channel.ConnectionChannelController",
+                        BASE + "context.integrations.slack.actions.channel.ConnectionReadersNoticeController",
                         BASE + "context.queries.people.PeopleController",
                         BASE + "context.queries.people.ToolsController",
                         BASE + "context.sync.api.SyncController",
                         BASE + "context.sync.inbox.FailedEventController",
                         BASE + "context.sync.webhook.WebhookController",
-                        BASE + "context.queries.workspace.WorkspaceSetupController");
+                        BASE + "context.queries.workspace.WorkspaceSetupController",
+                        // What a person allows Hephaestus to do with their Slack messages. No content of work.
+                        BASE + "context.integrations.slack.access.preferences.ConnectionOptOutController",
+                        BASE + "context.integrations.slack.access.preferences.SlackDirectMessageController",
+                        BASE + "context.integrations.slack.access.preferences.SlackUserPreferencesUserController",
+                        BASE + "context.integrations.slack.access.preferences.WorkspaceSlackPreferencesController");
     }
 }

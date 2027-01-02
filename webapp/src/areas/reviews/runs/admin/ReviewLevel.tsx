@@ -2,14 +2,9 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 
-import type {
-	ReviewDetail,
-	ReviewCheckCounts,
-	ReviewTrace,
-	ReviewUsage,
-	RunSummary,
-} from "@/api/types.gen";
+import type { ReviewDetail, ReviewCheckCounts, ReviewUsage, RunSummary } from "@/api/types.gen";
 import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/areas/reviews/runs/review-format";
+import { ReviewWorkflows } from "@/areas/reviews/runs/ReviewWorkflows";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
@@ -17,8 +12,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
-import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
+import { OutcomeLegend } from "@/domain/reviews/OutcomeStrip";
 import {
 	PERSONAL_OUTCOMES,
 	PERSONAL_CALLS,
@@ -53,7 +47,6 @@ import {
 	reviewCacheUsage,
 } from "@/domain/reviews/review-usage";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
-import { CountLink } from "./CountLink";
 import { levelFoldKey } from "./level-folds";
 import {
 	type SheetEvent,
@@ -65,15 +58,13 @@ import {
 } from "./RecordSheet";
 import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 import { itemLevel } from "./review-levels";
-import { neverStarted } from "./review-practices";
+import { checkSlots, OUTCOME_LEGEND_LABELS } from "./review-outcomes";
 import { isLongWait } from "./review-queue";
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
 import { ReviewActor } from "./ReviewActor";
 import { ReviewStatusMark } from "./ReviewStatusMark";
 
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
-import { ReviewListLink } from "./ReviewListLink";
-import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
@@ -96,10 +87,8 @@ export interface ReviewLevelProps {
 	 * it created. This review stays as it is either way.
 	 */
 	requestOutcome?: ReactNode;
-	/** What each check says and the feedback that rests on it, in the list of practices. */
-	trace?: PanelState<{ trace: ReviewTrace }>;
-	/** Draws the feedback that rests on the check of one practice, in the list of practices. */
-	renderPracticeFeedback: ReviewPracticeListProps["renderFeedback"];
+	/** What the review answered, with the Findings that explain it. */
+	answers?: ReactNode;
 	/** Draws how many pieces of feedback the review has of each kind, with the way to them. */
 	renderFeedbackCounts: (review: ReviewDetail) => ReactNode;
 	/** The answer of a practice test, for the reader who may see it. */
@@ -169,8 +158,7 @@ export function ReviewLevel({
 	requestBlocked,
 	requestOutcome,
 	testResult,
-	trace,
-	renderPracticeFeedback,
+	answers,
 	renderFeedbackCounts,
 	calls,
 }: ReviewLevelProps) {
@@ -240,7 +228,7 @@ export function ReviewLevel({
 					<SheetSection
 						part="details"
 						title={review.origin === "TRIAL" ? "Practice test" : "Results"}
-						foldKey={levelFoldKey("review", "practices")}
+						foldKey={levelFoldKey("review", "answers")}
 					>
 						{review.origin === "TRIAL" ? (
 							<div className="space-y-2 text-sm wrap-anywhere" data-agent-hidden="">
@@ -248,12 +236,10 @@ export function ReviewLevel({
 								{testResult}
 							</div>
 						) : (
-							<ReviewPracticeList
-								workspaceSlug={workspaceSlug}
-								review={review}
-								trace={trace}
-								renderFeedback={renderPracticeFeedback}
-							/>
+							<>
+								{review.workflows.length > 0 && <ReviewWorkflows workflows={review.workflows} />}
+								{answers}
+							</>
 						)}
 						{review.audience !== "PERSONAL" &&
 							review.runs.map((run) => (
@@ -272,7 +258,6 @@ export function ReviewLevel({
 					</SheetSection>
 					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
 						<ReviewWhat
-							workspaceSlug={workspaceSlug}
 							review={review}
 							eventLabel={eventLabel}
 							feedbackCounts={renderFeedbackCounts(review)}
@@ -280,10 +265,7 @@ export function ReviewLevel({
 						/>
 					</SheetSection>
 					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
-						<ReviewHistory
-							review={review}
-							trace={trace?.status === "ready" ? trace.trace : undefined}
-						/>
+						<ReviewHistory review={review} />
 					</SheetSection>
 
 					{review.audience === "PERSONAL" ? (
@@ -373,84 +355,24 @@ function statusFigure(
 	return known.length === 0 ? undefined : known.join(" · ");
 }
 
-const RESULT_OUTCOMES = [
-	["MET", "met"],
-	["NOT_MET", "notMet"],
-	["DOES_NOT_APPLY", "doesNotApply"],
-	["COULD_NOT_DETERMINE", "couldNotDetermine"],
-] as const satisfies readonly (readonly [Outcome, keyof ReviewCheckCounts])[];
-
 function hasResults(counts: ReviewCheckCounts): boolean {
-	return RESULT_OUTCOMES.some(([, key]) => counts[key] > 0);
+	return Object.values(counts).some((count) => count > 0);
 }
 
-/**
- * One count, marked with its registry's icon, that opens a list at exactly the rows it counts. The
- * icon only repeats the word beside it.
- */
-/**
- * The review's checks by outcome, each opening the Checks tab at exactly those checks. Problems
- * sit under Not met checks and are not counted here: the link opens them without a figure the sheet
- * does not hold.
- */
-function ResultCountLinks({
-	workspaceSlug,
-	reviewId,
-	counts,
-}: {
-	workspaceSlug: string;
-	reviewId: string;
-	counts: ReviewCheckCounts;
-}) {
-	const counted = RESULT_OUTCOMES.filter(([, key]) => counts[key] > 0);
-	if (counted.length === 0) {
-		return "None available";
-	}
-	return (
-		// One flex row, so the counts with their icons, the commas, the dot and the link share one middle line.
-		<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-			{counted.map(([outcome, key], index) => {
-				const text = `${String(counts[key])} ${definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase()}`;
-				return (
-					<span key={outcome} className="inline-flex items-center">
-						<CountLink
-							workspaceSlug={workspaceSlug}
-							def={definitionFor(OUTCOME_DEFS, outcome)}
-							text={text}
-							destination={{ list: "checks", search: { reviewId, outcome: [outcome] } }}
-						/>
-						{index < counted.length - 1 && ", "}
-					</span>
-				);
-			})}
-			{counts.notMet > 0 && (
-				// The dot and the link wrap together, so a dot never ends a line on its own.
-				<span className="inline-flex items-center gap-x-1.5">
-					<DotSeparator />
-					<InlineLink
-						render={
-							<ReviewListLink
-								workspaceSlug={workspaceSlug}
-								destination={{ list: "problems", search: { reviewId } }}
-							/>
-						}
-					>
-						View problems
-					</InlineLink>
-				</span>
-			)}
-		</span>
+function CheckCounts({ counts }: { counts: ReviewCheckCounts }) {
+	return hasResults(counts) ? (
+		<OutcomeLegend label={OUTCOME_LEGEND_LABELS.checks} slots={checkSlots(counts)} />
+	) : (
+		<span className="text-muted-foreground">None available</span>
 	);
 }
 
 function ReviewWhat({
-	workspaceSlug,
 	review,
 	eventLabel,
 	feedbackCounts,
 	workFeedback,
 }: {
-	workspaceSlug: string;
 	review: ReviewDetail;
 	eventLabel: (name: string) => string;
 	feedbackCounts: ReactNode;
@@ -493,11 +415,7 @@ function ReviewWhat({
 							{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
 						</span>
 					) : (
-						<ResultCountLinks
-							workspaceSlug={workspaceSlug}
-							reviewId={review.id}
-							counts={review.checks}
-						/>
+						<CheckCounts counts={review.checks} />
 					)}
 				</DescriptionListRow>
 			)}
@@ -513,16 +431,15 @@ function ReviewWhat({
 	);
 }
 
-function ReviewHistory({
-	review,
-	trace,
-}: {
-	review: ReviewDetail;
-	trace: ReviewTrace | undefined;
-}) {
+function ReviewHistory({ review }: { review: ReviewDetail }) {
 	const now = useNow();
+	return <SheetHistory events={reviewHistory(review)} now={reviewNow(review, new Date(now))} />;
+}
+
+/** Staff read no start of a personal review, so nobody can say whether a queued one has run before. */
+function neverStarted(review: ReviewDetail): boolean {
 	return (
-		<SheetHistory events={reviewHistory(review, trace)} now={reviewNow(review, new Date(now))} />
+		review.status === "QUEUED" && review.audience !== "PERSONAL" && review.firstStartedAt === null
 	);
 }
 
@@ -530,7 +447,7 @@ function withLongWait(text: string, from: Date, to: Date): string {
 	return isLongWait(from, to) ? `${text}, a long wait` : text;
 }
 
-export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetEvent[] {
+export function reviewHistory(review: ReviewDetail): SheetEvent[] {
 	// A HIDDEN review's times are its UTC days: each event names its day, and no wait or run time.
 	const utcDay = !showsTimes(review.contentState);
 	const span = (from: Date | null | undefined, to: Date | null | undefined) =>
@@ -585,34 +502,7 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 			),
 		});
 	}
-	const delivered = firstDeliveryAfter(review.completedAt, trace);
-	if (delivered !== undefined) {
-		events.push({
-			key: "delivered",
-			utcDay,
-			at: delivered,
-			title: "First feedback on the work delivered",
-			detail: wait(review.completedAt, delivered, (length) => `${length} after the review ended`),
-		});
-	}
 	return events;
-}
-
-/** The first delivery that followed the review. Feedback that an earlier review wrote can be older. */
-function firstDeliveryAfter(
-	completedAt: Date | null,
-	trace: ReviewTrace | undefined,
-): Date | undefined {
-	if (completedAt === null) {
-		return undefined;
-	}
-	let first: Date | undefined;
-	for (const { deliveredAt } of trace?.content?.feedback.onWork ?? []) {
-		if (deliveredAt !== null && deliveredAt >= completedAt && (!first || deliveredAt < first)) {
-			first = deliveredAt;
-		}
-	}
-	return first;
 }
 
 /**

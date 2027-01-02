@@ -17,12 +17,10 @@ const KIND: Readonly<Record<string, string>> = {
 	connectionId: "connection",
 	entityId: "practiceId",
 	entryId: "entry",
-	expectedVersionId: "practiceVersion",
 	feedbackId: "feedback",
 	findingVersion: "findingVersion",
 	grantId: "grant",
 	generatedPaths: "repositoryItem",
-	groupSlug: "group",
 	itemId: "item",
 	itemUrl: "address",
 	jobId: "job",
@@ -35,7 +33,6 @@ const KIND: Readonly<Record<string, string>> = {
 	place: "placeKey",
 	programId: "program",
 	step: "step",
-	practiceIds: "practiceId",
 	practiceSlug: "practice",
 	practiceVersionId: "practiceVersion",
 	practiceVersion: "practiceVersion",
@@ -48,11 +45,10 @@ const KIND: Readonly<Record<string, string>> = {
 	reviewId: "review",
 	scheduleId: "schedule",
 	setupId: "setup",
-	slugs: "group",
 	source: "source",
 	sourceKey: "source",
 	team: "placeKey",
-	trialId: "trial",
+	testId: "trial",
 	turnId: "turn",
 	url: "address",
 	userId: "user",
@@ -109,6 +105,10 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection", groupId: "groupAtProvider" }],
 	[/^\/conversations\//u, { id: "conversation" }],
+	[
+		/^\/calibration\/tests(?:\/|$)/u,
+		{ workflow: "practice", version: "workflowVersion", compareWith: "comparisonVersion" },
+	],
 	[/^\/calibration\/setting$/u, { id: "caseRef" }],
 	[
 		/^\/calibration\//u,
@@ -125,33 +125,16 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		/^\/runs(?:\/|$)/u,
 		{ run: "workRun", id: "runTarget", path: "workDetail", reviewId: "workReview" },
 	],
-	[
-		/^\/my-reviews\//u,
-		{ review: "review", run: "personalRun", path: "personalDetail", target: "personalTarget" },
-	],
+	[/^\/my-reviews\//u, { review: "review", run: "personalRun", path: "personalDetail" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
-	[
-		/^\/practice-trials\//u,
-		{ caseRef: "caseRef", comparisonId: "comparisonId", practiceVersionIds: "practiceVersion" },
-	],
-	[/^\/practice-drafts\/proposals\//u, { versionId: "practiceVersion" }],
-	[
-		/^\/practice-drafts\//u,
-		{
-			baseVersionId: "draftVersion",
-			practiceSlug: "draft",
-			expectedVersionId: "draftVersion",
-			versionId: "draftVersion",
-		},
-	],
-	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
+	[/^\/workflows\/from-practices\//u, { practiceKey: "boardWorkflow" }],
 	[/^\/members$/u, { team: "groupAtProvider" }],
 	[
 		/^\/host\//u,
 		{
 			boardKey: "boardKey",
-			practiceIds: "boardPractice",
+			workflows: "boardWorkflow",
 			reviewId: "boardReview",
 			checkId: "boardResult",
 			sourceKey: "boardKey",
@@ -161,7 +144,6 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	// The calls of a personal review stay with its person.
 	[/^\/evaluation\/traces\/reviews\/\{reviewId\}\/calls\/\{/u, { reviewId: "workReview" }],
 	[/^\/my-reviews\/\{reviewId\}\/calls\/\{callId\}$/u, { callId: "privateCall" }],
-	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a review says of the work, and never what one person was told.
 	[
 		/^\/(?:practices\/reviews\/(?:checks|problems|tab-counts)|evaluation\/traces\/lineage)/u,
@@ -216,8 +198,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /llm/connections slug",
 		"POST /llm/connections/{connectionId}/models slug",
 		"POST /learning/entries key",
-		"POST /practice-groups slug",
-		"POST /practices slug",
 	],
 	"The name of a label or the title of a milestone. Work of each workspace can have the same.": [
 		"label",
@@ -371,19 +351,15 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 			"POST /calibration/edit version",
 			"POST /calibration/tryVersion version",
 			"POST /calibration/workflow version",
-			"GET /calibration/tests version",
-			"POST /calibration/tests version",
-			"PUT /practice-drafts/{practiceSlug} practices",
 		],
+	"A workflow has its key in each workspace. WorkflowSettingsControllerIntegrationTest asks for one that only another has.":
+		["workflowKey", "PATCH /workflows/{workflowKey} events"],
 	"This suite does not open a workflow conversation.": ["conversationId"],
 	"This suite has no Outline collection or group.": [
 		"GET /work/outline/collections/{id}/members id",
 		"GET /work/outline/groups/{id}/members id",
 	],
 	"The two accounts have no saved notes.": ["DELETE /notes/{id} id", "PUT /notes/{id} id"],
-	"A workspace runs one trial at a time, and no trial here ends.": [
-		"POST /practice-trials practiceVersionId",
-	],
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
 	],
@@ -413,7 +389,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/checks\/\{checkId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
-		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
+		/\/practices\/reviews\/(?:feedback(?:\/destinations)? query practiceSlug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":
 		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
 };

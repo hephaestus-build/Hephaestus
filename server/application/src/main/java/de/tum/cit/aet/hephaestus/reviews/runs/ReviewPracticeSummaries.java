@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.learning.contract.Practices;
-import de.tum.cit.aet.hephaestus.learning.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewCheckCountsDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
@@ -27,8 +25,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class ReviewPracticeSummaries {
     private final ReviewPracticeRepository assignments;
-    private final Practices labels;
-    private final ReviewPracticeQueries practices;
+    private final LearningEntries learning;
     private final ReviewItemRepository members;
 
     /** Reads each kind of fact in one query for all of the reviews, in the caller's transaction. */
@@ -39,8 +36,8 @@ class ReviewPracticeSummaries {
     /** What one page of reviews reads about its practices. */
     final class Reads {
         private final Map<UUID, List<ReviewPractice>> assignmentsByReview;
-        private final Map<Long, PresentPractice> slugs;
-        private final Map<Long, PracticeVersionFacts> versionById;
+        private final Map<Long, LearningEntries.Entry> entries;
+        private final Map<Long, LearningEntries.Version> versionById;
         private final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> counts = new HashMap<>();
         /** The reason of each done practice whose run produced only refused candidates. */
         private final Map<UUID, Map<Long, String>> candidateRefusals;
@@ -53,13 +50,14 @@ class ReviewPracticeSummaries {
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeId)
                     .collect(Collectors.toSet());
-            slugs = labels.practices(ws, practiceIds);
+            entries = learning.withIds(ws, practiceIds).stream()
+                    .collect(Collectors.toMap(LearningEntries.Entry::id, Function.identity()));
             var versionIds = assignmentsByReview.values().stream()
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeVersionId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-            versionById = practices.versions(ws, versionIds);
+            versionById = learning.versions(ws, versionIds);
             candidateRefusals = members.candidateRefusals(ws, ids, null);
             members.practiceCounts(ws, ids)
                     .forEach(row -> counts.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
@@ -71,27 +69,29 @@ class ReviewPracticeSummaries {
             return assignmentsByReview.getOrDefault(review.getId(), List.of());
         }
 
-        List<ReviewPracticeDTO> summaries(Review review, Function<Long, @Nullable ReviewCheckCountsDTO> checks) {
+        List<ReviewPracticeDTO> summaries(Review review) {
             var stored = counts.getOrDefault(review.getId(), Map.of());
             var refusals = candidateRefusals.getOrDefault(review.getId(), Map.of());
             return assigned(review).stream()
                     .map(a -> {
-                        var slug = Objects.requireNonNull(slugs.get(a.getPracticeId()))
-                                .slug();
-                        var v = PracticeVersionFacts.pinned(versionById, a.getPracticeId(), a.getPracticeVersionId());
+                        var entry = entries.get(a.getPracticeId());
+                        if (entry == null || entry.type() != LearningType.PRACTICE)
+                            throw new EntityNotFoundException("Practice", a.getPracticeId());
+                        var v = a.getPracticeVersionId() == null ? null : versionById.get(a.getPracticeVersionId());
+                        if (v != null && (v.type() != LearningType.PRACTICE || v.entryId() != entry.id()))
+                            throw new EntityNotFoundException("Practice", a.getPracticeId());
                         var count = stored.get(a.getPracticeId());
                         var stage = stage(a, count);
                         var reason = a.shownReason(refusals.get(a.getPracticeId()));
                         return new ReviewPracticeDTO(
-                                slug,
-                                practiceName(v),
+                                entry.key(),
+                                v == null ? "Unknown practice version" : v.name(),
                                 a.getPracticeVersionId() == null
                                         ? null
                                         : a.getPracticeVersionId().toString(),
                                 v == null ? null : v.number(),
                                 stage,
-                                reason,
-                                checks.apply(a.getPracticeId()));
+                                reason);
                     })
                     .toList();
         }
@@ -100,10 +100,5 @@ class ReviewPracticeSummaries {
     static ReviewPracticeStage stage(ReviewPractice practice, ReviewItemRepository.@Nullable PracticeCounts stored) {
         if (stored == null || !stored.getEnded()) return ReviewPracticeStage.of(practice.getStatus(), false, false);
         return ReviewPracticeStage.of(practice.getStatus(), true, stored.getReviewed() > 0);
-    }
-
-    /** The name of the practice version that a review pinned. */
-    static String practiceName(@Nullable PracticeVersionFacts version) {
-        return version == null || version.name() == null ? "Unknown practice version" : version.name();
     }
 }

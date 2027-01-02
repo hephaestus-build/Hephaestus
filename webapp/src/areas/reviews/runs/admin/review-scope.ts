@@ -1,6 +1,7 @@
 import { hasText } from "@/lib/text";
 
-export type ReviewTab = "reviews" | "checks" | "problems" | "feedback";
+/** The lists that the scope narrows. Checks and Findings read all work of the last 90 days. */
+export type ReviewTab = "reviews" | "feedback";
 
 /** The time orders every list offers: when its rows were created or recorded, either way round. */
 export const TIME_ORDERS = ["NEWEST", "OLDEST"] as const;
@@ -8,18 +9,13 @@ export const TIME_ORDERS = ["NEWEST", "OLDEST"] as const;
 export type TimeOrder = (typeof TIME_ORDERS)[number];
 
 export interface ReviewScope {
-	groupSlug?: string[];
 	practiceSlug?: string[];
 	from?: string;
 	to?: string;
 	itemKind?: string;
 	itemId?: string;
 	reviewId?: string;
-	checkId?: string;
-	problemId?: string;
 	feedbackId?: string;
-	/** A tracked practice: every list narrows to it, whatever the practice filter holds. */
-	selectedPractice?: string;
 	/** The record above was tracked from the menu of a row, not filtered by (`review-selection.ts`). */
 	selected?: true;
 	/**
@@ -29,38 +25,19 @@ export interface ReviewScope {
 	order?: TimeOrder;
 }
 
-/**
- * A tab's search, as the scope reads it. A tab may widen `order` with an ordering of its own, such as
- * the checks list's "Most actionable first"; the scope keeps only a time order.
- */
+/** The search of any page of Reviews, as the scope reads it. */
 export type ScopeSource = Omit<ReviewScope, "order"> & { order?: string };
 
 /** One part of the scope, as the toolbar shows it. */
-export type ScopeFacet =
-	| "group"
-	| "practice"
-	| "dates"
-	| "kind"
-	| "review"
-	| "item"
-	| "check"
-	| "problem";
-
-/** The tabs that list rows, and so offer the shared time order. */
-export const ORDERED_TABS: readonly ReviewTab[] = ["reviews", "checks", "problems", "feedback"];
-
-/** The selection applies on every list: each one narrows to what follows from it. */
-const SELECTION: readonly ScopeFacet[] = ["review", "item", "check"];
+export type ScopeFacet = "practice" | "dates" | "kind" | "review" | "item";
 
 /**
  * Which parts of the scope each tab's endpoint can filter by. A part a tab cannot apply stays in its
  * URL, so the next tab gets it back, and the toolbar shows it as not applied.
  */
 export const SCOPE_APPLIES: Record<ReviewTab, readonly ScopeFacet[]> = {
-	reviews: ["group", "practice", "dates", "review", "item"],
-	checks: ["group", "practice", "dates", "kind", ...SELECTION],
-	problems: ["group", "practice", "dates", "kind", ...SELECTION, "problem"],
-	feedback: ["group", "practice", "dates", "kind", "review", "item"],
+	reviews: ["practice", "dates", "review", "item"],
+	feedback: ["practice", "dates", "kind", "review", "item"],
 };
 
 function present<T>(values: T[] | undefined): T[] | undefined {
@@ -73,17 +50,13 @@ function timeOrder(order: string | undefined): TimeOrder | undefined {
 
 export function readScope(search: ScopeSource): ReviewScope {
 	return {
-		groupSlug: present(search.groupSlug),
 		practiceSlug: present(search.practiceSlug),
 		from: search.from,
 		to: search.to,
 		itemKind: search.itemKind,
 		itemId: search.itemId,
 		reviewId: search.reviewId,
-		checkId: search.checkId,
-		problemId: search.problemId,
 		feedbackId: search.feedbackId,
-		selectedPractice: search.selectedPractice,
 		selected: search.selected,
 		order: timeOrder(search.order),
 	};
@@ -102,17 +75,13 @@ export function carriedScope(previous: ScopeSource): ReviewScope {
  */
 export function clearedScopeFilters(): ReviewScope {
 	return {
-		groupSlug: undefined,
 		practiceSlug: undefined,
 		from: undefined,
 		to: undefined,
 		itemKind: undefined,
 		itemId: undefined,
 		reviewId: undefined,
-		checkId: undefined,
-		problemId: undefined,
 		feedbackId: undefined,
-		selectedPractice: undefined,
 		selected: undefined,
 	};
 }
@@ -125,10 +94,7 @@ export function clearedScope(): ReviewScope {
 /** The parts of the scope that hold a value. */
 export function setScopeFacets(scope: ReviewScope): ScopeFacet[] {
 	const set: ScopeFacet[] = [];
-	if ((scope.groupSlug?.length ?? 0) > 0) {
-		set.push("group");
-	}
-	if ((scope.practiceSlug?.length ?? 0) > 0 || hasText(scope.selectedPractice)) {
+	if ((scope.practiceSlug?.length ?? 0) > 0) {
 		set.push("practice");
 	}
 	if (hasText(scope.from)) {
@@ -142,12 +108,6 @@ export function setScopeFacets(scope: ReviewScope): ScopeFacet[] {
 	}
 	if (hasText(scope.itemId)) {
 		set.push("item");
-	}
-	if (hasText(scope.checkId)) {
-		set.push("check");
-	}
-	if (hasText(scope.problemId)) {
-		set.push("problem");
 	}
 	return set;
 }

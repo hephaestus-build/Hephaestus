@@ -5,7 +5,6 @@ import type { FeedbackResponse } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type FeedbackResolution = NonNullable<FeedbackResponse["resolution"]>;
-/** A resolution that this build names, and the ones that it sends. The API can send others. */
 export type KnownFeedbackResolution = keyof typeof FEEDBACK_RESOLUTION_DEFS;
 export const FEEDBACK_RESOLUTION_DEFS = {
 	ADDRESSED: {
@@ -26,7 +25,7 @@ export const FEEDBACK_RESOLUTION_DEFS = {
 		badgeVariant: "outline",
 		description: "The feedback does not apply to this work.",
 	},
-} satisfies StatusDefs<string>;
+} satisfies StatusDefs<FeedbackResolution>;
 
 /** Keep the selected state neutral for a response that has no status color. */
 export const RESPONSE_TONE = {

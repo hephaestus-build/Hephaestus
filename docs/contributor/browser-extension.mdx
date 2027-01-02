@@ -216,7 +216,11 @@ The flow is in `docs/auth-architecture.md`.
   A confirmation reads again.
 - Feedback and checks come from the chosen workspace only, when the report shows them.
   The worker first asks that workspace's `review-context` whether the work is still there.
-  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/practices/checks` (`listOwnChecks`).
+  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/reviews/items/{itemId}/checks` (`listChecksOfItem`).
+  The worker asks for up to 25 current answers with `currentOnly=true`. A next cursor means that more answers exist.
+  On a GitHub pull request, the report also includes answers about your reviews of that pull request.
+  The worker checks that each review is visible and comes from the same source.
+  The open pull request must be its parent.
 - If `/user/work` fails, the report shows the error.
 - The comments list each piece of feedback's practices, delivery time, and recorded provider comments, for the caller, regardless of role.
   It includes the provider comment handle and recorded permalink, but never a body.
@@ -235,12 +239,12 @@ The flow is in `docs/auth-architecture.md`.
 ### Shared vocabulary
 
 The server sends a label beside some review codes.
-The extension shows the label text for the outcome and severity of a check and for the status of a review.
+The extension shows the review status label and the answer that the review selected for each question.
 It also shows the label text for the reason why the server refused a review request.
 For an absent label, the extension uses the word from the webapp's registries.
-Icons, tones, descriptions and the currentness note always come from the registries.
+The extension uses `webapp/src/domain/reviews/check-answer.ts` for answer icons, measurements and reasons why a review could not answer.
 
-The registries are under `webapp/src/domain/*/*-defs.ts`, imported by path. `@/api/*` resolves to the
+The other registries are under `webapp/src/domain/*/*-defs.ts`, imported by path. `@/api/*` resolves to the
 extension's own generated client, which is generated from the same spec, so the registries type-check
 in both trees. There is no second copy of a label in the extension.
 The server's labels come from `server/application/src/main/resources/copy/mentoring.en.json`.
@@ -397,10 +401,9 @@ The inline report follows [Pajamas' merge request report hierarchy](https://desi
 and [Primer's progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/):
 one attributed summary line — "Only level 1 can be expanded and collapsed".
 It opens into flat second-level rows for the reader's comments.
-Each row links to that comment on the provider. Then the
-reader's checks, practice, outcome and one sentence each, and under a not met check the one-line
-summary of each problem. Then the precise review time and the
-links into the web app. Nothing inside opens further, and nothing repeats what the line already says.
+A row links to the comment if the worker verified its address.
+The reader’s checks follow the comments. Each row shows the question and its answer or why the review could not answer.
+The review time and links to the web app come last.
 
 Each action has one visible placement. The report omits successfully empty groups, but still shows loading and failure states.
 
@@ -454,7 +457,7 @@ It opens the confirmation window without sending anything.
 Against a real server with the `e2e` profile, it signs in, resolves seeded work to the correct workspace, and signs out. They do **not** prove:
 
 - **Provider ingestion.** The pages are fixtures and the work is seeded.
-  No webhook arrives, sync or review runs, or feedback reaches a provider.
+  The server sends a comment on each of two merge requests to the GitLab stand-in. No real provider receives a comment.
 - **Real OAuth.** The suite signs in through the dev client login. Verify production sign-in through GitHub or GitLab manually.
   Verify the Chrome sign-in window manually.
 - **The shipping permission prompts.** The `e2e` build pre-grants its fixture origins, so Chrome's
@@ -473,19 +476,11 @@ Report each of these separately from a green suite.
 The sequence CI's **Browser tests → Extension** job runs, against your checkout instead of the packaged
 JAR. Read `SERVER_PORT` and `WEBAPP_PORT` from `server/.env`. The defaults are `8080` and `4200`.
 
-1. Start local services, then the server with the same profile combination as CI:
-
-   ```bash
-   vp run dev:compose:e2e
-   HEPHAESTUS_INTEGRATION_GITLAB_ENABLED=true node scripts/run-gradlew.ts \
-     :application:bootRun -Pprofiles=e2e,playwright
-   ```
-
-   `e2e` enables dev sign-in and accepts the development extension id. `playwright` disables the
-   agent runtime and provider inbox consumers: this suite exercises API behavior without pulling
-   a review-runtime image or running review containers. The environment override keeps the GitLab
-   adapter available for the seeded connection. Wait until
-   `http://localhost:<SERVER_PORT>/readyz` answers.
+1. Use a disposable database. Start the test runtime and the server as for the [promise tests](./e2e-testing.mdx#promises).
+   Use the environment of the Extension job in `.github/workflows/ci-browser-tests.yml`.
+   Use `localhost` for the server and `http://127.0.0.1:8099` for the GitLab stand-in.
+   Chrome grants access by host, across ports. The extension excludes the host of the server from its provider pages.
+   Wait until `http://localhost:<SERVER_PORT>/readyz` answers.
 
 2. Create the `e2e` admin and `e2e-dev` developer accounts.
    Load the web app's seed, then the extension's seed.
@@ -502,17 +497,23 @@ JAR. Read `SERVER_PORT` and `WEBAPP_PORT` from `server/.env`. The defaults are `
      psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
    ```
 
-3. Install Chromium for Playwright once (`vp -C extension exec playwright install chromium`).
+3. Set the `PG*` variables for this database and the runtime port and token from step 1.
+   The next command releases Silent Mode and sends two comments to the stand-in.
+
+   ```bash
+   E2E_SERVER_URL=http://localhost:<SERVER_PORT> node scripts/promises/extension-comments.ts
+   ```
+
+4. Install Chromium for Playwright once (`vp -C extension exec playwright install chromium`).
    Build the `e2e` bundle.
    Run both projects with the server and web app addresses:
 
    ```bash
-   E2E_SERVER_URL=http://127.0.0.1:<SERVER_PORT> E2E_WEB_APP_URL=http://localhost:<WEBAPP_PORT> \
+   E2E_SERVER_URL=http://localhost:<SERVER_PORT> E2E_WEB_APP_URL=http://localhost:<WEBAPP_PORT> \
      vp run test:extension:e2e
    ```
 
-The extension's seed skips rows that already exist, so it can run again. `vp run dev:reset` starts
-from an empty database.
+Use a fresh database for the next run. The server keeps the receipts of the comments.
 
 ## Generated client
 

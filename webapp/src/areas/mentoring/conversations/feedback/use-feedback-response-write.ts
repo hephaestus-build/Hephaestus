@@ -36,13 +36,7 @@ interface FeedbackResponseWriteVariables {
 const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"getOwnPracticePageFeedback",
 	"getOwnFeedbackResponse",
-	"getOwnPracticeProfileOverview",
-	"listOwnGroupReviews",
-	"listOwnReviews",
-	"getOwnReview",
-	"listOwnItemReviews",
-	"listOwnChecks",
-	"getOwnCheck",
+	"listOwnItemFeedback",
 	// A disagreement can ask to remove the comment, which the copy on the work then shows.
 	"getFeedbackCard",
 	// A reader who is an admin reads the same response in the review records.

@@ -17,7 +17,7 @@ public interface ReviewAssignmentQuery {
     /** The accounts that the review is about, without those whose practices planning withheld before any job ran. */
     List<Long> people(long workspaceId, UUID reviewId);
 
-    List<ReviewAssignmentId> executable(long workspaceId, UUID reviewId, long itemId);
+    List<ReviewAssignmentSnapshot> executable(long workspaceId, UUID reviewId, long itemId);
 
     /** One review's reviewed item. */
     record ReviewedItem(UUID reviewId, long itemId) {}

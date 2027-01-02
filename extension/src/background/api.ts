@@ -5,7 +5,7 @@ import {
 	getCurrentUser,
 	getOwnDeliveredWorkFeedback,
 	listIdentityProviders,
-	listOwnChecks,
+	listChecksOfItem,
 	listWorkspaces,
 	logoutClientSession,
 	refreshClientSession,
@@ -18,7 +18,7 @@ import type {
 	CurrentUserView,
 	DeliveredWorkFeedback,
 	IdentityProviderView,
-	OffsetPageDtoCheckList,
+	CursorPageDtoQuestionCheck,
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 	WorkAcrossWorkspaces,
@@ -270,13 +270,13 @@ export class AuthenticatedApi {
 		workspaceSlug: string,
 		itemId: string,
 		size: number,
-	): Promise<OffsetPageDtoCheckList> {
+	): Promise<CursorPageDtoQuestionCheck> {
 		return body(
 			await this.#call(async (client) =>
-				listOwnChecks({
+				listChecksOfItem({
 					client,
-					path: { workspaceSlug },
-					query: { itemId, displayableOnly: true, sort: "ACTIONABILITY", size },
+					path: { workspaceSlug, itemId },
+					query: { currentOnly: true, size },
 				}),
 			),
 		);

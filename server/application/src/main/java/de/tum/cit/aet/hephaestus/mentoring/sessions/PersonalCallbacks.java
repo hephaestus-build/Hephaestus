@@ -36,6 +36,7 @@ class PersonalCallbacks implements SessionCallbacks {
     private final PersonalSubjects subjects;
     private final PersonalChecks checks;
     private final SessionReplies replies;
+    private final PersonalRecurringFeedback recurring;
 
     @Override
     public String kind() {
@@ -74,6 +75,7 @@ class PersonalCallbacks implements SessionCallbacks {
             case "checks" -> held(b, () -> checks.read(b.workspace(), b.account(), body.path("request")));
             case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
             case "told" -> held(b, () -> calls.compare(b.workspace(), b.account(), body));
+            case "recurring" -> held(b, () -> recurring.answer(b.workspace(), b.account(), body));
             case "reply" -> held(b, () -> replies.reply(b.workspace(), b.account(), body));
             default -> calls.invoke(caller, op, body);
         };

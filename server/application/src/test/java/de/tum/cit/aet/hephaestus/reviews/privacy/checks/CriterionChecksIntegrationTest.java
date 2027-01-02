@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
@@ -42,6 +43,12 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.News;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords.Words;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingsDecided;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Ended;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.OwnCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Quote;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Said;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerEnd;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerOptionDTO;
@@ -91,6 +98,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmission;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.ActivityAnswerAssertions;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -103,6 +111,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -136,6 +145,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -223,12 +233,12 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         scenario = next;
         workspace = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
-        practice = published.practice(workspace, scenario.practice().getSlug(), "Say what to change.");
+        practice = published.practice(workspace, scenario.practice().key(), "Say what to change.");
         workflow = published.publish(
                 workspace,
                 "review-comments",
                 1,
-                CRITERIA.replace("the-practice", scenario.practice().getSlug()));
+                CRITERIA.replace("the-practice", scenario.practice().key()));
         ada = person("ada");
         ben = person("ben");
     }
@@ -273,11 +283,16 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
     }
 
     private Proof quote(Place place, long writer) {
+        return quote(place, writer, "v1");
+    }
+
+    private Proof quote(Place place, long writer, String revision) {
         return new Proof(
                 "LOCATION",
                 false,
                 scenario.item().getId(),
-                "v1",
+                scenario.item().getActingConnectionId(),
+                revision,
                 place.partType(),
                 place.partKey(),
                 null,
@@ -336,8 +351,8 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 "The comment does not say what to change.",
                 "MINOR",
                 "The reader has to guess.",
-                List.of(scenario.practice().getSlug()),
-                List.of(scenario.practice().getSlug()),
+                List.of(scenario.practice().key()),
+                List.of(scenario.practice().key()),
                 List.of(quote(place, ada).asSubject()));
         var digests = new HashMap<Spot, String>();
         for (var read : text.keySet())
@@ -546,6 +561,16 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("probabilities", 2);
     }
 
+    /** The requirement that the newest answer rests on can be erased without the work itself. */
+    @Test
+    void shouldNotBringAnEarlierAnswerBackWhenTheOneThatReplacedItIsErased() {
+        admit(review(1), answer("unclear", ada));
+        admit(review(2), answer("clear", ada));
+        var newest = inForce();
+        transaction(() -> jdbc.update("DELETE FROM reviews.review_check WHERE id=?", newest.id()));
+        assertThat(stored()).extracting(Row::option, Row::end).containsExactly(tuple("unclear", "REPLACED"));
+    }
+
     @Test
     void shouldTellWhatBecameOfAFinding() {
         data.linkToGitHub(scenario);
@@ -618,6 +643,43 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 VALUES (gen_random_uuid(),?,?,'','ERASED')
                 """, erased.serverId(), erased.subject());
         assertThat(words.get()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopWhatWaitsOfAWorkflowThatAnAdminTurnedOffAfterTheReviewWasAskedFor(boolean onAgain) {
+        var version = news(review(1), "v1", answer("unclear", ben)).getFirst().versionId();
+        transaction(() -> jdbc.update("""
+                UPDATE review_assignment SET workflow_version='{"workflow":"review-comments"}' WHERE workspace_id=?
+                """, workspace));
+        Supplier<Set<UUID>> stopped =
+                () -> transaction(() -> findingNews.among(workspace, List.of(version, UUID.randomUUID())));
+        assertThat(stopped.get()).isEmpty();
+
+        // An admin who turned it off before the review was asked for, and on again, wants this one.
+        turnOff(start.minusSeconds(1));
+        turnOn();
+        transaction(() ->
+                jdbc.update("UPDATE review SET created_at=? WHERE workspace_id=?", Timestamp.from(start), workspace));
+        assertThat(stopped.get()).isEmpty();
+
+        turnOff(start.plusSeconds(1));
+        if (onAgain) turnOn();
+        assertThat(stopped.get()).containsExactly(version);
+    }
+
+    private void turnOff(Instant at) {
+        transaction(() -> jdbc.update("""
+                UPDATE workflow_head SET off_version_id=active_version_id,active_version_id=NULL,turned_off_at=?
+                WHERE workspace_id=? AND workflow_key='review-comments'
+                """, Timestamp.from(at), workspace));
+    }
+
+    private void turnOn() {
+        transaction(() -> jdbc.update("""
+                UPDATE workflow_head SET active_version_id=off_version_id,off_version_id=NULL
+                WHERE workspace_id=? AND workflow_key='review-comments'
+                """, workspace));
     }
 
     @Test
@@ -706,7 +768,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepAPersonAwayFromEveryLaterAnswerAfterACorrection() {
-        published.practice(workspace, scenario.practice().getSlug(), "Newer words that no run has read.");
+        published.practice(workspace, scenario.practice().key(), "Newer words that no run has read.");
         admit(review(1), answer("unclear", ada, ben));
         correct(dispute(inForce().id(), "PERSON"), new Correction.About(List.of(ada)));
         assertThat(people(inForce().id())).containsExactly(ada);
@@ -734,7 +796,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRestAFindingOnPracticesOnly() {
         published.competency(workspace, "a-skill");
-        var practice = scenario.practice().getSlug();
+        var practice = scenario.practice().key();
         var said = answer("unclear", ada);
         var claim = said.claims().getFirst();
         admit(
@@ -1114,7 +1176,9 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         enter(data.inAnotherWorkspace(scenario));
         ended(start);
         var before = rowsOf(workspace);
-        assertThat(before).containsEntry("criterion", 1L).containsEntry("finding", 1L);
+        assertThat(before)
+                .containsEntry("finding", 1L)
+                .hasEntrySatisfying("criterion", rows -> assertThat(rows).isPositive());
 
         purgeIdle(workspaces, purged.workspace().getWorkspaceSlug());
 
@@ -1219,11 +1283,12 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 """, String.class, workspace));
     }
 
-    private static Proof searched(long item, String words) {
+    private Proof searched(long item, String words) {
         return new Proof(
                 "SEARCH",
                 false,
                 item,
+                scenario.item().getActingConnectionId(),
                 "v1",
                 "changed_file",
                 null,
@@ -1250,6 +1315,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 "LOCATION",
                 false,
                 elsewhere,
+                scenario.item().getActingConnectionId(),
                 "v1",
                 "changed_file",
                 "src/Hidden.java",
@@ -1300,7 +1366,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.findings[0].partKey")
                 .isEqualTo("1")
                 .jsonPath("$.findings[0].basis[0].slug")
-                .isEqualTo(scenario.practice().getSlug());
+                .isEqualTo(scenario.practice().key());
 
         send(http, HttpMethod.POST, member, reviews + "disputes", """
                 {"target":"%s","about":"CLAIM","reason":"It names the line."}""".formatted(first.id()))
@@ -1424,7 +1490,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         scenario = monitored.of(scenario);
         openToMembers();
         published.competency(workspace, "a-skill");
-        var slug = scenario.practice().getSlug();
+        var slug = scenario.practice().key();
         workflow = published.publish(
                 workspace,
                 "review-comments",
@@ -1489,6 +1555,158 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .hasSize(2);
     }
 
+    @Test
+    void shouldNotLetAnAdminSelectAnotherPersonsQuestionsOrFindings(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        openToMembers();
+        var admin = ReviewIntegrationData.memberToken(scenario);
+        var other = data.member(workspace);
+        long colleague = Objects.requireNonNull(other.getId());
+        data.linkToGitHub(new Scenario(scenario.workspace(), other, scenario.practice(), scenario.item()));
+        var mine = found("unclear", me());
+        scenario = monitored.another(scenario);
+        var theirs = found("clear", author(colleague));
+        String target = "&personId=" + colleague;
+        var type = new ParameterizedTypeReference<ReviewQuestionsDTO>() {};
+        var own = inReviews(http, admin, "questions?work=MINE" + target, type);
+        assertThat(own.questions())
+                .singleElement()
+                .satisfies(
+                        question -> assertThat(question.work()).isEqualTo(new QuestionCountsDTO(0, 0, 1, 0, 0, null)));
+        var all = inReviews(http, admin, "questions?work=EVERYONE" + target, type);
+        assertThat(all.questions()).singleElement().satisfies(question -> {
+            assertThat(question.work()).isEqualTo(new QuestionCountsDTO(1, 0, 1, 0, 0, 0));
+            assertThat(question.status()).isNull();
+            assertThat(question.change()).isNull();
+        });
+        var id = workflow.criterion("comment-clarity").id();
+        assertThat(answers(http, admin, id, "?work=EVERYONE" + target).content())
+                .extracting(QuestionCheckDTO::reviewId)
+                .containsExactlyInAnyOrder(mine.getId(), theirs.getId());
+        assertThat(findings(http, admin, "?work=MINE" + target).content())
+                .extracting(OpenFindingDTO::reviewId)
+                .containsExactly(mine.getId());
+        for (String page : List.of("questions", "findings")) {
+            get(http, admin, inReviews(page + "?work=EVERYONE" + target))
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$..person")
+                    .doesNotExist()
+                    .jsonPath("$..personId")
+                    .doesNotExist()
+                    .jsonPath("$..developer")
+                    .doesNotExist();
+        }
+    }
+
+    @Test
+    void shouldReadMyQuestionsAnswersFindingsAndReviewsAtAFixedStatementCount(
+            @Autowired MonitoredPullRequestData monitored,
+            @Autowired WebTestClient http,
+            @Autowired SqlRequestTrace requests) {
+        scenario = monitored.of(scenario);
+        openToMembers();
+        long writer = me();
+        var ids = new ArrayList<UUID>();
+        for (int i = 0; i < 2; i++) {
+            if (i > 0) scenario = monitored.another(scenario);
+            ids.add(found("unclear", writer).getId());
+        }
+        var few = personalReadCosts(http, requests, ids);
+        for (int i = 2; i < 32; i++) {
+            scenario = monitored.another(scenario);
+            ids.add(found("unclear", writer).getId());
+        }
+        assertThat(personalReadCosts(http, requests, ids)).isEqualTo(few);
+    }
+
+    private Map<String, Long> personalReadCosts(WebTestClient http, SqlRequestTrace requests, List<UUID> expected) {
+        String reader = ReviewIntegrationData.memberToken(scenario);
+        long question = workflow.criterion("comment-clarity").id();
+        String mine = "?work=MINE&size=32";
+        var questions = requests.measure(
+                http,
+                client -> inReviews(
+                        client,
+                        reader,
+                        "questions?work=MINE",
+                        new ParameterizedTypeReference<ReviewQuestionsDTO>() {}));
+        assertThat(questions.value().questions())
+                .singleElement()
+                .satisfies(one -> assertThat(one.work().notMet()).isEqualTo(expected.size()));
+        var checks = requests.measure(http, client -> answers(client, reader, question, mine));
+        assertThat(checks.value().content())
+                .extracting(QuestionCheckDTO::reviewId)
+                .containsExactlyInAnyOrderElementsOf(expected);
+        var open = requests.measure(http, client -> findings(client, reader, mine));
+        assertThat(open.value().content())
+                .extracting(OpenFindingDTO::reviewId)
+                .containsExactlyInAnyOrderElementsOf(expected);
+        var path = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/my-reviews?size=32";
+        var reviews = requests.measure(
+                http,
+                client -> Objects.requireNonNull(get(client, reader, path)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody()));
+        assertThat(reviews.value()
+                        .path("content")
+                        .valueStream()
+                        .map(row -> UUID.fromString(row.path("reviewId").asString()))
+                        .toList())
+                .containsExactlyInAnyOrderElementsOf(expected);
+        return Map.of(
+                "questions",
+                questions.statements(),
+                "answers",
+                checks.statements(),
+                "findings",
+                open.statements(),
+                "reviews",
+                reviews.statements());
+    }
+
+    @Test
+    void shouldShowOnlyMyAnswersForThisItemWhileICanOpenIt(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        openToMembers();
+        String reader = ReviewIntegrationData.memberToken(scenario);
+        String colleague = "mock-jwt-member-" + data.member(workspace).getId();
+        var item = scenario.item().getId();
+        var path = "items/" + item + "/checks";
+        var type = new ParameterizedTypeReference<CursorPageDTO<QuestionCheckDTO>>() {};
+        var earlier = found("unclear", me());
+        answered = start.plus(1, ChronoUnit.HOURS);
+        var later = transaction(() -> review(2));
+        admit(later, answer("clear", me()));
+        var other = monitored.another(scenario).item().getId();
+        assertThat(inReviews(http, reader, "items/" + other + "/checks", type).content())
+                .isEmpty();
+        assertThat(inReviews(http, colleague, path + "?work=EVERYONE", type).content())
+                .isEmpty();
+        var first = inReviews(http, reader, path + "?size=1", type);
+        assertThat(first.content()).extracting(QuestionCheckDTO::reviewId).containsExactly(later.getId());
+        assertThat(first.content().getFirst().reviewedAt())
+                .isCloseTo(later.getCreatedAt(), within(1, ChronoUnit.MILLIS));
+        assertThat(inReviews(http, reader, path + "?currentOnly=true", type).content())
+                .extracting(QuestionCheckDTO::reviewId)
+                .containsExactly(later.getId());
+        var next = inReviews(http, reader, path + "?size=1&cursor=" + first.nextCursor(), type);
+        assertThat(next.content()).extracting(QuestionCheckDTO::reviewId).containsExactly(earlier.getId());
+        assertThat(next.nextCursor()).isNull();
+        get(http, reader, inReviews(path + "?size=101")).expectStatus().isBadRequest();
+        get(http, reader, inReviews(path + "?cursor=invalid")).expectStatus().isBadRequest();
+        closeToMembers();
+        var closed = inReviews(http, reader, path + "?size=1", type);
+        assertThat(closed.content()).isEmpty();
+        assertThat(closed.nextCursor()).isNull();
+    }
+
     private CursorPageDTO<QuestionCheckDTO> answers(WebTestClient http, String reader, long question, String query) {
         return inReviews(
                 http, reader, "questions/" + question + "/checks" + query, new ParameterizedTypeReference<>() {});
@@ -1509,6 +1727,79 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .expectBody(type)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    @Test
+    void shouldGiveEachAuthorOnlyTheirTwoAnswersOnTheSameWork(
+            @Autowired MonitoredPullRequestData monitored, @Autowired JdbcClient readerSql) {
+        scenario = monitored.of(scenario);
+        var other = data.member(workspace);
+        long colleague = Objects.requireNonNull(other.getId());
+        data.linkToGitHub(new Scenario(scenario.workspace(), other, scenario.practice(), scenario.item()));
+        long alice = me();
+        long bob = author(colleague);
+        var places = List.of(FIRST, SECOND, new Place("comment", "3"), new Place("comment", "4"));
+        for (var place : places) text.put(place, "Comment " + place.partKey());
+        var replies = new ArrayList<RunAnswers>();
+        for (var place : places) {
+            long writer = replies.size() % 2 == 0 ? alice : bob;
+            replies.add(answer(place, "clear", List.of(quote(place, writer)), writer));
+        }
+        var criterion = workflow.criterion("comment-clarity");
+        var review = transaction(() -> review(1));
+        var answers =
+                replies.stream().flatMap(reply -> reply.answers().stream()).toList();
+        admit(
+                review,
+                new RunAnswers(
+                        List.of(new Coverage(criterion.id(), criterion.versionId(), true, places, List.of())),
+                        answers,
+                        List.of(),
+                        replies.getFirst().digests()));
+        transaction(() -> jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=now() WHERE workspace_id=? AND id=?",
+                workspace,
+                review.getId()));
+        var activity = new ActivityAnswerAssertions(
+                readerSql, workspace, scenario.item().getId());
+        for (long reader : List.of(account, colleague)) {
+            int first = reader == account ? 0 : 1;
+            transaction(() -> {
+                activity.onlyOwnAnswers(
+                        reader, answers.get(first).id(), answers.get(first + 2).id());
+                return true;
+            });
+        }
+    }
+
+    @Test
+    void shouldCountOnlyTheReadersAnswersOnTheWorkAndNeverTreatAnUnknownAuthorAsTheWork(
+            @Autowired MonitoredPullRequestData monitored, @Autowired JdbcClient readerSql) {
+        scenario = monitored.of(scenario);
+        long colleague = Objects.requireNonNull(data.member(workspace).getId());
+        var personal = found("unclear", me());
+        var activity = new ActivityAnswerAssertions(
+                readerSql, workspace, scenario.item().getId());
+        transaction(() -> jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=now() WHERE workspace_id=? AND id=?",
+                workspace,
+                personal.getId()));
+        transaction(() -> {
+            activity.supportedWithoutRun(account, "Does the comment say what to change?", "Unclear");
+            activity.none(colleague, false);
+            activity.none(colleague, true);
+            return true;
+        });
+        var unknown = transaction(() -> review(2));
+        admit(unknown, answer("clear", ben));
+        transaction(() -> jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=now() WHERE workspace_id=? AND id=?",
+                workspace,
+                unknown.getId()));
+        transaction(() -> {
+            activity.none(colleague, false);
+            return true;
+        });
     }
 
     @Test
@@ -1553,13 +1844,127 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldTellErasedWordsFromAPlaceThatNeverHadAny(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http, @Autowired AnswerText words) {
+        scenario = monitored.of(scenario);
+        long item = Objects.requireNonNull(scenario.item().getId());
+        long linked = monitored.another(scenario).item().getId();
+        var review = transaction(() -> review(1));
+        var unquoted = new Proof(
+                "LOCATION",
+                false,
+                item,
+                scenario.item().getActingConnectionId(),
+                "v1",
+                SECOND.partType(),
+                SECOND.partKey(),
+                null,
+                1,
+                1,
+                null,
+                null,
+                null,
+                digest(SECOND),
+                null,
+                null,
+                null,
+                List.of());
+        admit(review, answer("clear", List.of(quote(FIRST, ada), unquoted, searched(linked, "retry")), ada));
+        openToMembers();
+        String member = "mock-jwt-member-" + data.member(workspace).getId();
+        String path = review.getId() + "/answers";
+        Supplier<List<Boolean>> erased =
+                () -> read(http, member, path, ReviewAnswersDTO.class)
+                        .criteria()
+                        .getFirst()
+                        .checks()
+                        .getFirst()
+                        .evidence()
+                        .stream()
+                        .map(WorkEvidenceDTO::quoteErased)
+                        .toList();
+        assertThat(erased.get()).containsExactly(false, false, false);
+
+        transaction(() -> words.replace(workspace, text -> text.replace("Fix this.", "[erased]")));
+
+        assertThat(erased.get()).containsExactly(true, false, false);
+    }
+
+    @Test
+    void shouldShowAQuoteOnlyThroughTheConnectionThatSuppliedIt(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        var linked = monitored.another(scenario);
+        long first = Objects.requireNonNull(scenario.item().getActingConnectionId());
+        monitored.alsoThroughAnother(scenario, linked);
+        var review = transaction(() -> review(1));
+        var said = answer(
+                "unclear", List.of(quote(FIRST, ada), searched(linked.item().getId(), "retry")), ada);
+        var measured = measured(said.answers().getFirst(), linked.item().getId(), "It retries.", ada);
+        admit(review, new RunAnswers(said.coverage(), List.of(measured), said.claims(), said.digests()));
+        openToMembers();
+        String member = "mock-jwt-member-" + data.member(workspace).getId();
+        Supplier<ReviewAnswersDTO> shown =
+                () -> read(http, member, review.getId() + "/answers", ReviewAnswersDTO.class);
+        Supplier<RecordedCheckDTO> check =
+                () -> shown.get().criteria().getFirst().checks().getFirst();
+        assertThat(check.get().requirement()).isEqualTo("It retries.");
+        assertThat(check.get().evidence())
+                .extracting(WorkEvidenceDTO::open, WorkEvidenceDTO::quote, WorkEvidenceDTO::searchedFor)
+                .containsExactly(tuple(true, "Fix this.", null), tuple(true, null, "retry"));
+
+        // The second connection still opens the same work.
+        closeThrough(first);
+        closed(check.get(), shown.get());
+
+        jdbc.update(
+                "DELETE FROM github.connected_repository WHERE workspace_id=? AND connection_id=?", workspace, first);
+        assertThat(jdbc.update("DELETE FROM connection WHERE workspace_id=? AND id=?", workspace, first))
+                .isOne();
+        closed(check.get(), shown.get());
+        assertThat(quotes())
+                .as("The words go with the connection, and the place stays")
+                .isEmpty();
+        assertThat(transaction(() -> jdbc.queryForObject("""
+                SELECT count(*) FROM reviews.evidence WHERE workspace_id=? AND quoted AND item_id IS NOT NULL
+                """, Integer.class, workspace)))
+                .isPositive();
+
+        // A run that read through the connection before it went stores the place, and no words.
+        transaction(() -> jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=now() WHERE workspace_id=? AND id=?",
+                workspace,
+                review.getId()));
+        admit(transaction(() -> review(2)), answer("clear", ada));
+        assertThat(quotes()).isEmpty();
+    }
+
+    /** The answer stays, and each place says that the reader cannot open it. It never says that the words are missing. */
+    private static void closed(RecordedCheckDTO check, ReviewAnswersDTO shown) {
+        assertThat(check.optionKey()).isEqualTo("unclear");
+        assertThat(check.requirement()).isNull();
+        assertThat(Stream.concat(
+                        check.evidence().stream(),
+                        shown.findings().stream().flatMap(finding -> finding.evidence().stream())))
+                .hasSize(3)
+                .allSatisfy(place -> {
+                    assertThat(place.open()).isFalse();
+                    assertThat(place.quote()).isNull();
+                    assertThat(place.searchedFor()).isNull();
+                    assertThat(place.quoteErased()).isFalse();
+                });
+    }
+
+    @Test
     void shouldShowEachReviewItsOwnVersionOfAFindingAndNameTheNewerOne(
             @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
         scenario = monitored.of(scenario);
         long linked = monitored.another(scenario).item().getId();
         openToMembers();
         var first = transaction(() -> review(1));
-        admit(first, answer("unclear", List.of(quote(FIRST, ada), searched(linked, "retry")), ada));
+        String head = "b".repeat(40);
+        String version = "change:v1:" + "a".repeat(40) + ":" + head + ":" + "c".repeat(64);
+        admit(first, answer("unclear", List.of(quote(FIRST, ada, version), searched(linked, "retry")), ada));
         var earlier = explaining(inForce().id());
         var second = transaction(() -> review(2));
         admit(
@@ -1568,7 +1973,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                         answer(SECOND, "unclear", List.of(quote(SECOND, ada)), ada),
                         told().getFirst(),
                         "It names no line."));
-        published.practice(workspace, scenario.practice().getSlug(), "A later name", "Later words.");
+        published.practice(workspace, scenario.practice().key(), "A later name", "Later words.");
         String member = "mock-jwt-member-" + data.member(workspace).getId();
 
         var before = read(http, member, first.getId() + "/answers", ReviewAnswersDTO.class);
@@ -1594,7 +1999,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         // The same path can exist in two items, so the page must know which one is meant.
         assertThat(before.criteria().getFirst().checks().getFirst().evidence())
                 .extracting(WorkEvidenceDTO::open, WorkEvidenceDTO::ofReviewedWork, WorkEvidenceDTO::version)
-                .containsExactly(tuple(true, true, "v1"), tuple(true, false, "v1"));
+                .containsExactly(tuple(true, true, head), tuple(true, false, "v1"));
     }
 
     @Test
@@ -1607,7 +2012,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 "review-comments",
                 2,
-                CRITERIA.replace("the-practice", scenario.practice().getSlug())
+                CRITERIA.replace("the-practice", scenario.practice().key())
                         .replace("\"label\":\"Unclear\"", "\"label\":\"Vague\""));
         var said = answer("clear", ada);
         var all = said.coverage().getFirst();
@@ -1696,7 +2101,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The same answer, measured against a sentence of this item. */
-    private static Answer measured(Answer answer, long item, String sentence, Long... writers) {
+    private Answer measured(Answer answer, long item, String sentence, Long... writers) {
         return new Answer(
                 UUID.randomUUID(),
                 answer.criterionId(),
@@ -1709,6 +2114,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                                 "LOCATION",
                                 false,
                                 item,
+                                scenario.item().getActingConnectionId(),
                                 "v1",
                                 "description",
                                 null,
@@ -1771,12 +2177,16 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
 
     /** The author of the work in the tool, who is {@link #account} here. */
     private long me() {
+        return author(account);
+    }
+
+    private long author(long accountId) {
         return transaction(() -> Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO provider_user(server_id,provider_user_key,provider_team_id)
                 SELECT server_id,provider_user_key,provider_team_id FROM identity WHERE account_id=?
                 ON CONFLICT (server_id,provider_user_key,provider_team_id) DO UPDATE SET server_id=excluded.server_id
                 RETURNING id
-                """, Long.class, account)));
+                """, Long.class, accountId)));
     }
 
     private Review found(String option, long person) {
@@ -1809,8 +2219,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                     workspace,
                     "review-comments",
                     2,
-                    CRITERIA.replace("the-practice", scenario.practice().getSlug())
-                            .replace("""
+                    CRITERIA.replace("the-practice", scenario.practice().key()).replace("""
                             {"key":"clear",""", """
                             {"key":"partly","label":"Partly","description":"In part.","interpretation":"PARTLY_MET"},
                             {"key":"clear","""));
@@ -1904,6 +2313,8 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(answered.problems(workspace, account, criterion, at.plusSeconds(1)))
                     .isEmpty();
+            assertThat(answered.unmet(workspace, account, at)).containsExactly(criterion);
+            assertThat(answered.unmet(workspace, account, at.plusSeconds(1))).isEmpty();
 
             var written = written(problems);
             Supplier<Course> course = () -> Objects.requireNonNull(
@@ -1912,12 +2323,16 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
             closeToMembers();
             assertThat(course.get()).isEqualTo(gone);
             assertThat(answered.problems(workspace, account, criterion, start)).isEmpty();
+            assertThat(answered.unmet(workspace, account, start))
+                    .as("also a question about work that the person may not open")
+                    .containsExactly(criterion);
             openToMembers();
             assertThat(course.get().problems()).isEqualTo(problems);
 
             correct(dispute(check, "ANSWER"), says("clear"));
             assertThat(course.get()).isEqualTo(gone);
             assertThat(answered.problems(workspace, account, criterion, start)).isEmpty();
+            assertThat(answered.unmet(workspace, account, start)).isEmpty();
 
             // The work is as old as before, so it is no new problem.
             var now = Instant.now();
@@ -1926,6 +2341,102 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(problem -> assertThat(problem.at()).isEqualTo(at));
             assertThat(answered.problems(workspace, account, criterion, now)).isEmpty();
+        }
+
+        /** Only the routes of the editor show what a review of a board found, so no feedback on a practice starts from it. */
+        @Test
+        void shouldNotCallTheAnswerAboutABoardAProblemOfThePerson(
+                @Autowired MonitoredPullRequestData monitored, @Autowired CriterionAnswers answered) {
+            scenario = monitored.of(scenario);
+            openToMembers();
+            long criterion = workflow.criterion("comment-clarity").id();
+            var review = found("unclear", me());
+            assertThat(answered.unmet(workspace, account, start)).containsExactly(criterion);
+
+            // No release lets a review change its audience, so the owner of the table does it here.
+            PostgreSQLTestContainer.ownerJdbc().execute("""
+                    ALTER TABLE review DISABLE TRIGGER review_audience_fixed;
+                    UPDATE review SET audience='BOARD',version_kind='SUBMITTED_VERSION' WHERE id='%s';
+                    ALTER TABLE review ENABLE TRIGGER review_audience_fixed
+                    """.formatted(review.getId()));
+
+            assertThat(answered.unmet(workspace, account, start)).isEmpty();
+            assertThat(answered.problems(workspace, account, criterion, start)).isEmpty();
+        }
+
+        @Test
+        void shouldTellAPersonWhatReviewsSaidAboutTheirWorkAndQuoteOnlyWhatTheyCanOpen(
+                @Autowired MonitoredPullRequestData monitored, @Autowired OwnChecks own) {
+            scenario = monitored.of(scenario);
+            openToMembers();
+            text.put(FIRST, "Use glpat-" + "a1B2c3D4e5F6g7H8i9J0 here.");
+            long me = me();
+            var mine = scenario;
+            scenario = monitored.another(mine);
+            found("unclear", ben);
+            scenario = mine;
+            var review = found("unclear", me);
+            var stored = inForce().id();
+
+            var newest = own.newest(workspace, account, start, 1);
+            assertThat(newest.hasMore()).isFalse();
+            assertThat(newest.checks()).singleElement().satisfies(check -> {
+                assertThat(check.id()).isEqualTo(stored);
+                assertThat(check.reviewId()).isEqualTo(review.getId());
+                assertThat(check.question()).isEqualTo("Does the comment say what to change?");
+                assertThat(check.outcome()).isEqualTo(Outcome.NOT_MET);
+                assertThat(check.answer()).isEqualTo("Unclear");
+                assertThat(check.explanation()).isEqualTo("It does not.");
+                assertThat(check.ended()).isNull();
+                assertThat(check.practices())
+                        .containsExactly(scenario.practice().key());
+                assertThat(Objects.requireNonNull(check.work()).itemId())
+                        .isEqualTo(scenario.item().getId());
+            });
+            var opened = own.one(workspace, account, stored).orElseThrow();
+            assertThat(opened.check()).isEqualTo(newest.checks().getFirst());
+            assertThat(opened.findings())
+                    .extracting(Said::statement, Said::explanation)
+                    .containsExactly(tuple("The comment does not say what to change.", "The reader has to guess."));
+            assertThat(opened.quotes()).containsExactly(new Quote("comment", "1", 1, 1, "Use glpat-*** here."));
+            long other = Objects.requireNonNull(data.member(workspace).getId());
+            assertThat(own.newest(workspace, other, start, 1).checks()).isEmpty();
+            assertThat(own.one(workspace, other, stored)).isEmpty();
+
+            // What is about the person stays theirs, without the work and its words.
+            closeToMembers();
+            var closed = own.one(workspace, account, stored).orElseThrow();
+            assertThat(closed.check().work()).isNull();
+            assertThat(closed.workChanged()).isFalse();
+            assertThat(closed.quotes()).isEmpty();
+            assertThat(closed.findings()).isEqualTo(opened.findings());
+            openToMembers();
+
+            // The list gives the answer that took the place, and the old one still opens by its id.
+            correct(dispute(stored, "ANSWER"), says("clear"));
+            assertThat(own.newest(workspace, account, start, 1).checks())
+                    .extracting(OwnCheck::id, OwnCheck::outcome)
+                    .containsExactly(tuple(inForce().id(), Outcome.MET));
+            assertThat(own.one(workspace, account, stored).orElseThrow().check().ended())
+                    .isEqualTo(Ended.CORRECTED);
+
+            scenario = monitored.another(scenario);
+            found("unclear", me);
+            var first = own.newest(workspace, account, start, 1);
+            assertThat(first.hasMore()).isTrue();
+            assertThat(first.checks())
+                    .extracting(OwnCheck::id)
+                    .containsExactly(inForce().id());
+
+            // Another connection opens the work too, and only the one that supplied the words shows them.
+            var last = inForce().id();
+            monitored.alsoThroughAnother(scenario);
+            openToMembers();
+            assertThat(own.one(workspace, account, last).orElseThrow().quotes()).isNotEmpty();
+            closeThrough(Objects.requireNonNull(scenario.item().getActingConnectionId()));
+            var through = own.one(workspace, account, last).orElseThrow();
+            assertThat(through.check().work()).isNotNull();
+            assertThat(through.quotes()).isEmpty();
         }
 
         @Test
@@ -1982,6 +2493,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         void shouldKeepBoardAnswersOutOfPersonalAndWorkspaceCounts(
                 @Autowired MonitoredPullRequestData monitored,
                 @Autowired CheckSummaries summaries,
+                @Autowired OwnChecks own,
                 @Autowired WebTestClient http) {
             scenario = monitored.of(scenario);
             openToMembers();
@@ -2010,6 +2522,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
             var scopes = List.of(new Scope(true, null), new Scope(false, null));
             for (var scope : scopes)
                 assertThat(summaries.read(workspace, account, scope, start)).isEmpty();
+            assertThat(own.newest(workspace, account, start, 1).checks()).isEmpty();
 
             // The same person and the same readable work count when the review is personal.
             transaction(() -> jdbc.update(
@@ -2080,7 +2593,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 @Autowired MonitoredPullRequestData monitored, @Autowired CheckSummaries summaries) {
             scenario = monitored.of(scenario);
             openToMembers();
-            var slug = scenario.practice().getSlug();
+            var slug = scenario.practice().key();
             long skill = published.competency(workspace, "a-skill");
             workflow = published.publish(
                     workspace,
@@ -2186,7 +2699,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         var admin = ReviewIntegrationData.memberToken(scenario);
         var entries = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/learning/entries";
         var names = "$[?(@.key=='%s')].namedBy[*]";
-        var slug = scenario.practice().getSlug();
+        var slug = scenario.practice().key();
         admit(review(1), answer("unclear", ada));
         get(http, admin, entries)
                 .expectStatus()
@@ -2224,6 +2737,14 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                     proof_reason='LISTING_INCOMPLETE',repository_visibility_confirmed_at=NULL,public_observation_at=NULL
                 WHERE workspace_id=?
                 """, workspace);
+    }
+
+    private void closeThrough(long connection) {
+        assertThat(jdbc.update("""
+                UPDATE github.connected_repository SET visibility_class='RESTRICTED',proof_state='PENDING',
+                    proof_reason='LISTING_INCOMPLETE',repository_visibility_confirmed_at=NULL,
+                    public_observation_at=NULL WHERE workspace_id=? AND connection_id=?
+                """, workspace, connection)).isOne();
     }
 
     private void openToMembers() {

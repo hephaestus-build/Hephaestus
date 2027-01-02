@@ -6,7 +6,7 @@ page_type: how-to
 
 Hephaestus 1.0 requires a new installation with an empty PostgreSQL 18 or 19 database.
 You cannot upgrade an earlier installation in place or restore its backup into 1.0.
-Only practice definitions come with you, as files.
+Hephaestus moves no data. You can keep the texts of your own practices and write them again under **Learning**.
 
 :::caution[CAUTION: Past refusals and erasures are lost]
 The new installation does not know who refused AI or who was erased.
@@ -26,7 +26,8 @@ The new installation starts without these records:
 - **AI choices**: each **No AI**, **In-house** and **Cloud** answer, and the setting **Comments on your work**, which starts on.
 - **Privacy decisions**: erasures, open erasure requests, hidden people, people who left a workspace, and Slack opt-outs.
 - **Consents**: research participation, monitored Slack channels, and personal context in Slack direct messages.
-- **Practice history**: reviews, Checks, feedback, marks, responses, practice trials, feedback modes and the review scope.
+- **Practice history**: reviews, Checks, feedback, marks, responses, practice trials and the review scope.
+- **Practices**: practice definitions, practice groups and feedback modes. A new workspace starts with the practices that 1.0 ships.
 - **Conversations**: messages, notes, goals, preferences and programs.
 - **Connections**: workspaces, GitHub, GitLab, Slack and Outline connections, their tokens and webhooks, and MCP clients.
 - **AI setup**: providers, keys, models, prices, budgets and usage.
@@ -46,8 +47,8 @@ The preview of a later erasure does not list them.
 Do these steps in the earlier installation while it still runs.
 
 1. In each workspace, open **Practices** and select **Practice setup**.
-   For each practice you want to keep, open **More actions** and select **Download as files**.
-   Keep the ZIP archive. An [MCP client](./mcp-clients) can also download the files with `export_practice`.
+   For each practice that your team wrote, open **More actions** and select **Download as files**.
+   Keep the ZIP archive. Version 1.0 cannot import it, but its `practice.md` and `guide.md` hold your text.
 2. Tell each member what the new installation loses.
    Tell them to export their data if they want to keep it ([Export data](/user/user-settings#export-your-data)).
    Tell them that they must make their AI choice and their other settings again.
@@ -78,7 +79,7 @@ Do these steps in the earlier installation while it still runs.
    Only the earlier installation can tell you where they are.
    See [Remove feedback from a provider](./remove-feedback-from-a-provider).
 6. Write down the settings you want to enter again.
-   Examples are the review scope, feedback modes, hidden people and blocked accounts.
+   Examples are the review scope, hidden people and blocked accounts. For a practice whose feedback mode was Off, write down that it must not be checked.
 7. If a private repository holds reports from the earlier installation, remove it from the GitHub App installation before you upgrade.
    If the installation has access to all repositories, select only the repositories to sync.
    By default, a workspace that uses the installation can sync each repository that GitHub grants to the App.
@@ -119,15 +120,21 @@ A new workspace has practice reviews off. Check **Post on the work** before you 
 5. Hide people again, and block accounts again, from the settings that you wrote down.
 6. Before you activate a Slack channel, tell its members that they must opt out again.
 
-## Publish the practices again
+## Write your practices again
 
-1. Extract each ZIP archive. Connect an MCP client to the new workspace.
-2. Check each folder with `check_practice_files`. Correct any errors before you save the draft.
-3. Follow [Try a practice folder](../user/practice-files#try-a-practice-folder) to save, try, publish and use the version.
-   A trial calls an AI model, so do it after the members made their AI choices.
+Under **Learning**, a practice is a page that people read.
+[Manage Learning](/user/manage-learning) gives the steps for its text, its pictures and its links.
+
+1. Compare the practices that the new workspace starts with against the texts that you kept. Write only what is missing.
+2. Create a resource of the type **Practice**. Copy your text from `practice.md` and `guide.md`, and publish it.
+   An [MCP client](./mcp-clients) can do this with `create_learning_entry`, `save_learning_draft` and `publish_learning_draft`.
+3. On the page of the practice, [turn on its check](/user/manage-learning#check-work-against-a-practice).
+   A review calls an AI model, so do this after the members made their AI choices.
+4. Archive each practice that your team does not use.
+   A workflow that asks only about archived practices starts no review.
 
 ## Check that it worked
 
 1. Compare your list of erased people with your incident record. Each person has a request that shows **Erasure complete**.
 2. Open **Review settings**. The review scope holds only people who made their AI choice.
-3. Open **Practice setup** in the new workspace. Check the version in use for each practice.
+3. Open **Learning** in the new workspace. Each practice that you wrote again is in the list and says under **Reviews** whether Hephaestus checks work against it.

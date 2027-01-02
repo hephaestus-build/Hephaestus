@@ -29,7 +29,7 @@ const levels = [
 	},
 ];
 
-/** The Practice profile's stack, with the open path held locally for Storybook. */
+/** A stack of three levels, with the open path held locally for Storybook. */
 export function PracticeDrawerExample({ startDepth = 1 }: { startDepth?: number }) {
 	const [count, setCount] = useState(0);
 	const stack = levels.slice(0, count);

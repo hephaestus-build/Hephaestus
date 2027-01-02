@@ -4,7 +4,7 @@ import { teamNames } from "@/domain/items/team-noun";
 import {
 	OPENS_CONVERSATION,
 	OPENS_FEEDBACK,
-	OPENS_PRACTICE_PROFILE,
+	OPENS_PROFILE,
 } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
@@ -18,33 +18,14 @@ export interface MemberNavigation {
 	showConversation: boolean;
 	/** The member chose No AI: the conversation stays a tab, and Mentoring opens on Feedback. Only the sidebar reads where an entry opens. */
 	choseNoAi?: boolean;
-	/** At least an admin of the workspace: the admin pages of Practices and People join their entries. */
+	/** At least an admin of the workspace: the admin pages of Learning and People join their entries. */
 	isAdmin: boolean;
 }
 
-/** The pages of Practices and People that stay below `admin/` and its gate. */
+/** The pages of People that stay below `admin/` and its gate. */
 function sharedAdminPages(workspaceSlug: string) {
 	const params = { workspaceSlug };
 	return {
-		practiceSetup: [
-			{
-				id: "practice-setup",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
-				keywords: ["practices", "edit practices"],
-			},
-			{
-				// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts),
-				// so Search and a browser assistant's open_page reach it too. Nothing is created until the
-				// person presses Create practice.
-				id: "create-practice",
-				link: linkOptions({
-					to: "/w/$workspaceSlug/admin/practices",
-					params,
-					search: { detail: ["practice-new:draft"] },
-				}),
-				keywords: ["new practice", "add practice", "define a practice"],
-			},
-		],
 		people: [
 			{
 				id: "members",
@@ -65,11 +46,11 @@ export function memberEntries({
 }: MemberNavigation): NavigationEntry[] {
 	const params = { workspaceSlug };
 	const work = linkOptions({ to: "/w/$workspaceSlug/work", params });
-	const practices = linkOptions({ to: "/w/$workspaceSlug/practices", params });
 	const people = linkOptions({ to: "/w/$workspaceSlug/people", params });
 	const admin = sharedAdminPages(workspaceSlug);
-	const entries: NavigationEntry[] = [
+	return [
 		mentoringEntry({ workspaceSlug, practicesEnabled, showConversation, choseNoAi, isAdmin }),
+		profileEntry(workspaceSlug),
 		{
 			id: "activity",
 			link: work,
@@ -101,47 +82,20 @@ export function memberEntries({
 				},
 			],
 		},
-	];
-	if (practicesEnabled) {
-		entries.push({
-			id: "practice-profile",
-			link: practices,
+		learningEntry(workspaceSlug, isAdmin),
+		{
+			id: "teams",
+			link: people,
 			pages: [
 				{
-					id: "practice-profile",
-					tab: "Yours",
-					view: "yours",
-					link: linkOptions({ ...practices, search: { view: "yours" } }),
-					keywords: ["practice profile", "checks", "standing"],
-					loadWrites: OPENS_PRACTICE_PROFILE,
+					id: "teams",
+					link: people,
+					keywords: ["directory", ...teamNames.map(({ many }) => many), "members"],
 				},
-				{
-					id: "practices-across-the-workspace",
-					tab: "Workspace",
-					view: "workspace",
-					link: linkOptions({ ...practices, search: { view: "workspace" } }),
-					keywords: ["workspace practices", "practices across the workspace", "checks"],
-				},
-				...(isAdmin ? admin.practiceSetup : []),
+				...(isAdmin ? admin.people : []),
 			],
-		});
-	} else if (isAdmin) {
-		// A workspace sets up its practices before it turns reviews on.
-		entries.push(practiceSetupEntry(workspaceSlug));
-	}
-	entries.push(learningEntry(workspaceSlug, isAdmin), {
-		id: "teams",
-		link: people,
-		pages: [
-			{
-				id: "teams",
-				link: people,
-				keywords: ["directory", ...teamNames.map(({ many }) => many), "members"],
-			},
-			...(isAdmin ? admin.people : []),
-		],
-	});
-	return entries;
+		},
+	];
 }
 
 /**
@@ -188,6 +142,30 @@ export function mentoringEntry({
 	const [first = goals] = pages;
 	const opens = choseNoAi && practicesEnabled ? feedback : first;
 	return { id: opens.id, link: opens.link, pages };
+}
+
+/** What the person works on, and what reviews say about their work. Every member has one. */
+function profileEntry(workspaceSlug: string): NavigationEntry {
+	const link = linkOptions({ to: "/w/$workspaceSlug/profile", params: { workspaceSlug } });
+	return {
+		id: "profile",
+		link,
+		pages: [
+			{
+				id: "profile",
+				link,
+				keywords: [
+					"your profile",
+					"practice profile",
+					"in focus",
+					"development areas",
+					"competencies",
+					"feedback cards",
+				],
+				loadWrites: OPENS_PROFILE,
+			},
+		],
+	};
 }
 
 /** What somebody can get better at, what to try and what helps. Every member reads it. */
@@ -244,7 +222,13 @@ function learningSetupPages(workspaceSlug: string, { asTabs }: { asTabs: boolean
 			id: "learning-resources-setup",
 			tab: asTabs ? "Resources" : undefined,
 			link: linkOptions({ to: "/w/$workspaceSlug/admin/learning/resources", params }),
-			keywords: ["manage learning resources", "guides", "examples", "cases"],
+			keywords: [
+				"manage learning resources",
+				"manage practices",
+				"practice setup",
+				"guides",
+				"examples",
+			],
 		},
 		{
 			id: "learning-catalog",
@@ -278,20 +262,11 @@ function goalsPage(workspaceSlug?: string) {
 	} satisfies NavigationPage;
 }
 
-function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
-	return {
-		id: "practice-profile",
-		link: linkOptions({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } }),
-		pages: sharedAdminPages(workspaceSlug).practiceSetup,
-	};
-}
-
 /** The entries for an instance admin who is not a member: only the pages behind the gate. */
 export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 	const programs = manageProgramsPage(workspaceSlug);
 	return [
 		{ id: "your-programs", link: programs.link, pages: [programs] },
-		practiceSetupEntry(workspaceSlug),
 		{
 			id: "learning-outcomes",
 			link: linkOptions({

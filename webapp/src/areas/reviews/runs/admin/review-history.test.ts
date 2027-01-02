@@ -2,11 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewDetail } from "@/api/types.gen";
 
-import {
-	personalReview,
-	reviewDetailCompleted,
-	reviewTraceOf,
-} from "@/mocks/fixtures/review-records";
+import { personalReview, reviewDetailCompleted } from "@/mocks/fixtures/review-records";
 import { reviewHistory, reviewNow } from "./ReviewLevel";
 
 const ASKED = new Date("2026-07-28T09:00:00Z");
@@ -23,34 +19,8 @@ const reviewAt = (startedMinutes: number): ReviewDetail => ({
 	firstStartedAt: after(startedMinutes),
 });
 
-/** The trace of the review, with one delivery at each of these minutes. */
-function traceWith(minutes: readonly (number | null)[]) {
-	const trace = reviewTraceOf(reviewDetailCompleted);
-	if (trace.content === null) {
-		throw new Error("The fixture has no content");
-	}
-	return {
-		...trace,
-		content: {
-			...trace.content,
-			feedback: {
-				...trace.content.feedback,
-				onWork: minutes.map((minute, index) => ({
-					id: `feedback-${String(index)}`,
-					checkIds: [],
-					state: "DELIVERED" as const,
-					deliveredAt: minute === null ? null : after(minute),
-					text: null,
-					textHidden: false,
-					comments: [],
-				})),
-			},
-		},
-	};
-}
-
-const detailOf = (review: ReviewDetail, key: string, trace?: ReturnType<typeof traceWith>) =>
-	reviewHistory(review, trace).find((event) => event.key === key);
+const detailOf = (review: ReviewDetail, key: string) =>
+	reviewHistory(review).find((event) => event.key === key);
 
 describe("the history of a review", () => {
 	it("says how long after its event the review was asked for", () => {
@@ -62,17 +32,6 @@ describe("the history of a review", () => {
 		expect(detailOf(reviewAt(30), "started")?.detail).toBe(
 			"after 30 min in the queue, a long wait",
 		);
-	});
-
-	it("shows the first delivery that followed the review, not one of an earlier review", () => {
-		const event = detailOf(reviewAt(5), "delivered", traceWith([70, null, 62, 10]));
-		expect(event?.at).toStrictEqual(after(62));
-		expect(event?.detail).toBe("2 min after the review ended");
-	});
-
-	it("shows no delivery where none followed", () => {
-		expect(detailOf(reviewAt(5), "delivered", traceWith([10, null]))).toBeUndefined();
-		expect(detailOf(reviewAt(5), "delivered")).toBeUndefined();
 	});
 
 	it("gives a hidden review no length", () => {

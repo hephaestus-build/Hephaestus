@@ -90,7 +90,7 @@ export const envelope = z
 					removed: z.literal(true).optional(),
 					onItem: z.literal(true).optional(),
 					parent: id.optional(),
-					findings: z.array(z.strictObject({ check: id, finding: id, version: id })),
+					findings: z.array(z.strictObject({ finding: id, version: id })),
 				}),
 			]),
 			z.strictObject({

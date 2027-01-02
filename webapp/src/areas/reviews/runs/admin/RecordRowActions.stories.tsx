@@ -10,14 +10,13 @@ const REVIEW_ID = "11111111-1111-1111-1111-111111111111";
 const MENU = { name: "Actions for review of Hephaestus#1423, 3:35 pm" };
 
 /**
- * The menu at the end of a row of Reviews, Checks, Findings and Feedback. Track reads and writes the
+ * The menu at the end of a row of Reviews and Feedback. Track reads and writes the
  * address, so a story starts the router at the address it shows.
  */
 const meta = preview.meta({
 	component: RecordRowActions,
 	parameters: { layout: "centered" },
 	args: {
-		rowId: REVIEW_ID,
 		record: { kind: "review", id: REVIEW_ID },
 		name: "review of Hephaestus#1423, 3:35 pm",
 	},
@@ -31,9 +30,7 @@ export const Default = meta.story({
 		const menu = within(await screen.findByRole("menu", MENU));
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
 			"TrackNarrows the lists here to the records of its review or work.",
-			"Show traceHow this came about, from the work through the review to the feedback.",
 		]);
-		await expect(menu.getByRole("menuitem", { name: /^Show trace/u })).toHaveAttribute("href");
 	},
 });
 
@@ -153,17 +150,6 @@ export const KindNobodyCanAskAbout = meta.story({
 		});
 		await expect(item).toHaveAttribute("aria-disabled", "true");
 		await expect(item).toHaveAccessibleDescription(REQUEST_BLOCKED.kind);
-	},
-});
-
-/** A problem row has no record of its own to track when its Check is unknown: the trace stays. */
-export const WithoutTrack = meta.story({
-	args: { record: { kind: "problem", id: "33333333-3333-3333-3333-333333333333" } },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", MENU));
-		const menu = within(await screen.findByRole("menu"));
-		await expect(menu.getAllByRole("menuitem")).toHaveLength(1);
-		menu.getByRole("menuitem", { name: /^Show trace/u });
 	},
 });
 

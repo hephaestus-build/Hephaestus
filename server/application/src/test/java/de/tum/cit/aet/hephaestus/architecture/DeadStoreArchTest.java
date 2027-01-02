@@ -55,11 +55,6 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
             String migration = Files.readString(file).replaceAll("(?s)<!--.*?-->", "");
             inserted.addAll(insertedTables(migration));
         }
-        // Only an earlier release wrote the withdrawals and restorations of feedback. The rows stay (ADR 0121):
-        // they keep withdrawn feedback hidden, and staff and the person's export still read them.
-        inserted.add("feedback_decision");
-        // A review of an earlier release wrote these. Removal, erasure and the person's export still read them.
-        inserted.add("feedback_copy");
         LegacyBoundaryBaseline.assertMatches(
                 "dead-stores",
                 deadStores(classes, inserted, HephaestusArchitectureTest::inProduction, Entity.class),

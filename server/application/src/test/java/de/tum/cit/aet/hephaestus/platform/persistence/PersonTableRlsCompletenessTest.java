@@ -31,21 +31,19 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
-    // practice_version_use has no names. evidence, problem and finding are read with result, which has no policy.
+    // evidence, problem and finding are read with result, which has no policy.
     // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
     // The settings of a GitLab group name no person. A member who reads groups binds no workspace.
     // item_connection links work to its connection and names no person.
     // One event of a provider changes the item of each workspace that reads it.
     private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
             "captured_work",
-            "comment_placement",
             "evidence",
             "gitlab.connected_project",
             "gitlab.workspace_group_settings",
             "item_connection",
             "item_event",
             "item_event_change",
-            "practice_version_use",
             "problem",
             "finding",
             "problem_absence");
@@ -197,6 +195,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         if (table.equals("connection_member")
                 || table.equals("personal_message_place")
                 || table.equals("personal_message_delivery")
+                || table.equals("recurring_feedback")
                 || table.equals("slack.direct_message_grant")) {
             assertPolicies(
                     table,
@@ -216,6 +215,20 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                             new Policy(
                                     "r",
                                     "(id IN ( SELECT p.group_id FROM person_gitlab_groups() p(group_id)))",
+                                    null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("recurring_feedback_basis")) {
+            // The export leaves out the words while the erasure of a source runs, so it reads which sources they have.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy(
+                                    "r",
+                                    "(recurring_feedback_id IN ( SELECT f.id FROM recurring_feedback f WHERE (f.account_id"
+                                            + " = current_owner_account())))",
                                     null)));
             assertInvokerViews(table);
             return;

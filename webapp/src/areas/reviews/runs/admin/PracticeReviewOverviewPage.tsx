@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import type { Practice } from "@/api/types.gen";
 import {
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,
@@ -14,6 +13,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { finishedInRange } from "./overview-counts";
 import type { OverviewSectionFigures, PreviousReviewPeriodState } from "./overview-section";
 import { REVIEW_STAGES } from "./pipeline-stages";
+import type { CurrentPractice } from "./practice-facet";
 import { type PracticeCountsFilter, PracticeCountsTable } from "./PracticeCountsTable";
 import type { OutcomeScope } from "./review-list-target";
 import type { ReviewOverviewState } from "./review-states";
@@ -41,7 +41,7 @@ export interface PracticeReviewOverviewPageProps {
 	/** The queue as it stands now, whatever the range, above the review time. */
 	queue: ReviewQueueState;
 	/** The workspace's practices, for how many recorded nothing; absent while they load. */
-	practices: Practice[] | undefined;
+	practices: readonly CurrentPractice[] | undefined;
 	/** Leads the page: whatever stops reviews from running. */
 	banner?: ReactNode;
 	/** The Practices table's filters, as the route keeps them in the URL. */
@@ -135,7 +135,12 @@ export function PracticeReviewOverviewPage({
 					foldKey={`${OVERVIEW_FOLD}practices`}
 					description={`Practice outcomes ${rangeDef.during}. Personal reviews are excluded.`}
 				>
-					<PracticeCountsTable state={overview} practices={practices} filter={practicesFilter} />
+					<PracticeCountsTable
+						workspaceSlug={workspaceSlug}
+						state={overview}
+						practices={practices}
+						filter={practicesFilter}
+					/>
 				</Section>
 			)}
 		</div>

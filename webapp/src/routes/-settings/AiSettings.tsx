@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { BrowserAssistantSetting } from "@/app/settings/BrowserAssistantSetting";
 import { useBrowserAssistantSetting } from "@/app/settings/use-browser-assistant-setting";
-import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
+import { ownReviewReadinessQueryScope } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import { panelState } from "@/lib/panel-state";
 import { PracticeFeedbackSetting } from "@/modules/accounts/account/PracticeFeedbackSetting";
 import { useUserSettings } from "@/modules/accounts/account/use-user-settings";
@@ -24,8 +24,8 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 		void queryClient.invalidateQueries({ queryKey: memberSetupScope() });
 		// The choice decides whether Hephaestus can answer outside a workspace.
 		void queryClient.invalidateQueries({ queryKey: personalAiReadinessKey() });
-		// Practices says whether a review waits for the choice.
-		void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
+		// Each workspace says whether a review waits for the choice.
+		void queryClient.invalidateQueries({ queryKey: ownReviewReadinessQueryScope() });
 	};
 	const { choiceProps, aiChoice, rereadAiChoice } = useAiChoice(rereadAiChoiceUses);
 	const browserAssistant = useBrowserAssistantSetting(aiChoice);

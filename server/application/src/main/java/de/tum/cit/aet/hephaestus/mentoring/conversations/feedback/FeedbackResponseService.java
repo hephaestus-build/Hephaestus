@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackResponseRequestDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.CurrentResponse;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponses;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackUsefulness;
 import java.util.Objects;
@@ -32,18 +29,8 @@ public class FeedbackResponseService {
 
     private final FeedbackResponseRepository responses;
     private final DeliveredFeedback delivered;
-    private final CurrentDeveloperLookup currentDeveloperLookup;
     private final Removals removals;
     private final FeedbackResponseMeters trust;
-
-    public FeedbackResponseDTO replaceResponse(
-            WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
-        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
-        if (Boolean.TRUE.equals(request.removeComment()) && request.resolution() != FeedbackResolution.DISAGREE)
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
-        return respond(workspace.id(), feedbackId, developerId, request);
-    }
 
     /** For an answer that no page took: one that begins here stays closed to admins. */
     public FeedbackResponseDTO respond(
@@ -70,70 +57,69 @@ public class FeedbackResponseService {
         var card = requireShown(workspaceId, feedbackId, developerId, true);
         if (Boolean.TRUE.equals(request.removeComment())) delivered.withdraw(workspaceId, card);
         var current = responses.findCurrent(workspaceId, feedbackId);
-        if (current.filter(row -> row.getResolution() == resolution
-                        && row.getUsefulness() == usefulness
-                        && Objects.equals(row.getComment(), comment))
-                .isPresent()) {
-            return FeedbackResponses.dto(current.get());
-        }
-        var replaced = current.filter(row -> !isCleared(row));
+        var same = current.map(CurrentResponse::dto)
+                .filter(row -> row.resolution() == resolution
+                        && row.usefulness() == usefulness
+                        && Objects.equals(row.comment(), comment));
+        if (same.isPresent()) return same.get();
+        var replaced = current.filter(row -> !row.cleared());
         // A page from before the mark sends neither, so it names no answer. Its own answer is closed to admins below.
         if (request.adminsMayRead() != null
-                && !Objects.equals(replaced.map(FeedbackResponse::getId).orElse(null), request.replacesId())) {
+                && !Objects.equals(replaced.map(CurrentResponse::id).orElse(null), request.replacesId())) {
             throw new ErrorResponseException(HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("answer"), null);
         }
         // A new comment or usefulness on the same resolution is no new answer.
-        if (resolution != null && current.map(FeedbackResponse::getResolution).orElse(null) != resolution) {
+        if (resolution != null
+                && !resolution
+                        .name()
+                        .equals(current.map(CurrentResponse::resolution).orElse(null))) {
             TransactionCallbacks.afterCommit(() -> trust.responded(resolution));
         }
         // Admins read only what the page said that they read, and a change of an answer that was closed opens nothing.
         boolean adminsMayRead = Boolean.TRUE.equals(request.adminsMayRead())
-                && replaced.map(FeedbackResponse::isAdminsMayRead).orElse(true);
-        return append(workspaceId, feedbackId, resolution, usefulness, comment, adminsMayRead);
+                && replaced.map(CurrentResponse::adminsMayRead).orElse(true);
+        return append(workspaceId, developerId, card, resolution, usefulness, comment, adminsMayRead);
     }
 
-    public FeedbackResponseDTO deleteResponse(WorkspaceContext workspace, UUID feedbackId) {
-        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
+    public FeedbackResponseDTO clear(long workspaceId, UUID feedbackId, long developerId) {
         requireWritable(developerId);
-        requireShown(workspace.id(), feedbackId, developerId, true);
-        var current = responses.findCurrent(workspace.id(), feedbackId);
-        if (current.filter(FeedbackResponseService::isCleared).isPresent()) {
-            return FeedbackResponses.dto(current.get());
-        }
-        return append(workspace.id(), feedbackId, null, null, null, false);
+        var card = requireShown(workspaceId, feedbackId, developerId, true);
+        var cleared = responses.findCurrent(workspaceId, feedbackId).filter(CurrentResponse::cleared);
+        if (cleared.isPresent()) return cleared.get().dto();
+        return append(workspaceId, developerId, card, null, null, null, false);
     }
 
     @Transactional(readOnly = true)
-    public FeedbackResponseDTO getResponse(WorkspaceContext workspace, UUID feedbackId) {
-        requireShown(workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), false);
+    public FeedbackResponseDTO current(long workspaceId, UUID feedbackId, long developerId) {
+        requireShown(workspaceId, feedbackId, developerId, false);
         return responses
-                .findCurrent(workspace.id(), feedbackId)
-                .map(FeedbackResponses::dto)
+                .findCurrent(workspaceId, feedbackId)
+                .map(CurrentResponse::dto)
                 .orElseGet(FeedbackResponseDTO::empty);
     }
 
-    private static boolean isCleared(FeedbackResponse row) {
-        return row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null;
-    }
-
+    /** What is said on the work is one comment, whatever it explains. What is said in private has no row to answer. */
     private FeedbackResponseDTO append(
             long workspaceId,
-            UUID feedbackId,
+            long developerId,
+            DeliveredFeedback.Card card,
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment,
             boolean adminsMayRead) {
-        var id = UUID.randomUUID();
+        var original = card.comment();
         responses.append(
-                id,
+                UUID.randomUUID(),
                 workspaceId,
-                feedbackId,
+                developerId,
+                null,
+                original == null ? null : original.intent().key(),
+                original == null ? card.id() : null,
                 resolution == null ? null : resolution.name(),
                 usefulness == null ? null : usefulness.name(),
                 comment,
                 adminsMayRead);
-        return FeedbackResponses.dto(
-                responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
+        return responses.findCurrent(workspaceId, card.id()).orElseThrow().dto();
     }
 
     private DeliveredFeedback.Card requireShown(long workspaceId, UUID feedbackId, long developerId, boolean lock) {
@@ -151,7 +137,7 @@ public class FeedbackResponseService {
         }
     }
 
-    private static void validate(
+    static void validate(
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment) {

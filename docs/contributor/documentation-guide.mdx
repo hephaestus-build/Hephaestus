@@ -25,7 +25,7 @@ Each fact goes in the guide of the reader who acts on it.
 | Contributor (`docs/contributor/`) | An engineer or a coding agent that changes the code | Make a correct change and know why the system works as it does | STE | overview, tutorial, how-to, reference, explanation |
 
 The place of a task decides between the user and the admin guide.
-A task in the web app for a workspace, such as the feedback mode, goes in the user guide.
+A task in the web app for a workspace, such as the review scope, goes in the user guide.
 A task on the deployment or in the instance admin console goes in the admin guide.
 Deployment tasks include chart values, environment variables, the database, and a provider app registration.
 Langfuse uses the same line: its [self-hosting docs](https://langfuse.com/self-hosting) are a separate section from its product docs.
@@ -133,7 +133,7 @@ page_type: how-to
 
 ### Feature
 
-- **Title:** the name of the area as the web app shows it, such as `Practice profile`.
+- **Title:** the name of the area as the web app shows it, such as `Profile`.
 - **First paragraph:** what the area gives the reader, in at most three sentences. If only some roles can use it, say which.
 - **Sections:**
   1. Concepts: a noun heading, and an explanation of what the reader sees.
@@ -280,12 +280,12 @@ A user page shows the web app with the `Screenshot` component.
 The component shows the image of the reader's color scheme:
 
 ```mdx
-<Screenshot src="practice-profile/overview" alt="Practice profile with an open feedback card." />
+<Screenshot src="practice-profile/overview" alt="Profile with an open feedback card." />
 ```
 
 `vp run generate:docs-screenshots` makes every image from the built web app:
 
-- The app reads a synthetic workspace from `webapp/e2e/screenshots/workspace.ts`. No Hephaestus server or database runs. The user, workspace, membership, conversation, and feedback mode data come from the fixtures that the stories and tests share. A change to them can change an image.
+- The app reads a synthetic workspace from `webapp/e2e/screenshots/workspace.ts`. No Hephaestus server or database runs. The user, workspace, membership, and conversation data come from the fixtures that the stories and tests share. A change to them can change an image.
 - The fixture API answers from another origin than the app. Each answer exposes its headers, so the app reads them as it does from its own origin.
 - The live event stream of the app stays open with no events. A new screen with another stream needs the same answer in `workspace.ts`.
 - The default viewport is 1024 by 640 pixels. The capture uses twice the pixel density, a fixed clock, and the UTC time zone. It blocks every request to another site, so no avatar of a real person appears.

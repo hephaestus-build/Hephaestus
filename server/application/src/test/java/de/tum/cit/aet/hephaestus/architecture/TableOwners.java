@@ -61,6 +61,8 @@ final class TableOwners {
             Map.entry("reviews.review_check", "reviews"),
             Map.entry("reviews.review_coverage", "reviews"),
             Map.entry("reviews.review_not_checked", "reviews"),
+            Map.entry("reviews.review_workflow", "reviews"),
+            Map.entry("reviews.workflow_event_off", "reviews"),
             Map.entry("reviews.workflow_version_criterion", "reviews"),
             Map.entry("item_event_change", "context"),
             Map.entry("review_organization", "reviews"),
@@ -86,7 +88,9 @@ final class TableOwners {
             Map.entry("slack.team_member", "context"),
             Map.entry("slack.direct_message_grant", "context"),
             Map.entry("personal_message_delivery", "mentoring"),
-            Map.entry("personal_message_place", "mentoring"));
+            Map.entry("personal_message_place", "mentoring"),
+            Map.entry("recurring_feedback", "mentoring"),
+            Map.entry("recurring_feedback_basis", "mentoring"));
 
     /** Each mapped table and its owner: the class that maps it, or the package of {@link #NATIVE_TABLES}. */
     static Map<String, String> byTable(ApplicationModules modules) {

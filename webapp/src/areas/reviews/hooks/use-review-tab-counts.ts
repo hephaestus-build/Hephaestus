@@ -27,7 +27,7 @@ export function useReviewTabCounts(workspaceSlug: string, search: ReviewScope, e
 	return {
 		reviews: data?.reviews,
 		checks: data?.checks,
-		problems: data?.problems,
+		findings: data?.findings,
 		feedback: data?.feedback,
 	};
 }

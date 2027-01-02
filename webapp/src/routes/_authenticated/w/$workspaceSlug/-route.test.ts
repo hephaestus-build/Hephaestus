@@ -20,7 +20,7 @@ beforeAll(
 			"/w/acme/work",
 			"/w/acme/conversation",
 			"/w/acme/feedback",
-			"/w/acme/practices",
+			"/w/acme/profile",
 			"/w/acme/onboarding",
 			"/w/acme/people",
 			"/workspaces/new",

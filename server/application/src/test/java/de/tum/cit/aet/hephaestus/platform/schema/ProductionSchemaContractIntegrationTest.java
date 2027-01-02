@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventPartitionMaintenance;
-import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -84,7 +83,6 @@ import tools.jackson.databind.ObjectMapper;
 @Import({
     TransactionManagerConfiguration.class,
     TestCacheConfiguration.class,
-    ReviewPracticeFilterConfiguration.class,
     ConfigAuditRetentionJob.class,
     ShedLockConfig.class,
     AuthEventPartitionMaintenance.class,
@@ -179,22 +177,6 @@ class ProductionSchemaContractIntegrationTest {
     }
 
     @Test
-    void shouldPreserveTheWorkspaceForeignKeysOfPracticesAndGroups() {
-        assertThat(jdbcTemplate.queryForList("""
-            SELECT conrelid::regclass || ':' || conname || ':' || pg_get_constraintdef(oid)
-            FROM pg_constraint
-            WHERE contype = 'f' AND convalidated AND confrelid = 'public.workspace'::regclass
-              AND conrelid IN ('public.practice'::regclass, 'public.practice_group'::regclass)
-            """, String.class))
-                .containsExactlyInAnyOrder(
-                        "practice:sfk_practice_workspace:FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT",
-                        "practice_group:sfk_practice_group_workspace:FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT");
-
-        assertColumnRequired("practice", "workspace_id");
-        assertColumnRequired("practice_group", "workspace_id");
-    }
-
-    @Test
     void shouldPreserveResultTenantAndProvenanceForeignKeys() {
         List<@Nullable String> foreignKeys = jdbcTemplate.queryForList("""
             SELECT DISTINCT rc.constraint_name || ':' || parent.table_name || ':' || rc.delete_rule
@@ -209,11 +191,7 @@ class ProductionSchemaContractIntegrationTest {
             """, String.class);
         assertThat(foreignKeys)
                 .noneMatch(foreignKey -> Objects.requireNonNull(foreignKey).endsWith(":CASCADE"))
-                .contains(
-                        "sfk_result_workspace:workspace:RESTRICT",
-                        "sfk_result_practice:practice:RESTRICT",
-                        "sfk_result_version:practice_version:RESTRICT",
-                        "sfk_result_review:review:RESTRICT");
+                .contains("sfk_result_workspace:workspace:RESTRICT", "sfk_result_review:review:RESTRICT");
 
         assertColumnRequired("review_check", "workspace_id");
     }
@@ -307,8 +285,8 @@ class ProductionSchemaContractIntegrationTest {
         assertColumnExists("integration_server", "type");
         assertIndexExists("idx_slack_thread_participants");
         assertIndexExists("idx_slack_message_ingest");
-        assertConstraintExists("ck_feedback_copy_fence");
-        assertConstraintExists("ck_feedback_withheld");
+        assertConstraintExists("ck_send_intent_state");
+        assertConstraintExists("ck_send_intent_receipt");
     }
 
     @Test
@@ -327,13 +305,6 @@ class ProductionSchemaContractIntegrationTest {
         assertThatThrownBy(() -> setScopeMode(workspaceId, "review_scope_people", "EVERYONE"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_review_settings_scope_people");
-
-        assertThatThrownBy(() -> jdbcTemplate.update(
-                        "INSERT INTO practice_settings (workspace_id, version, default_feedback_mode)"
-                                + " VALUES (?, 0, 'INVALID')",
-                        workspaceId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_practice_settings_default_feedback_mode");
 
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT review_scope_repositories FROM review_settings WHERE workspace_id = ?",

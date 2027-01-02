@@ -90,7 +90,8 @@ it("names each read and each source in the words of the page", () => {
 	expect(questionText({ op: "history", path: "a.ts" })).toBe("Read the history of a.ts");
 	expect(questionText({ op: "list", root: "src" })).toBe("List files in src");
 	expect(questionText({ op: "diff", base: "main" })).toBe("Read changes since main");
-	expect(sourceName("item/record.json")).toBe("Pull request details");
+	expect(sourceName("item/record.json")).toBe("Work details");
+	expect(questionText({ op: "source", scope: "record" })).toBe("Work details");
 	expect(sourceName("item/description.md")).toBe("Description");
 	expect(sourceName("src/a.ts")).toBe("src/a.ts");
 });

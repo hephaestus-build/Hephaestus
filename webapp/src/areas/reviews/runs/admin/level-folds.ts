@@ -3,17 +3,14 @@
  * an admin who folds the Technical section of one review finds it folded on the next.
  */
 const LEVEL_FOLDS = {
-	review: ["what", "state", "practices", "calls", "files", "technical"],
-	check: ["what", "state", "details", "technical"],
-	problem: ["what", "why", "evidence", "next-step"],
+	review: ["answers", "what", "state", "calls", "technical"],
 	feedback: ["what", "state", "says", "will-send", "answer", "based-on", "checks", "technical"],
-	practice: ["what", "state", "technical"],
 	work: ["what", "reviews", "state", "technical"],
 } as const;
 
 type FoldingLevel = keyof typeof LEVEL_FOLDS;
 
-/** The key a sheet's section keeps its fold under: "review-level:practices". */
+/** The key a sheet's section keeps its fold under: "review-level:answers". */
 export function levelFoldKey<Level extends FoldingLevel>(
 	level: Level,
 	section: (typeof LEVEL_FOLDS)[Level][number],

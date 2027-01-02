@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,17 +46,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Map.of(RECORD_SOURCE, THREAD_NOT_STORED_WHOLE));
-    }
-
-    @Override
-    public ReviewCapabilities reviewCapabilities() {
-        return new ReviewCapabilities(
-                List.of(new ReviewLimitation(
-                        "PRIVATE_CONTEXT_NOT_OBSERVED",
-                        "The captured thread does not include decisions or context shared outside the conversation.")),
-                List.of(),
-                Set.of(),
-                Set.of());
     }
 
     @Override

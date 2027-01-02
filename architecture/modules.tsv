@@ -52,8 +52,7 @@ learning/entry	learning	Entries, their versions and links
 learning/outcomes	learning learning/entry	What a person can learn
 learning/activities	learning learning/entry	What a person can try
 learning/resources	learning learning/entry	What helps a person learn
-learning/catalog	learning learning/entry learning/outcomes learning/activities learning/resources	Published material
-learning/privacy	learning learning/entry learning/outcomes learning/activities learning/resources learning/catalog	Personal data export and erasure
+learning/privacy	learning learning/entry learning/outcomes learning/activities learning/resources	Personal data export and erasure
 reviews	platform accounts organizations ai context learning	Review of project work
 reviews/workflows	reviews	Review instructions
 reviews/review	reviews reviews/workflows	Review records
@@ -93,6 +92,7 @@ operations/recovery	operations	Restore access
 operations/contributors	operations	Project contributors
 operations/releases	operations operations/health	Available updates
 learning/LearningEntries.java	learning	Learning entry point
+learning/LearningEntryChanged.java	learning	Learning entry point
 learning/LearningEntryLinks.java	learning	Learning entry point
 learning/LearningKind.java	learning	Learning entry point
 learning/LearningLink.java	learning	Learning entry point
@@ -101,7 +101,6 @@ learning/LearningSource.java	learning	Learning entry point
 learning/LearningState.java	learning	Learning entry point
 learning/LearningType.java	learning	Learning entry point
 learning/PictureRules.java	learning	Learning entry point
-learning/PracticeGuidanceRules.java	learning	Learning entry point
 profile/ProfileChanges.java	profile	Profile entry point
 profile/ProfileDTO.java	profile	Profile entry point
 profile/Profiles.java	profile profile/preferences profile/reflections profile/privacy	Profile entry point

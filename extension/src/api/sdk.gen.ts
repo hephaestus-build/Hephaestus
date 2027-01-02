@@ -10,9 +10,6 @@ import {
 } from "./client";
 import { client } from "./client.gen";
 import type {
-	ActivatePracticeDraftData,
-	ActivatePracticeDraftErrors,
-	ActivatePracticeDraftResponses,
 	AddGoalData,
 	AddGoalErrors,
 	AddGoalResponses,
@@ -243,9 +240,6 @@ import type {
 	AssignModelResponses,
 	AuthorizeMcpClientData,
 	AuthorizeMcpClientErrors,
-	BindPracticeGroupData,
-	BindPracticeGroupErrors,
-	BindPracticeGroupResponses,
 	CalibrationAdoptData,
 	CalibrationAdoptErrors,
 	CalibrationAdoptResponses,
@@ -287,18 +281,21 @@ import type {
 	ChangeOrganizationData,
 	ChangeOrganizationErrors,
 	ChangeOrganizationResponses,
+	ChangeWorkflowSettingData,
+	ChangeWorkflowSettingErrors,
+	ChangeWorkflowSettingResponses,
 	CheckConnectionData,
 	CheckConnectionErrors,
 	CheckConnectionResponses,
 	CheckFigmaSelectionData,
 	CheckFigmaSelectionErrors,
 	CheckFigmaSelectionResponses,
-	CheckPracticeFilesData,
-	CheckPracticeFilesErrors,
-	CheckPracticeFilesResponses,
 	CheckUnconfirmedActionData,
 	CheckUnconfirmedActionErrors,
 	CheckUnconfirmedActionResponses,
+	CheckWorkAgainstPracticeData,
+	CheckWorkAgainstPracticeErrors,
+	CheckWorkAgainstPracticeResponses,
 	ClaimGitHubInstallationData,
 	ClaimGitHubInstallationErrors,
 	ClaimGitHubInstallationResponses,
@@ -325,18 +322,15 @@ import type {
 	ContinueStartedSetupData,
 	ContinueStartedSetupErrors,
 	ContinueStartedSetupResponses,
-	CountReviewFeedbackByLocationData,
-	CountReviewFeedbackByLocationErrors,
-	CountReviewFeedbackByLocationResponses,
+	CountReviewFeedbackByDestinationData,
+	CountReviewFeedbackByDestinationErrors,
+	CountReviewFeedbackByDestinationResponses,
 	CountReviewFeedbackByReasonData,
 	CountReviewFeedbackByReasonErrors,
 	CountReviewFeedbackByReasonResponses,
 	CountWorkspaceConfigAuditEventsData,
 	CountWorkspaceConfigAuditEventsErrors,
 	CountWorkspaceConfigAuditEventsResponses,
-	CreateCheckMarkData,
-	CreateCheckMarkErrors,
-	CreateCheckMarkResponses,
 	CreateConnectionData,
 	CreateConnectionErrors,
 	CreateConnectionResponses,
@@ -352,12 +346,6 @@ import type {
 	CreatePasskeyRecoveryCodesData,
 	CreatePasskeyRecoveryCodesErrors,
 	CreatePasskeyRecoveryCodesResponses,
-	CreatePracticeData,
-	CreatePracticeErrors,
-	CreatePracticeGroupData,
-	CreatePracticeGroupErrors,
-	CreatePracticeGroupResponses,
-	CreatePracticeResponses,
 	CreateProgramData,
 	CreateProgramErrors,
 	CreateProgramResponses,
@@ -388,15 +376,6 @@ import type {
 	DeleteLearningEntryData,
 	DeleteLearningEntryErrors,
 	DeleteLearningEntryResponses,
-	DeletePracticeData,
-	DeletePracticeDraftData,
-	DeletePracticeDraftErrors,
-	DeletePracticeDraftResponses,
-	DeletePracticeErrors,
-	DeletePracticeGroupData,
-	DeletePracticeGroupErrors,
-	DeletePracticeGroupResponses,
-	DeletePracticeResponses,
 	DeleteProgramData,
 	DeleteProgramErrors,
 	DeleteProgramResponses,
@@ -418,9 +397,6 @@ import type {
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
-	DismissPracticeProposalData,
-	DismissPracticeProposalErrors,
-	DismissPracticeProposalResponses,
 	DismissRestoreNoticeData,
 	DismissRestoreNoticeErrors,
 	DismissRestoreNoticeResponses,
@@ -433,9 +409,6 @@ import type {
 	DownloadPersonDataDeliveryData,
 	DownloadPersonDataDeliveryErrors,
 	DownloadPersonDataDeliveryResponses,
-	DownloadPracticeFilesData,
-	DownloadPracticeFilesErrors,
-	DownloadPracticeFilesResponses,
 	EditTestCaseNoteData,
 	EditTestCaseNoteErrors,
 	EditTestCaseNoteResponses,
@@ -517,18 +490,12 @@ import type {
 	GetEvaluationTraceCallData,
 	GetEvaluationTraceCallErrors,
 	GetEvaluationTraceCallResponses,
-	GetEvaluationTraceLineageData,
-	GetEvaluationTraceLineageErrors,
-	GetEvaluationTraceLineageResponses,
 	GetEvidenceData,
 	GetEvidenceErrors,
 	GetEvidenceResponses,
 	GetFeedbackCardData,
 	GetFeedbackCardErrors,
 	GetFeedbackCardResponses,
-	GetFeedbackModeRollupData,
-	GetFeedbackModeRollupErrors,
-	GetFeedbackModeRollupResponses,
 	GetFeedbackPlanData,
 	GetFeedbackPlanErrors,
 	GetFeedbackPlanResponses,
@@ -628,6 +595,9 @@ import type {
 	GetMyPersonData,
 	GetMyPersonErrors,
 	GetMyPersonResponses,
+	GetMyReviewReadinessData,
+	GetMyReviewReadinessErrors,
+	GetMyReviewReadinessResponses,
 	GetMyRunPageData,
 	GetMyRunPageErrors,
 	GetMyRunPageResponses,
@@ -661,21 +631,12 @@ import type {
 	GetOutlineInsightsData,
 	GetOutlineInsightsErrors,
 	GetOutlineInsightsResponses,
-	GetOwnCheckData,
-	GetOwnCheckErrors,
-	GetOwnCheckResponses,
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
-	GetOwnEvidenceData,
-	GetOwnEvidenceErrors,
-	GetOwnEvidenceResponses,
 	GetOwnFeedbackResponseData,
 	GetOwnFeedbackResponseErrors,
 	GetOwnFeedbackResponseResponses,
-	GetOwnGroupStandingsData,
-	GetOwnGroupStandingsErrors,
-	GetOwnGroupStandingsResponses,
 	GetOwnItemEvaluationTraceData,
 	GetOwnItemEvaluationTraceErrors,
 	GetOwnItemEvaluationTraceResponses,
@@ -685,18 +646,9 @@ import type {
 	GetOwnPracticePageFeedbackData,
 	GetOwnPracticePageFeedbackErrors,
 	GetOwnPracticePageFeedbackResponses,
-	GetOwnPracticeProfileOverviewData,
-	GetOwnPracticeProfileOverviewErrors,
-	GetOwnPracticeProfileOverviewResponses,
-	GetOwnPracticeStandingsData,
-	GetOwnPracticeStandingsErrors,
-	GetOwnPracticeStandingsResponses,
 	GetOwnProgramData,
 	GetOwnProgramErrors,
 	GetOwnProgramResponses,
-	GetOwnReviewData,
-	GetOwnReviewErrors,
-	GetOwnReviewResponses,
 	GetPasskeyRegistrationOptionsData,
 	GetPasskeyRegistrationOptionsErrors,
 	GetPasskeyRegistrationOptionsResponses,
@@ -715,36 +667,6 @@ import type {
 	GetPersonData,
 	GetPersonErrors,
 	GetPersonResponses,
-	GetPracticeComparisonData,
-	GetPracticeComparisonErrors,
-	GetPracticeComparisonResponses,
-	GetPracticeData,
-	GetPracticeDefinitionOptionsData,
-	GetPracticeDefinitionOptionsErrors,
-	GetPracticeDefinitionOptionsResponses,
-	GetPracticeErrors,
-	GetPracticeGroupData,
-	GetPracticeGroupErrors,
-	GetPracticeGroupResponses,
-	GetPracticeGuidanceData,
-	GetPracticeGuidanceErrors,
-	GetPracticeGuidanceResponses,
-	GetPracticeResponses,
-	GetPracticeSettingsData,
-	GetPracticeSettingsErrors,
-	GetPracticeSettingsResponses,
-	GetPracticeTrialData,
-	GetPracticeTrialErrors,
-	GetPracticeTrialResponses,
-	GetPracticeWorkflowData,
-	GetPracticeWorkflowErrors,
-	GetPracticeWorkflowResponses,
-	GetPracticeWorkspaceOverviewData,
-	GetPracticeWorkspaceOverviewErrors,
-	GetPracticeWorkspaceOverviewResponses,
-	GetPracticeWorkspaceTilesData,
-	GetPracticeWorkspaceTilesErrors,
-	GetPracticeWorkspaceTilesResponses,
 	GetProfileData,
 	GetProfileErrors,
 	GetProfileResponses,
@@ -769,9 +691,6 @@ import type {
 	GetReviewAnswersData,
 	GetReviewAnswersErrors,
 	GetReviewAnswersResponses,
-	GetReviewCheckData,
-	GetReviewCheckErrors,
-	GetReviewCheckResponses,
 	GetReviewComparisonData,
 	GetReviewComparisonErrors,
 	GetReviewComparisonResponses,
@@ -789,9 +708,6 @@ import type {
 	GetReviewOverviewData,
 	GetReviewOverviewErrors,
 	GetReviewOverviewResponses,
-	GetReviewProblemData,
-	GetReviewProblemErrors,
-	GetReviewProblemResponses,
 	GetReviewQuestionsData,
 	GetReviewQuestionsErrors,
 	GetReviewQuestionsResponses,
@@ -829,9 +745,12 @@ import type {
 	GetWorkDurationsData,
 	GetWorkDurationsErrors,
 	GetWorkDurationsResponses,
+	GetWorkflowTestData,
+	GetWorkflowTestErrors,
 	GetWorkflowTestReportData,
 	GetWorkflowTestReportErrors,
 	GetWorkflowTestReportResponses,
+	GetWorkflowTestResponses,
 	GetWorkHistoryData,
 	GetWorkHistoryErrors,
 	GetWorkHistoryResponses,
@@ -898,9 +817,9 @@ import type {
 	ListCalibrationReportsData,
 	ListCalibrationReportsErrors,
 	ListCalibrationReportsResponses,
-	ListCheckMarksData,
-	ListCheckMarksErrors,
-	ListCheckMarksResponses,
+	ListChecksOfItemData,
+	ListChecksOfItemErrors,
+	ListChecksOfItemResponses,
 	ListChecksOfQuestionData,
 	ListChecksOfQuestionErrors,
 	ListChecksOfQuestionResponses,
@@ -1018,9 +937,9 @@ import type {
 	ListHostBoardReviewsData,
 	ListHostBoardReviewsErrors,
 	ListHostBoardReviewsResponses,
-	ListHostPracticesData,
-	ListHostPracticesErrors,
-	ListHostPracticesResponses,
+	ListHostWorkflowsData,
+	ListHostWorkflowsErrors,
+	ListHostWorkflowsResponses,
 	ListHostWorkspacesData,
 	ListHostWorkspacesErrors,
 	ListHostWorkspacesResponses,
@@ -1108,39 +1027,18 @@ import type {
 	ListOutlineReadableCollectionsData,
 	ListOutlineReadableCollectionsErrors,
 	ListOutlineReadableCollectionsResponses,
-	ListOwnChecksData,
-	ListOwnChecksErrors,
-	ListOwnChecksResponses,
-	ListOwnGroupReviewsData,
-	ListOwnGroupReviewsErrors,
-	ListOwnGroupReviewsResponses,
-	ListOwnItemReviewsData,
-	ListOwnItemReviewsErrors,
-	ListOwnItemReviewsResponses,
+	ListOwnItemFeedbackData,
+	ListOwnItemFeedbackErrors,
+	ListOwnItemFeedbackResponses,
 	ListOwnProgramsData,
 	ListOwnProgramsErrors,
 	ListOwnProgramsResponses,
-	ListOwnReviewsData,
-	ListOwnReviewsErrors,
-	ListOwnReviewsResponses,
 	ListPeopleData,
 	ListPeopleErrors,
 	ListPeopleResponses,
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
-	ListPracticeGroupsData,
-	ListPracticeGroupsErrors,
-	ListPracticeGroupsResponses,
-	ListPracticeProposalsData,
-	ListPracticeProposalsErrors,
-	ListPracticeProposalsResponses,
-	ListPracticesData,
-	ListPracticesErrors,
-	ListPracticesResponses,
-	ListPracticeVersionsData,
-	ListPracticeVersionsErrors,
-	ListPracticeVersionsResponses,
 	ListProgramsData,
 	ListProgramsErrors,
 	ListProgramsResponses,
@@ -1153,21 +1051,12 @@ import type {
 	ListReviewBatchesData,
 	ListReviewBatchesErrors,
 	ListReviewBatchesResponses,
-	ListReviewChecksData,
-	ListReviewChecksErrors,
-	ListReviewChecksResponses,
-	ListReviewedPracticesData,
-	ListReviewedPracticesErrors,
-	ListReviewedPracticesResponses,
 	ListReviewFeedbackData,
 	ListReviewFeedbackErrors,
 	ListReviewFeedbackResponses,
 	ListReviewItemsData,
 	ListReviewItemsErrors,
 	ListReviewItemsResponses,
-	ListReviewProblemsData,
-	ListReviewProblemsErrors,
-	ListReviewProblemsResponses,
 	ListReviewSchedulesData,
 	ListReviewSchedulesErrors,
 	ListReviewSchedulesResponses,
@@ -1209,6 +1098,9 @@ import type {
 	ListUnconfirmedActionsResponses,
 	ListWorkflowsData,
 	ListWorkflowsErrors,
+	ListWorkflowSettingsData,
+	ListWorkflowSettingsErrors,
+	ListWorkflowSettingsResponses,
 	ListWorkflowsResponses,
 	ListWorkItemsData,
 	ListWorkItemsErrors,
@@ -1249,9 +1141,6 @@ import type {
 	MarkConversationReadData,
 	MarkConversationReadErrors,
 	MarkConversationReadResponses,
-	MovePracticeData,
-	MovePracticeErrors,
-	MovePracticeResponses,
 	OpenConversationData,
 	OpenConversationErrors,
 	OpenConversationResponses,
@@ -1261,9 +1150,9 @@ import type {
 	PendingFirstAdminData,
 	PendingFirstAdminErrors,
 	PendingFirstAdminResponses,
-	PlanPracticeComparisonData,
-	PlanPracticeComparisonErrors,
-	PlanPracticeComparisonResponses,
+	PlanWorkflowTestsData,
+	PlanWorkflowTestsErrors,
+	PlanWorkflowTestsResponses,
 	PostConnectionReadersNoticeData,
 	PostConnectionReadersNoticeErrors,
 	PostConnectionReadersNoticeResponses,
@@ -1282,15 +1171,9 @@ import type {
 	PublishLearningDraftData,
 	PublishLearningDraftErrors,
 	PublishLearningDraftResponses,
-	PublishPracticeVersionsData,
-	PublishPracticeVersionsErrors,
-	PublishPracticeVersionsResponses,
 	PurgeWorkspaceData,
 	PurgeWorkspaceErrors,
 	PurgeWorkspaceResponses,
-	PutPracticeVersionsInUseData,
-	PutPracticeVersionsInUseErrors,
-	PutPracticeVersionsInUseResponses,
 	ReadData,
 	ReadErrors,
 	ReadResponses,
@@ -1333,9 +1216,6 @@ import type {
 	ReleaseOrphanProviderResourceCleanupData,
 	ReleaseOrphanProviderResourceCleanupErrors,
 	ReleaseOrphanProviderResourceCleanupResponses,
-	RemoveCheckMarkData,
-	RemoveCheckMarkErrors,
-	RemoveCheckMarkResponses,
 	RemoveFeedbackCommentData,
 	RemoveFeedbackCommentErrors,
 	RemoveFeedbackCommentResponses,
@@ -1378,12 +1258,9 @@ import type {
 	ReopenFailedEventData,
 	ReopenFailedEventErrors,
 	ReopenFailedEventResponses,
-	ReorderPracticeGroupsData,
-	ReorderPracticeGroupsErrors,
-	ReorderPracticeGroupsResponses,
-	RepeatMyCheckData,
-	RepeatMyCheckErrors,
-	RepeatMyCheckResponses,
+	RepeatMyRunData,
+	RepeatMyRunErrors,
+	RepeatMyRunResponses,
 	ReplaceConnectionTokenData,
 	ReplaceConnectionTokenErrors,
 	ReplaceConnectionTokenResponses,
@@ -1471,9 +1348,6 @@ import type {
 	SaveOwnNoteData,
 	SaveOwnNoteErrors,
 	SaveOwnNoteResponses,
-	SavePracticeDraftData,
-	SavePracticeDraftErrors,
-	SavePracticeDraftResponses,
 	SaveProgramDraftData,
 	SaveProgramDraftErrors,
 	SaveProgramDraftResponses,
@@ -1498,9 +1372,6 @@ import type {
 	SetConversationVoteData,
 	SetConversationVoteErrors,
 	SetConversationVoteResponses,
-	SetGroupFeedbackModeData,
-	SetGroupFeedbackModeErrors,
-	SetGroupFeedbackModeResponses,
 	SetLearningCatalogOfferedData,
 	SetLearningCatalogOfferedErrors,
 	SetLearningCatalogOfferedResponses,
@@ -1525,12 +1396,6 @@ import type {
 	SetPersonMembershipData,
 	SetPersonMembershipErrors,
 	SetPersonMembershipResponses,
-	SetPracticeFeedbackModeData,
-	SetPracticeFeedbackModeErrors,
-	SetPracticeFeedbackModeResponses,
-	SetPracticeStateData,
-	SetPracticeStateErrors,
-	SetPracticeStateResponses,
 	SetProgramAudienceData,
 	SetProgramAudienceErrors,
 	SetProgramAudienceResponses,
@@ -1558,12 +1423,6 @@ import type {
 	StartFigmaAccessData,
 	StartFigmaAccessErrors,
 	StartFigmaAccessResponses,
-	StartPracticeComparisonData,
-	StartPracticeComparisonErrors,
-	StartPracticeComparisonResponses,
-	StartPracticeTrialData,
-	StartPracticeTrialErrors,
-	StartPracticeTrialResponses,
 	StopMyReviewData,
 	StopMyReviewErrors,
 	StopMyReviewResponses,
@@ -1663,15 +1522,6 @@ import type {
 	UpdatePersonData,
 	UpdatePersonErrors,
 	UpdatePersonResponses,
-	UpdatePracticeData,
-	UpdatePracticeErrors,
-	UpdatePracticeGroupData,
-	UpdatePracticeGroupErrors,
-	UpdatePracticeGroupResponses,
-	UpdatePracticeResponses,
-	UpdatePracticeSettingsData,
-	UpdatePracticeSettingsErrors,
-	UpdatePracticeSettingsResponses,
 	UpdatePublicUsagePolicyData,
 	UpdatePublicUsagePolicyErrors,
 	UpdatePublicUsagePolicyResponses,
@@ -7193,7 +7043,7 @@ export const getWorkflowTestReport = <ThrowOnError extends boolean = false>(
 /**
  * Run a workflow version on test cases without posting
  *
- * One test for each case and each practice that the case has an expectation for. The version in use is tested too where it has no complete test. The same requestKey starts the same tests.
+ * One test for each case and each practice that the case has an expectation for. The optional second version runs where it has no complete test. The same requestKey starts the same tests.
  */
 export const runWorkflowTests = <ThrowOnError extends boolean = false>(
 	options: Options<RunWorkflowTestsData, ThrowOnError>,
@@ -7212,6 +7062,50 @@ export const runWorkflowTests = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Estimate the cost of the selected tests
+ */
+export const planWorkflowTests = <ThrowOnError extends boolean = false>(
+	options: Options<PlanWorkflowTestsData, ThrowOnError>,
+): RequestResult<PlanWorkflowTestsResponses, PlanWorkflowTestsErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PlanWorkflowTestsResponses,
+		PlanWorkflowTestsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/tests/plan",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read your test of one work item
+ */
+export const getWorkflowTest = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkflowTestData, ThrowOnError>,
+): RequestResult<GetWorkflowTestResponses, GetWorkflowTestErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkflowTestResponses, GetWorkflowTestErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/tests/{testId}",
+		...options,
 	});
 
 /**
@@ -9174,32 +9068,6 @@ export const getOwnItemEvaluationTrace = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Trace an item, review, check, problem or feedback
- */
-export const getEvaluationTraceLineage = <ThrowOnError extends boolean = false>(
-	options: Options<GetEvaluationTraceLineageData, ThrowOnError>,
-): RequestResult<
-	GetEvaluationTraceLineageResponses,
-	GetEvaluationTraceLineageErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetEvaluationTraceLineageResponses,
-		GetEvaluationTraceLineageErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/evaluation/traces/lineage",
-		...options,
-	});
-
-/**
  * Read a review of your work and its runs
  */
 export const getMyEvaluationTrace = <ThrowOnError extends boolean = false>(
@@ -9224,7 +9092,7 @@ export const getMyEvaluationTrace = <ThrowOnError extends boolean = false>(
 /**
  * Follow a review from its event to the comments on the work
  *
- * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ * Shows the questions, answer counts, reasons for omissions and feedback on the work. If the content is hidden, the trace gives the review ID, audience, status and day. Reactions to feedback stay private.
  */
 export const getReviewEvaluationTrace = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewEvaluationTraceData, ThrowOnError>,
@@ -9248,7 +9116,7 @@ export const getReviewEvaluationTrace = <ThrowOnError extends boolean = false>(
 /**
  * List the calls of a review
  *
- * Lists calls with their state and the workflow phases the reader may see.
+ * Lists the calls the reader can see, with their status, model and token counts.
  */
 export const listEvaluationTraceCalls = <ThrowOnError extends boolean = false>(
 	options: Options<ListEvaluationTraceCallsData, ThrowOnError>,
@@ -9272,7 +9140,7 @@ export const listEvaluationTraceCalls = <ThrowOnError extends boolean = false>(
 /**
  * Open a review call
  *
- * Shows the answer, refusals, failure and log when the reader can open the captured work.
+ * Shows the call and, if its content is available, a reference to the run and its details.
  */
 export const getEvaluationTraceCall = <ThrowOnError extends boolean = false>(
 	options: Options<GetEvaluationTraceCallData, ThrowOnError>,
@@ -9428,7 +9296,7 @@ export const listHostBoardReviews = <ThrowOnError extends boolean = false>(
 /**
  * Read a review of a board
  *
- * The review with its feedback and its checks. A review of another board is unknown here.
+ * The review with its feedback, its checks and its findings. A review of another board is unknown here.
  */
 export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostBoardReviewData, ThrowOnError>,
@@ -9468,28 +9336,6 @@ export const getBoardEvidence = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the practices for a review of a board
- *
- * The practices of the workspace that Hephaestus can review a captured board with now. Empty when the workspace has none.
- */
-export const listHostPractices = <ThrowOnError extends boolean = false>(
-	options: Options<ListHostPracticesData, ThrowOnError>,
-): RequestResult<ListHostPracticesResponses, ListHostPracticesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListHostPracticesResponses, ListHostPracticesErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "hostSession",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/host/practices",
-			...options,
-		},
-	);
-
-/**
  * Preview a board captured for a review
  *
  * Reads the draft as a submission would and stores nothing.
@@ -9520,7 +9366,7 @@ export const previewHostCapture = <ThrowOnError extends boolean = false>(
 /**
  * Ask for a review of a board you sent
  *
- * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
+ * Asks for the review of a version that the member submitted here, with the Workflows that the member chose. Each version has one review for each set of Workflow versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
 export const requestHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestHostBoardReviewData, ThrowOnError>,
@@ -9572,6 +9418,28 @@ export const submitHostCapture = <ThrowOnError extends boolean = false>(
 			...options.headers,
 		},
 	});
+
+/**
+ * List the Workflows for a review of a board
+ *
+ * The Workflows of the workspace that can review a captured board now. Empty when the workspace has none.
+ */
+export const listHostWorkflows = <ThrowOnError extends boolean = false>(
+	options: Options<ListHostWorkflowsData, ThrowOnError>,
+): RequestResult<ListHostWorkflowsResponses, ListHostWorkflowsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListHostWorkflowsResponses, ListHostWorkflowsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "hostSession",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/host/workflows",
+			...options,
+		},
+	);
 
 /**
  * List apps registered for this workspace
@@ -10943,6 +10811,24 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Run one Workflow again on the current work
+ */
+export const repeatMyRun = <ThrowOnError extends boolean = false>(
+	options: Options<RepeatMyRunData, ThrowOnError>,
+): RequestResult<RepeatMyRunResponses, RepeatMyRunErrors, ThrowOnError> =>
+	(options.client ?? client).post<RepeatMyRunResponses, RepeatMyRunErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/again",
+		...options,
+	});
+
+/**
  * Read the events of a run for your work
  */
 export const listMyRunEvents = <ThrowOnError extends boolean = false>(
@@ -11011,24 +10897,6 @@ export const stopMyReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/stop",
-		...options,
-	});
-
-/**
- * Check one practice again on the current work
- */
-export const repeatMyCheck = <ThrowOnError extends boolean = false>(
-	options: Options<RepeatMyCheckData, ThrowOnError>,
-): RequestResult<RepeatMyCheckResponses, RepeatMyCheckErrors, ThrowOnError> =>
-	(options.client ?? client).post<RepeatMyCheckResponses, RepeatMyCheckErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/targets/{target}/again",
 		...options,
 	});
 
@@ -11648,711 +11516,6 @@ export const setOwnStep = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Review draft practices and proposed definitions
- */
-export const listPracticeProposals = <ThrowOnError extends boolean = false>(
-	options: Options<ListPracticeProposalsData, ThrowOnError>,
-): RequestResult<ListPracticeProposalsResponses, ListPracticeProposalsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListPracticeProposalsResponses,
-		ListPracticeProposalsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-drafts/proposals",
-		...options,
-	});
-
-/**
- * Dismiss a proposal for a practice in use
- *
- * The proposal leaves the list for every admin. Its version and its trials stay. Saving the same definition again brings it back.
- */
-export const dismissPracticeProposal = <ThrowOnError extends boolean = false>(
-	options: Options<DismissPracticeProposalData, ThrowOnError>,
-): RequestResult<DismissPracticeProposalResponses, DismissPracticeProposalErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DismissPracticeProposalResponses,
-		DismissPracticeProposalErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}",
-		...options,
-	});
-
-/**
- * Delete a draft practice and its trials
- */
-export const deletePracticeDraft = <ThrowOnError extends boolean = false>(
-	options: Options<DeletePracticeDraftData, ThrowOnError>,
-): RequestResult<DeletePracticeDraftResponses, DeletePracticeDraftErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeletePracticeDraftResponses,
-		DeletePracticeDraftErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
-		...options,
-	});
-
-/**
- * Save a draft of a practice
- *
- * Takes the files of a practice folder, or an edit of a version. A slug that the workspace lacks becomes a draft practice. A draft practice gets the draft as its next version. A practice in use keeps its current version, and the draft becomes a version beside it. Practices in shared get a draft with the same workflow package. Either all drafts are saved, or none. Nobody is reviewed, and no model is called. The answer has this practice first, then the shared ones in the order of the request.
- */
-export const savePracticeDraft = <ThrowOnError extends boolean = false>(
-	options: Options<SavePracticeDraftData, ThrowOnError>,
-): RequestResult<SavePracticeDraftResponses, SavePracticeDraftErrors, ThrowOnError> =>
-	(options.client ?? client).put<SavePracticeDraftResponses, SavePracticeDraftErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
-			...options,
-			headers: {
-				"Content-Type": "application/json",
-				...options.headers,
-			},
-		},
-	);
-
-/**
- * Publish versions
- *
- * Publishes versions. The practices still use their current versions. If a check changed and no test answered it, confirmNotTested is needed, and the version keeps the state Not tested. Either all versions are published, or none. A version that is published already does not change: the answer gives its stored test state and expectation.
- */
-export const publishPracticeVersions = <ThrowOnError extends boolean = false>(
-	options: Options<PublishPracticeVersionsData, ThrowOnError>,
-): RequestResult<PublishPracticeVersionsResponses, PublishPracticeVersionsErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PublishPracticeVersionsResponses,
-		PublishPracticeVersionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Put a draft practice in use
- *
- * The practice starts in feedback mode Off.
- */
-export const activatePracticeDraft = <ThrowOnError extends boolean = false>(
-	options: Options<ActivatePracticeDraftData, ThrowOnError>,
-): RequestResult<ActivatePracticeDraftResponses, ActivatePracticeDraftErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		ActivatePracticeDraftResponses,
-		ActivatePracticeDraftErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const listPracticeGroups = <ThrowOnError extends boolean = false>(
-	options: Options<ListPracticeGroupsData, ThrowOnError>,
-): RequestResult<ListPracticeGroupsResponses, ListPracticeGroupsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListPracticeGroupsResponses,
-		ListPracticeGroupsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups",
-		...options,
-	});
-
-export const createPracticeGroup = <ThrowOnError extends boolean = false>(
-	options: Options<CreatePracticeGroupData, ThrowOnError>,
-): RequestResult<CreatePracticeGroupResponses, CreatePracticeGroupErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CreatePracticeGroupResponses,
-		CreatePracticeGroupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
-	options: Options<ReorderPracticeGroupsData, ThrowOnError>,
-): RequestResult<ReorderPracticeGroupsResponses, ReorderPracticeGroupsErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ReorderPracticeGroupsResponses,
-		ReorderPracticeGroupsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/order",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List the current developer's practice group standings
- *
- * Returns every active practice group's standing, direction, guidance, and supporting checks.
- */
-export const getOwnGroupStandings = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnGroupStandingsData, ThrowOnError>,
-): RequestResult<GetOwnGroupStandingsResponses, GetOwnGroupStandingsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOwnGroupStandingsResponses,
-		GetOwnGroupStandingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/standings",
-		...options,
-	});
-
-export const deletePracticeGroup = <ThrowOnError extends boolean = false>(
-	options: Options<DeletePracticeGroupData, ThrowOnError>,
-): RequestResult<DeletePracticeGroupResponses, DeletePracticeGroupErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeletePracticeGroupResponses,
-		DeletePracticeGroupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
-		...options,
-	});
-
-export const getPracticeGroup = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeGroupData, ThrowOnError>,
-): RequestResult<GetPracticeGroupResponses, GetPracticeGroupErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetPracticeGroupResponses, GetPracticeGroupErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
-		...options,
-	});
-
-export const updatePracticeGroup = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePracticeGroupData, ThrowOnError>,
-): RequestResult<UpdatePracticeGroupResponses, UpdatePracticeGroupErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdatePracticeGroupResponses,
-		UpdatePracticeGroupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const setGroupFeedbackMode = <ThrowOnError extends boolean = false>(
-	options: Options<SetGroupFeedbackModeData, ThrowOnError>,
-): RequestResult<SetGroupFeedbackModeResponses, SetGroupFeedbackModeErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		SetGroupFeedbackModeResponses,
-		SetGroupFeedbackModeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List your reviews in a practice group
- */
-export const listOwnGroupReviews = <ThrowOnError extends boolean = false>(
-	options: Options<ListOwnGroupReviewsData, ThrowOnError>,
-): RequestResult<ListOwnGroupReviewsResponses, ListOwnGroupReviewsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListOwnGroupReviewsResponses,
-		ListOwnGroupReviewsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/reviews",
-		...options,
-	});
-
-/**
- * What was met, what changed and which work was reviewed since the run before the latest one
- *
- * Returns the practices met as a strength, every change to a standing, trend, group or piece of feedback inside the window, and the work reviewed inside it, as structured events. The window opens at the run before the latest one and closes now; with no such run it spans the standing's look-back of 90 days.
- */
-export const getOwnPracticeProfileOverview = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnPracticeProfileOverviewData, ThrowOnError>,
-): RequestResult<
-	GetOwnPracticeProfileOverviewResponses,
-	GetOwnPracticeProfileOverviewErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetOwnPracticeProfileOverviewResponses,
-		GetOwnPracticeProfileOverviewErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-profile/overview",
-		...options,
-	});
-
-/**
- * List reviews with checks about you
- */
-export const listOwnReviews = <ThrowOnError extends boolean = false>(
-	options: Options<ListOwnReviewsData, ThrowOnError>,
-): RequestResult<ListOwnReviewsResponses, ListOwnReviewsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListOwnReviewsResponses, ListOwnReviewsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-profile/reviews",
-		...options,
-	});
-
-/**
- * Get your checks from a review
- */
-export const getOwnReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnReviewData, ThrowOnError>,
-): RequestResult<GetOwnReviewResponses, GetOwnReviewErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnReviewResponses, GetOwnReviewErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
-		...options,
-	});
-
-/**
- * Get the workspace's default feedback mode and its switch for the copy on the work
- */
-export const getPracticeSettings = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeSettingsData, ThrowOnError>,
-): RequestResult<GetPracticeSettingsResponses, GetPracticeSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPracticeSettingsResponses,
-		GetPracticeSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-settings",
-		...options,
-	});
-
-/**
- * Update the workspace's default feedback mode and its switch for the copy on the work
- */
-export const updatePracticeSettings = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePracticeSettingsData, ThrowOnError>,
-): RequestResult<UpdatePracticeSettingsResponses, UpdatePracticeSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdatePracticeSettingsResponses,
-		UpdatePracticeSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-settings",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Try a practice on one item
- *
- * Runs the practice on the item as a review does, but records no check and sends no feedback. The trial counts against the workspace's AI budget. Retry with the same Idempotency-Key to read the same trial. Use a new UUID for a new trial.
- */
-export const startPracticeTrial = <ThrowOnError extends boolean = false>(
-	options: Options<StartPracticeTrialData, ThrowOnError>,
-): RequestResult<StartPracticeTrialResponses, StartPracticeTrialErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		StartPracticeTrialResponses,
-		StartPracticeTrialErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Test one or two versions on a saved case
- */
-export const startPracticeComparison = <ThrowOnError extends boolean = false>(
-	options: Options<StartPracticeComparisonData, ThrowOnError>,
-): RequestResult<StartPracticeComparisonResponses, StartPracticeComparisonErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		StartPracticeComparisonResponses,
-		StartPracticeComparisonErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Estimate the cost of testing versions on a saved case
- */
-export const planPracticeComparison = <ThrowOnError extends boolean = false>(
-	options: Options<PlanPracticeComparisonData, ThrowOnError>,
-): RequestResult<PlanPracticeComparisonResponses, PlanPracticeComparisonErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PlanPracticeComparisonResponses,
-		PlanPracticeComparisonErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/plan",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read your tests on the same saved work
- */
-export const getPracticeComparison = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeComparisonData, ThrowOnError>,
-): RequestResult<GetPracticeComparisonResponses, GetPracticeComparisonErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPracticeComparisonResponses,
-		GetPracticeComparisonErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}",
-		...options,
-	});
-
-/**
- * Read a trial and what it found
- */
-export const getPracticeTrial = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeTrialData, ThrowOnError>,
-): RequestResult<GetPracticeTrialResponses, GetPracticeTrialErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetPracticeTrialResponses, GetPracticeTrialErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/{trialId}",
-		...options,
-	});
-
-export const listPractices = <ThrowOnError extends boolean = false>(
-	options: Options<ListPracticesData, ThrowOnError>,
-): RequestResult<ListPracticesResponses, ListPracticesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListPracticesResponses, ListPracticesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices",
-		...options,
-	});
-
-export const createPractice = <ThrowOnError extends boolean = false>(
-	options: Options<CreatePracticeData, ThrowOnError>,
-): RequestResult<CreatePracticeResponses, CreatePracticeErrors, ThrowOnError> =>
-	(options.client ?? client).post<CreatePracticeResponses, CreatePracticeErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List checks for current developer
- *
- * Paginated checks for the authenticated developer with optional filters
- */
-export const listOwnChecks = <ThrowOnError extends boolean = false>(
-	options: Options<ListOwnChecksData, ThrowOnError>,
-): RequestResult<ListOwnChecksResponses, ListOwnChecksErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListOwnChecksResponses, ListOwnChecksErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/checks",
-		...options,
-	});
-
-/**
- * Get check detail
- */
-export const getOwnCheck = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnCheckData, ThrowOnError>,
-): RequestResult<GetOwnCheckResponses, GetOwnCheckErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnCheckResponses, GetOwnCheckErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}",
-		...options,
-	});
-
-/**
- * Open one piece of evidence from your check
- */
-export const getOwnEvidence = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnEvidenceData, ThrowOnError>,
-): RequestResult<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}",
-		...options,
-	});
-
-export const getPracticeDefinitionOptions = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeDefinitionOptionsData, ThrowOnError>,
-): RequestResult<
-	GetPracticeDefinitionOptionsResponses,
-	GetPracticeDefinitionOptionsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetPracticeDefinitionOptionsResponses,
-		GetPracticeDefinitionOptionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/definition-options",
-		...options,
-	});
-
-export const getFeedbackModeRollup = <ThrowOnError extends boolean = false>(
-	options: Options<GetFeedbackModeRollupData, ThrowOnError>,
-): RequestResult<GetFeedbackModeRollupResponses, GetFeedbackModeRollupErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetFeedbackModeRollupResponses,
-		GetFeedbackModeRollupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
-		...options,
-	});
-
-/**
  * Your feedback comments on this work
  *
  * Up to 50 Findings with confirmed comments that Hephaestus can still read on this work, newest first. The response omits comment text and personal conversations.
@@ -12539,6 +11702,30 @@ export const getItemFacts = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the feedback that reached you about one item, the newest first
+ *
+ * Admins also see only their own feedback here. An item that you cannot open has none.
+ */
+export const listOwnItemFeedback = <ThrowOnError extends boolean = false>(
+	options: Options<ListOwnItemFeedbackData, ThrowOnError>,
+): RequestResult<ListOwnItemFeedbackResponses, ListOwnItemFeedbackErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOwnItemFeedbackResponses,
+		ListOwnItemFeedbackErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback",
+		...options,
+	});
+
+/**
  * Read what Hephaestus says on a piece of work
  *
  * What is planned, sent or left out on the work itself. What a personal session tells a person in private is not part of it.
@@ -12607,28 +11794,6 @@ export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
-		...options,
-	});
-
-/**
- * List your reviews of an item
- */
-export const listOwnItemReviews = <ThrowOnError extends boolean = false>(
-	options: Options<ListOwnItemReviewsData, ThrowOnError>,
-): RequestResult<ListOwnItemReviewsResponses, ListOwnItemReviewsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListOwnItemReviewsResponses,
-		ListOwnItemReviewsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews",
 		...options,
 	});
 
@@ -12874,25 +12039,6 @@ export const updateReviewSchedule = <ThrowOnError extends boolean = false>(
 		},
 	});
 
-export const listReviewedPractices = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewedPracticesData, ThrowOnError>,
-): RequestResult<ListReviewedPracticesResponses, ListReviewedPracticesErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListReviewedPracticesResponses,
-		ListReviewedPracticesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviewed",
-		...options,
-	});
-
 /**
  * List practice reviews with check and feedback outcomes
  *
@@ -12911,104 +12057,6 @@ export const listReviews = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews",
 		...options,
-	});
-
-/**
- * List review checks
- */
-export const listReviewChecks = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewChecksData, ThrowOnError>,
-): RequestResult<ListReviewChecksResponses, ListReviewChecksErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListReviewChecksResponses, ListReviewChecksErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/checks",
-		...options,
-	});
-
-/**
- * Get a review check
- */
-export const getReviewCheck = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewCheckData, ThrowOnError>,
-): RequestResult<GetReviewCheckResponses, GetReviewCheckErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewCheckResponses, GetReviewCheckErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}",
-		...options,
-	});
-
-/**
- * List the marks on a check
- */
-export const listCheckMarks = <ThrowOnError extends boolean = false>(
-	options: Options<ListCheckMarksData, ThrowOnError>,
-): RequestResult<ListCheckMarksResponses, ListCheckMarksErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListCheckMarksResponses, ListCheckMarksErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
-		...options,
-	});
-
-/**
- * Mark a check
- */
-export const createCheckMark = <ThrowOnError extends boolean = false>(
-	options: Options<CreateCheckMarkData, ThrowOnError>,
-): RequestResult<CreateCheckMarkResponses, CreateCheckMarkErrors, ThrowOnError> =>
-	(options.client ?? client).post<CreateCheckMarkResponses, CreateCheckMarkErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Remove a check mark
- */
-export const removeCheckMark = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveCheckMarkData, ThrowOnError>,
-): RequestResult<RemoveCheckMarkResponses, RemoveCheckMarkErrors, ThrowOnError> =>
-	(options.client ?? client).delete<RemoveCheckMarkResponses, RemoveCheckMarkErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks/{markId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -13130,16 +12178,16 @@ export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-export const countReviewFeedbackByLocation = <ThrowOnError extends boolean = false>(
-	options: Options<CountReviewFeedbackByLocationData, ThrowOnError>,
+export const countReviewFeedbackByDestination = <ThrowOnError extends boolean = false>(
+	options: Options<CountReviewFeedbackByDestinationData, ThrowOnError>,
 ): RequestResult<
-	CountReviewFeedbackByLocationResponses,
-	CountReviewFeedbackByLocationErrors,
+	CountReviewFeedbackByDestinationResponses,
+	CountReviewFeedbackByDestinationErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).get<
-		CountReviewFeedbackByLocationResponses,
-		CountReviewFeedbackByLocationErrors,
+		CountReviewFeedbackByDestinationResponses,
+		CountReviewFeedbackByDestinationErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -13149,7 +12197,7 @@ export const countReviewFeedbackByLocation = <ThrowOnError extends boolean = fal
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/locations",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/destinations",
 		...options,
 	});
 
@@ -13234,48 +12282,6 @@ export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * List review problems
- *
- * Problems are ordered by when their check was recorded, newest first unless sort is OLDEST.
- */
-export const listReviewProblems = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewProblemsData, ThrowOnError>,
-): RequestResult<ListReviewProblemsResponses, ListReviewProblemsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListReviewProblemsResponses,
-		ListReviewProblemsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/problems",
-		...options,
-	});
-
-/**
- * Get a review problem
- */
-export const getReviewProblem = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewProblemData, ThrowOnError>,
-): RequestResult<GetReviewProblemResponses, GetReviewProblemErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewProblemResponses, GetReviewProblemErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/problems/{problemId}",
-		...options,
-	});
-
-/**
  * Show the practice review queue as it stands now
  *
  * How many practice reviews run and wait now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
@@ -13296,7 +12302,7 @@ export const getReviewQueue = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Count the rows in each Practice reviews tab
+ * Count reviews and feedback in scope, and checks and open findings in the last 90 days
  */
 export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTabCountsData, ThrowOnError>,
@@ -13418,362 +12424,6 @@ export const getReviewComparison = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the current developer's practice standings
- *
- * Returns each practice's standing, direction, supporting checks, and developer guidance.
- */
-export const getOwnPracticeStandings = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnPracticeStandingsData, ThrowOnError>,
-): RequestResult<GetOwnPracticeStandingsResponses, GetOwnPracticeStandingsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOwnPracticeStandingsResponses,
-		GetOwnPracticeStandingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/standings",
-		...options,
-	});
-
-/**
- * The reader's figures over one window beside the workspace's middle half
- */
-export const getPracticeWorkspaceTiles = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeWorkspaceTilesData, ThrowOnError>,
-): RequestResult<
-	GetPracticeWorkspaceTilesResponses,
-	GetPracticeWorkspaceTilesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetPracticeWorkspaceTilesResponses,
-		GetPracticeWorkspaceTilesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/tiles",
-		...options,
-	});
-
-/**
- * How the workspace's developers split across practice groups and practices, the reader marked
- *
- * Counts developers, never names them. The splits count every developer's current standing once and take no window.
- */
-export const getPracticeWorkspaceOverview = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeWorkspaceOverviewData, ThrowOnError>,
-): RequestResult<
-	GetPracticeWorkspaceOverviewResponses,
-	GetPracticeWorkspaceOverviewErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetPracticeWorkspaceOverviewResponses,
-		GetPracticeWorkspaceOverviewErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/workspace-overview",
-		...options,
-	});
-
-export const deletePractice = <ThrowOnError extends boolean = false>(
-	options: Options<DeletePracticeData, ThrowOnError>,
-): RequestResult<DeletePracticeResponses, DeletePracticeErrors, ThrowOnError> =>
-	(options.client ?? client).delete<DeletePracticeResponses, DeletePracticeErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
-		...options,
-	});
-
-export const getPractice = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeData, ThrowOnError>,
-): RequestResult<GetPracticeResponses, GetPracticeErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetPracticeResponses, GetPracticeErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
-		...options,
-	});
-
-export const updatePractice = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePracticeData, ThrowOnError>,
-): RequestResult<UpdatePracticeResponses, UpdatePracticeErrors, ThrowOnError> =>
-	(options.client ?? client).patch<UpdatePracticeResponses, UpdatePracticeErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const setPracticeFeedbackMode = <ThrowOnError extends boolean = false>(
-	options: Options<SetPracticeFeedbackModeData, ThrowOnError>,
-): RequestResult<SetPracticeFeedbackModeResponses, SetPracticeFeedbackModeErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		SetPracticeFeedbackModeResponses,
-		SetPracticeFeedbackModeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/feedback-mode",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Check a practice folder without saving it
- *
- * Parses and validates the files as the practice named in the path. Calls no model.
- */
-export const checkPracticeFiles = <ThrowOnError extends boolean = false>(
-	options: Options<CheckPracticeFilesData, ThrowOnError>,
-): RequestResult<CheckPracticeFilesResponses, CheckPracticeFilesErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CheckPracticeFilesResponses,
-		CheckPracticeFilesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Download a practice as a folder of files
- */
-export const downloadPracticeFiles = <ThrowOnError extends boolean = false>(
-	options: Options<DownloadPracticeFilesData, ThrowOnError>,
-): RequestResult<DownloadPracticeFilesResponses, DownloadPracticeFilesErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		DownloadPracticeFilesResponses,
-		DownloadPracticeFilesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/files",
-		...options,
-	});
-
-export const movePractice = <ThrowOnError extends boolean = false>(
-	options: Options<MovePracticeData, ThrowOnError>,
-): RequestResult<MovePracticeResponses, MovePracticeErrors, ThrowOnError> =>
-	(options.client ?? client).patch<MovePracticeResponses, MovePracticeErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const bindPracticeGroup = <ThrowOnError extends boolean = false>(
-	options: Options<BindPracticeGroupData, ThrowOnError>,
-): RequestResult<BindPracticeGroupResponses, BindPracticeGroupErrors, ThrowOnError> =>
-	(options.client ?? client).put<BindPracticeGroupResponses, BindPracticeGroupErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
-			...options,
-			headers: {
-				"Content-Type": "application/json",
-				...options.headers,
-			},
-		},
-	);
-
-export const getPracticeGuidance = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeGuidanceData, ThrowOnError>,
-): RequestResult<GetPracticeGuidanceResponses, GetPracticeGuidanceErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPracticeGuidanceResponses,
-		GetPracticeGuidanceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance",
-		...options,
-	});
-
-/**
- * Stop or resume a practice
- *
- * A stopped practice starts no review and sends no feedback. It keeps its version, results, feedback mode and group. A resume starts nothing by itself: a review that was queued before the stop leaves the practice out, and feedback that waited is not sent.
- */
-export const setPracticeState = <ThrowOnError extends boolean = false>(
-	options: Options<SetPracticeStateData, ThrowOnError>,
-): RequestResult<SetPracticeStateResponses, SetPracticeStateErrors, ThrowOnError> =>
-	(options.client ?? client).patch<SetPracticeStateResponses, SetPracticeStateErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
-			...options,
-			headers: {
-				"Content-Type": "application/json",
-				...options.headers,
-			},
-		},
-	);
-
-/**
- * Use published versions
- *
- * Reviews that start from now on use these versions. A version that was in use before can come back. A draft practice comes into use in feedback mode Off. Either all versions come into use, or none. The same request again gives the same answer.
- */
-export const putPracticeVersionsInUse = <ThrowOnError extends boolean = false>(
-	options: Options<PutPracticeVersionsInUseData, ThrowOnError>,
-): RequestResult<PutPracticeVersionsInUseResponses, PutPracticeVersionsInUseErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PutPracticeVersionsInUseResponses,
-		PutPracticeVersionsInUseErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/use",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const listPracticeVersions = <ThrowOnError extends boolean = false>(
-	options: Options<ListPracticeVersionsData, ThrowOnError>,
-): RequestResult<ListPracticeVersionsResponses, ListPracticeVersionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListPracticeVersionsResponses,
-		ListPracticeVersionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions",
-		...options,
-	});
-
-/**
- * Read what checks a practice, and the change that waits
- *
- * A draft practice too. targets lists this practice and those that share a workflow package with it, also the ones that a change cannot reach.
- */
-export const getPracticeWorkflow = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeWorkflowData, ThrowOnError>,
-): RequestResult<GetPracticeWorkflowResponses, GetPracticeWorkflowErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPracticeWorkflowResponses,
-		GetPracticeWorkflowErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow",
-		...options,
-	});
-
-/**
  * List the findings that stand now, the newest first
  *
  * With an entry, only the findings that name it or count for this outcome. For the work of the reader, the findings that explain an answer about it. A page can have fewer findings than its size. Read on while there is a next cursor.
@@ -13790,6 +12440,26 @@ export const listOpenFindings = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/reviews/findings",
+		...options,
+	});
+
+/**
+ * List the answers about you on one item, newest review first
+ *
+ * A pull request includes its direct reviews. You must be able to open each item. Admins also see only their own answers here. Set currentOnly to exclude past answers and show unmet, partly met, then inconclusive answers first.
+ */
+export const listChecksOfItem = <ThrowOnError extends boolean = false>(
+	options: Options<ListChecksOfItemData, ThrowOnError>,
+): RequestResult<ListChecksOfItemResponses, ListChecksOfItemErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListChecksOfItemResponses, ListChecksOfItemErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/items/{itemId}/checks",
 		...options,
 	});
 
@@ -13838,6 +12508,28 @@ export const listChecksOfQuestion = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/reviews/questions/{questionId}/checks",
+		...options,
+	});
+
+/**
+ * See what can start a review of your work and what prevents it
+ */
+export const getMyReviewReadiness = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewReadinessData, ThrowOnError>,
+): RequestResult<GetMyReviewReadinessResponses, GetMyReviewReadinessErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMyReviewReadinessResponses,
+		GetMyReviewReadinessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/readiness",
 		...options,
 	});
 
@@ -15285,4 +13977,82 @@ export const listSlackThreadMessages = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages",
 		...options,
+	});
+
+/**
+ * List the workflows and the events that start them
+ */
+export const listWorkflowSettings = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkflowSettingsData, ThrowOnError>,
+): RequestResult<ListWorkflowSettingsResponses, ListWorkflowSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListWorkflowSettingsResponses,
+		ListWorkflowSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/workflows",
+		...options,
+	});
+
+/**
+ * Check work against a practice of the workspace
+ *
+ * Makes the workflow that asks whether work of this kind follows the practice, and turns it on. It gets a new version with each version of the practice. Asked again, it takes back what an admin edited by hand.
+ */
+export const checkWorkAgainstPractice = <ThrowOnError extends boolean = false>(
+	options: Options<CheckWorkAgainstPracticeData, ThrowOnError>,
+): RequestResult<CheckWorkAgainstPracticeResponses, CheckWorkAgainstPracticeErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		CheckWorkAgainstPracticeResponses,
+		CheckWorkAgainstPracticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/workflows/from-practices/{practiceKey}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Turn a workflow or its events on or off
+ *
+ * A review that was asked for before goes on. A workflow that is on again does not catch up the work from the time when it was off.
+ */
+export const changeWorkflowSetting = <ThrowOnError extends boolean = false>(
+	options: Options<ChangeWorkflowSettingData, ThrowOnError>,
+): RequestResult<ChangeWorkflowSettingResponses, ChangeWorkflowSettingErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		ChangeWorkflowSettingResponses,
+		ChangeWorkflowSettingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/workflows/{workflowKey}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

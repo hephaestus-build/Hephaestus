@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackExportAdapter
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -46,6 +46,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,26 +164,15 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 .extracting(FeedbackExportAdapter.Received::findingId)
                 .containsExactly(derived, own);
         assertThat(received.getFirst()).satisfies(row -> {
-            assertThat(row.erasurePending()).isTrue();
-
             assertThat(row.deliveredAt()).isEqualTo(AT);
             assertThat(row.withdrawn()).isFalse();
         });
-        assertThat(received.getLast()).satisfies(row -> {
-            assertThat(row.erasurePending()).isFalse();
-            assertThat(row.deliveredAt()).isEqualTo(AT.plusSeconds(1));
-        });
-        assertThat(feedbackExport.responses(teammate))
-                .extracting(FeedbackExportAdapter.Response::findingId, FeedbackExportAdapter.Response::comment)
+        assertThat(received.getLast().deliveredAt()).isEqualTo(AT.plusSeconds(1));
+        assertThat(owned(() -> feedbackExport.responses(teammate)))
+                .extracting(FeedbackExportAdapter.Response::findingIds, FeedbackExportAdapter.Response::comment)
                 .as("the teammate's responses are the teammate's own words")
-                .containsExactly(tuple(derived, RESPONSE), tuple(own, "Done."));
+                .containsExactly(tuple(List.of(derived), RESPONSE), tuple(List.of(own), "Done."));
         assertThat(mapper.writeValueAsString(received)).doesNotContain(DERIVED, OWN);
-    }
-
-    @Test
-    void shouldLeaveTheReceiptUnchangedDuringAPreview() {
-        personData.preview(administrator, null, List.of(erased));
-        assertThat(received()).noneMatch(FeedbackExportAdapter.Received::erasurePending);
     }
 
     @Test
@@ -195,7 +185,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         long second = readyExport(teammate);
         assertThat(payload(second, teammate)).contains(RESPONSE);
         jdbc.update(
-                "UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=? AND feedback_id=?",
+                "UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=? AND finding_version_id=?",
                 workspace.getId(),
                 derived);
         assertExpired(second, teammate);
@@ -210,10 +200,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(received())
                 .filteredOn(row -> row.findingId().equals(derived))
                 .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.erasurePending()).isTrue();
-                    assertThat(row.withdrawn()).isTrue();
-                });
+                .satisfies(row -> assertThat(row.withdrawn()).isTrue());
     }
 
     @Test
@@ -450,20 +437,16 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void assertFrozen(long id) {
-        var file = mapper.readTree(payload(id, teammate));
-        assertThat(file.path("feedbackReceived").path(0).path("erasurePending").asBoolean())
-                .isTrue();
-        assertThat(file.path("feedbackReceived").path(1).path("erasurePending").asBoolean())
-                .isFalse();
-        assertThat(file.toString()).contains(RESPONSE).doesNotContain(DERIVED, OWN);
+        assertThat(payload(id, teammate)).contains(derived.toString(), RESPONSE).doesNotContain(DERIVED, OWN);
     }
 
     private void response(UUID feedback, String comment, Instant at) {
         jdbc.update(
-                "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)"
-                        + " VALUES (?,?,?,'ADDRESSED',?,?)",
+                "INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,comment,created_at)"
+                        + " VALUES (?,?,?,?,'ADDRESSED',?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
+                teammate,
                 feedback,
                 comment,
                 Timestamp.from(at));
@@ -501,9 +484,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     /** What the export holds, read in a transaction, as the worker reads it under the owner's fence. */
     private List<FeedbackExportAdapter.Received> received() {
+        return owned(() -> feedbackExport.received(teammate));
+    }
+
+    private <T> T owned(Supplier<T> read) {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             ownerScope.ofJob(teammate);
-            return feedbackExport.received(teammate);
+            return read.get();
         }));
     }
 

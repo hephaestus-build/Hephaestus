@@ -1,4 +1,4 @@
-import type { CitationSide, ItemRef, OwnItemReview, CheckList } from "~/api/types.gen";
+import type { CitationSide, ItemRef, OwnItemReview, QuestionCheck } from "~/api/types.gen";
 import { isolatedList } from "~/lib/isolate-text";
 import type { ExtensionTooOld } from "~/shared/server-version";
 import type { WorkPageView } from "~/shared/work-url";
@@ -93,34 +93,23 @@ export type ReviewContext =
 	| ReadyContext
 	| { status: "error"; message: string };
 
-/**
- * One of the reader's own checks on the work, as the report lists it: one practice's outcome and,
- * when it is not met, the one line of each problem under it.
- */
+/** Only the question and its answer cross into the page. */
 export type CheckRow = Pick<
-	CheckList,
+	QuestionCheck,
 	| "id"
-	| "practiceName"
-	| "practiceSlug"
-	| "summary"
-	| "severity"
-	| "currentness"
-	| "unverifiableReason"
-	| "capturedAt"
-	| "recordedAt"
-	| "problems"
-	| "outcomeLabel"
-	| "severityLabel"
-> & {
-	/** Open for the reason that {@link WorkComment.kind} is. */
-	outcome: string;
-};
+	| "question"
+	| "status"
+	| "answer"
+	| "interpretation"
+	| "inconclusiveReason"
+	| "value"
+	| "total"
+	| "unit"
+>;
 
 export interface CheckPage {
-	/** The first page, most severe first. */
 	rows: CheckRow[];
-	/** Every check about the reader's work here; counts over `rows` are exact only up to it. */
-	total: number;
+	hasMore: boolean;
 	fetchedAt: string;
 }
 

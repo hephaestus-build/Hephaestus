@@ -129,10 +129,12 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
     protected Whole whole() {
         var said = said();
         figma.posted.set(1);
-        fixtureSql.write(rows -> rows.update(
-                "UPDATE figma.file SET version_author_subject = 'writer' WHERE workspace_id = ? AND connection_id = ?",
-                workspaceId(said.work()),
-                said.connection()));
+        long workspace = workspaceId(said.work());
+        OrganizationJobs.workspace(workspace)
+                .run(() -> fixtureSql.write(rows -> rows.update(
+                        "UPDATE figma.file SET version_author_subject = 'writer' WHERE workspace_id = ? AND connection_id = ?",
+                        workspace,
+                        said.connection())));
         return new Whole(
                 said.work(),
                 said.connection(),

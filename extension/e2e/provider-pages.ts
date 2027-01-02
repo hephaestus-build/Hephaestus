@@ -4,7 +4,7 @@
  * partials and its changes list, an issue's description container, a merge request's reports area
  * and its Rapid Diffs list, and a work item's activity area. Nothing else of either site.
  */
-export const GITLAB_ORIGIN = "https://gitlab.example.test";
+export const GITLAB_ORIGIN = "http://127.0.0.1:8099";
 export const GITHUB_ORIGIN = "https://github.com";
 
 export const GITLAB_MR = `${GITLAB_ORIGIN}/ext/demo/-/merge_requests/4`;

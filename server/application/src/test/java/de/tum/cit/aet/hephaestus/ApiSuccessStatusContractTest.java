@@ -69,7 +69,6 @@ class ApiSuccessStatusContractTest {
         "/user/sessions, delete, 204, -",
         "/user/sessions/{sessionId}, delete, 204, -",
         "/workspaces/{workspaceSlug}/mcp-grants/{grantId}, delete, 204, -",
-        "/workspaces/{workspaceSlug}/practice-trials, post, 202, Trial",
         "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}, delete, 204, -",
         "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}, delete, 204, -"
     })

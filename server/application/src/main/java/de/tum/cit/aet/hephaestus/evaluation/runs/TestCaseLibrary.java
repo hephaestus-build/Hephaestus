@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.AboutDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.ExpectationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestCaseDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.SaveCaseRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries.Version;
+import de.tum.cit.aet.hephaestus.learning.LearningState;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,9 +34,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TestCaseLibrary {
     private final SavedCases cases;
-    private final PracticeTrialService work;
+    private final ItemTests work;
     private final Expectations expectations;
-    private final ReviewPracticeQueries practices;
+    private final LearningEntries practices;
     private final StandingWorkspaceAccess access;
 
     private long owner(long ws) {
@@ -62,18 +64,18 @@ public class TestCaseLibrary {
                 page.nextCursor());
     }
 
-    Map<Long, PracticeVersionFacts> versions(long ws, List<Expectations.Expectation> stored) {
+    Map<Long, Version> versions(long ws, List<Expectations.Expectation> stored) {
         var ids = stored.stream()
                 .map(Expectations.Expectation::decidedAtVersionId)
                 .collect(Collectors.toSet());
         return ids.isEmpty() ? Map.of() : practices.versions(ws, ids);
     }
 
-    static ExpectationDTO shown(Expectations.Expectation e, Map<Long, PracticeVersionFacts> versions, long account) {
+    static ExpectationDTO shown(Expectations.Expectation e, Map<Long, Version> versions, long account) {
         var version = versions.get(e.decidedAtVersionId());
         var key = e.key();
         return new ExpectationDTO(
-                version == null ? "" : version.practiceSlug(),
+                version == null ? "" : version.key(),
                 Long.toString(e.decidedAtVersionId()),
                 version == null ? 0 : version.number(),
                 key.aboutAccountId() == null || key.aboutRole() == null
@@ -94,14 +96,18 @@ public class TestCaseLibrary {
         var version = versionId == null
                 ? null
                 : practices.versions(ws, Set.of(versionId)).get(versionId);
-        if (chosen != null && (version == null || !version.practiceSlug().equals(trial.practiceSlug())))
+        if (chosen != null
+                && (version == null
+                        || version.type() != LearningType.PRACTICE
+                        || version.state() != LearningState.ACTIVE
+                        || !version.key().equals(trial.practiceSlug())))
             throw new EntityNotFoundException("We could not find this version of the practice.");
         var saved = work.saveCase(ws, body);
         if (version != null) {
             expectations.write(
                     ws,
                     account,
-                    new Expectations.Key(saved.caseRef(), version.practiceId(), null, null),
+                    new Expectations.Key(saved.caseRef(), version.entryId(), null, null),
                     new Expectations.Answer(version.id(), null, "", 0));
         }
         var stored = expectations.ofCases(ws, List.of(saved.caseRef())).getOrDefault(saved.caseRef(), List.of());
@@ -111,7 +117,7 @@ public class TestCaseLibrary {
     private static TestCaseDTO listed(
             SavedCaseDTO c,
             List<Expectations.Expectation> stored,
-            Map<Long, PracticeVersionFacts> versions,
+            Map<Long, Version> versions,
             long account,
             boolean notes) {
         return new TestCaseDTO(

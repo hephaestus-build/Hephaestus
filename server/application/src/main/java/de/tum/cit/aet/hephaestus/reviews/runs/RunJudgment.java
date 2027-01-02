@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
@@ -20,26 +20,17 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.StringJoiner;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 
-/** @param captured whether a text that an earlier review quoted is still in the work that the run could read */
-record RunJudgment(
-        Map<String, PinnedSources.Entry> sources,
-        AccountIdentityQuery accounts,
-        RunSections sections,
-        CapturedTextProbe captured,
-        List<Set<UUID>> findings,
-        PinnedEvidence.Reads reads) {
+/** What a trial answers about a practice, with the sources that it quotes. */
+record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts, RunSections sections) {
     /**
      * The sections that the practice needs and that no step read to their end. This holds for each workflow, also one
      * written for the practice: a practice that does not need a section says so in its own definition.
@@ -105,7 +96,8 @@ record RunJudgment(
             if (text(claim, "kind").equals("missing")) {
                 String expected = readerText(claim, "expected");
                 String section = readerText(claim, "scope");
-                var kinds = assignment.practice().reads().stream()
+                var kinds = assignment.practice().questions().reads().stream()
+                        .filter(read -> read.section().equals(section))
                         .map(PinnedPractice.Read::source)
                         .filter(kind -> sections.holds(kind, section))
                         .distinct()
@@ -117,6 +109,8 @@ record RunJudgment(
             }
             explanation.add(statement);
             if (outcome == CheckOutcome.NOT_MET) {
+                // The start of a trial names no known problem.
+                require(!claim.has("known"), "invalid");
                 String why = claim.has("why") ? readerText(claim, "why") : statement;
                 problems.add(new ProblemCandidate(
                         problems.size(),
@@ -127,8 +121,7 @@ record RunJudgment(
                         quotes,
                         new StateBasis(why, search),
                         claim.has("nextStep") ? readerText(claim, "nextStep") : null,
-                        // Admission refuses a problem that this item does not have for the practice and the subject.
-                        claim.has("known") ? UUID.fromString(text(claim, "known")) : null));
+                        null));
             }
         }
         var questions = outcome == CheckOutcome.COULD_NOT_DETERMINE

@@ -16,7 +16,6 @@ import {
 	Moon,
 	PanelLeft,
 	PersonStanding,
-	Plus,
 	Scale,
 	ScanEye,
 	ScrollText,
@@ -63,8 +62,6 @@ import {
 /** The sidebar's icon for the same page, so that a page looks the same in both. */
 const ICONS: Record<string, LucideIcon | Glyph> = {
 	...pageIcons,
-	"practice-setup": ListChecks,
-	"create-practice": Plus,
 	"learning-outcomes-setup": LearningIcon,
 	"learning-activities-setup": LearningIcon,
 	"learning-resources-setup": LearningIcon,
@@ -73,7 +70,7 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	members: BookUser,
 	"all-reviews": ReviewIcon,
 	"review-checks": ReviewIcon,
-	"review-problems": ReviewIcon,
+	"review-findings": ReviewIcon,
 	"review-settings": ScanEye,
 	programs: MentoringIcon,
 	"workspace-ai-usage": CircleDollarSign,
@@ -104,7 +101,7 @@ const DATA_PAGE_ICONS: Partial<Record<DataPageGroup, LucideIcon>> = {
 	Practices: PracticeIcon,
 	Repositories: FolderGit2,
 	Projects: FolderGit2,
-	"Practice settings": ListChecks,
+	"Learning resources": ListChecks,
 	Members: BookUser,
 };
 

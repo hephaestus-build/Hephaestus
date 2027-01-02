@@ -101,7 +101,8 @@ export const Default = meta.story({
 				from: reviewOverviewScope.from,
 				to: reviewOverviewScope.to,
 				state: "DELIVERED",
-				location: "GITHUB",
+				destination: "ON_WORK",
+				tool: "GITHUB",
 			},
 		});
 		await expect(linkOf(canvas, "1, Partly delivered").search).toEqual({
@@ -175,7 +176,7 @@ export const NothingYet = meta.story({
 			...practiceReviewOverview,
 			feedback: { ...practiceReviewOverview.feedback, withheld: 0, rejected: 0 },
 		}),
-		delivered: { status: "ready", counts: { byLocation: [], partlyDelivered: 0 }, stale: false },
+		delivered: { status: "ready", counts: { byDestination: [], partlyDelivered: 0 }, stale: false },
 		withheld: { status: "ready", counts: [], stale: false },
 		failedDeliveries: { state: counted(0), list: FAILED_DELIVERIES, of: 0 },
 	},
@@ -311,7 +312,7 @@ export const WithheldReasonCounts = meta.story({
 	},
 });
 
-/** The overview withholds delivery even when a location has a count. */
+/** The overview withholds delivery even when a destination has a count. */
 export const WithheldDeliveredCounts = meta.story({
 	args: {
 		overview: readyReviewOverview({
@@ -321,7 +322,7 @@ export const WithheldDeliveredCounts = meta.story({
 		delivered: {
 			status: "ready",
 			counts: {
-				byLocation: [{ reason: "GITHUB", description: "On GitHub", count: 1 }],
+				byDestination: [{ destination: "ON_WORK", tool: "GITHUB", count: 1 }],
 				partlyDelivered: 0,
 			},
 			stale: false,

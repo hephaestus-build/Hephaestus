@@ -13,7 +13,7 @@ import type {
 /**
  * Read a review of a board
  *
- * The review with its feedback and its checks. A review of another board is unknown here.
+ * The review with its feedback, its checks and its findings. A review of another board is unknown here.
  */
 export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostBoardReviewData, ThrowOnError>,

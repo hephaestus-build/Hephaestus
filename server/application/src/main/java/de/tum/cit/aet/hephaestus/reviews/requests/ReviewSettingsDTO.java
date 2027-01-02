@@ -29,6 +29,12 @@ public record ReviewSettingsDTO(
         @Schema(
                 requiredMode = RequiredMode.REQUIRED,
                 description =
+                        "Whether Reviews are on for the workspace. No workflow reviews anything while they are off")
+        boolean on,
+
+        @Schema(
+                requiredMode = RequiredMode.REQUIRED,
+                description =
                         "Whether Reviews are off for the whole organization. The settings of the workspace then have"
                                 + " no effect, and they stay as they are")
         boolean offForOrganization) {

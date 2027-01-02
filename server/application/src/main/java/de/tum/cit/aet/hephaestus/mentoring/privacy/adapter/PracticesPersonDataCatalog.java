@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.adapter.CopiedIdentityMatch;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCheckErasure;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
@@ -11,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -45,21 +42,13 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-@Order(1) // The account step clears work copies and review feedback before personal goals.
-// The stores delete the person's checks and feedback through CHECK_IDS and FEEDBACK_IDS, and the check step also the
-// feedback composed after the admission. A basis row names the developer of its feedback
-// (sfk_text_source_feedback_person).
-// The copied identities of a review item and of feedback are deleted by CopiedIdentityPersonDataStore, and with their
-// review item or feedback.
+@Order(1) // The account step clears the review feedback before personal goals.
+// The stores delete the person's checks through CHECK_IDS.
+// The copied identities of a review item are deleted by CopiedIdentityPersonDataStore, and with their review item.
 @ErasesColumns({
     "review_check.about_account_id",
     "problem.about_account_id",
-    "feedback.person_account_id",
-    "text_source.person_account_id",
     "review_item_copied_identity.subject",
-    "feedback_copy_location.person_account_id",
-    "feedback_copy_location.subject",
-    "work_copy_generation.account_id",
     "review_feedback.account_id"
 })
 public class PracticesPersonDataCatalog implements PersonDataCatalog.ConversationStores, ConversationAccountErasure {
@@ -117,7 +106,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     private static final String RECORDED = "COALESCE(m.detail->'custody'->>'complete','false')='true'";
 
     /**
-     * Whether the text of {@code row}, a check or feedback without a complete record, names the person. The evidence of
+     * Whether the text of {@code row}, a check without a complete record, names the person. The evidence of
      * a run names only who wrote a text, and no record names a person whom a quote mentions, so the text itself decides.
      * On work where the person had a part, each of their names counts. On other work of a workspace where they were
      * active, a single word can be somebody else's or an ordinary word, so only {@code :mentions} count.
@@ -148,31 +137,18 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                     + "NOT " + resultsOfItems(RECORDED) + " AND "
                     + heldWithoutRecord("review_check", PracticesPersonDataCatalog::checkHolds) + ")";
 
-    /** As {@link #checkHolds}, for one feedback and its notes. */
-    private static String feedbackHolds(String workspace, String id, String names) {
-        return "(EXISTS(SELECT 1 FROM feedback held WHERE held.workspace_id=" + workspace + " AND held.id=" + id
-                + " AND " + SearchedText.FEEDBACK.holds("held", names)
-                + " OFFSET 0) OR EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=" + workspace
-                + " AND c.feedback_id=" + id + " AND "
-                + SearchedText.FEEDBACK_COPY.holds("c", names) + " OFFSET 0))";
-    }
-
-    private static final String FEEDBACK_THAT_NAMES_PERSON = "SELECT f.id FROM feedback f WHERE "
-            + heldWithoutRecord("f", names -> feedbackHolds("f.workspace_id", "f.id", names));
-
-    /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
+    /** Replaces an erased administrator's words where a constraint needs text. */
     private static final String REDACTED = "'Erased administrator text'";
 
     /**
      * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
      * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
-     * this module's tables: a check or feedback with them as its developer, a review item of a job
+     * this module's tables: a check with them as its developer, a review item of a job
      * derived from their evidence, and a copy record that names them.
      */
     private static String activeWorkspace(String column) {
         return "(" + column + "=ANY(:activeWorkspaces) OR " + column + " IN("
                 + "SELECT workspace_id FROM review_check WHERE about_account_id=:account"
-                + " UNION SELECT workspace_id FROM feedback WHERE person_account_id=:account"
                 + " UNION SELECT workspace_id FROM review_item WHERE job_id=ANY(:derivedJobs)"
                 + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
                 + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
@@ -191,16 +167,10 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                     FROM evidence e WHERE e.workspace_id=t.workspace_id AND e.check_id=t.id), '[]'))::text
             """;
 
-    private static final String FEEDBACK_IDS =
-            "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
-                    + " check_id IN(" + CHECK_IDS + ")) OR id IN(" + FEEDBACK_THAT_NAMES_PERSON + ")";
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final FeedbackCopyCleanupCustody custody;
-    private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
-    private final FeedbackCheckErasure lateFeedback;
+    private final ErasedCheckLocks checks;
     private final SlackDeliveries deliveries;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
@@ -209,39 +179,15 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     private final ErasedPlanWords planWords;
 
     @Override
-    @WorkspaceAgnostic("Erasure clears copies and feedback for this account in all its workspaces")
+    @WorkspaceAgnostic("Erasure clears the review feedback of this account in all its workspaces")
     public void eraseAccount(long accountId) {
-        jdbc.update("DELETE FROM work_copy_generation WHERE account_id = :account", Map.of("account", accountId));
         owners.ofJob(accountId);
         var _ = ReviewFeedbackPersonDataStore.erase(jdbc);
     }
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
-        var places = new FeedbackCopyLocationPersonDataStore(jdbc, mapper, bindings);
-        var copies = new ExternalFeedbackPersonDataStore(
-                custody,
-                locations,
-                context,
-                places,
-                jdbc,
-                mapper,
-                bindings,
-                "feedback_copy",
-                "feedback_copy",
-                "t.feedback_id",
-                FEEDBACK_IDS,
-                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,removal_asked_at,created_at");
         return List.<PersonDataCatalog.Store>of(
-                        new LiveJdbcPersonDataStore(
-                                jdbc,
-                                mapper,
-                                "work_copy_generation",
-                                "work_copy_generation",
-                                "t.account_id=:account",
-                                "workspace_id,copy_lane,last_generation",
-                                "workspace_id,copy_lane",
-                                ""),
                         new ReviewFeedbackPersonDataStore(jdbc, mapper),
                         trials(),
                         ActorStore.inWorkspaces(actorPlaces, reviews()),
@@ -274,68 +220,11 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 mapper,
                                 "feedback_response",
                                 "feedback_response",
-                                """
-                                EXISTS (SELECT 1 FROM finding f JOIN review_check c
-                                   ON c.workspace_id=f.workspace_id AND c.id=f.check_id
-                                  WHERE f.workspace_id=t.workspace_id AND f.id=t.feedback_id AND c.about_account_id=:account)
-                                """,
-                                "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
+                                "t.account_id=:account",
+                                "id,workspace_id,account_id,recurring_feedback_id,comment_key,finding_id,finding_version_id,resolution,usefulness,comment,admins_may_read,created_at",
                                 "id,workspace_id",
                                 ""),
-                        new SlackReplyDeletionPersonDataStore(copies, places, deliveries, slackReplyDeletion),
-                        copies,
-                        places,
-                        new FeedbackPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "feedback_basis",
-                                "text_source",
-                                "t.feedback_id",
-                                FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,person_account_id,check_id,problem_id,ordinal"),
-                        // After the feedback: a withdrawal hides its feedback's text, also from a new account export,
-                        // so it
-                        // never goes in a commit before its feedback. The feedback step deletes these rows (ON DELETE
-                        // CASCADE); this step exports them and counts them.
-                        new FeedbackPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "feedback_decision",
-                                "feedback_decision",
-                                "t.feedback_id",
-                                FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,action,actor_account_id,reason,note,content_digest,decided_at") {
-                            @Override
-                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                super.erase(selection, frozenScope);
-                                return selection.rows().size();
-                            }
-                        },
-                        new FeedbackPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "feedback",
-                                "feedback",
-                                "t.id",
-                                FEEDBACK_IDS,
-                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition") {
-                            // The lineages are read again under their locks, so a quiet edit that came after the
-                            // admission goes with the revisions that it edits. The selection also names feedback of
-                            // other developers, whose sends stay. Their copies are already gone, so the writes that
-                            // still hold a lane are found by the feedback itself, also feedback that is gone already.
-                            @Override
-                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                long erased = 0;
-                                for (var group : byWorkspace(selection).entrySet()) {
-                                    erased += lateFeedback.delete(group.getKey(), Set.of(), group.getValue());
-                                    lateFeedback.releaseWrites(group.getKey(), group.getValue());
-                                }
-                                return erased;
-                            }
-                        },
+                        new SlackReplyDeletionPersonDataStore(deliveries, slackReplyDeletion),
                         // Last, after every store whose rows a copy authorizes: the copies that remain stay with
                         // their review items until then. A review item that an earlier store deletes takes its copies
                         // with it through the cascade, as its detail list did before the copies had their own table.
@@ -392,17 +281,15 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 var selected = super.select(scope);
                                 if (selected.rows().isEmpty()) return selected;
                                 var accounts = new HashMap<String, String>();
-                                jdbc.query(
-                                        "SELECT id,about_account_id FROM review_check WHERE id=ANY(:checks)"
-                                                + " AND about_account_id IS NOT NULL",
-                                        Map.of(
-                                                "checks",
-                                                byWorkspace(selected).values().stream()
-                                                        .flatMap(Set::stream)
-                                                        .toArray(UUID[]::new)),
-                                        row -> {
-                                            accounts.put(row.getString(1), row.getString(2));
-                                        });
+                                byWorkspace(selected)
+                                        .forEach((workspace, checks) -> jdbc.query(
+                                                "SELECT id,about_account_id FROM review_check"
+                                                        + " WHERE workspace_id=:workspace AND id=ANY(:checks)"
+                                                        + " AND about_account_id IS NOT NULL",
+                                                Map.of("workspace", workspace, "checks", checks.toArray(UUID[]::new)),
+                                                row -> {
+                                                    accounts.put(row.getString(1), row.getString(2));
+                                                }));
                                 return new PersonDataSelection(selected.rows().stream()
                                         .map(row -> {
                                             var account =
@@ -435,50 +322,18 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 return rows;
                             }
 
-                            // In this step's transaction, before the delete: feedback written from these checks, also
-                            // after the request was admitted, goes with them (#5350). Feedback that copied the person
-                            // goes too when its checks stay. The step's count includes that feedback, because no
-                            // feedback step selected it. The context fence of every workspace comes first, before the
-                            // first workspace's checks.
+                            // The context fence of every workspace comes first, before the first workspace's checks.
+                            // The checks are then locked in the id order of every deletion of checks. The words that
+                            // a session wrote from them go in the same transaction.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = byWorkspace(selection);
-                                // This read only names the workspaces to fence. The feedback is read after the
-                                // checks are locked, so feedback that commits during the fence wait is seen.
-                                Set<Long> fenced = new TreeSet<>(deleted.keySet());
-                                fenced.addAll(jdbc.queryForList(
-                                        "SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.id IN("
-                                                + FEEDBACK_THAT_NAMES_PERSON + ")",
-                                        bindings(frozenScope),
-                                        Long.class));
-                                context.exclude(fenced);
-                                deleted.forEach(lateFeedback::lockChecks);
+                                context.exclude(new TreeSet<>(deleted.keySet()));
+                                deleted.forEach(PracticesPersonDataCatalog.this.checks::lock);
                                 // A check that commits later has words of its own, and it is not erased here.
                                 deleted.forEach(this::forgetPlanWords);
-                                Map<Long, Set<UUID>> copying = new TreeMap<>();
-                                fenced.forEach(workspace -> ids(copying, workspace));
-                                jdbc.query(
-                                        "SELECT f.workspace_id,f.id FROM feedback f WHERE f.id IN("
-                                                + FEEDBACK_THAT_NAMES_PERSON + ")",
-                                        bindings(frozenScope),
-                                        row -> {
-                                            ids(copying, row.getLong(1))
-                                                    .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
-                                        });
-                                // Feedback in a workspace that only this read names committed during the wait. Its
-                                // fence comes after the check locks. Only one person erasure pass at a time holds
-                                // the copy fence, and only these passes hold the fences of several workspaces. Any
-                                // other holder of this fence locks rows of its own workspace only, and no check
-                                // locked above is in it, so this wait closes no cycle of waits.
-                                context.exclude(copying.keySet());
-                                long late = 0;
-                                for (var group : copying.entrySet())
-                                    late += lateFeedback.delete(
-                                            group.getKey(),
-                                            deleted.getOrDefault(group.getKey(), Set.of()),
-                                            group.getValue());
-                                deleted.forEach(lateFeedback::keepReplaced);
-                                return late + super.erase(selection, frozenScope);
+                                deleted.forEach(PracticesPersonDataCatalog.this.checks::keepReplaced);
+                                return super.erase(selection, frozenScope);
                             }
 
                             private void forgetPlanWords(long workspace, Set<UUID> checks) {
@@ -561,17 +416,6 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "id,workspace_id",
                                 // ck_check_mark_removed keeps removed_at and removal_reason set together.
                                 "removed_by_id=NULL,removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE "
-                                        + REDACTED + " END"),
-                        new JdbcPersonDataStore(
-                                jdbc,
-                                mapper,
-                                "feedback_decision_actor",
-                                "feedback_decision",
-                                "t.actor_account_id=:account",
-                                "id,workspace_id,feedback_id,action,actor_account_id,reason,note,content_digest,decided_at",
-                                "id,workspace_id",
-                                // guard_feedback_history admits exactly this redaction of an append-only row.
-                                "actor_account_id=NULL,note=NULL,reason=CASE WHEN reason IS NULL THEN NULL ELSE "
                                         + REDACTED + " END"))
                 .stream()
                 // An actor store finds its rows by the account alone, so a captured copy adds none.

@@ -14,10 +14,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,36 +66,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
                 sources,
                 Set.of(LinkedWorkItemContentSource.KIND),
                 ORDINARY_GAPS);
-    }
-
-    @Override
-    public ReviewCapabilities reviewCapabilities() {
-        return new ReviewCapabilities(
-                List.of(new ReviewLimitation(
-                        "RUNTIME_BEHAVIOR_NOT_OBSERVED",
-                        "Repository evidence does not establish behavior in a deployed runtime.")),
-                List.of(
-                        new ReviewStateDimension(
-                                "draftStatus",
-                                "Draft status",
-                                List.of(
-                                        new ReviewStateValue("DRAFT", "Draft"),
-                                        new ReviewStateValue("NOT_DRAFT", "Not draft")),
-                                Set.of("NOT_DRAFT")),
-                        new ReviewStateDimension(
-                                "state",
-                                "State",
-                                List.of(
-                                        new ReviewStateValue("OPEN", "Open"),
-                                        new ReviewStateValue("CLOSED", "Closed"),
-                                        new ReviewStateValue("MERGED", "Merged")),
-                                Set.of("OPEN", "CLOSED", "MERGED"))),
-                Set.of("CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS", "MERGED"),
-                Set.of(
-                        "scm.review-threads",
-                        "scm.review-decision-bodies",
-                        "scm.inline-review-comments",
-                        "scm.general-review-comments"));
     }
 
     @Override

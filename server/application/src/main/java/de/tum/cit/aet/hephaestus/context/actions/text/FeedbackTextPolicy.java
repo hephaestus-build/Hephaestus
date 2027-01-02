@@ -31,12 +31,13 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The text policy for model-written feedback and actions on every destination. Hephaestus places line notes and adds its own
- * links. A reply can cite work its readers can open. Feedback can cite links in its evidence. Neither can contain a provider mention, raw
- * HTML, no image and no hidden or bidirectional control character.
+ * links. A reply can cite work its readers can open. Feedback can cite links in its evidence. Neither can contain a
+ * provider mention, a line that GitLab runs as a command, raw HTML, an image or a hidden or bidirectional control
+ * character.
  * Nor does a text repeat a key, token or password of a known form that the work holds: a comment, a message and a page
  * live longer than the committed secret. Code spans and code blocks render as text, so they may quote code; Slack
- * syntax and a credential are refused in them too. Delivery still sanitizes each copy for its provider
- * ({@code ScmCommentFormatter}); this policy refuses the text before anything is prepared.
+ * syntax, a command and a credential are refused in them too. The comment of a session goes to the provider with
+ * these words unchanged.
  */
 public final class FeedbackTextPolicy {
     public enum Rule {
@@ -45,6 +46,7 @@ public final class FeedbackTextPolicy {
         MENTION("without the mention"),
         HTML("without raw HTML"),
         IMAGE("without the image"),
+        COMMAND("so that no line starts with a slash command"),
         LINK("without the link that the evidence does not supply");
 
         private final String repair;
@@ -69,6 +71,10 @@ public final class FeedbackTextPolicy {
 
     // A GitHub or GitLab user, team or group mention. An e-mail address is not one.
     private static final Pattern MENTION = Pattern.compile("(?<![A-Za-z0-9_])@[A-Za-z0-9]");
+
+    // GitLab runs such a line of a comment as a quick action of its author, such as `/close` or `/merge`. It reads the
+    // text before the Markdown, so the scan does too, and a path such as `/etc/hosts` is not one.
+    private static final Pattern COMMAND = Pattern.compile("(?m)^\\s*/[A-Za-z_]+(?=\\s|$)");
 
     // GitHub and GitLab turn a bare web address into a link, also right after emphasis marks such as `_` or `*`.
     private static final Pattern BARE_LINK =
@@ -107,6 +113,7 @@ public final class FeedbackTextPolicy {
         if (credential(text, read).isPresent()) return Rule.CREDENTIAL;
         if (HiddenCharacters.hides(text)) return Rule.HIDDEN_CHARACTER;
         if (SLACK_SYNTAX.matcher(text).find()) return Rule.MENTION;
+        if (COMMAND.matcher(text).find()) return Rule.COMMAND;
         // CommonMark decodes character references outside code, so `&#x202E;` renders the character the raw scan
         // missed.
         if (HiddenCharacters.hides(read.prose.toString())) return Rule.HIDDEN_CHARACTER;

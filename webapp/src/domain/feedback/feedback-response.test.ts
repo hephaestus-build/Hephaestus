@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 
+import { FeedbackResolutionSchema, FeedbackUsefulnessSchema } from "@/api/schemas.gen";
+import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
+import { FEEDBACK_USEFULNESS_DEFS } from "@/domain/feedback/feedback-usefulness-defs";
 import { isEmptyFeedbackResponse, responseRequestOf } from "./feedback-response";
+
+describe("feedback response labels", () => {
+	it("names every resolution that the API lists", () => {
+		expect(Object.keys(FEEDBACK_RESOLUTION_DEFS).sort()).toStrictEqual(
+			[...FeedbackResolutionSchema.enum].sort(),
+		);
+	});
+	it("names every rating that the API lists", () => {
+		expect(Object.keys(FEEDBACK_USEFULNESS_DEFS).sort()).toStrictEqual(
+			[...FeedbackUsefulnessSchema.enum].sort(),
+		);
+	});
+});
 
 describe("isEmptyFeedbackResponse", () => {
 	it("treats a response with nothing left in it as cleared", () => {

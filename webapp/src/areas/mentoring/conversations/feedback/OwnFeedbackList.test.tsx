@@ -6,7 +6,7 @@ import {
 	type FeedbackResponseControls,
 	responseRequestOf,
 } from "@/domain/feedback/feedback-response";
-import { detailFeedback } from "@/stories/practice-detail-story-mock-data";
+import { detailFeedback } from "@/stories/own-feedback-examples";
 import { expectOnlyThePersonPresses } from "@/test/page-tools";
 
 import { OwnFeedbackList } from "./OwnFeedbackList";

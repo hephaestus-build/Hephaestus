@@ -95,7 +95,7 @@ class DerivedCheckEraserOrderTest {
     }
 
     @Test
-    void shouldEraseTheFeedbackBetweenTheCheckLocksAndTheCheckDelete() {
+    void shouldForgetThePlanWordsBetweenTheCheckLocksAndTheCheckDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
         var problems = List.of(UUID.randomUUID());
@@ -105,17 +105,15 @@ class DerivedCheckEraserOrderTest {
         when(rows.itemsOf(WORKSPACE, selected)).thenReturn(List.of(item));
         when(rows.lockSightedProblems(WORKSPACE, selected)).thenReturn(problems);
         var sighted = new FeedbackErasure.Sighted(List.of(41L), problems);
-        when(erasure.eraseBasedOn(WORKSPACE, ids, sighted, CheckErasureCause.WITHDRAWAL))
-                .thenReturn(3);
         when(rows.deleteChecks(WORKSPACE, selected)).thenReturn(2);
 
-        assertThat(eraser.erase(WORKSPACE, ids, CheckErasureCause.WITHDRAWAL)).isEqualTo(5);
+        assertThat(eraser.erase(WORKSPACE, ids, CheckErasureCause.WITHDRAWAL)).isEqualTo(2);
 
         var order = inOrder(context, checks, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(checks).lockInIdOrder(WORKSPACE, selected);
         order.verify(rows).lockSightedProblems(WORKSPACE, selected);
-        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, sighted, CheckErasureCause.WITHDRAWAL);
+        order.verify(erasure).forgetWords(WORKSPACE, sighted);
         order.verify(checks).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteChecks(WORKSPACE, selected);
     }
@@ -222,7 +220,7 @@ class DerivedCheckEraserOrderTest {
         eraser.erase(WORKSPACE, ids, CheckErasureCause.RETENTION);
 
         verify(context, never()).requireExcluded(WORKSPACE);
-        verify(erasure).eraseBasedOn(eq(WORKSPACE), eq(ids), any(), eq(CheckErasureCause.RETENTION));
+        verify(erasure).forgetWords(eq(WORKSPACE), any());
     }
 
     @Test
@@ -230,7 +228,7 @@ class DerivedCheckEraserOrderTest {
         assertThat(eraser.erase(WORKSPACE, List.of(), CheckErasureCause.WITHDRAWAL))
                 .isZero();
 
-        verify(erasure, never()).eraseBasedOn(anyLong(), any(), any(), any());
+        verify(erasure, never()).forgetWords(anyLong(), any());
         verify(rows, never()).deleteChecks(anyLong(), any());
     }
 }

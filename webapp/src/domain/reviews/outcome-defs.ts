@@ -5,14 +5,10 @@ import {
 	CircleOffIcon,
 	WrenchIcon,
 } from "lucide-react";
-import type { CheckList, TrialOutcome } from "@/api/types.gen";
-import {
-	definitionFor,
-	type StatusDef,
-	type StatusDefs,
-} from "@/components/patterns/status/status-def";
+import type { CheckOutcome, TrialOutcome } from "@/api/types.gen";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
-export type Outcome = CheckList["outcome"];
+export type Outcome = CheckOutcome;
 export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 	MET: {
 		label: "Met",
@@ -41,11 +37,6 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 	},
 };
 
-export function outcomeCountNoun(outcome: Outcome, count: number): string {
-	const label = definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase();
-	return `${label} ${count === 1 ? "check" : "checks"}`;
-}
-
 export function problemCount(count: number): string {
 	return `${count} ${count === 1 ? "problem" : "problems"}`;
 }
@@ -65,10 +56,6 @@ export function outcomeLabel(outcome: Outcome, problems: number | undefined): st
 	return outcome === "NOT_MET" && problems !== undefined && problems > 0
 		? `${label} · ${problemCount(problems)}`
 		: label;
-}
-
-export function checkOutcomeDef(outcome: Outcome, problems: number | undefined): StatusDef {
-	return { ...definitionFor(OUTCOME_DEFS, outcome), label: outcomeLabel(outcome, problems) };
 }
 
 /** A check that ended without a result. It is never an outcome. */

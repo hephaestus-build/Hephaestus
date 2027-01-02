@@ -3,16 +3,17 @@ import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { exampleCards } from "@/domain/feedback/feedback-card-examples";
+import { firstReviewLinks } from "@/domain/items/first-review-links";
 import { competencies, storyReader, withoutQuestions } from "@/domain/learning/competency-examples";
 import { storyLink } from "@/domain/learning/learning-examples";
 import { withStandardPage } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
+import { focusSectionIn, inFocusSection, nothingInFocusSection } from "@/stories/profile-focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { precedes } from "@/test/dom";
 
-import type { FeedbackFromHephaestusProps, ProfileFeedbackTab } from "./FeedbackFromHephaestus";
-import { everyChoice, focusChoices, focusItems, goalsLink, tryNext } from "./profile-examples";
+import type { FeedbackTab } from "@/domain/feedback/feedback-card-model";
 import { ProfilePage, type ProfilePageProps } from "./ProfilePage";
 
 const feedback = {
@@ -20,29 +21,29 @@ const feedback = {
 	onTabChange: fn(),
 	cards: { open: [], resolved: [] },
 	state: { status: "ready" },
-} satisfies FeedbackFromHephaestusProps;
-
-const focus = {
-	items: focusItems,
-	choices: focusChoices,
-	entryLink: storyLink,
-	goalsLink,
-	tryNext,
-	onChoose: fn(),
-	onWriteGoal: fn(),
-	onReached: fn(),
-	onRemove: fn(),
-	state: { status: "ready" as const },
-};
+} satisfies ProfilePageProps["feedback"];
 
 const areas = { competencies, entryLink: storyLink, state: { status: "ready" as const } };
+
+const readiness = {
+	workspaceName: "Acme",
+	readiness: { blocker: null, events: ["change.opened", "review.submitted"] },
+	...firstReviewLinks({ workspaceSlug: "acme", isAdmin: false, returnTo: "/w/acme/profile" }),
+} satisfies ProfilePageProps["readiness"];
+
+const refused = {
+	status: "error",
+	pending: false,
+	error: { status: 403 },
+	onRetry: fn(),
+} as const;
 
 const statuses = (row: HTMLElement) => within(row).getByRole("list", { name: /by status$/u });
 
 /** The page with tabs that change, as its route gives them. */
 function WithTabs(props: ProfilePageProps) {
 	return (
-		<Stateful<ProfileFeedbackTab> initial={props.feedback.tab}>
+		<Stateful<FeedbackTab> initial={props.feedback.tab}>
 			{(tab, setTab) => (
 				<ProfilePage {...props} feedback={{ ...props.feedback, tab, onTabChange: setTab }} />
 			)}
@@ -65,9 +66,10 @@ const meta = preview.meta({
 	component: ProfilePage,
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
-	args: { feedback, focus, areas, reader: storyReader },
+	args: { readiness, feedback, focus: inFocusSection, areas, reader: storyReader },
 	render: (args) => <WithCards {...args} />,
 	argTypes: {
+		readiness: { control: false },
 		feedback: { control: false },
 		focus: { control: false },
 		areas: { control: false },
@@ -82,6 +84,8 @@ export const Default = meta.story({
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toStrictEqual(["From Hephaestus", "In focus", "Development areas"]);
 		await expect(canvas.queryByText(/recent reviews|latest review/iu)).toBeNull();
+		// Reviews of this work run, so nothing says what starts one.
+		await expect(canvas.queryByText(/No review of your work yet/u)).toBeNull();
 		// The page says who can see it before the first section, and also without a card.
 		const who = canvas.getByText(/^Only you can open this page\./u);
 		await expect(who).toHaveTextContent(
@@ -136,23 +140,69 @@ export const AnotherReaderStartsAgain = meta.story({
 	},
 });
 
-/** A first visit: each section says what comes there and how. */
+/** A first visit: the page says what starts a review, and each section what comes there. */
 export const FirstVisit = meta.story({
 	render: (args) => <WithTabs {...args} />,
 	args: {
-		// Nothing is in focus, so every outcome is a choice.
-		focus: { ...focus, items: [], choices: everyChoice },
+		focus: nothingInFocusSection,
 		areas: {
 			...areas,
 			competencies: withoutQuestions,
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No review of your work yet")).toBeVisible();
+		await expect(canvas.getByText("you submit a review")).toBeVisible();
 		await expect(canvas.getByText("No open feedback")).toBeVisible();
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
 		await expect(canvas.getByText(/^No questions to show\./u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved and closed/u }));
 		await expect(await canvas.findByText("No resolved or closed feedback yet")).toBeVisible();
+	},
+});
+
+/** No model is ready. The page says so above what earlier reviews found, which stays in view. */
+export const NoModel = meta.story({
+	args: { readiness: { ...readiness, readiness: { blocker: "NO_MODEL", events: [] } } },
+	play: async ({ canvas }) => {
+		const notice = canvas.getByText("No review model is ready for your work");
+		await expect(
+			precedes(notice, canvas.getByRole("heading", { level: 2, name: "From Hephaestus" })),
+		).toBe(true);
+		await expect(
+			within(canvas.getByRole("list", { name: "Open feedback" })).getAllByRole("article"),
+		).toHaveLength(2);
+	},
+});
+
+/** The page does not say that no review ran while it still reads what reviews found. */
+export const Loading = meta.story({
+	render: (args) => <WithTabs {...args} />,
+	args: {
+		feedback: { ...feedback, state: { status: "loading" } },
+		focus: focusSectionIn({ status: "loading" }),
+		areas: { ...areas, competencies: [], state: { status: "loading" } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("heading", { level: 2 })).toHaveLength(3);
+		await expect(canvas.queryByText("No review of your work yet")).toBeNull();
+		await expect(canvas.queryByText("No open feedback")).toBeNull();
+	},
+});
+
+/** The reader lost access. No section shows anything of an earlier read. */
+export const NoAccess = meta.story({
+	args: {
+		readiness: undefined,
+		feedback: { ...feedback, state: refused },
+		focus: focusSectionIn(refused),
+		areas: { ...areas, state: refused },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/^You do not have access/u)).toHaveLength(3);
+		await expect(canvas.queryByRole("article")).toBeNull();
+		await expect(canvas.queryByText("Packaging work for review")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /retry/iu })).toBeNull();
 	},
 });
 

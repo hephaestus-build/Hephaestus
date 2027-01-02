@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -83,9 +84,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ReviewIntegrationData data;
-
-    @Autowired
-    private ItemPlans plans;
 
     @Autowired
     private TogetherCalls together;
@@ -160,12 +158,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                 .getFirst();
         var entry = new EntryKey(finding.requireProblemId(), People.person(author), Place.PRIVATE);
-        plans.reviewCompleted(
-                check.getWorkspaceId(),
-                check.getItemId(),
-                "review:" + check.getReviewId(),
-                Objects.requireNonNull(check.getRevision()),
-                List.of(ItemPlans.ProblemUpdate.found(entry.problem(), entry.person(), true, false, words, List.of())));
+        data.found(check, finding, ItemPlans.Told.inPrivate(entry.person()));
         data.answer(check.getWorkspaceId(), author, check.getItemId(), entry, words, together, sessions);
         return new TenantData(slug, check.getId(), finding.getId(), UUID.randomUUID());
     }
@@ -215,33 +208,16 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Nested
-    @DisplayName("Practices catalog")
-    class Practices {
-
-        @Test
-        @WithMentorUser
-        void listReturnsOnlyOwnWorkspacePractices() {
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/practices", workspaceA.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.length()")
-                    .isEqualTo(1)
-                    .jsonPath("$[0].slug")
-                    .isEqualTo(tenantA.practiceSlug());
-        }
+    @DisplayName("Learning")
+    class Learning {
 
         @Test
         @WithMentorUser
         void detailIsScopedToWorkspace() {
-            expectDetailStatus("/practices/{key}", tenantA.practiceSlug())
+            expectDetailStatus("/learning/entries/{key}", tenantA.practiceSlug())
                     .isOk()
                     .expectBody(Void.class);
-            expectDetailStatus("/practices/{key}", tenantB.practiceSlug())
+            expectDetailStatus("/learning/entries/{key}", tenantB.practiceSlug())
                     .isNotFound()
                     .expectBody(Void.class);
         }
@@ -360,8 +336,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                         ws,
                         review,
                         run.id(),
-                        work.practice().getCurrentVersion().getId(),
-                        work.practice().getId(),
+                        work.practice().versionId(),
+                        work.practice().id(),
                         work.item().getId(),
                         run.step());
                 scope.update("""

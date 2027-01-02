@@ -1,7 +1,6 @@
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 
-import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
@@ -9,7 +8,7 @@ import { nonEmpty } from "@/lib/search-params";
 import { firstNonBlank } from "@/lib/text";
 
 import { facetStatus } from "@/areas/context/items/tool-filter";
-import { peopleRead } from "./-people-read";
+import { peopleRead, personDetails } from "@/areas/context/people/people-cache";
 
 /** The people of the workspace, for whose work the page shows. The list loads when it opens. */
 export function WorkPersonFilter({
@@ -30,7 +29,7 @@ export function WorkPersonFilter({
 	// The page of People or an address chose these, so the list may not have loaded their names.
 	const chosen = useQueries({
 		queries: selected.map((personKey) => ({
-			...getPersonOptions({ path: { workspaceSlug, personKey } }),
+			...personDetails({ workspaceSlug, personKey }),
 			enabled: personKey !== READER.value,
 		})),
 	});

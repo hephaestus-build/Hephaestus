@@ -9,11 +9,13 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.News;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.StoppedFindings;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +26,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class FindingNewsRepository implements FindingWords {
+public class FindingNewsRepository implements FindingWords, StoppedFindings {
     /** What these versions {@code v} say, compared with the version before. */
     private static final String SAID = """
         SELECT v.finding_id,v.id,v.severity,CASE
@@ -185,5 +187,27 @@ public class FindingNewsRepository implements FindingWords {
                 .list()
                 .stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** The run that said the words names the Workflow, because a Finding need not explain an answer. */
+    @Override
+    public Set<UUID> among(long workspaceId, Collection<UUID> versionIds) {
+        if (versionIds.isEmpty()) return Set.of();
+        return Set.copyOf(jdbc.sql("""
+                SELECT v.id FROM reviews.finding_version v
+                JOIN LATERAL (SELECT a.review_id,a.run_id FROM reviews.finding_version a
+                    WHERE a.workspace_id=v.workspace_id AND a.finding_id=v.finding_id AND a.number<=v.number
+                      AND a.run_id IS NOT NULL ORDER BY a.number DESC LIMIT 1) said ON true
+                JOIN public.review r ON r.id=said.review_id AND r.workspace_id=v.workspace_id
+                JOIN public.review_assignment n ON n.run_id=said.run_id AND n.workspace_id=v.workspace_id
+                JOIN public.workflow_head h ON h.workspace_id=v.workspace_id
+                  AND h.workflow_key=n.workflow_version->>'workflow'
+                WHERE v.workspace_id=:workspace AND v.id IN (:versions)
+                  AND (h.off_version_id IS NOT NULL OR h.turned_off_at>=r.created_at)
+                """)
+                .param("workspace", workspaceId)
+                .param("versions", versionIds)
+                .query((row, _) -> row.getObject(1, UUID.class))
+                .list());
     }
 }

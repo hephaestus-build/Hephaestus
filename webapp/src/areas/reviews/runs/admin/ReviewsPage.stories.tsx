@@ -15,13 +15,13 @@ import { StatefulPatch } from "@/stories/stateful";
 import { STORY_NOW } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
+import { reviewLevel } from "@/domain/reviews/review-records";
 import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
 import { reviews } from "@/mocks/fixtures/review-records";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
-import { reviewLevel } from "./review-levels";
 import { REVIEW_PAGE_SIZE, type ReviewsSearch, reviewsQuery } from "./review-search";
 import { type ReviewRequestActions, ReviewsPage } from "./ReviewsPage";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
+import { STORY_PRACTICES } from "./story-scope-fixtures";
 
 const loadMoreReviews = fn();
 const retryReviews = fn();
@@ -67,7 +67,6 @@ const meta = preview.meta({
 		search: { status: undefined },
 		onSearchChange: fn(),
 		reviews: loadedList(reviews),
-		groups: STORY_GROUPS,
 		practices: STORY_PRACTICES,
 	},
 	render: (args) => (

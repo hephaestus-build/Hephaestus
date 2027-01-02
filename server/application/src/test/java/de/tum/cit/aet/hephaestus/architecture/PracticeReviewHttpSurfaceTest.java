@@ -9,10 +9,8 @@ import de.tum.cit.aet.hephaestus.reviews.history.ReviewAnswersController;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.Arrays;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,7 +30,6 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
         assertThat(controllers)
                 .allMatch(type -> type.isAnnotatedWith(RequireAtLeastWorkspaceAdmin.class)
                         || type.isAnnotatedWith(RequireWorkspaceAdminMembership.class));
-        Set<String> creates = Set.of("createCheckMark", "cancelReview");
         var unsupported = controllers.stream()
                 .flatMap(type -> type.getMethods().stream())
                 .filter(method -> method.isAnnotatedWith(RequestMapping.class)
@@ -42,8 +39,7 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
                     if (!method.isAnnotatedWith(Operation.class)) return true;
                     String operation =
                             method.getAnnotationOfType(Operation.class).operationId();
-                    return !(method.isAnnotatedWith(PostMapping.class) && creates.contains(operation))
-                            && !(method.isAnnotatedWith(DeleteMapping.class) && operation.equals("removeCheckMark"));
+                    return !(method.isAnnotatedWith(PostMapping.class) && operation.equals("cancelReview"));
                 })
                 .map(method -> method.getFullName())
                 .sorted()

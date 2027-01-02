@@ -30,17 +30,17 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.ProvenanceSi
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Problem;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
-import de.tum.cit.aet.hephaestus.reviews.runs.DeliveryTarget;
-import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -55,11 +55,13 @@ import org.mockito.ArgumentCaptor;
 
 @Tag("unit")
 class SessionCommentsTest {
+    private static final String HEAD = "a".repeat(40);
+    private static final String REVIEWED = "change:v1:" + "b".repeat(40) + ":" + HEAD + ":" + "c".repeat(64);
+
     private final IntegrationActions actions = mock();
     private final ObservedItems items = mock();
     private final ItemSends sends = mock();
     private final PointsOnWork points = mock();
-    private final FeedbackReviews reviews = mock();
     private final ProvenanceSigner signer = mock();
     private final ConnectionClients clients = mock();
     private final SessionDeliveries deliveries = mock();
@@ -71,7 +73,6 @@ class SessionCommentsTest {
             items,
             sends,
             points,
-            reviews,
             deliveries,
             signer,
             Clock.systemUTC(),
@@ -79,8 +80,7 @@ class SessionCommentsTest {
             conversation,
             restoreHold);
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
-    private final Integration.State seen =
-            new Integration.State(new ProviderVersion("head"), "readers", "last", "open");
+    private final Integration.State seen = new Integration.State(new ProviderVersion(HEAD), "readers", "last", "open");
     private final Optional<String> thread = Optional.of("t");
     private final Cause cause = new Cause(new Receiver(1, 2), Optional.empty(), "question", Instant.EPOCH);
     private final Location location = new Location("reply-id", "t");
@@ -161,8 +161,7 @@ class SessionCommentsTest {
                 .thenReturn(List.of(
                         new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", true),
                         new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true)));
-        var covered = Set.of(
-                new Finding(UUID.randomUUID().toString(), UUID.randomUUID().toString(), seen.version()));
+        var covered = Set.of(new Finding(UUID.randomUUID().toString(), seen.version()));
         var source = new IntegrationActions.Source(
                 owner,
                 cause,
@@ -205,7 +204,7 @@ class SessionCommentsTest {
     void prepare() {
         when(restoreHold.allowsSendFor(any())).thenReturn(true);
         when(items.holdToAct(owner, 4)).thenReturn(true);
-        when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
+        when(points.hold(1, 4, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         var signature = mock(ProvenanceSigner.Signed.class);
@@ -288,7 +287,7 @@ class SessionCommentsTest {
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var edit = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct.", false);
         var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit), Set.of(), "first");
-        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))
+        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion(HEAD)))
                 .thenReturn(Optional.of(
                         new SessionDeliveries.Question(event, "edited", Optional.of(first), Optional.empty())));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
@@ -337,11 +336,10 @@ class SessionCommentsTest {
     @Test
     void shouldBindTheFindingOfTheReviewedVersionToTheComment() {
         var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
-        var check = UUID.randomUUID();
         var finding = UUID.randomUUID();
-        var review = UUID.randomUUID();
-        var said = new Said(
-                check, finding, review, Instant.EPOCH, 5, 33L, "AUTHOR", true, "MAJOR", "words", null, null, List.of());
+        var point = new PointsOnWork.Point(
+                new ItemPlans.Newest(finding, UUID.randomUUID(), Instant.EPOCH, REVIEWED, "MAJOR", Problem.State.OPEN),
+                new FindingWords.Words(entry.problem(), "words", null, List.of()));
         var message = new ItemSends.Send(
                 "first",
                 Sessions.shared(4),
@@ -355,18 +353,7 @@ class SessionCommentsTest {
                 Set.of());
         var offer = new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", false);
         var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer), Set.of(), "first");
-        var target = mock(DeliveryTarget.class);
-        when(target.itemId()).thenReturn(4L);
-        when(target.itemVersion()).thenReturn("head");
-        when(reviews.target(1, review)).thenReturn(Optional.of(target));
-        when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(
-                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
-        when(sends.notAllowed(eq(1L), eq(4L), eq(message), anyString()))
-                .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
-        var placed = ScopedValue.where(OnWork.CURRENT, current)
-                .call(() -> comments.send(1, 4, message, "comment", Map.of("place", "passage"), null));
-        assertThat(placed).isInstanceOf(Answer.Refused.class);
+        when(points.hold(1, 4, List.of(entry))).thenReturn(new PointsOnWork.Points(Map.of(entry, point), Map.of()));
         when(sends.send(1, 4, message, Map.of(entry, finding))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var answer = ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, message, "comment", Map.of(), null));
@@ -374,14 +361,12 @@ class SessionCommentsTest {
         var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         verify(actions).enqueue(source.capture(), any(), isNull(), isNull(), any());
         assertThat(source.getValue().findings())
-                .containsExactly(
-                        Set.of(new Finding(check.toString(), finding.toString(), new ProviderVersion("head"))));
+                .containsExactly(Set.of(new Finding(finding.toString(), new ProviderVersion(HEAD))));
     }
 
     @Test
     void correctionMustReplyToTheConfirmedRootWithTheSameFinding() {
         var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
-        var check = UUID.randomUUID();
         var finding = UUID.randomUUID();
         var correction = new ItemSends.Send(
                 "correction",
@@ -397,7 +382,7 @@ class SessionCommentsTest {
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         when(sends.send(1, 4, correction, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
-        var covered = Set.of(new Finding(check.toString(), finding.toString(), new ProviderVersion("head")));
+        var covered = Set.of(new Finding(finding.toString(), new ProviderVersion(HEAD)));
         var source = new IntegrationActions.Source(
                 owner,
                 cause,
@@ -453,7 +438,7 @@ class SessionCommentsTest {
         var posted = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         var reply = ArgumentCaptor.forClass(ActionInput.Reply.class);
         verify(actions).enqueue(posted.capture(), reply.capture(), isNull(), isNull(), any());
-        verify(points, never()).hold(1, List.of(entry));
+        verify(points, never()).hold(1, 4, List.of(entry));
         assertThat(posted.getValue().findings()).containsExactly(covered);
         assertThat(posted.getValue().action()).isEqualTo("reply");
         assertThat(posted.getValue().cause()).isEqualTo(cause);
@@ -491,7 +476,7 @@ class SessionCommentsTest {
                 Intent.State.CONFIRMED);
         assertThat(attempt()).isInstanceOf(Answer.Refused.class);
         receipt(
-                new Integration.State(new ProviderVersion("head"), "others", "last", "open"),
+                new Integration.State(new ProviderVersion(HEAD), "others", "last", "open"),
                 thread,
                 send.by(),
                 Intent.State.CONFIRMED);
@@ -514,7 +499,7 @@ class SessionCommentsTest {
                 List.of(),
                 Map.of(),
                 Set.of());
-        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "asked", new ProviderVersion("head")))
+        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "asked", new ProviderVersion(HEAD)))
                 .thenReturn(Optional.of(
                         new SessionDeliveries.Question(event, "asked", Optional.empty(), Optional.empty())));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
@@ -562,7 +547,7 @@ class SessionCommentsTest {
                 Set.of());
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
-        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))
+        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion(HEAD)))
                 .thenReturn(
                         Optional.of(new SessionDeliveries.Question(event, "asked", Optional.empty(), Optional.empty())))
                 .thenReturn(Optional.of(new SessionDeliveries.Question(

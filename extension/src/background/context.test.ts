@@ -5,9 +5,9 @@ import type {
 	DeliveredWorkFeedbackCopy,
 	DeliveredWorkFeedbackItem,
 	ItemRef,
-	OffsetPageDtoCheckList,
+	CursorPageDtoQuestionCheck,
 	OwnItemReview,
-	CheckList,
+	QuestionCheck,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 } from "~/api/types.gen";
@@ -83,7 +83,6 @@ function ownTrace(itemId: string): OwnItemReview {
 				occurredAt: "2026-09-26T11:00:00Z",
 			},
 		],
-		checks: [],
 	};
 }
 
@@ -357,51 +356,23 @@ const ITEM = itemRef("101", "gitlab.merge_request", "!1");
 const OTHER_ITEM = itemRef("999", "gitlab.merge_request", "!1");
 const CHECK = "1a2b3c4d-0000-4000-8000-000000000001";
 
-function ownRow(overrides: Partial<CheckList> = {}): CheckList {
+function ownRow(overrides: Partial<QuestionCheck> = {}): QuestionCheck {
 	return {
 		id: CHECK,
-		item: ITEM,
+		work: ITEM,
 		reviewId: "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c",
-		origin: "EVENT",
-		currentness: "CURRENT",
-		capturedAt: "2026-09-26T10:55:00Z",
-		recordedAt: "2026-09-26T11:00:00Z",
-		practiceName: "Descriptive merge request",
-		practiceSlug: "descriptive-merge-request",
-		outcome: "NOT_MET",
-		outcomeLabel: { code: "practice.outcome.not-met", text: "Not met" },
-		severity: "MAJOR",
-		severityLabel: { code: "practice.severity.major", text: "Major" },
-		currentnessLabel: { code: "practice.currentness.current", text: "Current" },
-		originLabel: { code: "review.origin.event", text: "Event" },
-		summary: "The description never says why.",
-		problems: [
-			{
-				id: "2b3c4d5e-0000-4000-8000-000000000001",
-				severity: "MAJOR",
-				summary: "The description never says which issue it closes.",
-			},
-			{
-				id: "2b3c4d5e-0000-4000-8000-000000000002",
-				severity: "MINOR",
-				summary: "The description lists files instead of the change.",
-			},
-		],
+		occurredAt: "2026-09-26T10:55:00Z",
+		reviewedAt: "2026-09-26T11:00:00Z",
+		question: "Does the description explain why?",
+		status: "ANSWERED",
+		answer: "No reason given",
+		interpretation: "NOT_MET",
 		...overrides,
 	};
 }
 
-function checkResponse(
-	content: CheckList[],
-	totalElements = content.length,
-): OffsetPageDtoCheckList {
-	return {
-		content,
-		totalElements,
-		totalPages: Math.ceil(totalElements / 10),
-		page: 0,
-		size: 10,
-	};
+function checkResponse(content: QuestionCheck[], nextCursor?: string): CursorPageDtoQuestionCheck {
+	return { content, nextCursor };
 }
 
 function detailsEnvironment() {
@@ -468,53 +439,51 @@ describe("the reader's own checks on the tab's item", () => {
 			expect(api.resolve).toHaveBeenCalledWith("team", MR1);
 			expect(api.ownChecks).toHaveBeenCalledWith("team", "101", 25);
 			expect(api.work).not.toHaveBeenCalled();
-			expect(page).toMatchObject({ total: 1 });
+			expect(page.hasMore).toBe(false);
 			expect(page.rows[0]).toStrictEqual({
 				id: CHECK,
-				practiceName: "Descriptive merge request",
-				practiceSlug: "descriptive-merge-request",
-				summary: "The description never says why.",
-				outcome: "NOT_MET",
-				outcomeLabel: { code: "practice.outcome.not-met", text: "Not met" },
-				severity: "MAJOR",
-				severityLabel: { code: "practice.severity.major", text: "Major" },
-				currentness: "CURRENT",
-				unverifiableReason: undefined,
-				capturedAt: "2026-09-26T10:55:00Z",
-				recordedAt: "2026-09-26T11:00:00Z",
-				problems: [
-					{
-						id: "2b3c4d5e-0000-4000-8000-000000000001",
-						severity: "MAJOR",
-						summary: "The description never says which issue it closes.",
-					},
-					{
-						id: "2b3c4d5e-0000-4000-8000-000000000002",
-						severity: "MINOR",
-						summary: "The description lists files instead of the change.",
-					},
-				],
+				question: "Does the description explain why?",
+				status: "ANSWERED",
+				answer: "No reason given",
+				interpretation: "NOT_MET",
+				inconclusiveReason: undefined,
+				value: undefined,
+				total: undefined,
+				unit: undefined,
 			});
 		},
 	);
 
-	it("keeps only the id, severity and one line of each problem", async () => {
+	it("keeps the measurement and hides the review, work, part and cursor", async () => {
 		const { env, api } = detailsEnvironment();
-		const wider = {
-			id: "2b3c4d5e-0000-4000-8000-000000000003",
-			severity: "CRITICAL",
-			summary: "The change drops the error.",
-			explanation: "A longer text that the report never carries.",
-		} as const;
-		api.ownChecks.mockResolvedValue(checkResponse([ownRow({ problems: [wider] })]));
+		api.ownChecks.mockResolvedValue(
+			checkResponse(
+				[
+					ownRow({
+						answer: undefined,
+						interpretation: undefined,
+						partKey: "private",
+						value: 0,
+						total: 3,
+						unit: "files",
+					}),
+				],
+				"opaque",
+			),
+		);
 		const page = await checkPage(env, 10, "team");
-		expect(page.rows[0]?.problems).toStrictEqual([
-			{
-				id: "2b3c4d5e-0000-4000-8000-000000000003",
-				severity: "CRITICAL",
-				summary: "The change drops the error.",
-			},
-		]);
+		expect(page.hasMore).toBe(true);
+		expect(page.rows[0]).toStrictEqual({
+			id: CHECK,
+			question: "Does the description explain why?",
+			status: "ANSWERED",
+			answer: undefined,
+			interpretation: undefined,
+			inconclusiveReason: undefined,
+			value: 0,
+			total: 3,
+			unit: "files",
+		});
 	});
 
 	it("refuses the checks of a workspace that does not know the work", async () => {
@@ -525,14 +494,52 @@ describe("the reader's own checks on the tab's item", () => {
 	it("refuses a list that holds any other item, as a server without the exact filter returns", async () => {
 		const { env, api } = detailsEnvironment();
 		api.ownChecks.mockResolvedValue(
-			checkResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]),
+			checkResponse([ownRow(), ownRow({ id: "other", work: OTHER_ITEM })]),
 		);
 		await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 	});
 
+	it("accepts only visible direct GitHub reviews of the open pull request from its source", async () => {
+		const { env, api, navigate } = detailsEnvironment();
+		navigate("https://github.com/team/app/pull/1");
+		const reference = codeReference({
+			id: "pr-1",
+			kind: "github.pull_request",
+			provider: "GITHUB",
+			host: "github.com",
+			path: "team/app",
+			nativeLabel: "#1",
+			title: "Add login",
+		});
+		const parent = { id: "101", kind: reference.kind, reference };
+		api.resolve.mockResolvedValue({ ...dto("101"), item: parent });
+		const kind = "github.pull_request_review";
+		const review = {
+			id: "102",
+			parentId: parent.id,
+			kind,
+			reference: { ...reference, kind, id: "review-1" },
+		};
+		api.ownChecks.mockResolvedValue(checkResponse([ownRow({ work: review })]));
+		const page = await checkPage(env, 10, "team");
+		expect(page.rows).toHaveLength(1);
+		for (const work of [
+			{ ...review, parentId: "999" },
+			{ ...review, kind: "github.issue_comment" },
+			{ ...review, reference: { ...review.reference, availability: "UNAVAILABLE" } },
+			{
+				...review,
+				reference: { ...review.reference, origin: { ...reference.origin, sourceKey: "other" } },
+			},
+		]) {
+			api.ownChecks.mockResolvedValue(checkResponse([ownRow({ work: parent }), ownRow({ work })]));
+			await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+		}
+	});
+
 	it("drops a list whose tab moved to another item while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const answer = Promise.withResolvers<OffsetPageDtoCheckList>();
+		const answer = Promise.withResolvers<CursorPageDtoQuestionCheck>();
 		api.ownChecks.mockReturnValueOnce(answer.promise);
 		const pending = checkPage(env, 10, "team");
 		await vi.waitFor(() => {
@@ -543,14 +550,17 @@ describe("the reader's own checks on the tab's item", () => {
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
-	it.each([-1, 0, 1.5, Number.NaN])(
-		"rejects unusable check total %s instead of claiming completeness",
-		async (total) => {
-			const { env, api } = detailsEnvironment();
-			api.ownChecks.mockResolvedValue(checkResponse([ownRow()], total));
-			await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
-		},
-	);
+	it.each([
+		checkResponse([], "more"),
+		checkResponse([ownRow({ endReason: "REPLACED" })]),
+		checkResponse([ownRow()], ""),
+		checkResponse([ownRow()], "  "),
+		checkResponse(Array.from({ length: 26 }, () => ownRow())),
+	])("rejects an inconsistent page instead of claiming completeness", async (response) => {
+		const { env, api } = detailsEnvironment();
+		api.ownChecks.mockResolvedValue(response);
+		await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+	});
 });
 
 function delivered(overrides: Partial<DeliveredWorkFeedbackItem> = {}): DeliveredWorkFeedbackItem {

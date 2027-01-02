@@ -1,9 +1,8 @@
 import { useSearch } from "@tanstack/react-router";
-import { CrosshairIcon, EllipsisIcon, RouteIcon } from "lucide-react";
+import { CrosshairIcon, EllipsisIcon } from "lucide-react";
 import { useId } from "react";
 
 import { cn } from "cn";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -16,7 +15,7 @@ import { useSearchState } from "@/lib/search-params";
 import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import type { RecordRef } from "@/domain/reviews/review-runs";
-import { recordSelection, traceLevel } from "./record-selection";
+import { recordSelection } from "./record-selection";
 import {
 	REQUEST_BLOCKED,
 	REQUESTING,
@@ -32,16 +31,10 @@ import {
 } from "./review-selection";
 
 export interface RecordRowActionsProps {
-	/**
-	 * The id of the row's own record. It is not always the tracked one: a problem tracks its Check,
-	 * and one Check can have several problems.
-	 */
-	rowId: string;
-	/** The record that Track makes the selection and that the trace stands on. */
+	/** The record of the row, which Track makes the selection. */
 	record: RecordRef;
 	/** The review the record came from, where the row knows it: tracking narrows to it at once. */
 	reviewId?: string;
-	checkId?: string;
 	/** The record, after "Actions for" in the accessible name, so every row's menu differs. */
 	name: string;
 	/** A new review of the row's work: the third action, on rows that name a piece of work. */
@@ -50,28 +43,19 @@ export interface RecordRowActionsProps {
 
 /**
  * The menu every row of Reviews ends in. Track makes the row's record the one that every list
- * narrows to, or stops that. Show trace opens the record's trace over the list and tracks the record
- * too, so the lists behind the trace show what it shows. Request review asks for a new review of
- * the row's work. None of them opens the row: the row itself opens the record's sheet.
+ * narrows to, or stops that. Request review asks for a new review of the row's work. Neither opens the row: the row itself opens the record's sheet.
  */
-export function RecordRowActions({
-	rowId,
-	record,
-	reviewId,
-	checkId,
-	name,
-	request,
-}: RecordRowActionsProps) {
-	const selection = recordSelection(record, { reviewId, checkId });
+export function RecordRowActions({ record, reviewId, name, request }: RecordRowActionsProps) {
+	const selection = recordSelection(record, reviewId);
 	// The address holds the tracked record, so a shared link shows the same one tracked.
 	const current = useSearch({
 		strict: false,
 		select: (search) => readSelection(parseSelectionSearch(search)),
 	});
-	const tracked = selection !== undefined && isSameSelection(current, selection);
+	const tracked = isSameSelection(current, selection);
 	// The same id when a list draws the row again, so a level that closes finds the menu of its row
 	// (`DetailDrawerStack`). UI SDK names the menu from a trigger id of its own, so the menu is named here.
-	const triggerId = `row-actions-${rowId}`;
+	const triggerId = `row-actions-${record.id}`;
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -96,23 +80,7 @@ export function RecordRowActions({
 				aria-labelledby={triggerId}
 				className="w-72 whitespace-normal"
 			>
-				{selection !== undefined && <TrackItem selection={selection} tracked={tracked} />}
-				<DropdownMenuItem
-					className={ACTION_ROW}
-					render={
-						<DetailStackLink
-							entry={traceLevel(record)}
-							single
-							levelSearch={{ ...selectionSearch(selection), queue: undefined }}
-						/>
-					}
-				>
-					<RouteIcon aria-hidden className={ACTION_ICON} />
-					<ActionWords
-						title="Show trace"
-						note="How this came about, from the work through the review to the feedback."
-					/>
-				</DropdownMenuItem>
+				<TrackItem selection={selection} tracked={tracked} />
 				{request !== undefined && <RequestItem request={request} />}
 			</DropdownMenuContent>
 		</DropdownMenu>

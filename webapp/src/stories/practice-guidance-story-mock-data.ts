@@ -1,148 +1,19 @@
 /**
- * The guidance the bundled catalog ships, read from the server's own files so the stories show what
- * a developer sees. The folders are read by pattern, so a new practice's picture and guide appear
- * without a change here. Beside them, a picture that brings its own colors.
+ * A practice that Hephaestus ships, read from the server's own files, so the stories show what a
+ * member sees. Beside it, a picture that brings its own colors.
  */
-import type { PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
+import file from "@learning-resources/scope-one-reviewable-change/practice.md?raw";
+import splitOrder from "@learning-resources/scope-one-reviewable-change/split-order.svg?raw";
+import visual from "@learning-resources/scope-one-reviewable-change/visual.svg?raw";
 
-import index from "@bundled-practices/catalog.yaml?raw";
-import { practiceIndex, practiceText } from "@practice-folders";
-
-const bundledCatalog = practiceIndex(index);
-
-const GUIDED_SLUG = "scope-one-reviewable-change";
-
-/** Practice files keyed by their path from the folder of their group: `<slug>/guide.md`. */
-type GuidanceFiles = Map<string, string>;
-
-function guidanceFiles(files: [string, string][]): GuidanceFiles {
-	return new Map(files.map(([path, text]) => [path.replace(/^.*?practices\/[^/]+\//u, ""), text]));
+const page = file.replace(/^---\n.*?\n---\n+/su, "");
+const alt = /!\[(?<alt>[^\]]+)\]\(visual\.svg\)/u.exec(page)?.groups?.alt;
+if (alt === undefined) {
+	throw new Error("The shipped practice does not show visual.svg");
 }
 
-/** The catalog names a file by its resource path: `practices/<group>/<slug>/visual.svg`. */
-function guidanceFile(files: GuidanceFiles, resourcePath: string) {
-	const text = files.get(resourcePath.replace(/^practices\/[^/]+\//u, ""));
-	if (text === undefined) {
-		throw new Error(`The bundled catalog names ${resourcePath}, which does not exist`);
-	}
-	return text;
-}
-
-/** Each figure in the practice's `figures/` folder, by the name the guide shows it with. */
-function figuresOf(files: GuidanceFiles, slug: string) {
-	const folder = `${slug}/figures/`;
-	return Object.fromEntries(
-		[...files]
-			.filter(([path]) => path.startsWith(folder) && path.endsWith(".svg"))
-			.map(([path, svg]) => [path.slice(folder.length, -".svg".length), svg]),
-	);
-}
-
-/** One practice's words as its standing holds them and its guidance as the endpoint returns it. */
-function guidedPractice(files: GuidanceFiles, group: string, slug: string) {
-	const practice = practiceText(group, slug, guidanceFile(files, `${slug}/practice.md`));
-	const guideResource = files.has(`${slug}/guide.md`) ? `${slug}/guide.md` : undefined;
-	const { name, guidance: words } = practice.definition;
-	const { visualResource } = practice;
-	return {
-		slug: practice.slug,
-		name,
-		practice: {
-			whyItMatters: words.whyItMatters,
-			whatGoodLooksLike: words.whatGoodLooksLike,
-		} satisfies Pick<PracticeStanding, "whyItMatters" | "whatGoodLooksLike">,
-		guidance: {
-			practiceSlug: practice.slug,
-			visual: hasValue(visualResource)
-				? { svg: guidanceFile(files, visualResource.file), alt: visualResource.alt }
-				: null,
-			guide: hasValue(guideResource)
-				? { markdown: guidanceFile(files, guideResource), figures: figuresOf(files, practice.slug) }
-				: null,
-		} satisfies PracticeGuidanceDto,
-	};
-}
-
-const hasValue = <T>(value: T | null | undefined): value is T =>
-	value !== null && value !== undefined;
-
-/** Every bundled practice group, in catalog order, by slug and name. */
-export const bundledPracticeGroupNames = bundledCatalog.groups.map(({ slug, name }) => ({
-	slug,
-	name,
-}));
-
-/**
- * Every bundled practice group with each practice's words and guidance. The files load on demand,
- * each in its own chunk, so only the story that shows every practice pays for them.
- */
-export async function loadBundledPracticeGroups() {
-	const loaders = import.meta.glob<string>("@bundled-practices/**/*.{md,svg}", {
-		query: "?raw",
-		import: "default",
-	});
-	const files = guidanceFiles(
-		await Promise.all(
-			Object.entries(loaders).map(async ([path, load]): Promise<[string, string]> => [
-				path,
-				await load(),
-			]),
-		),
-	);
-	return bundledCatalog.groups.map((group) => ({
-		slug: group.slug,
-		name: group.name,
-		practices: group.practices.map(({ slug }) => guidedPractice(files, group.slug, slug)),
-	}));
-}
-
-function pilotPractice() {
-	const files = guidanceFiles(
-		Object.entries(
-			import.meta.glob<string>(
-				"@bundled-practices/review-ready-work/scope-one-reviewable-change/**/*.{md,svg}",
-				{
-					query: "?raw",
-					import: "default",
-					eager: true,
-				},
-			),
-		),
-	);
-	for (const group of bundledCatalog.groups) {
-		for (const candidate of group.practices) {
-			if (candidate.slug !== GUIDED_SLUG) {
-				continue;
-			}
-			const { practice, guidance } = guidedPractice(files, group.slug, candidate.slug);
-			const { visual, guide } = guidance;
-			const { whyItMatters, whatGoodLooksLike } = practice;
-			const splitOrder = guide?.figures["split-order"];
-			if (
-				whyItMatters !== null &&
-				whatGoodLooksLike !== null &&
-				visual !== null &&
-				guide !== null &&
-				splitOrder !== undefined
-			) {
-				const figures = { "split-order": splitOrder };
-				return {
-					practice: { whyItMatters, whatGoodLooksLike },
-					guidance: { practiceSlug: GUIDED_SLUG, visual, guide: { ...guide, figures } },
-				};
-			}
-		}
-	}
-	throw new Error(`The bundled catalog has no words, visual, guide and figure for ${GUIDED_SLUG}`);
-}
-
-const pilot = pilotPractice();
-
-/** The words of "Keep the change reviewable", as its standing carries them. */
-export const bundledPractice = pilot.practice;
-
-/** Its picture, guide and figure, as the guidance endpoint returns them. */
-export const bundledGuidance = pilot.guidance;
+/** The page of "Keep the change reviewable" and its two pictures. */
+export const shippedPractice = { page, visual: { svg: visual, alt }, splitOrder };
 
 /**
  * A picture an admin drew with its own colors and no `pv-*` class: dark ink that the dark theme

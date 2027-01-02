@@ -186,7 +186,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         // The control: the admin's editor reads the admin's own workspace.
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/host/practices", team.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/host/workflows", team.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()

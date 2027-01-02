@@ -3,41 +3,30 @@ package de.tum.cit.aet.hephaestus.evaluation.traces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRecords;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckQueryService;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.lang.reflect.Modifier;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -48,21 +37,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T10:15:30Z");
-    private static final String URL = "https://github.com/example/repository/pull/1#comment-1";
     private static final String PRIVATE_WORDS = "SENTINEL_PRIVATE_WORDS";
 
     @Autowired
     private ReviewIntegrationData data;
 
-    @Autowired
-    private CheckReaders readers;
+    @MockitoSpyBean
+    private FeedbackOfChecks feedback;
 
     @Autowired
     private WebTestClient http;
@@ -74,9 +62,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JsonMapper json;
 
-    @MockitoBean
-    private EvidenceAuthorization evidenceAuthorization;
-
     private Scenario scenario;
 
     @BeforeEach
@@ -86,45 +71,26 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFollowOnePieceOfWorkFromItsEventToThePublishedComment() {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        permit(check);
-        var event = startedByAnEvent(check, "opened");
-        var finding = data.commentAt(check, AT);
+    void shouldFollowOnePieceOfWorkFromItsEventToTheCommentOnTheWork() {
+        var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
+        var event = startedByAnEvent(review, "opened");
+        var finding = data.commentAt(review, AT);
 
-        var trace = trace(check);
+        var trace = trace(review);
 
         assertThat(trace.path("contentState").asString()).isEqualTo("SHOWN");
         var content = trace.path("content");
-        assertThat(content.path("item").path("id").asString()).isEqualTo(Long.toString(check.getItemId()));
-        assertThat(content.path("itemVersion").asString()).isEqualTo(check.getRevision());
+        assertThat(content.path("item").path("id").asString()).isEqualTo(Long.toString(review.getItemId()));
+        assertThat(content.path("itemVersion").asString()).isEqualTo(review.getItemVersion());
         assertThat(content.path("origin").asString()).isEqualTo("EVENT");
         assertThat(content.path("startedBy").path("id").asString()).isEqualTo(event.toString());
         assertThat(content.path("startedBy").path("name").asString()).isEqualTo("opened");
-        assertThat(content.path("practices")).singleElement().satisfies(practice -> {
-            assertThat(practice.path("practiceSlug").asString())
-                    .isEqualTo(scenario.practice().getSlug());
-            assertThat(practice.path("status").asString()).isEqualTo("DONE");
-        });
-        assertThat(content.path("checks").path("total").asInt()).isEqualTo(1);
-        assertThat(content.path("checks").path("shown")).singleElement().satisfies(shown -> {
-            assertThat(shown.path("id").asString()).isEqualTo(check.getId().toString());
-            assertThat(shown.path("practiceSlug").asString())
-                    .isEqualTo(scenario.practice().getSlug());
-            assertThat(shown.path("outcome").asString()).isEqualTo("NOT_MET");
-            assertThat(shown.path("summary").asString()).isEqualTo("Recorded check");
-            assertThat(shown.path("evidenceHidden").asBoolean()).isFalse();
-            // The check and its problem cite one place.
-            assertThat(shown.path("places")).singleElement().satisfies(place -> {
-                assertThat(place.path("path").asString()).isEqualTo("src/Main.java");
-                assertThat(place.path("startLine").asInt()).isEqualTo(1);
-            });
-        });
+        assertQuestion(content, review);
         assertThat(content.path("feedback").path("loaded").asBoolean()).isTrue();
         assertThat(content.path("feedback").path("onWork")).singleElement().satisfies(given -> {
             assertThat(given.path("id").asString()).isEqualTo(finding.toString());
             assertThat(given.path("checkIds").path(0).asString())
-                    .isEqualTo(check.getId().toString());
+                    .isEqualTo(BoardAnswerRows.answerOf(review.getId()).toString());
             assertThat(given.path("state").asString()).isEqualTo("DELIVERED");
             assertThat(given.path("text").isNull()).isTrue();
             assertThat(given.path("textHidden").asBoolean()).isTrue();
@@ -133,62 +99,66 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 assertThat(comment.path("url").isNull()).isTrue();
             });
         });
-        // The words of the work stay with the detail of a check.
-        assertThat(content.toString()).doesNotContain("changed();");
+        assertThat(content.toString()).doesNotContain("A recorded problem");
+    }
+
+    private static void assertQuestion(JsonNode content, Review review) {
+        assertThat(content.path("questions")).singleElement().satisfies(question -> {
+            assertThat(question.path("reviewId").asString())
+                    .isEqualTo(review.getId().toString());
+            assertThat(question.path("question").asString()).isEqualTo("Does the board say who does what?");
+            assertThat(question.path("answered").asInt()).isOne();
+            assertThat(question.path("omissions")).isEmpty();
+        });
     }
 
     @Test
     void shouldSayNothingOfHowAPersonReacted() {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        permit(check);
-        var finding = data.commentAt(check, AT);
-        var before = trace(check);
+        var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
+        var onWork = data.commentAt(review, AT);
+        var before = trace(review);
 
-        respond(finding, check, "DISAGREE");
+        respond(onWork, review, "DISAGREE");
 
         assertThat(before.path("content").path("feedbackAfterReview"))
                 .isEqualTo(json.readTree("{\"work\":\"FEEDBACK\"}"));
-        assertThat(before.path("content").path("feedback").path("onWork"))
-                .singleElement()
-                .satisfies(piece -> assertThat(piece.path("id").asString()).isEqualTo(finding.toString()));
-        assertThat(before.path("content").path("feedback").path("onPracticePage"))
-                .isEmpty();
-        assertThat(trace(check)).isEqualTo(before);
-        assertThat(before.toString()).doesNotContain(PRIVATE_WORDS, "DISAGREE");
+        assertThat(before.path("content").path("feedback").path("onWork")).hasSize(1);
+        assertThat(trace(review)).isEqualTo(before);
+        assertThat(before.toString()).doesNotContain(PRIVATE_WORDS);
     }
 
     @Test
     void shouldGiveStaffOnlyTheStateAndTheDayOfAPersonalReview() {
-        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
-        permit(check);
-        data.commentAt(check, AT);
+        var review = data.answered(scenario, AT, ReviewAudience.PERSONAL);
+        data.commentAt(review, AT);
 
-        assertThat(trace(check)).isEqualTo(json.readTree("""
+        assertThat(trace(review)).isEqualTo(json.readTree("""
                         {"reviewId": "%s", "audience": "PERSONAL", "status": "COMPLETE", "day": "2026-01-01T00:00:00Z",
                          "contentState": "HIDDEN", "content": null}
-                        """.formatted(check.getReviewId())));
+                        """.formatted(review.getId())));
     }
 
     /** Also the reasons that a person's AI choice can cause. The history cannot store a reason that only an answer gives. */
     @Test
     void shouldGiveAnAdminEachStoredReason() throws IllegalAccessException {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        permit(check);
-        var practiceReasons = Stream.concat(
+        var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
+        var workflowReasons = Stream.concat(
                         Arrays.stream(ReviewStopReason.values()).map(Enum::name), withholdings().stream())
                 .collect(Collectors.toSet());
-        assertThat(practiceReasons).contains("CONSENT_WITHHELD");
-        for (String reason : practiceReasons) {
-            jdbc.sql("UPDATE review_practice SET status='WITHHELD',reason=:reason WHERE review_id=:review")
+        assertThat(workflowReasons).contains("CONSENT_WITHHELD");
+        for (String reason : workflowReasons) {
+            jdbc.sql(
+                            "UPDATE reviews.review_workflow SET state='WITHHELD',reason=:reason WHERE workspace_id=:ws AND review_id=:review")
+                    .param("ws", review.getWorkspaceId())
                     .param("reason", reason)
-                    .param("review", check.getReviewId())
+                    .param("review", review.getId())
                     .update();
-            var detail = trace(check);
+            var detail = trace(review);
             assertGives(detail, reason);
             if (reason.equals(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
                 assertThat(detail.toString()).doesNotContain("unreadIssues");
         }
-        var event = startedByAnEvent(check, "opened");
+        var event = startedByAnEvent(review, "opened");
         // The history shows SOURCE_UNAVAILABLE from a flag. Only the person who asks reads the others.
         var neverStored = EnumSet.of(
                 ReviewRequestReason.SOURCE_UNAVAILABLE,
@@ -197,7 +167,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 ReviewRequestReason.REQUESTER_UNLINKED);
         for (var reason : EnumSet.complementOf(neverStored)) {
             OccasionHistory.decide(event, "WITHHELD", reason.name(), null);
-            assertGives(trace(check), reason.name());
+            assertGives(trace(review), reason.name());
         }
         for (var reason : neverStored)
             assertThatThrownBy(() -> OccasionHistory.decide(event, "WITHHELD", reason.name(), null))
@@ -208,98 +178,37 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowAStateButNoEvidenceWhenTheWorkMayNotBeReadAnyMore() {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        data.commentAt(check, AT);
+        var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
+        data.commentAt(review, AT);
 
-        var trace = trace(check);
+        var trace = trace(review);
 
         assertThat(trace.path("status").asString()).isEqualTo("COMPLETE");
-        assertThat(trace.path("content").path("checks").path("shown"))
-                .singleElement()
-                .satisfies(shown -> {
-                    assertThat(shown.path("evidenceHidden").asBoolean()).isTrue();
-                    assertThat(shown.path("outcome").asString()).isEqualTo("NOT_MET");
-                    assertThat(shown.path("summary").isNull()).isTrue();
-                    assertThat(shown.path("problems")).isEmpty();
-                    assertThat(shown.path("places")).isEmpty();
-                });
+        assertQuestion(trace.path("content"), review);
         assertThat(trace.path("content").path("feedback").path("onWork"))
                 .singleElement()
                 .satisfies(given -> {
                     assertThat(given.path("text").isNull()).isTrue();
                     assertThat(given.path("textHidden").asBoolean()).isTrue();
                 });
-        assertThat(trace.toString())
-                .doesNotContain(
-                        "Recorded check",
-                        "A recorded problem",
-                        "src/Main.java",
-                        "Check this branch before the next release.");
+        assertThat(trace.toString()).doesNotContain("A recorded problem", "Check this branch");
     }
 
     @Test
-    void shouldShowTheRestWhenTheFeedbackCannotBeLoaded(
-            @Autowired ReviewSummaryQueryService reviews,
-            @Autowired ReviewDetailQueryService details,
-            @Autowired ReviewCheckQueryService checks,
-            @Autowired CheckRepository checkRows,
-            @Autowired CheckEvidenceQuery evidence) {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        permit(check);
-        var finding = data.commentAt(check, AT);
-        var meters = new SimpleMeterRegistry();
-        var feedback = mock(FeedbackOfChecks.class);
-        var ids = List.of(check.getId());
-        when(feedback.forStaff(anyLong(), anyCollection(), any()))
-                .thenThrow(new IllegalStateException("The feedback cannot be read"))
-                .thenReturn(List.of(
-                        new FeedbackOfChecks.OnWork(
-                                finding,
-                                ids,
-                                FeedbackOfChecks.State.DELIVERED,
-                                AT,
-                                "Say why the change is needed.",
-                                false,
-                                List.of(new FeedbackOfChecks.Copy(
-                                        FeedbackOfChecks.Kind.SUMMARY, FeedbackOfChecks.CopyState.POSTED, AT, URL))),
-                        new FeedbackOfChecks.OnPracticePage(UUID.randomUUID(), ids)));
-        var service = new ReviewTraces(
-                new ReviewRecords(reviews, details, checks, checkRows, evidence, feedback, readers, meters), json);
+    void shouldShowTheRestWhenTheFeedbackCannotBeLoaded(@Autowired MeterRegistry meters) {
+        var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
+        var failures = meters.counter("practice.work.lookup.failures", "part", "feedback");
+        double before = failures.count();
+        doThrow(new IllegalStateException("The feedback cannot be read"))
+                .when(feedback)
+                .forStaff(anyLong(), any(), any());
 
-        var content = Objects.requireNonNull(service.forStaff(
-                        check.getWorkspaceId(),
-                        check.getReviewId(),
-                        Objects.requireNonNull(scenario.account().getId()))
-                .content());
+        var content = trace(review).path("content");
 
-        assertThat(content.feedback().loaded()).isFalse();
-        assertThat(content.feedback().onWork()).isEmpty();
-        assertThat(content.practices()).hasSize(1);
-        assertThat(content.checks().shown())
-                .singleElement()
-                .satisfies(shown -> assertThat(shown.id()).isEqualTo(check.getId()));
-        var retry = Objects.requireNonNull(service.forStaff(
-                        check.getWorkspaceId(),
-                        check.getReviewId(),
-                        Objects.requireNonNull(scenario.account().getId()))
-                .content());
-        assertThat(retry.feedback().loaded()).isTrue();
-        assertThat(retry.feedback().onWork()).singleElement().satisfies(given -> {
-            assertThat(given.id()).isEqualTo(finding);
-            assertThat(given.checkIds()).isEqualTo(ids);
-            assertThat(given.text()).isEqualTo("Say why the change is needed.");
-            assertThat(given.comments()).singleElement().satisfies(comment -> {
-                assertThat(comment.state()).isEqualTo(FeedbackOfChecks.CopyState.POSTED);
-                assertThat(comment.url()).isEqualTo(URL);
-            });
-        });
-        JsonNode shown = json.valueToTree(retry.feedback());
-        assertThat(shown.path("onPracticePage"))
-                .singleElement()
-                .satisfies(page -> assertThat(page.propertyNames()).containsExactlyInAnyOrder("id", "checkIds"));
-        assertThat(meters.counter("practice.work.lookup.failures", "part", "feedback")
-                        .count())
-                .isEqualTo(1);
+        assertThat(content.path("feedback").path("loaded").asBoolean()).isFalse();
+        assertThat(content.path("feedback").path("onWork")).isEmpty();
+        assertQuestion(content, review);
+        assertThat(failures.count()).isEqualTo(before + 1);
     }
 
     @Test
@@ -312,10 +221,10 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("review", trial.review().getId())
                 .param("workspace", scenario.workspace().getId())
                 .update();
-        var foreign = data.operationalCheck(data.scenario(), CheckOutcome.MET, AT);
+        var foreign = data.answered(data.inAnotherWorkspace(scenario), AT, ReviewAudience.OPERATIONAL);
 
         read(trial.review().getId()).expectStatus().isNotFound();
-        read(foreign.getReviewId()).expectStatus().isNotFound();
+        read(foreign.getId()).expectStatus().isNotFound();
     }
 
     private static void assertGives(JsonNode trace, String stored) {
@@ -331,15 +240,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         return reasons;
     }
 
-    private void permit(ReviewCheck... checks) {
-        var permitted = Arrays.stream(checks).map(ReviewCheck::getId).collect(Collectors.toSet());
-        when(evidenceAuthorization.permitsAll(anyLong(), anyCollection(), any()))
-                .thenAnswer(call -> {
-                    Collection<?> asked = call.getArgument(1);
-                    return asked.isEmpty() ? Set.of() : permitted;
-                });
-    }
-
     private WebTestClient.ResponseSpec read(UUID review) {
         return http.get()
                 .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/evaluation/traces/reviews/" + review)
@@ -347,8 +247,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
-    private JsonNode trace(ReviewCheck check) {
-        return json.readTree(Objects.requireNonNull(read(check.getReviewId())
+    private JsonNode trace(Review review) {
+        return json.readTree(Objects.requireNonNull(read(review.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody(String.class)
@@ -356,37 +256,40 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody()));
     }
 
-    private UUID startedByAnEvent(ReviewCheck check, String name) {
+    private UUID startedByAnEvent(Review review, String name) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
             VALUES(:id,:ws,:item,:name,:version,:at,'WEBHOOK')
             """)
                 .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("item", check.getItemId())
+                .param("ws", review.getWorkspaceId())
+                .param("item", review.getItemId())
                 .param("name", name)
-                .param("version", check.getRevision())
+                .param("version", review.getItemVersion())
                 .param("at", Timestamp.from(AT))
                 .update();
         OccasionHistory.decide(id, "STARTED", null, null);
-        jdbc.sql("UPDATE review SET origin='EVENT',event_id=:event,requested_by_id=NULL WHERE id=:review")
+        jdbc.sql(
+                        "UPDATE review SET origin='EVENT',event_id=:event,requested_by_id=NULL WHERE id=:review AND workspace_id=:ws")
+                .param("ws", review.getWorkspaceId())
                 .param("event", id)
-                .param("review", check.getReviewId())
+                .param("review", review.getId())
                 .update();
         return id;
     }
 
-    private void respond(UUID finding, ReviewCheck check, String resolution) {
+    private void respond(UUID feedback, Review review, String resolution) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
-            VALUES(:id,:ws,:feedback,:resolution,:words,:at)
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,comment,created_at)
+            VALUES(:id,:ws,:account,:feedback,:resolution,:words,:at)
             """)
                 .param("id", UUID.randomUUID())
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", finding)
-                .param("words", PRIVATE_WORDS)
+                .param("ws", review.getWorkspaceId())
+                .param("account", review.getRequestedById())
+                .param("feedback", feedback)
                 .param("resolution", resolution)
+                .param("words", PRIVATE_WORDS)
                 .param("at", Timestamp.from(AT))
                 .update();
     }

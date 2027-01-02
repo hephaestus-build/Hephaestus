@@ -7,10 +7,11 @@ import {
 	includeConnectionProjectsMutation,
 	listAvailableConnectionProjectsInfiniteOptions,
 	listConnectionProjectsOptions,
+	listConnectionProjectsQueryKey,
 	updateConnectionProjectMutation,
 	updateConnectionProjectsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionProject } from "@/api/types.gen";
+import type { ConnectionProject, ListConnectionProjectsData } from "@/api/types.gen";
 import { removalState } from "@/areas/context/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
@@ -22,7 +23,11 @@ import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+export const connectionProjectsKey = (path: ListConnectionProjectsData["path"]) =>
+	listConnectionProjectsQueryKey({ path });
+
 interface Target {
+	kind: string | undefined;
 	workspaceSlug: string;
 	connectionId: number | undefined;
 	/** The server refuses each step while the connection is not active. */
@@ -48,13 +53,14 @@ function readerNote({ acting, alsoReadBy, reason }: ConnectionProject) {
 export function useConnectionProjects({
 	workspaceSlug,
 	connectionId,
+	kind,
 	active,
 	syncing,
 	onChanged,
 }: Target) {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
-	const enabled = active && connectionId !== undefined;
+	const enabled = kind === "GITLAB" && active && connectionId !== undefined;
 
 	const listOptions = listConnectionProjectsOptions({ path });
 	const list = useQuery({

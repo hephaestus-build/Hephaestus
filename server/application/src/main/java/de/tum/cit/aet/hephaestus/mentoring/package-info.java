@@ -42,7 +42,7 @@
             "context::spi",
             "context::sync",
             "context::text",
-            "learning::contract",
+            "learning::entries",
             "organizations::authority-spi",
             "organizations::authorization",
             "organizations::context",
@@ -78,6 +78,7 @@
             "reviews::profile",
             "reviews::review",
             "reviews::spi",
+            "reviews::workflows",
         })
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentoring;

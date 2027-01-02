@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProper
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ConversationController;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +70,7 @@ class ConversationRoutesTest {
     private final JsonMapper json = new JsonMapper();
     private final PersonalSessionOperations operations = mock(PersonalSessionOperations.class);
     private final ConversationSubjects subjects = mock(ConversationSubjects.class);
-    private final ConversationLinks links = new ConversationLinks(mock(AssessmentPort.class), mock(VisibleWork.class));
+    private final ConversationLinks links = new ConversationLinks(mock(OwnChecks.class), mock(VisibleWork.class));
     private final ConversationTimeline timeline = new ConversationTimeline(operations, json, subjects, links);
     private final ConversationStreams streams = mock(ConversationStreams.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(

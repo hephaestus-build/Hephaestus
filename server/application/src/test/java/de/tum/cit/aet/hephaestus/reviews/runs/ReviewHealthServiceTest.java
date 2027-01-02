@@ -1,36 +1,30 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.requests.PracticeReviewScopeSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettingsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.CommentsOffEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Severity;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.StoppedWorkflowsEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowInUse;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,19 +40,17 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final ReviewQueueService queue = mock(ReviewQueueService.class);
     private final ReviewTimingService timing = mock(ReviewTimingService.class);
     private final ReviewSettingsService settings = mock(ReviewSettingsService.class);
-    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
-    private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
-    private final StoppedPractices stopped = mock(StoppedPractices.class);
+    private final WorkflowsInUse workflows = mock(WorkflowsInUse.class);
+    private final StoppedWorkflows stopped = mock(StoppedWorkflows.class);
     private final FeedbackSending sending = mock(FeedbackSending.class);
-    private final ReviewHealthService health = new ReviewHealthService(
-            mock(RunStatistics.class), queue, timing, settings, practices, modes, stopped, sending);
+    private final ReviewHealthService health =
+            new ReviewHealthService(mock(RunStatistics.class), queue, timing, settings, workflows, stopped, sending);
 
     @BeforeEach
     void startWithoutProblems() {
         queue(0, null, 0);
         settings(true, 1, 2);
-        when(practices.inUse(WORKSPACE)).thenReturn(List.of());
-        lenient().when(modes.effectiveModes(WORKSPACE, List.of())).thenReturn(Map.of());
+        when(workflows.all(WORKSPACE)).thenReturn(List.of());
     }
 
     @Test
@@ -123,15 +115,14 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportWhatStopsThePracticesInUse() {
-        var inUse = List.of(ReviewTestData.practice(WORKSPACE, 1, "waits-for-a-model"));
-        when(practices.inUse(WORKSPACE)).thenReturn(inUse);
-        when(modes.effectiveModes(WORKSPACE, List.of(1L))).thenReturn(Map.of(1L, FeedbackMode.AUTOMATIC));
+    void shouldReportWhatStopsTheWorkflowsInUse() {
+        var inUse = List.of(mock(WorkflowInUse.class));
+        when(workflows.all(WORKSPACE)).thenReturn(inUse);
         var noModel = new Problem(
                 Code.NO_MODEL,
                 Severity.CRITICAL,
-                new StoppedPracticesEvidenceDTO(1, List.of("waits-for-a-model")),
-                "list_practices");
+                new StoppedWorkflowsEvidenceDTO(1, List.of("waits-for-a-model")),
+                "get_workflow_adoption");
         when(stopped.problems(WORKSPACE, inUse)).thenReturn(List.of(noModel));
 
         assertThat(health.health(CONTEXT, READER)).containsExactly(noModel);
@@ -148,44 +139,6 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         Severity.WARNING,
                         new CommentsOffEvidenceDTO(false),
                         "get_mentoring_settings"));
-    }
-
-    @Test
-    void shouldReportFeedbackOffOnlyWhenAtLeastOnePracticeIsInUseAndAllEffectiveModesAreOff() {
-        assertThat(health.health(CONTEXT, READER)).isEmpty();
-
-        var inUse = List.of(
-                ReviewTestData.practice(WORKSPACE, 1, "explicit"),
-                ReviewTestData.practice(WORKSPACE, 2, "inherited"),
-                ReviewTestData.practice(WORKSPACE, 3, "removed"));
-        when(practices.inUse(WORKSPACE)).thenReturn(inUse);
-        // A practice that has no entry, such as one removed since the list was read, counts as Off.
-        when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L, 3L)))
-                .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.OFF));
-
-        assertThat(health.health(CONTEXT, READER))
-                .containsExactly(new Problem(
-                        Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(3, 3), "list_practices"));
-
-        when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L, 3L)))
-                .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.AUTOMATIC));
-        assertThat(health.health(CONTEXT, READER)).isEmpty();
-    }
-
-    @Test
-    void shouldLeaveAStoppedPracticeOutOfTheHealthProblems() {
-        var active = ReviewTestData.practice(WORKSPACE, 1, "off");
-        when(practices.inUse(WORKSPACE))
-                .thenReturn(List.of(active, ReviewTestData.stopped(ReviewTestData.practice(WORKSPACE, 2, "stopped"))));
-        lenient()
-                .when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L)))
-                .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.AUTOMATIC));
-        when(modes.effectiveModes(WORKSPACE, List.of(1L))).thenReturn(Map.of(1L, FeedbackMode.OFF));
-
-        assertThat(health.health(CONTEXT, READER))
-                .containsExactly(new Problem(
-                        Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(1, 1), "list_practices"));
-        verify(stopped).problems(WORKSPACE, List.of(active));
     }
 
     @Test

@@ -147,6 +147,7 @@ public interface DataOwner {
         PASSKEYS,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
+        RECURRING_FEEDBACK,
         PROFILE,
         CONVERSATION_HISTORY,
         SLACK_DIRECT_MESSAGES,

@@ -24,6 +24,7 @@ import {
 } from "@/mocks/fixtures/review-overview";
 import {
 	busyReviewQueue,
+	checkCounts,
 	feedbackCounts,
 	idleReviewQueue,
 	workspacePractices,
@@ -165,19 +166,17 @@ export const Default = meta.story({
 		await expect(resultsLegend).toHaveTextContent(
 			"35 met27 not met10 does not apply6 could not determine",
 		);
-		const checked = canvas.getByRole("list", { name: "Checks reviewed by an admin" });
+		const checked = canvas.getByRole("list", { name: "Checks that somebody disputes" });
 		await expect(checked.parentElement).toBe(resultsLegend.parentElement);
 		await expect(checked.querySelector("svg")).toHaveClass("text-muted-foreground");
-		const checkLink = (name: string) =>
+		const reviewLink = (name: string) =>
 			new URL(canvas.getByRole<HTMLAnchorElement>("link", { name }).href);
-		await expect(checkLink("27 not met").searchParams.getAll("outcome")).toStrictEqual(["NOT_MET"]);
-		await expect(checkLink("3 marked incorrect").searchParams.get("markedIncorrect")).toBe("true");
-		await expect(checkLink("3 marked incorrect").pathname).toBe(
-			"/w/demo/admin/practices/reviews/checks",
-		);
+		await expect(checked).toHaveTextContent("3 disputed");
+		// The Checks tab lists questions, so a count of Checks opens nothing.
+		await expect(within(resultsLegend).queryByRole("link")).toBeNull();
 		// The Reviews tile alike: each outcome, and what is not finished yet, open the Reviews table.
-		await expect(checkLink("3 failed").searchParams.getAll("status")).toStrictEqual(["FAILED"]);
-		await expect(checkLink("3 not finished yet").searchParams.getAll("status")).toStrictEqual([
+		await expect(reviewLink("3 failed").searchParams.getAll("status")).toStrictEqual(["FAILED"]);
+		await expect(reviewLink("3 not finished yet").searchParams.getAll("status")).toStrictEqual([
 			"QUEUED",
 			"RUNNING",
 		]);
@@ -268,11 +267,10 @@ const COURSE_DAY: ReviewOverview = {
 	practices: [
 		{
 			feedback: feedbackCounts([]),
-			group: null,
 			practiceSlug: "thin-controllers",
 			practiceName: "Wiki pages are kept up to date",
-			checks: { met: 0, notMet: 0, doesNotApply: 29, couldNotDetermine: 1 },
-			resultsMarkedIncorrect: 0,
+			checks: { ...checkCounts([]), doesNotApply: 29, couldNotDetermine: 1 },
+			disputedAnswers: 0,
 		},
 		...practiceReviewOverview.practices.filter(
 			(practice) => practice.practiceSlug !== "thin-controllers",
@@ -370,7 +368,7 @@ export const Empty = meta.story({
 		renderDelivery: deliveryOf({
 			delivered: {
 				status: "ready",
-				counts: { byLocation: [], partlyDelivered: 0 },
+				counts: { byDestination: [], partlyDelivered: 0 },
 				stale: false,
 			},
 			withheld: { status: "ready", counts: [], stale: false },

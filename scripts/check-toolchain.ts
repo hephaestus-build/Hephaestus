@@ -589,9 +589,6 @@ const isHistorical = (file: string): boolean =>
 	file === "CHANGELOG.md" || file === "MIGRATION.md" || file.startsWith("docs/decisions/");
 // The image builds have no `vp`: they install and build through the package-manager lane alone.
 const isImageBuild = (file: string): boolean => file.endsWith("Dockerfile");
-// A bundled practice names the lockfiles of the projects that it reviews, not of this repository.
-const isBundledPractice = (file: string): boolean =>
-	file === "runtime/src/reviews/workflows/catalog/workflows/changes-dependencies-deliberately.ts";
 // The GitLab schema lists the package managers that GitLab can report for a project.
 const gitLabSchema =
 	"server/generated-clients/src/main/resources/graphql/gitlab/schema.gitlab.graphql";
@@ -632,7 +629,7 @@ for (const file of tracked) {
 		file === "pnpm-lock.yaml"
 			? maskDependencyRuntimeMetadata(text, (name) => forbiddenWord.test(name))
 			: text;
-	if (file !== gitLabSchema && !isBundledPractice(file) && forbiddenWord.test(runtimeText)) {
+	if (file !== gitLabSchema && forbiddenWord.test(runtimeText)) {
 		throw new Error(`${file} still references the retired package manager or runtime`);
 	}
 	if (!isImageBuild(file) && forbiddenCommand.test(text)) {

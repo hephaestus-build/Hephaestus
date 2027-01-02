@@ -50,7 +50,6 @@ function ready(status: ReviewRef["status"] | undefined): ReadyContext {
 							createdAt: "2026-09-26T11:59:00Z",
 						},
 						events: [],
-						checks: [],
 					},
 		links: { trace: "https://hephaestus.example.test/w/team/feedback/1" },
 		pageUrl: "https://gitlab.example.test/team/app/-/merge_requests/1",

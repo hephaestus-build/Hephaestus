@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 public final class CheckTestFixtures {
@@ -41,15 +38,6 @@ public final class CheckTestFixtures {
     /** The facts of each of {@code rows}, as a read of checks passes them on. */
     public static List<CheckFacts> facts(Collection<ReviewCheck> rows) {
         return rows.stream().map(ReviewCheck::facts).toList();
-    }
-
-    /** A freshness handle that answers {@code freshness} for every check, for a view built without a read. */
-    public static SourceFreshness fixedFreshness(Freshness freshness) {
-        return new SourceFreshness(rows -> {
-            var all = new HashMap<UUID, Freshness>();
-            rows.forEach(row -> all.put(row.id(), freshness));
-            return all;
-        });
     }
 
     /** {@code facts} of the same check on another work item. */

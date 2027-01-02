@@ -1,4 +1,11 @@
-import { FlaskConical, History, LayoutDashboard, type LucideIcon, Users } from "lucide-react";
+import {
+	CircleUserRound,
+	FlaskConical,
+	History,
+	LayoutDashboard,
+	type LucideIcon,
+	Users,
+} from "lucide-react";
 
 import {
 	AiIcon,
@@ -6,7 +13,6 @@ import {
 	InstanceIcon,
 	LearningIcon,
 	MentoringIcon,
-	PracticeIcon,
 	ReviewIcon,
 	SettingsIcon,
 	WorkIcon,
@@ -20,11 +26,10 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"your-feedback": MentoringIcon,
 	"personal-goal": MentoringIcon,
 	"your-programs": MentoringIcon,
+	profile: CircleUserRound,
 	activity: WorkIcon,
 	"workspace-activity": WorkIcon,
 	"my-reviews": WorkIcon,
-	"practice-profile": PracticeIcon,
-	"practices-across-the-workspace": PracticeIcon,
 	"learning-outcomes": LearningIcon,
 	"learning-activities": LearningIcon,
 	"learning-resources": LearningIcon,

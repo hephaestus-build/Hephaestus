@@ -198,7 +198,8 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
             refused("/work/outline/groups/" + WRITERS + "/members", who, 404);
             assertThat(keys(read("/work/outline/groups", who), "$[*].id")).isEmpty();
             String peers = read("/work/outline/memberships?person=" + memberKey(peer), who);
-            assertThat(peers).doesNotContain(collection.getId().toString()).doesNotContain(WRITERS);
+            assertThat(JsonPath.<List<?>>read(peers, "$[*].collections[*]")).isEmpty();
+            assertThat(keys(peers, "$[*].groupIds[*]")).isEmpty();
         }
     }
 

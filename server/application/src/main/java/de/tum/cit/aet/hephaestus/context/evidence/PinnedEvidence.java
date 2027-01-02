@@ -63,6 +63,7 @@ public interface PinnedEvidence {
     /** Where a page is. The item can be a linked one, and the member is absent when the page is of the whole part. */
     record Address(
             long item,
+            @Nullable Long connection,
             String version,
             String part,
             @Nullable String member) {
@@ -72,12 +73,13 @@ public interface PinnedEvidence {
     }
 
     /** The item that a search looked at, which can be a linked one, and its version then. */
-    record Searched(long item, String version) {}
+    record Searched(long item, @Nullable Long connection, String version) {}
 
     /** A place of an item at any version. The member is absent when it is the whole part. */
     record Spot(long item, String part, @Nullable String member) {}
 
     /**
+     * @param connection the connection that the run read the reviewed item through. Submitted work has none
      * @param cited the sources that the result quotes, by their source
      * @param addresses where each source is
      * @param searched what each receipt looked at, by its id. One that looked for items is absent
@@ -88,6 +90,7 @@ public interface PinnedEvidence {
      * @param digests the digest of the text of each place that the run read to its end. It changes only with the text
      */
     record VerifiedResult(
+            @Nullable Long connection,
             Map<String, PinnedSources.Entry> cited,
             Map<String, Address> addresses,
             Map<String, Searched> searched,

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 
 import jakarta.persistence.LockModeType;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Lock;
@@ -17,13 +16,23 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
     @Transactional
     PlanEntry save(PlanEntry entry);
 
+    /**
+     * What the person was told and may still read. A withdrawn Finding is not shown again. Until its correction is sent,
+     * neither is another point of the same text.
+     */
     @Query("""
             SELECT e FROM PlanEntry e
-            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.state = :state
+            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.state = :said
                 AND e.receipt IS NOT NULL AND e.tookBack = false
+                AND NOT EXISTS (
+                    SELECT 1 FROM PlanEntry w, PlanProblem p
+                    WHERE w.workspaceId = e.workspaceId AND w.id.itemId = e.id.itemId AND w.receipt = e.receipt
+                        AND p.workspaceId = w.workspaceId AND p.id.itemId = w.id.itemId
+                        AND p.id.problemId = w.id.problemId AND p.state = :withdrawn
+                        AND (w.owes = true OR w.id.problemId = e.id.problemId))
             ORDER BY e.id.itemId, e.id.problemId
             """)
-    List<PlanEntry> delivered(long workspaceId, long accountId, Entry.State state);
+    List<PlanEntry> delivered(long workspaceId, long accountId, Entry.State said, Problem.State withdrawn);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("""
@@ -33,15 +42,6 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             ORDER BY e.id.itemId, e.id.problemId
             """)
     List<PlanEntry> holdReceipt(long workspaceId, long accountId, Place place, String receipt);
-
-    @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query("""
-            UPDATE PlanEntry e SET e.pageReadAt = :at
-            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId
-                AND e.id IN :ids AND e.pageReadAt IS NULL
-            """)
-    void opened(long workspaceId, long accountId, Collection<PlanEntry.Id> ids, Instant at);
 
     @Query("""
             SELECT DISTINCT e.receipt FROM PlanEntry e
@@ -54,7 +54,7 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
     @Modifying
     @Transactional(propagation = Propagation.MANDATORY)
     @Query("""
-            UPDATE PlanEntry e SET e.findingId = null
+            UPDATE PlanEntry e SET e.findingVersionId = null
             WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.id.place = :place
                 AND e.receipt = :receipt
             """)

@@ -17,7 +17,7 @@ export type Traces = Record<string, string>;
 
 interface Reviewed {
 	resultId: string;
-	privateIds: string[];
+	feedbackId: string;
 }
 
 /** What both people do. Each text has a marker of its own. */
@@ -33,8 +33,7 @@ async function sameSteps(
 		preference: marker("preference"),
 		note: marker("note"),
 	};
-	const [onPage = ""] = review.privateIds;
-	await person.json("PUT", `${place}/practices/feedback/${onPage}/response`, {
+	await person.json("PUT", `${place}/practices/feedback/${review.feedbackId}/response`, {
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
@@ -63,16 +62,13 @@ type SendAgain = (title: string) => Promise<void>;
 export async function twoPeople(
 	base: Workspace,
 ): Promise<{ removed: Traces; other: Traces; sendAgain: SendAgain }> {
-	const { place, people, workspace, secrets, onWork } = base;
+	const { place, people, workspace, secrets } = base;
 	const { developer, colleague, owner } = people;
 
 	const theirs = {
 		question: marker("question"),
 		goal: marker("goal"),
 		result: marker("result"),
-		practicePage: marker("page"),
-		conversation: marker("conversation"),
-		onWork: marker("comment"),
 		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
@@ -87,7 +83,7 @@ export async function twoPeople(
 	await reviewedBoard(
 		place,
 		editor,
-		asString(base.values.boardPractice, "the practice for boards"),
+		asString(base.values.boardWorkflow, "the workflow for boards"),
 		theirs,
 	);
 
@@ -160,7 +156,7 @@ export async function twoPeople(
 	};
 	return {
 		sendAgain,
-		removed: { ...secrets, onWork, expected, title: titles.first, ...first },
+		removed: { ...secrets, expected, title: titles.first, ...first },
 		other: { ...theirs, title: titles.second, ...second },
 	};
 }

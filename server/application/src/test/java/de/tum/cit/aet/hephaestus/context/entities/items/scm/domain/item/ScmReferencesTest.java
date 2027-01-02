@@ -215,6 +215,16 @@ class ScmReferencesTest extends BaseUnitTest {
             when(access.features(4L, 1L)).thenReturn(refused);
             assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
         }
+        when(access.features(4L, 1L))
+                .thenReturn(Map.of(
+                        new RepositoryReadAccess.Source(8, 51),
+                        Feature.ALL,
+                        new RepositoryReadAccess.Source(9, 51),
+                        Feature.ALL));
+        var throughTheSecond = new ItemRef(4L, 41L, change, 9L);
+        var selected = Objects.requireNonNull(
+                source.preview(4L, 1L, List.of(throughTheSecond)).get(41L));
+        assertThat(((Visible) selected.reference()).origin().sourceKey()).isEqualTo("9");
         for (long connection : List.of(8L, 9L)) {
             when(access.features(4L, 1L))
                     .thenReturn(Map.of(

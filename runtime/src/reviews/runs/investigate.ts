@@ -176,7 +176,10 @@ function imageOf(read: Read) {
 	const result = opened.safeParse(read.result);
 	return result.success && result.data.state === "opened" ? result.data.image : undefined;
 }
-/** What the tool says about the item itself. An open of a part repeats it, so only the open of the item gives it. */
+/**
+ * What the tool says about the item itself, and how to read more of it. An open of a part repeats it, so only the open
+ * of the item gives it.
+ */
 export function factsOf(read: Evidence): Evidence["facts"] {
 	if (read.facts !== undefined || !("result" in read) || read.receipt.query.op !== "open") {
 		return read.facts;
@@ -185,13 +188,15 @@ export function factsOf(read: Evidence): Evidence["facts"] {
 	if (data?.state !== "opened" || data.partType !== undefined) {
 		return;
 	}
-	const { common, title, fields, people, counts } = data;
+	const { common, title, fields, people, counts, item, partTypes } = data;
 	return {
 		kind: common,
 		title,
 		...fields,
 		people: people?.map(({ role, name }) => ({ role, name })),
 		counts,
+		item,
+		partTypes: Object.keys(partTypes),
 	};
 }
 // A diff can contain file line numbers that differ from the coordinates of the pinned evidence.

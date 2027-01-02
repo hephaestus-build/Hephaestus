@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type {
 	APIRequestContext,
 	APIResponse,
@@ -182,12 +184,18 @@ test("an account switch removes cached identity and unsaved edits before reload"
 	// The draft lies in a workspace, so the first person is the admin of the seeded one.
 	await loginAsDevAdmin(page);
 	await shortenRenewalDeadline(page);
-	await page.goto("/w/e2e/admin/practices");
+	await page.goto("/w/e2e/admin/learning/activities");
 	const account = accountRow(page);
 	await expect(account).toBeVisible();
 	await recordAtUnload(account, "old-account");
-	await page.getByRole("link", { name: "Create practice" }).first().click();
+	const saved = `Session ${randomUUID().slice(0, 8)}`;
+	await page.getByRole("button", { name: "New activity" }).click();
+	const activityDialog = page.getByRole("dialog", { name: "New activity" });
+	await activityDialog.getByRole("textbox", { name: "Name" }).fill(saved);
+	await activityDialog.getByRole("button", { name: "Create activity" }).click();
+	await expect(activityDialog).toBeHidden();
 	const name = page.getByRole("textbox", { name: /^Name/u });
+	await expect(name).toHaveValue(saved);
 	await name.fill("Private draft");
 	await expect(name).toBeFocused();
 	await recordAtUnload(name, "old-draft");

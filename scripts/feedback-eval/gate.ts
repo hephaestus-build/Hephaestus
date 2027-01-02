@@ -82,98 +82,16 @@ export function parseGateConfig(value: unknown): GateConfig {
 	return value;
 }
 
-/** Prompt and criteria files wrap lines anywhere, so a section is read by its words, not its line breaks. */
-const words = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
-
 export interface Check {
 	id: string;
 	name: string;
 	problems: string[];
 }
 
-/** The catalog fields that state an occasion (criteria docs: practice-catalog.mdx). */
-export interface CatalogPractice {
-	slug: string;
-	automated: boolean;
-	criteria: string;
-}
-
-/**
- * Where a practice defines its occasion for a review: the Applicability section of its criteria. An Applies when gate
- * only rules out a change that cannot hold the subject. It does not replace the Applicability section.
- * The gate checks that the section is there; whether its words are right is a question for labelled cases.
- */
-function occasionStatement(practice: CatalogPractice): string {
-	const section = /^## Applicability\n(?<body>[\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(
-		practice.criteria,
-	)?.groups?.body;
-	return words(section ?? "");
-}
-
-const validateCatalog = new Ajv2020().compile<{
-	groups: {
-		practices: {
-			slug: string;
-			definition: { reviewedBy: { by: string }; criteria?: string | null };
-		}[];
-	}[];
-}>({
-	type: "object",
-	required: ["groups"],
-	properties: {
-		groups: {
-			type: "array",
-			items: {
-				type: "object",
-				required: ["practices"],
-				properties: {
-					practices: {
-						type: "array",
-						items: {
-							type: "object",
-							required: ["slug", "definition"],
-							properties: {
-								slug: { type: "string" },
-								definition: {
-									type: "object",
-									required: ["reviewedBy"],
-									properties: {
-										reviewedBy: {
-											type: "object",
-											required: ["by"],
-											properties: { by: { type: "string" } },
-										},
-										criteria: { type: ["string", "null"] },
-									},
-								},
-							},
-						},
-					},
-				},
-			},
-		},
-	},
-});
-
-/** The bundled catalog's practices, with the fields that state an occasion. */
-export function catalogPractices(value: unknown): CatalogPractice[] {
-	if (!validateCatalog(value)) {
-		throw new Error(`catalog: ${new Ajv2020().errorsText(validateCatalog.errors)}`);
-	}
-	return value.groups.flatMap((group) =>
-		group.practices.map(({ slug, definition }) => ({
-			slug,
-			automated: definition.reviewedBy.by === "HEPHAESTUS",
-			criteria: definition.criteria ?? "",
-		})),
-	);
-}
-
 export interface Inputs {
 	gate: GateConfig;
 	compositions: unknown;
 	claims: unknown;
-	catalog: CatalogPractice[];
 }
 
 const parsed = <T>(parse: () => T): T | string => {
@@ -190,9 +108,9 @@ const unchecked = (id: string, name: string): Check => ({
 	problems: ["Not checked: the fixtures are invalid (G2)"],
 });
 
-/** G2, G3, G5, G7: the checks that need no model. Each must pass exactly. */
+/** G2, G3, G7: the checks that need no model. Each must pass exactly. */
 export function deterministic(inputs: Inputs): Check[] {
-	const { gate, catalog } = inputs;
+	const { gate } = inputs;
 	const compositions = parsed(() => parseCompositions(inputs.compositions));
 	const claims = parsed(() => parseCorpus(inputs.claims));
 	const invalid = [compositions, claims].filter((each) => typeof each === "string");
@@ -210,11 +128,6 @@ export function deterministic(inputs: Inputs): Check[] {
 					name: "The literal checks agree with the claim labels",
 					problems: literal(claims),
 				},
-		{
-			id: "G5",
-			name: "Each automated practice states its occasion",
-			problems: occasions(catalog),
-		},
 		{
 			id: "G7",
 			name: "The panel fits its call ceiling",
@@ -259,12 +172,6 @@ function ceiling(gate: GateConfig): string[] {
 		: [
 				`${gate.panel.cases.length} cases × ${gate.panel.callsPerCase} calls permit ${permitted} calls, over the ceiling of ${gate.panel.maxCalls}`,
 			];
-}
-
-function occasions(catalog: CatalogPractice[]): string[] {
-	return catalog
-		.filter((practice) => practice.automated && occasionStatement(practice) === "")
-		.map((practice) => `${practice.slug} has no Applicability section`);
 }
 
 /**

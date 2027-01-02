@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
@@ -22,14 +20,14 @@ public final class StoredCheckFixtures {
     private final ApplicationContext beans;
     private final JdbcTemplate rows;
     private final long workspaceId;
-    private final Practice practice;
+    private final PublishedCriteria.PracticePin practice;
 
     public StoredCheckFixtures(ApplicationContext beans, JdbcTemplate rows, Workspace workspace, String slugPrefix) {
         this.beans = beans;
         this.rows = rows;
         this.workspaceId = workspace.getId();
         this.practice =
-                SlackThreadTestSupport.newPractice(beans.getBean(PracticeVersionService.class), workspace, slugPrefix);
+                SlackThreadTestSupport.newPractice(beans.getBean(PublishedCriteria.class), workspace, slugPrefix);
     }
 
     public ThreadCheck onThread(long threadId, long developerId) {

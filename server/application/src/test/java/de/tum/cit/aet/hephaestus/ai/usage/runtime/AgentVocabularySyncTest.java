@@ -20,11 +20,10 @@ class AgentVocabularySyncTest extends BaseUnitTest {
         Pattern retired = Pattern.compile("\\bhabits?\\b", Pattern.CASE_INSENSITIVE);
         List<Path> instructions;
         try (Stream<Path> agent = Files.walk(resolveResource("agent"));
-                Stream<Path> practices =
-                        Files.walk(resolveResource("practices/catalog.yaml").getParent())) {
+                Stream<Path> learning = Files.walk(resolveResource("learning"))) {
             instructions = Stream.concat(
                             agent.filter(Files::isRegularFile),
-                            practices.filter(file -> file.endsWith("practice.md") || file.endsWith("catalog.yaml")))
+                            learning.filter(file -> file.endsWith("practice.md") || file.endsWith("catalog.yaml")))
                     .toList();
         }
         assertThat(instructions)

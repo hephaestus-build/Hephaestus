@@ -100,6 +100,11 @@ export interface EntryManagePageProps {
 	entries: readonly ManagedLearningEntry[];
 	/** What this kind of entry adds to the name and the summary. */
 	kindText: EntryKindText;
+	/**
+	 * Whether Hephaestus checks work against the entry, from Reviews. Only a practice that is in use
+	 * shows it.
+	 */
+	practiceReviews?: ReactNode;
 	/** A link without content to the Manage page of another entry. */
 	entryLink: (entry: LearningRef) => ReactElement;
 	pending: EntryWrite | null;
@@ -165,6 +170,7 @@ export function EntryManagePage({
 	onUseVersion,
 	onReadVersion,
 	onCloseVersion,
+	practiceReviews,
 	...page
 }: EntryManagePageProps) {
 	if (state.status !== "ready") {
@@ -203,6 +209,7 @@ export function EntryManagePage({
 				{...page}
 			/>
 			<Links key={`${entry.key} links`} entry={entry} {...page} />
+			{entry.type === "PRACTICE" && entry.state === "ACTIVE" && practiceReviews}
 			<EntryVersionList
 				state={versions}
 				reading={readingVersion}
@@ -243,6 +250,7 @@ function EntryText({
 	| "onUseVersion"
 	| "onReadVersion"
 	| "onCloseVersion"
+	| "practiceReviews"
 	| "entries"
 	| "entryLink"
 	| "onSetLinks"

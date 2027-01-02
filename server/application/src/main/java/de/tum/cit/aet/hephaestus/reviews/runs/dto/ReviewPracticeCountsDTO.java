@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.learning.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewOverviewCheckCountsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -18,13 +17,10 @@ public record ReviewPracticeCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceName,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        GroupRefDTO group,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewOverviewCheckCountsDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        Integer resultsMarkedIncorrect,
+        Integer disputedAnswers,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewOverviewFeedbackCountsDTO feedback) {}

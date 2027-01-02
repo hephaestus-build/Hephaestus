@@ -17,15 +17,13 @@ import { isPlainKeyShortcut } from "@/app/shell/keyboard-shortcuts";
 import { useCommands } from "@/app/shell/use-commands";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { usePlaces } from "@/areas/context/items/hooks/use-places";
-import { usePracticeNames } from "@/areas/learning/material/use-practice-names";
 import { useLatestReviews } from "@/areas/reviews/checks/use-latest-reviews";
-import { useOwnPracticeNames } from "@/areas/reviews/checks/use-own-practice-names";
 import { useDetailDestination } from "@/components/patterns/details/detail-destination";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
-import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import { formatDateTime } from "@/lib/dates";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
+import { usePracticesInUse } from "@/modules/learning/resources/use-learning-resources";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 interface CommandPaletteContainerProps {
@@ -40,7 +38,7 @@ interface CommandPaletteContainerProps {
 
 /**
  * The palette with the commands of the signed-in person, and the pages that their workspace's data
- * names: their practices, the repositories and projects they can see, and for an admin each practice's settings and the members.
+ * names: their practices, the repositories and projects they can see, and for an admin the page that edits each practice and the members.
  */
 export default function CommandPaletteContainer({
 	open,
@@ -74,10 +72,10 @@ export default function CommandPaletteContainer({
 	// already visited answers from its cache.
 	const readsAsMember = open && chromeWorkspace !== undefined && role !== undefined;
 	const reviews = useLatestReviews(workspaceSlug, { enabled: readsAsMember && practicesEnabled });
-	const practices = useOwnPracticeNames(workspaceSlug, {
+	const practices = usePracticesInUse(workspaceSlug, {
 		enabled: readsAsMember && practicesEnabled,
 	});
-	const practiceSettings = usePracticeNames(workspaceSlug, { enabled: open && workspaceAdmin });
+	const managed = usePracticeChoices(workspaceSlug, { enabled: open && workspaceAdmin });
 	const places = usePlaces(workspaceSlug, { enabled: readsAsMember });
 	const named =
 		chromeWorkspace === undefined
@@ -87,14 +85,8 @@ export default function CommandPaletteContainer({
 					isAdmin: workspaceAdmin,
 					practicesEnabled,
 					places: places.places,
-					practices: practices.practices.map(({ slug, name }) => ({
-						name,
-						level: practiceLevel(slug),
-					})),
-					practiceSettings: practiceSettings.practices.map(({ slug, name }) => ({
-						name,
-						level: practiceFormLevel(slug),
-					})),
+					practices: practices.data,
+					managedPractices: managed.data,
 				});
 	const reviewLinks = new Map<string, ReturnType<typeof detailLink>>();
 	for (const { reviewId, reference, createdAt } of reviews.reviews) {
@@ -116,9 +108,9 @@ export default function CommandPaletteContainer({
 	}
 	const failed: DataPageGroup[] = [
 		...(reviews.failed ? (["My reviews"] as const) : []),
-		...(practices.failed ? (["Practices"] as const) : []),
+		...(practices.isError ? (["Practices"] as const) : []),
 		...places.failed.map((filter) => PLACE_GROUPS[filter]),
-		...(practiceSettings.failed ? (["Practice settings"] as const) : []),
+		...(managed.isError ? (["Learning resources"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.
@@ -155,9 +147,10 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={[reviews, practices, practiceSettings, places].some(
-				({ loading }) => loading,
-			)}
+			dataPagesLoading={
+				[managed, practices].some(({ isLoading }) => isLoading) ||
+				[reviews, places].some(({ loading }) => loading)
+			}
 			dataPagesFailed={failed}
 			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
 			recent={recent}

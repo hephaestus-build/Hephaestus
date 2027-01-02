@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Checks;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ApprovedBoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
@@ -23,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -55,16 +55,10 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
     private final BoardFeedbackPort records;
     private final BoardFeedbackStore store;
     private final BoardFeedbackRead reads;
-    private final Checks checks;
     private final Clock clock;
 
-    /**
-     * For whom the session of this item works. The words of a board belong to the person who asked for its review, so
-     * the choice of that person decides whether a model reads them, and which.
-     *
-     * @return empty when the item is no board, and then the session works for nobody
-     */
-    Optional<BoardReviewRequesters.Requester> requester(long workspaceId, long itemId) {
+    @Override
+    public Optional<BoardReviewRequesters.Requester> requester(long workspaceId, long itemId) {
         var all = requesters.ofBoard(workspaceId, itemId);
         if (all.isEmpty()) return Optional.empty();
         var waiting = oldestWaiting(workspaceId, all);
@@ -82,7 +76,7 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
             if (review == null) return null;
             var held = hold(workspaceId, review);
             if (!isOpen(workspaceId, review)) continue;
-            switch (read(workspaceId, review, held)) {
+            switch (read(workspaceId, itemId, review, held)) {
                 case BoardFeedbackRead.Silent silent -> records.withheld(workspaceId, review, silent.reason());
                 case BoardFeedbackRead.Found found -> {
                     return new Waiting(review, RULES, found.packet().text(), seen(found.packet()));
@@ -98,13 +92,14 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
         if (!requesters.ofBoard(workspaceId, itemId).contains(review)) return Answer.NOT_WAITING;
         var held = hold(workspaceId, review);
         if (!isOpen(workspaceId, review)) return Answer.NOT_WAITING;
-        return switch (read(workspaceId, review, held)) {
+        return switch (read(workspaceId, itemId, review, held)) {
             case BoardFeedbackRead.Silent silent -> {
                 records.withheld(workspaceId, review, silent.reason());
                 yield Answer.NOT_WAITING;
             }
-            case BoardFeedbackRead.Found(long board, var packet) -> {
-                if (!seen(packet).equals(words.seen()) || !stands(workspaceId, packet)) yield Answer.CHANGED;
+            case BoardFeedbackRead.Found(var packet) -> {
+                long board = Objects.requireNonNull(Objects.requireNonNull(held).board());
+                if (!seen(packet).equals(words.seen()) || !reads.hold(workspaceId, packet)) yield Answer.CHANGED;
                 yield switch (BoardFeedbackReply.check(words.body(), words.citations(), packet.citable())) {
                     case BoardFeedbackReply.Refused refused ->
                         switch (refused) {
@@ -170,17 +165,12 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
         return !open.among(workspace, Set.of(review)).isEmpty();
     }
 
-    private BoardFeedbackRead.Read read(long workspace, UUID review, ApprovedBoardReviews.@Nullable BoardReview held) {
+    private BoardFeedbackRead.Read read(
+            long workspace, long item, UUID review, ApprovedBoardReviews.@Nullable BoardReview held) {
         if (held == null) return new BoardFeedbackRead.Silent(BoardSilence.NOT_ADMITTED);
-        // The board was removed, and its checks go with it.
+        // The board was removed, and its Findings say nothing any more.
         if (held.board() == null) return new BoardFeedbackRead.Silent(BoardSilence.NOTHING_TO_SAY);
-        return reads.read(workspace, held.board(), review);
-    }
-
-    /** Holds the rows until the transaction ends, so none is marked incorrect or deleted before the text is stored. */
-    private boolean stands(long workspace, BoardFeedbackPacket packet) {
-        return checks.holdForBoard(workspace, packet.versions(), packet.checks(), Set.of()).values().stream()
-                .allMatch(Checks.Held::hasUnmarkedText);
+        return reads.read(workspace, item, review);
     }
 
     private static String seen(BoardFeedbackPacket packet) {

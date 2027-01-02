@@ -3,7 +3,6 @@ import reviewComments from "../../runtime/src/reviews/workflows/catalog/criteria
 import { type Person, eventually } from "../promises/server.ts";
 import { asArray, asRecord, asString } from "./json.ts";
 
-const workflow = "review-comments";
 const { criteria } = reviewComments;
 const reasoned =
 	"An import sends 40 records at once, so a limit of ten drops 30 of them. Raise it to 100.";
@@ -13,88 +12,6 @@ interface Change {
 	/** A comment of the reviewer on the only changed line. */
 	comment: (text: string) => Promise<void>;
 	push: () => Promise<void>;
-}
-
-/** The shipped practices judge one submitted review. These copies judge the whole change at each push. */
-async function practices(owner: Person, place: string) {
-	for (const { basis } of criteria) {
-		const [{ practice: shipped }] = basis;
-		const { currentVersion } = asRecord(
-			await owner.json("GET", `${place}/practices/${shipped}`),
-			"shipped practice",
-		);
-		const { definition } = asRecord(currentVersion, "current version");
-		const { name, guidance } = asRecord(definition, "definition");
-		await owner.json("POST", `${place}/practices`, {
-			slug: `course-${shipped}`,
-			kind: "pull_request",
-			groupSlug: null,
-			position: null,
-			definition: {
-				name,
-				reviewOn: { events: ["new_version"], state: {} },
-				appliesWhen: null,
-				about: "AUTHOR",
-				reads: {
-					sources: ["scm.pull-request.core", "scm.pull-request.comments"].map((source) => ({
-						source,
-						need: "REQUIRED",
-					})),
-				},
-				reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-				criteria: "The workflow of this practice asks its own questions.",
-				script: null,
-				commentAtPlace: true,
-				guidance: {
-					whyItMatters: null,
-					whatGoodLooksLike: asRecord(guidance, "guidance").whatGoodLooksLike,
-					goingWell: null,
-					visual: null,
-					guide: null,
-				},
-			},
-		});
-	}
-}
-
-async function publish(owner: Person, place: string) {
-	const calibration = `${place}/calibration`;
-	const empty = asRecord(
-		await owner.json("POST", `${calibration}/workflow`, { workflow, version: null }),
-		"workflow",
-	);
-	const file = {
-		...reviewComments,
-		criteria: criteria.map((one) => ({
-			...one,
-			basis: one.basis.map((basis) => ({ ...basis, practice: `course-${basis.practice}` })),
-		})),
-	};
-	const saved = asRecord(
-		await owner.json("POST", `${calibration}/edit`, {
-			workflow,
-			expectedVersion: null,
-			draftRevision: empty.draftRevision,
-			op: "write",
-			files: { "criteria.json": JSON.stringify(file) },
-			practices: empty.practices,
-		}),
-		"saved workflow",
-	);
-	assert.equal(saved.state, "saved");
-	const adopted = asRecord(
-		await owner.json("POST", `${calibration}/adopt`, {
-			workflow,
-			expectedSetting: asRecord(saved.setting, "setting").revision,
-			expectedActive: null,
-			version: saved.draft,
-			runs: [],
-			practices: saved.practices,
-		}),
-		"adopted workflow",
-	);
-	assert.equal(adopted.state, "adopted");
-	assert.equal(Object.keys(asRecord(adopted.practices, "practices")).length, criteria.length);
 }
 
 async function nextReview(owner: Person, place: string, connection: string, seen: Set<string>) {
@@ -155,8 +72,10 @@ export async function reviewTheComments(
 	reviewed: string,
 	change: Change,
 ) {
-	await practices(owner, place);
-	await publish(owner, place);
+	await owner.json("PATCH", `${place}/workflows/review-comments`, {
+		on: true,
+		events: ["new_version"],
+	});
 	const seen = new Set([reviewed]);
 	await change.comment(reasoned);
 	await change.comment(bare);

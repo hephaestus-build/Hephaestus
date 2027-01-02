@@ -7,31 +7,25 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
-import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -105,41 +99,22 @@ class ReviewOperations {
             case "close" -> {
                 RuntimeProtocol.closure(body);
                 var id = held(binding, locked -> check(locked, body, true));
-                var proof = body.path("coverage")
-                                        .valueStream()
-                                        .allMatch(c -> c.path("receipts").isEmpty()
-                                                && c.path("observations").isEmpty()
-                                                && c.path("read").isEmpty()
-                                                && c.path("presented").isEmpty())
-                                && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(
-                                Map.of(),
-                                accounts,
-                                sections,
-                                CapturedTextProbe.NONE,
-                                List.of(),
-                                PinnedEvidence.Reads.empty())
+                boolean nothingRead = body.path("coverage")
+                                .valueStream()
+                                .allMatch(c -> c.path("receipts").isEmpty()
+                                        && c.path("observations").isEmpty()
+                                        && c.path("read").isEmpty()
+                                        && c.path("presented").isEmpty())
+                        && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")));
+                var cited = nothingRead
+                        ? Map.<String, PinnedSources.Entry>of()
                         : evidence.verified(id.access(), id.review(), binding.run(), body)
-                                .map(read -> new RunJudgment(
-                                        read.cited(),
-                                        accounts,
-                                        sections,
-                                        new PinnedTextProbe(read.sections()),
-                                        read.findings(),
-                                        read.reads()))
+                                .map(PinnedEvidence.Verified::cited)
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
-                Supplier<JsonNode> close = () -> held(binding, locked -> {
-                    var current = check(locked, body, true);
-                    if (current.admission() != null && !current.equals(id))
-                        throw new IllegalStateException("The check changed during verification");
-                    return outcomes.close(locked, body, proof);
+                yield held(binding, locked -> {
+                    check(locked, body, true);
+                    return outcomes.close(locked, body, new RunJudgment(cited, accounts, sections));
                 });
-                var admission = id.admission();
-                if (admission == null) yield close.get();
-                var reads = proof.reads();
-                var check = new ReadVersions.Check(
-                        admission.access(), reads.checkId(), admission.item(), admission.version());
-                yield evidence.prepareAdmission(check, reads.receipts()).call(close::get);
             }
             case "result" -> {
                 RuntimeProtocol.result(body);
@@ -166,7 +141,7 @@ class ReviewOperations {
         require(body.path("pin").equals(review.getRuntimePin()), "stale");
         require(text(body, "review").equals(review.getId().toString()), "denied");
         if (!locked.run().said(RuntimeProtocol.digest(body))) locked.active();
-        return new Read(review.getId(), locked.access(), null);
+        return new Read(review.getId(), locked.access());
     }
 
     private <T> T held(RuntimeBinding binding, Function<RunAuthority.Locked, T> action) {
@@ -218,14 +193,10 @@ class ReviewOperations {
         long workspace = review.getWorkspaceId();
         var attempt = attempt(locked.binding(), review.getId(), body);
         locked.active();
-        var assigned = List.copyOf(locked.assignments().values());
-        var route = policy.route(
-                        workspace,
-                        review.getId(),
-                        assigned.stream().map(ReviewAssignmentSnapshot::id).toList())
+        var route = policy.route(workspace, review.getId(), locked.people(), locked.item())
                 .orElseThrow(() -> new IllegalArgumentException("unbound"));
         require(locked.models().contains(route.tier()), "denied");
-        methods.requireReviewModel(assigned, route);
+        methods.requireReviewModel(locked.methods(), route);
         if (op.equals("dispatch")) {
             fields(body, ATTEMPT + "lease");
             return payments.dispatch(attempt, route, text(body, "lease"));
@@ -252,12 +223,7 @@ class ReviewOperations {
                         version, role, RuntimeProtocol.positive(body, "maxInput"), deciding, needsDecision, null));
     }
 
-    private record Admission(PinnedSources.Access access, long item, ItemVersion version) {}
-
-    private record Read(
-            UUID review,
-            PinnedSources.Access access,
-            @Nullable Admission admission) {}
+    private record Read(UUID review, PinnedSources.Access access) {}
 
     private record Pinned(
             UUID review, PinnedSources.Access access, JsonNode pin, List<StepDetails.KeptDetail> continued) {}
@@ -273,23 +239,12 @@ class ReviewOperations {
                             && body.path("version").equals(locked.run().getVersion()),
                     "denied");
             var target = locked.target(text(body, "target"));
-            if (!target.replay(RuntimeProtocol.digest(body))) {
-                locked.active();
-                if (review.getKind() == ReviewKind.ITEM
-                        && "check".equals(text(body, "kind"))
-                        && !locked.withholds(target)) {
-                    var admission = new Admission(
-                            RuntimeBinding.access(review, "review", review.getId()),
-                            target.getItemId(),
-                            locked.assignment(target).version());
-                    return new Read(review.getId(), locked.access(), admission);
-                }
-            }
+            if (!target.replay(RuntimeProtocol.digest(body))) locked.active();
         } else {
             locked.active();
             require(RuntimeStartBody.cause(review).equals(body.path("cause")), "denied");
         }
-        return new Read(review.getId(), locked.access(), null);
+        return new Read(review.getId(), locked.access());
     }
 
     private JsonNode keep(RuntimeBinding binding, JsonNode body) {

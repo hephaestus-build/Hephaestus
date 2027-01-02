@@ -19,7 +19,11 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { Address } from "#src/mentoring/sessions/together/forms.ts";
-import type { SubjectNow } from "#src/reviews/workflows/contract/session.ts";
+import type {
+	DueFeedback,
+	RecurringFeedback,
+	SubjectNow,
+} from "#src/reviews/workflows/contract/session.ts";
 import { Database, type Facts } from "./fake.ts";
 
 import { answered, Workers } from "./workers.ts";
@@ -168,7 +172,17 @@ export class World extends AsyncDisposableStack {
 	// The goals that the personal sessions made, beside the one that the person has.
 	// What Java says about the item that a question names. An item without an entry stands as it was.
 	readonly subjects = new Map<string, SubjectNow>();
-	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
+	// Feedback that is due for a person, and what their page shows. Java refuses a text with one of `barredWords`.
+	due: DueFeedback[] = [];
+	readonly page: (RecurringFeedback & { looked?: string[] | undefined })[] = [];
+	barredWords?: string;
+	readonly goals: {
+		id: string;
+		words?: string;
+		competency?: string;
+		startedBy: string;
+		state: string;
+	}[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
 	readonly deliveries = new Map<string, string>();
@@ -310,7 +324,11 @@ export class World extends AsyncDisposableStack {
 		const asked = z
 			.object({
 				change: z.object({
-					goal: z.object({ id: z.string().optional(), words: z.string(), state: z.string() }),
+					goal: z.object({
+						id: z.string().optional(),
+						words: z.string().optional(),
+						state: z.string(),
+					}),
 				}),
 			})
 			.safeParse(body).data?.change.goal;
@@ -318,8 +336,8 @@ export class World extends AsyncDisposableStack {
 			const id = asked.id ?? `made-${key}`;
 			const goal = this.goals.find((one) => one.id === id);
 			if (goal) {
-				Object.assign(goal, { words: asked.words, state: asked.state });
-			} else if (asked.id === undefined) {
+				Object.assign(goal, asked);
+			} else if (asked.id === undefined && asked.words !== undefined) {
 				this.goals.push({
 					id,
 					words: asked.words,
@@ -342,6 +360,39 @@ export class World extends AsyncDisposableStack {
 			note: { text: "I lead the payments work.", revision: 1 },
 			app: "https://hephaestus.test/w/acme/conversation",
 		};
+	}
+	private recurring(body: unknown) {
+		const { feedback, looked } = z
+			.object({
+				looked: z.array(z.string()).optional(),
+				feedback: z
+					.strictObject({
+						id: z.uuid(),
+						headline: z.string(),
+						text: z.string(),
+						nextStep: z.string(),
+					})
+					.optional(),
+			})
+			.parse(body);
+		if (!feedback) {
+			return this.due[0] ? { due: this.due[0] } : {};
+		}
+		if (this.page.some((one) => one.id === feedback.id)) {
+			return { saved: true };
+		}
+		if (this.barredWords !== undefined && feedback.text.includes(this.barredWords)) {
+			return {
+				saved: false,
+				refused: "Rewrite text without the link that the evidence does not supply.",
+			};
+		}
+		if (!this.due.some((one) => one.id === feedback.id)) {
+			return { saved: false, refused: "This feedback is no longer due. Do not write it again." };
+		}
+		this.due = this.due.filter((one) => one.id !== feedback.id);
+		this.page.push({ ...feedback, looked });
+		return { saved: true };
 	}
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
 		switch (op) {
@@ -366,6 +417,9 @@ export class World extends AsyncDisposableStack {
 			case "checks": {
 				return checks(body);
 			}
+			case "recurring": {
+				return this.recurring(body);
+			}
 			case "about": {
 				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
 				return this.subjects.get(subject.item) ?? { state: "open" };
@@ -377,7 +431,7 @@ export class World extends AsyncDisposableStack {
 						{
 							id: "p1",
 							title: "Errors are handled on purpose",
-							criteria: "Each error has an owner",
+							summary: "Each error has an owner",
 						},
 					],
 				};
@@ -812,6 +866,10 @@ export class World extends AsyncDisposableStack {
 			}
 		}
 		this.waking = this.waking.filter((wake) => !taken.has(wake.key));
+	}
+	// Something arrived for the session, as Java says it.
+	wake(session: Address) {
+		this.waking.push({ session, key: randomUUID() });
 	}
 	// The session has no open turn, owes Java nothing and has read every wake that is not held.
 	async idle(address: Address) {

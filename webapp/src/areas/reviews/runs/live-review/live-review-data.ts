@@ -1,23 +1,16 @@
-import type { FollowedItemTrace, Problem as RecordedProblem, ReviewDetail } from "@/api/types.gen";
+import type { FollowedItemTrace, ReviewDetail } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import {
+	isOpen,
 	type Check,
 	type LiveReviewData,
-	type Problem,
 	type RecordedRun,
 	type Selection,
 	type WorkflowRun,
-	isOpen,
 } from "./live-review";
 import type { ReviewState } from "./review-tally";
-
-export interface RecordedResult {
-	summary: string | null;
-	problems: readonly RecordedProblem[];
-}
 
 const REVIEW_STATES = new Map<string, ReviewState>([
 	["QUEUED", "queued"],
@@ -27,28 +20,6 @@ const REVIEW_STATES = new Map<string, ReviewState>([
 	["FAILED", "failed"],
 	["CANCELLED", "stopped"],
 ]);
-
-function problem(recorded: RecordedProblem): Problem {
-	const cited = recorded.citations.find((citation) => citation.path !== null);
-	let place: string | undefined;
-	if (cited?.path != null) {
-		place =
-			cited.startLine === null
-				? cited.path
-				: codeCitationLocator({
-						path: cited.path,
-						startLine: cited.startLine,
-						endLine: cited.endLine ?? undefined,
-					});
-	}
-	return {
-		id: recorded.id,
-		summary: recorded.summary,
-		nextStep: recorded.nextStep ?? undefined,
-		place,
-		evidence: recorded.citations.find((citation) => citation.piece !== null)?.piece ?? undefined,
-	};
-}
 
 function reviewState(status: string, stopping: boolean, runs: readonly WorkflowRun[]) {
 	const state =
@@ -73,8 +44,6 @@ function shortVersion(version: string | null | undefined) {
 export interface LiveReviewInput {
 	review: ReviewDetail | FollowedItemTrace;
 	runs: readonly RecordedRun[];
-	/** The recorded checks that the page has read, by their identifier. */
-	checks: ReadonlyMap<string, RecordedResult>;
 	/** Where the feedback of the review went, one sentence for each destination that has one. */
 	feedback?: readonly string[];
 }
@@ -82,7 +51,6 @@ export interface LiveReviewInput {
 export function liveReview({
 	review,
 	runs: recordedRuns,
-	checks: recorded,
 	feedback = [],
 }: LiveReviewInput): LiveReviewData {
 	const own = "review" in review;
@@ -92,7 +60,6 @@ export function liveReview({
 			.filter((target) => target.run === run.id)
 			.map((target): Check => {
 				const state = states.get(target.target);
-				const result = target.checkId === undefined ? undefined : recorded.get(target.checkId);
 				return {
 					id: `${run.id}/${target.target}`,
 					run: run.id,
@@ -100,16 +67,15 @@ export function liveReview({
 					practiceName: state?.name ?? target.practiceName ?? "Practice",
 					state: state?.state ?? "queued",
 					outcome: state?.outcome,
-					summary: result?.summary ?? undefined,
 					reason: state?.reason,
-					problems: result?.problems.map(problem) ?? [],
+					problems: [],
 					step: target.target,
-					checkId: target.checkId,
 				};
 			})
 			.filter((check) => check.outcome !== undefined || !unread),
 	);
 	const record = own ? review.review : review;
+	const { live } = review;
 	const starts = runs.flatMap((run) => (run.span ? [run.span.start] : []));
 	const version = shortVersion(record.itemVersion);
 	return {
@@ -117,17 +83,15 @@ export function liveReview({
 		personal: own,
 		version: version === undefined ? undefined : `Reviewed version ${version}`,
 		startedBy: { cause: definitionFor(REVIEW_ORIGIN_DEFS, record.origin).label },
-		state: reviewState(review.live.status, review.live.stopping, runs),
-		reason:
-			review.live.stopReason === undefined
-				? undefined
-				: reviewStopReasonSentence(review.live.stopReason),
+		state: reviewState(live?.status ?? record.status, live?.stopping === true, runs),
+		reason: live?.stopReason === undefined ? undefined : reviewStopReasonSentence(live.stopReason),
 		feedback: feedback.length > 0 ? feedback : undefined,
 		queuedAt: own ? review.review.createdAt : review.orderedAt,
 		startedAt: starts.length > 0 ? new Date(Math.min(...starts)) : undefined,
 		endedAt: record.completedAt ?? undefined,
 		...reviewCost(runs),
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
+		workflows: live?.workflows ?? [],
 		runs,
 		checks,
 	};

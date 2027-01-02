@@ -1,6 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-When you rename a practice group that another admin deleted meanwhile, Hephaestus now says that it could not update the group.
-Your new name stays in the dialog.
+No user-facing effect. This note described a page or a tool that no longer exists. The entry `practices-are-part-of-learning` says what replaced it.

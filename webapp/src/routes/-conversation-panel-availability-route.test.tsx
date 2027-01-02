@@ -9,7 +9,8 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
-import { detailReview } from "@/stories/practice-detail-story-mock-data";
+import { detailFeedback } from "@/stories/own-feedback-examples";
+import { pullRequest } from "@/stories/review-items";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -564,8 +565,8 @@ it.each([
 it("closes the panel when a question opens its work, which is then in front and usable", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
-	serveReviews();
-	const { reference } = detailReview.review.item;
+	serveItemFeedback();
+	const { reference } = pullRequest(902);
 	acme.add({
 		kind: "USER",
 		text: "What should I fix in my pull request?",
@@ -607,25 +608,21 @@ function reachable(elements: HTMLElement[]): HTMLElement[] {
 	return elements.filter((element) => element.closest("[inert]") === null);
 }
 
-/** The reviews of the work an answer's feedback link opens. */
-function serveReviews() {
+/** The feedback on the work that the link in an answer opens. */
+function serveItemFeedback() {
 	server.use(
 		http.get("*/workspaces/acme/work/items/433", () =>
 			HttpResponse.json({
 				history: [],
-				item: { ...detailReview.review.item, id: "433" },
+				item: { ...pullRequest(902), id: "433" },
 				asOf: new Date(),
 				relations: [],
 			}),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
-			HttpResponse.json({
-				content: [detailReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
-			}),
+		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback", () =>
+			HttpResponse.json([
+				{ reviewId: "00000000-0000-4000-8000-000000000101", feedback: detailFeedback },
+			]),
 		),
 	);
 }
@@ -647,11 +644,11 @@ it.each([
 	{
 		closing: "following a link in the thread",
 		close: async (user: ReturnType<typeof userEvent.setup>) => {
-			serveReviews();
+			serveItemFeedback();
 			const [link] = reachable(screen.getAllByRole("link", { name: "Your feedback on this work" }));
 			assert.isDefined(link);
 			await user.click(link);
-			await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("link", { name: "Open the review" }, ROUTE_RENDER_WAIT);
 		},
 	},
 ])(

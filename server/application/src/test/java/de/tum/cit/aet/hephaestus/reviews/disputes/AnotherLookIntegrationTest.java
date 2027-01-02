@@ -72,6 +72,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         item = scenario.item().getId();
         author = Objects.requireNonNull(scenario.account().getId());
         fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
+        data.turnOnAWorkflow(workspace);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(

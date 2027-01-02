@@ -25,14 +25,14 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
@@ -60,7 +60,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
@@ -94,8 +93,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
     final ReviewItemCustody custodies =
             Mockito.spy(new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json));
 
-    final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
-
     final RunCheckCustody runtime = mock(RunCheckCustody.class);
     final StoredWorkReads stored = mock();
     final CheckSourceAuthorization authorization = new CheckSourceAuthorization(
@@ -107,7 +104,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
             people,
             accounts,
             evidence,
-            new CheckWorkRefusals(stored, mock(SourceSuppressions.class), practices, json, catalog),
+            new CheckWorkRefusals(stored, mock(SourceSuppressions.class), catalog),
             runtime);
 
     @BeforeEach
@@ -253,7 +250,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 new MakerCase(null, Account.Status.BLOCKED, AiChoice.CLOUD, true));
     }
 
-    /** The check names no practice version, so it counts as one that could read the change. */
     @ParameterizedTest
     @MethodSource("makerCases")
     void shouldRefuseAResultThatCouldReadTheChangeOfAPersonWhoRefusesNow(MakerCase maker) {
@@ -265,13 +261,10 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAResultFromAnUnreadablePracticeVersionWhenItsMakerRefuses() {
+    void shouldRefuseEvenAnEmptySourceListWhenTheMakerRefuses() {
         var copy = quotedPerson(7).withMadeChange(true);
         var pinned = resultBuilder(check).practiceVersionId(42L).build();
         var facts = withSourceKinds(pinned.facts(), List.of());
-        var old = new ReviewPracticeQueries.PracticeVersionFacts(
-                1, 42, 2, "p", 1, null, "digest", 1, json.readTree("{}"));
-        when(practices.versions(1, Set.of(42L))).thenReturn(Map.of(42L, old));
         account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
 
         assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
@@ -280,45 +273,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
         assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
                 .isTrue();
-    }
-
-    /** Each reason for which nobody can tell whether a check read the change, and one check that tells it. */
-    static Stream<Arguments> couldReadCases() {
-        var core = List.of("scm.pull-request.core");
-        var unreadable = new EvidenceRepository.ProblemQuote(REVIEW, "No source kind", null);
-        var readable = new EvidenceRepository.ProblemQuote(REVIEW, "scm.pull-request.core", null);
-        return Stream.of(
-                Arguments.of("tells it", core, readable, Optional.of(Set.of()), false),
-                Arguments.of("a source has no name", null, readable, Optional.of(Set.of()), true),
-                Arguments.of(
-                        "a source cannot be read", List.of("No source kind"), readable, Optional.of(Set.of()), true),
-                Arguments.of("a quote cannot be read", core, unreadable, Optional.of(Set.of()), true),
-                Arguments.of("the practice version cannot be read", core, readable, Optional.empty(), true));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("couldReadCases")
-    void shouldCountAResultAsOneThatReadTheChangeWhenNobodyCanTell(
-            String reason,
-            @Nullable List<String> kinds,
-            EvidenceRepository.ProblemQuote quote,
-            Optional<Set<SourceKind>> declared,
-            boolean couldRead) {
-        var reads = new CheckWorkRefusals.SourceReads() {
-            @Override
-            public List<EvidenceRepository.ProblemQuote> problemQuotes(CheckFacts check) {
-                return List.of(quote);
-            }
-
-            @Override
-            public Optional<Set<SourceKind>> declaredSources(CheckFacts check) {
-                return declared;
-            }
-        };
-
-        assertThat(CheckWorkRefusals.couldReadPart(source, withSourceKinds(check.facts(), kinds), reads))
-                .as(reason)
-                .isEqualTo(couldRead);
     }
 
     /** What a record says of its people, and whether an erased author of the change refuses the check. */
@@ -347,6 +301,37 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         Mockito.lenient().when(source.partlyErased(any())).thenReturn(Set.of(item));
         assertThat(authorization.authorized(check.facts(), receipt(copies), purpose))
                 .isEqualTo(recorded.permitted());
+    }
+
+    @ParameterizedTest
+    @MethodSource("erasedCases")
+    void shouldEraseAnotherPersonsCheckUnlessTheRecordTellsWhoMadeTheChange(ErasedCase recorded) {
+        var person = new PersonScope(7L, List.of(), List.of());
+        var owner = mock(PartlyWrittenItems.class);
+        when(stored.contributors()).thenReturn(Set.of(owner));
+        when(owner.itemsPartlyWrittenBy(person)).thenReturn(Map.of(1L, Set.of(2L)));
+        var current = resultBuilder(check).reviewId(REVIEW).build();
+        var ids = List.of(current.getId());
+        when(checks.findIdsOfItems(1, List.of(2L))).thenReturn(ids);
+        when(checks.findByWorkspaceIdAndIdIn(1, ids)).thenReturn(List.of(current));
+        var copies = new ArrayList<PersonCopyIdentity>();
+        for (var made : recorded.madeChange())
+            copies.add(quotedPerson(20 + copies.size()).withMadeChange(made));
+        var member = ReviewItem.builder()
+                .workspaceId(1)
+                .reviewId(REVIEW)
+                .practiceId(current.getPracticeId())
+                .itemId(2)
+                .state(ReviewItemState.JUDGED)
+                .detail(json.createObjectNode().set("custody", json.valueToTree(receipt(copies))))
+                .build();
+        when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(REVIEW)))
+                .thenReturn(List.of(member))
+                .thenReturn(List.of());
+
+        var checksToErase = new UnattributedChecks(stored, checks, assignments, custodies);
+        assertThat(checksToErase.of(person)).isEqualTo(recorded.permitted() ? Set.of() : Set.copyOf(ids));
+        assertThat(checksToErase.of(person)).containsExactly(current.getId());
     }
 
     /** The account of a person another developer's check quotes, and whether AI processing may still read it. */

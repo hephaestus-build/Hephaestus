@@ -77,6 +77,7 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
         var withCheck = running(scenario);
         admissions.admit(withCheck, admissions.candidate(withCheck, CheckOutcome.NOT_MET));
         var elsewhere = running(data.inAnotherWorkspace(scenario));
+        data.ask(elsewhere.review(), ReviewIntegrationData.WORKFLOW);
         var queued = queued();
         set(false);
 
@@ -84,12 +85,9 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
 
         for (var review : List.of(withCheck.review().getId(), elsewhere.review().getId(), queued))
             assertThat(state(review)).isEqualTo(tuple("CANCELLED", "PRACTICES_DISABLED"));
-        assertThat(jdbc.queryForList(
-                        "SELECT DISTINCT reason FROM review_item WHERE review_id = ?",
-                        String.class,
-                        elsewhere.review().getId()))
+        assertThat(data.workflows(elsewhere.review()))
                 .as("not a failure, and not owed")
-                .containsExactly("PRACTICES_DISABLED");
+                .containsExactly("reviewed-work WITHHELD PRACTICES_DISABLED");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM review_check WHERE review_id = ?",
                         Integer.class,

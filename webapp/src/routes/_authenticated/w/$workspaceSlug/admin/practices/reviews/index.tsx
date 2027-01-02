@@ -2,9 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useReviewList } from "@/areas/reviews/runs/use-review-list";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
-import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
+import { practiceFacet } from "@/areas/reviews/runs/admin/practice-facet";
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
@@ -18,6 +17,7 @@ import {
 import { ReviewsPage } from "@/areas/reviews/runs/admin/ReviewsPage";
 import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
 import { useSearchState } from "@/lib/search-params";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";
 import { useScopeRecordFilter } from "./-use-selected-record";
@@ -35,7 +35,7 @@ function ReviewsRoute() {
 	const updateSearch = (patch: Partial<ReviewsSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
 	};
-	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
+	const practices = practiceFacet(usePracticeChoices(workspaceSlug));
 	const reviews = useReviewList(workspaceSlug, reviewsQuery(search, REVIEW_PAGE_SIZE));
 
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
@@ -61,7 +61,6 @@ function ReviewsRoute() {
 					accepted={review.accepted}
 				/>
 			}
-			groups={groups}
 			practices={practices}
 			record={record}
 			openReviewId={front?.kind === "review" ? front.id : undefined}

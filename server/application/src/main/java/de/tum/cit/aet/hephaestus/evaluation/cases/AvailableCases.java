@@ -13,7 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Finds the owner's case for a comparison while its access lasts. Any other case is not found. */
+/** Finds the owner's case for a test while its access lasts. Any other case is not found. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -77,16 +77,6 @@ class AvailableCases implements TrialCases {
     }
 
     @Override
-    public SavedCase require(long ws, long owner, UUID id) {
-        return trial(admitted(cases.find(ws, owner, id)));
-    }
-
-    @Override
-    public SavedCaseDTO report(long ws, long owner, UUID id) {
-        return saved(admitted(cases.find(ws, owner, id))).orElseThrow(TrialCases::unknown);
-    }
-
-    @Override
     public Optional<Material> material(SavedCase savedCase) {
         return cases.material(savedCase);
     }
@@ -98,14 +88,6 @@ class AvailableCases implements TrialCases {
 
     private static SavedCase trial(CaseAccess.SavedCase c) {
         var deps = c.dependencies();
-        return new SavedCase(
-                c.id(),
-                c.workspace(),
-                c.account(),
-                c.item(),
-                c.version(),
-                deps.practiceId(),
-                deps.kind(),
-                deps.limitations());
+        return new SavedCase(c.id(), c.workspace(), c.account(), c.item(), c.version(), deps.practiceId());
     }
 }

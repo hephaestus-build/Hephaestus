@@ -88,7 +88,7 @@ function practicePageFeedback(
 		headline: "Pull requests bundle a fix with a refactor",
 		body: "Reviewers had to follow two intentions in one diff.",
 		practiceSlug: "scope-one-reviewable-change",
-		practiceName: "Scope the change to one concern",
+		name: "Scope the change to one concern",
 		preparedAt: "2026-09-09T14:10:00Z",
 		readAt: null,
 		closedAt: null,
@@ -96,8 +96,6 @@ function practicePageFeedback(
 		groupName: null,
 		groupSlug: null,
 		nextStep: null,
-		whatGoodLooksLike: null,
-		whyItMatters: null,
 		withdrawn: false,
 		cleanNeeded: 3,
 		cleanWork: [],
@@ -140,14 +138,11 @@ function renderFeedback(
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	const { result } = renderHook(
-		() => usePracticePageFeedback({ workspaceSlug, groups: [], enabled }),
-		{
-			wrapper: ({ children }: { children: ReactNode }) => (
-				<QueryClientProvider client={client}>{children}</QueryClientProvider>
-			),
-		},
-	);
+	const { result } = renderHook(() => usePracticePageFeedback({ workspaceSlug, enabled }), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
 	return { result, written, reads };
 }
 

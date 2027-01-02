@@ -8,7 +8,11 @@ import {
 } from "@/components/patterns/status/status-def";
 
 // The developer's own feedback leaves out a missing delivery time; the admin's review feedback sends null.
-type DeliveryFacts = Pick<ReviewFeedback, "destination" | "state"> & { deliveredAt?: Date | null };
+// The display also handles a destination that this client cannot name.
+export type DeliveryFacts = Pick<ReviewFeedback, "state"> & {
+	destination: string;
+	deliveredAt?: Date | null;
+};
 
 // Developers see failed or unconfirmed feedback only when a copy appeared on the work.
 const PARTLY_DELIVERED = "Partly delivered";

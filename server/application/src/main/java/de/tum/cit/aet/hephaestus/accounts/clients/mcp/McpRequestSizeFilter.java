@@ -21,10 +21,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 final class McpRequestSizeFilter implements HandlerFilterFunction<ServerResponse, ServerResponse> {
 
     /**
-     * The largest calls carry one practice, which has at most 768 KiB as files and holds no control character but a tab
-     * and line ends. A client that escapes only what JSON requires writes a byte of it as at most two, which makes
-     * 1.5 MiB. A client that escapes more, such as each non-ASCII character, can exceed the limit with a text that is
-     * mostly such characters.
+     * The largest calls carry one learning entry: a page and four drawings, at most 275,000 characters. A client that
+     * escapes each of them writes six bytes for one, which makes 1.6 MiB.
      */
     static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -44,8 +42,7 @@ final class McpRequestSizeFilter implements HandlerFilterFunction<ServerResponse
     private static ServerResponse tooLarge() {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONTENT_TOO_LARGE,
-                "The request body is larger than " + MAX_BODY_BYTES + " bytes."
-                        + " The largest practice fits when the client escapes only the characters that JSON requires.");
+                "The request body is larger than " + MAX_BODY_BYTES + " bytes." + " The largest learning entry fits.");
         return ServerResponse.status(HttpStatus.CONTENT_TOO_LARGE).build((request, response) -> {
             ProblemResponse.write(response, problem);
             return null;

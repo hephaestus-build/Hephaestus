@@ -18,7 +18,6 @@ public interface ReviewFeedbackTabCount {
             @Nullable Long itemId,
             @Nullable String itemKind,
             @Nullable String practiceSlug,
-            @Nullable String groupSlug,
             @Nullable Instant from,
             @Nullable Instant to) {}
 }

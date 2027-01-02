@@ -1,5 +1,6 @@
 import type { RunSummary } from "@/api/types.gen";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
+import type { REVIEW_RECORD_LABELS } from "./review-records";
 
 export const REVIEWABLE_ON_DEMAND: ReadonlySet<string> = new Set([
 	ITEM_KIND.pullRequest,
@@ -16,15 +17,7 @@ export function runsEndedAt(runs: readonly Pick<RunSummary, "endedAt">[]): Date 
 		: new Date(Math.max(...ended.map((at) => at.getTime())));
 }
 
-export const REVIEW_RECORD_LABELS = {
-	review: "Review",
-	check: "Check",
-	problem: "Problem",
-	feedback: "Feedback",
-	item: "Work",
-	practice: "Practice",
-} as const satisfies Record<RecordKind, string>;
-export type RecordKind = "review" | "check" | "problem" | "feedback" | "item" | "practice";
+export type RecordKind = keyof typeof REVIEW_RECORD_LABELS;
 
 export interface RecordRef {
 	kind: RecordKind;

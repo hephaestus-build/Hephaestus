@@ -41,30 +41,18 @@ const adminCommands = commandList({
 	showConversation: true,
 });
 
-/** An admin's practices, each with its settings. */
+/** An admin's practices, each with the page that edits it. */
 const adminDataPages = dataPages({
 	workspaceSlug: "acme",
 	isAdmin: true,
 	practicesEnabled: true,
 	practices: [
-		{
-			name: "Clear pull request descriptions",
-			level: { kind: "practice", id: "clear-descriptions" },
-		},
-		{
-			name: "Small, focused changes",
-			level: { kind: "practice", id: "small-changes" },
-		},
+		{ key: "clear-descriptions", name: "Clear pull request descriptions" },
+		{ key: "small-changes", name: "Small, focused changes" },
 	],
-	practiceSettings: [
-		{
-			name: "Clear pull request descriptions",
-			level: { kind: "practice-edit", id: "clear-descriptions" },
-		},
-		{
-			name: "Small, focused changes",
-			level: { kind: "practice", id: "small-changes" },
-		},
+	managedPractices: [
+		{ key: "clear-descriptions", name: "Clear pull request descriptions" },
+		{ key: "small-changes", name: "Small, focused changes" },
 	],
 });
 
@@ -341,7 +329,7 @@ export const OverAnOpenDialog = meta.story({
 	},
 });
 
-/** Typing a practice's name finds its practice page, and for an admin its settings, under their headings. */
+/** Typing a practice's name finds its practice page, and for an admin the page that edits it, under their headings. */
 export const PracticesByName = meta.story({
 	args: {
 		commands: adminCommands,
@@ -354,13 +342,13 @@ export const PracticesByName = meta.story({
 		await expect(screen.queryByRole("group", { name: "Practices" })).toBeNull();
 		await userEvent.type(field, "clear desc");
 		const practices = await screen.findByRole("group", { name: "Practices" });
-		const settings = screen.getByRole("group", { name: "Practice settings" });
-		// The reader's own practice opens the practice profile, which records a read. Its setup does not.
+		const settings = screen.getByRole("group", { name: "Learning resources" });
+		// The reader's own practice opens the practice profile, which records a read. The page that edits it does not.
 		await expect(
 			within(practices).getByRole("option", { name: "Clear pull request descriptions" }),
 		).toHaveAttribute(
 			"data-agent-confirm",
-			"Opens your practices and records that you have seen the feedback on them.",
+			"Opens your profile and records that you have seen your feedback.",
 		);
 		await expect(
 			within(settings).getByRole("option", { name: "Clear pull request descriptions" }),
@@ -375,7 +363,7 @@ export const PracticesByName = meta.story({
 		);
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onRun).toHaveBeenCalledWith(
-			expect.objectContaining({ id: "practice-settings:acme:clear-descriptions" }),
+			expect.objectContaining({ id: "practice-page:acme:clear-descriptions" }),
 		);
 	},
 });
@@ -455,7 +443,7 @@ export const RecentPages = meta.story({
 			within(recent).getByRole("option", { name: "Small, focused changes Practices" }),
 		).toBeVisible();
 		await expect(
-			within(recent).getByRole("option", { name: "Small, focused changes Practice settings" }),
+			within(recent).getByRole("option", { name: "Small, focused changes Learning resources" }),
 		).toBeVisible();
 		await expect(screen.getAllByRole("group")[0]).toBe(recent);
 		await expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
@@ -533,12 +521,12 @@ export const NamesLoading = meta.story({
 
 /** A failed search identifies the sources that did not load. */
 export const NamesDidNotLoad = meta.story({
-	args: { dataPagesFailed: ["Practices", "Practice settings"] },
+	args: { dataPagesFailed: ["Practices", "Learning resources"] },
 	play: async () => {
 		await userEvent.type(await search(), "quarterly bonus");
 		await expect(
 			await screen.findByText(
-				"Hephaestus could not load practices and practice settings. Try again.",
+				"Hephaestus could not load practices and learning resources. Try again.",
 			),
 		).toBeVisible();
 	},

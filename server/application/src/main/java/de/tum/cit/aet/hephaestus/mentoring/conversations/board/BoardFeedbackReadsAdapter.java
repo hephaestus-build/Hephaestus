@@ -43,7 +43,7 @@ class BoardFeedbackReadsAdapter implements BoardFeedbackReads {
                 .collect(Collectors.groupingBy(BoardFeedbackRepository.Rested::feedbackId));
         var versions = results.values().stream()
                 .flatMap(List::stream)
-                .map(BoardFeedbackRepository.Rested::versionId)
+                .map(BoardFeedbackRepository.Rested::boardVersionId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         var ended = boards.endedVersions(workspaceId, boardId, versions);
@@ -51,7 +51,7 @@ class BoardFeedbackReadsAdapter implements BoardFeedbackReads {
             var rested = results.getOrDefault(row.getId(), List.of());
             if (rested.isEmpty()
                     || rested.stream()
-                            .map(BoardFeedbackRepository.Rested::versionId)
+                            .map(BoardFeedbackRepository.Rested::boardVersionId)
                             .filter(Objects::nonNull)
                             .anyMatch(ended::contains)) continue;
             found.put(
@@ -64,11 +64,11 @@ class BoardFeedbackReadsAdapter implements BoardFeedbackReads {
                                     row.getCreatedAt(),
                                     rested.stream()
                                             .filter(BoardFeedbackRepository.Rested::cited)
-                                            .map(BoardFeedbackRepository.Rested::checkId)
+                                            .map(BoardFeedbackRepository.Rested::findingVersionId)
                                             .filter(Objects::nonNull)
                                             .toList(),
                                     rested.stream()
-                                            .map(BoardFeedbackRepository.Rested::checkId)
+                                            .map(BoardFeedbackRepository.Rested::findingVersionId)
                                             .filter(Objects::nonNull)
                                             .toList())));
         }

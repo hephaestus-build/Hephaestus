@@ -187,8 +187,8 @@ const resultSums = (world: World) => {
 	const results = selectWorkspace(world).reviewChecks;
 	let open = 0;
 	let inPlaces = 0;
-	for (const practice of results.byPractice) {
-		open += practice.openProblems;
+	for (const question of results.byQuestion) {
+		open += question.openProblems;
 	}
 	for (const place of results.byPlace) {
 		inPlaces += place.openProblems;

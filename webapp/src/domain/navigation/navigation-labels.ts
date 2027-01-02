@@ -1,5 +1,4 @@
 const work = "Work";
-const practices = "Practices";
 const learning = "Learning";
 const people = "People";
 const reviews = "Reviews";
@@ -22,13 +21,10 @@ export const PAGE_LABELS = {
 	"personal-goal": `${mentoring}: Goals`,
 	"your-programs": `${mentoring}: Programs`,
 	programs: `${mentoring}: Programs: Manage`,
+	profile: "Profile",
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
 	"my-reviews": `${work}: My reviews`,
-	"practice-profile": `${practices}: ${yours}`,
-	"practices-across-the-workspace": `${practices}: ${workspace}`,
-	"practice-setup": "Practice setup",
-	"create-practice": "Create practice",
 	"learning-outcomes": `${learning}: Outcomes`,
 	"learning-activities": `${learning}: Activities`,
 	"learning-resources": `${learning}: Resources`,
@@ -42,7 +38,7 @@ export const PAGE_LABELS = {
 	"practice-reviews": "Overview",
 	"all-reviews": `${reviews}: All reviews`,
 	"review-checks": `${reviews}: Checks`,
-	"review-problems": `${reviews}: Findings`,
+	"review-findings": `${reviews}: Findings`,
 	"sent-feedback": `${reviews}: Feedback`,
 	"review-settings": `${reviews}: ${settings}`,
 	runs: "Runs",

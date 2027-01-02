@@ -155,6 +155,7 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                         "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + readFeedback))));
         String workspace = "/api/workspaces/probe/host";
         String board = workspace + "/boards/probe";
+        String evidence = board + "/reviews/probe/checks/probe/evidence/0";
         Map<String, Set<String>> listed = Map.ofEntries(
                 Map.entry("POST /api/host/pairings", callers.keySet()),
                 Map.entry("POST /api/host/pairings/probe/session", callers.keySet()),
@@ -163,15 +164,17 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 Map.entry("GET /api/host/workspaces", Set.of(submit)),
                 Map.entry("HEAD /api/host/workspaces", Set.of(submit)),
                 Map.entry("DELETE /api/host/captures/probe", Set.of(submit)),
-                Map.entry("GET " + workspace + "/practices", Set.of(submit)),
-                Map.entry("HEAD " + workspace + "/practices", Set.of(submit)),
+                Map.entry("GET " + workspace + "/workflows", Set.of(submit)),
+                Map.entry("HEAD " + workspace + "/workflows", Set.of(submit)),
                 Map.entry("POST " + workspace + "/previews", Set.of(submit)),
                 Map.entry("POST " + workspace + "/submissions", Set.of(submit)),
                 Map.entry("POST " + workspace + "/reviews", Set.of(submit)),
                 Map.entry("GET " + board + "/reviews", Set.of(readFeedback)),
                 Map.entry("HEAD " + board + "/reviews", Set.of(readFeedback)),
                 Map.entry("GET " + board + "/reviews/probe", Set.of(readFeedback)),
-                Map.entry("HEAD " + board + "/reviews/probe", Set.of(readFeedback)));
+                Map.entry("HEAD " + board + "/reviews/probe", Set.of(readFeedback)),
+                Map.entry("GET " + evidence, Set.of(readFeedback)),
+                Map.entry("HEAD " + evidence, Set.of(readFeedback)));
         var admitted = new HashMap<String, Set<String>>();
         for (String path : List.of(
                 "/api/host",
@@ -190,8 +193,8 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 "/api/host/captures/probe/unlisted",
                 "/api/host/unlisted",
                 workspace,
-                workspace + "/practices",
-                workspace + "/practices/probe",
+                workspace + "/workflows",
+                workspace + "/workflows/probe",
                 workspace + "/previews",
                 workspace + "/submissions",
                 workspace + "/reviews",
@@ -202,6 +205,8 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 board + "/reviews",
                 board + "/reviews/probe",
                 board + "/reviews/probe/unlisted",
+                evidence,
+                evidence + "/unlisted",
                 board + "/unlisted")) {
             for (var method : RequestMethod.values()) {
                 assertThat(chainOf(request(method, path)))

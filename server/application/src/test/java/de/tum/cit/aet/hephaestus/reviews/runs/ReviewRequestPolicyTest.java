@@ -7,16 +7,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.requests.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,19 +25,14 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class ReviewRequestPolicyTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final PracticeReviewProperties properties = mock(PracticeReviewProperties.class);
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
-    private final ReviewGate gate = new ReviewGate(
-            mock(ReviewPracticeQueries.class),
-            mock(ItemDescriptorRegistry.class),
-            mock(IntegrationManifestRegistry.class),
-            new JsonMapper(),
-            ReviewSwitchFixtures.on());
+    private final ReviewGate gate =
+            new ReviewGate(mock(WorkflowsInUse.class), mock(ItemDescriptorRegistry.class), ReviewSwitchFixtures.on());
     private final ReviewRequestPolicy policy = new ReviewRequestPolicy(
             reviews, properties, selection, Clock.fixed(Instant.parse("2026-10-16T12:00:00Z"), ZoneOffset.UTC), gate);
     private final Workspace workspace = new Workspace();

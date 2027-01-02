@@ -99,6 +99,38 @@ it("names the saved choice when no conversation model is set up for it", async (
 	expect(screen.queryByText("No messages yet")).toBeNull();
 });
 
+it("does not blame a missing model when the saved choice has one and Hephaestus still cannot answer", async () => {
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+		http.get("*/workspaces/acme/onboarding/me", () =>
+			HttpResponse.json({
+				...workspaceOnboarding(),
+				aiChoice: "IN_HOUSE_ONLY",
+				conversationRefusal: "UNAVAILABLE",
+				aiOptions: [
+					{
+						choice: "IN_HOUSE_ONLY",
+						conversationReady: true,
+						practiceReviewsReady: true,
+						models: [],
+					},
+				],
+			} satisfies WorkspaceOnboarding),
+		),
+		...new ConversationFake().handlers(),
+	);
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByRole(
+		"heading",
+		{ name: "Hephaestus cannot answer right now" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.queryByText(/No conversation model/u)).toBeNull();
+	expect(screen.queryByRole("link", { name: "Change your AI choice" })).toBeNull();
+	expect(screen.queryByRole("textbox")).toBeNull();
+});
+
 it("says Hephaestus is not set up, and offers no choice to change, to a member without a choice whom no model serves", async () => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),

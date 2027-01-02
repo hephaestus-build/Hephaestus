@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FeedbackStateSchema } from "@/api/schemas.gen";
+import { FeedbackDestinationSchema, FeedbackStateSchema } from "@/api/schemas.gen";
 
 import {
 	DELIVERY_STATE_DEFS,
@@ -9,6 +9,7 @@ import {
 	withdrawalMark,
 } from "./delivery-state-defs";
 import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
+import { FEEDBACK_DESTINATION_DEFS } from "./feedback-destination-defs";
 
 describe("deliveryOutcome for unconfirmed feedback", () => {
 	it.each([
@@ -179,11 +180,16 @@ describe("deliveryOutcome for a destination that this build does not know", () =
 	});
 });
 
-// The API types the feedback state as an open enum, so the compiler no longer holds the registry to every value.
-describe("DELIVERY_STATE_DEFS", () => {
+describe("feedback delivery labels", () => {
+	it("names every destination that the API lists", () => {
+		expect(Object.keys(FEEDBACK_DESTINATION_DEFS).sort()).toStrictEqual(
+			[...FeedbackDestinationSchema.enum].sort(),
+		);
+	});
+
 	it("names every feedback state that the API lists", () => {
 		expect(Object.keys(DELIVERY_STATE_DEFS).sort()).toStrictEqual(
-			[...FeedbackStateSchema.examples].sort(),
+			[...FeedbackStateSchema.enum].sort(),
 		);
 	});
 });

@@ -34,7 +34,7 @@ class SessionReviews implements AnotherLook {
     /** Each look reads the whole item again, and its result can lead the session to the next question. */
     static final int LOOKS_PER_REVISION = 3;
 
-    private static final String NOT_REVIEWED = "No practice reviews this item now.";
+    private static final String NOT_REVIEWED = "No workflow reviews this item now.";
     private static final String UNREADABLE = "Hephaestus cannot read the item now.";
     private static final String ENDED =
             "Something that this question can rest on was removed. Look at the item again, and ask again if you still need it.";
@@ -93,7 +93,6 @@ class SessionReviews implements AnotherLook {
                             .add(current)
                             .add(look.question())
                             .hex())
-                    .practiceIds(List.of())
                     .cause(new ReviewCause(ReviewCause.Source.SESSION, look.session(), look.root()))
                     .question(new ReviewQuestion(look.question(), List.of()))
                     .guard(() -> {

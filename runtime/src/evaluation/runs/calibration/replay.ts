@@ -115,7 +115,7 @@ export function samePath(path: string[], saved: z.infer<typeof packet>, target?:
 }
 
 export async function replay(host: Host, a: ReviewStart) {
-	if (a.mode !== "trial" || !("originalOutput" in a.trial)) {
+	if (!("originalOutput" in a.trial)) {
 		return;
 	}
 	const { sourceRun, originalOutput: ref, path } = a.trial;

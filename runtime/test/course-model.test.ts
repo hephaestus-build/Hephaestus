@@ -1,18 +1,126 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { z } from "zod";
+import { form, type Evidence } from "#src/reviews/runs/checks.ts";
+import { ownPractice } from "#src/reviews/workflows/catalog/own-practice.ts";
+import type { Query } from "#src/reviews/workflows/contract/kit.ts";
 import { CourseModel, type CourseExample } from "./course-model.ts";
 
-function reply(partKey: string, line: string) {
-	return JSON.stringify({
-		result: {
-			receipt: { status: "complete", query: { op: "open", partType: "comment", partKey } },
-			pages: [{ lines: [[1, line]] }],
+const [clear] = ownPractice.pull_request.criteria;
+const named = (text: string) => text.replace("{{name}}", "Explain the fallback");
+const asked = [
+	{
+		subject: { id: "item", version: "v", pages: [] },
+		criterion: {
+			...clear,
+			version: "1",
+			question: named(clear.question),
+			basis: [{ kind: "PASSAGE" as const, text: "Explain the fallback" }],
 		},
-	});
+	},
+];
+
+function source(query: Query, key: string, text: string, facts?: Evidence["facts"]): Evidence {
+	const id = JSON.stringify(query);
+	const receipt = {
+		id,
+		pin: {
+			work: "4",
+			revision: "v",
+			asOf: "2027-01-01T00:00:00Z",
+			manifest: { id: "m", digest: "m" },
+		},
+		scope: ("partType" in query ? query.partType : undefined) ?? "items",
+		query,
+		scanned: 1,
+		matches: 1,
+		total: 1,
+		status: "complete" as const,
+		omitted: [] as const,
+	};
+	const page = {
+		id: `${id}.0`,
+		receipt: id,
+		source: `part:${id}.0`,
+		revision: "v",
+		version: "v",
+		path: key,
+		partType: receipt.scope,
+		partKey: key,
+		from: 1,
+		to: text.split("\n").length,
+		text,
+		plain: text,
+	};
+	return facts ? { receipt, pages: [], facts } : { receipt, pages: [page] };
 }
 
-void test("the recorded model reads the authorized comment before correcting its own", () => {
-	const example: CourseExample = {
+const user = (content: Message["content"]) => ({ role: "user", content });
+
+/** The requests are the ones that the runtime sends, and the runtime must take each answer. */
+function world(example: CourseExample, partTypes: string[]) {
+	const model = new CourseModel(example);
+	const itself = source({ op: "open", item: "4" }, "", "", {
+		title: example.title,
+		item: "4",
+		partTypes,
+	});
+	function call(tool: string, stream: boolean, ...messages: Message[]) {
+		return model.answer({
+			model: "stand-in",
+			stream,
+			messages,
+			tools: [{ function: { name: tool } }],
+		}).body;
+	}
+	return {
+		model,
+		session: (tool: string, text: string) => call(tool, true, user(text)),
+		review: (parts: Evidence[], about?: string) => {
+			const request = form({
+				asked,
+				evidence: [itself, ...parts],
+				earlier: [],
+				...(about === undefined ? {} : { question: about }),
+			});
+			return {
+				open: () => call("open", false, user(request.content)),
+				after: (read: Evidence) => request.show(read),
+				answer: (...more: Message["content"][]) => {
+					const body = call("respond", false, user(request.content), ...more.map(user));
+					const { choices } = completion.parse(JSON.parse(body));
+					const said: unknown = JSON.parse(choices[0].message.tool_calls[0].function.arguments);
+					const { value, faults } = request.parse(said);
+					assert.deepEqual(faults, []);
+					assert.ok(request.made(value));
+					return value.answers[0]?.answer;
+				},
+			};
+		},
+	};
+}
+interface Message {
+	role: string;
+	content: string | { type: string; image_url: { url: string } }[];
+}
+const completion = z.object({
+	choices: z.tuple([
+		z.object({
+			message: z.object({
+				tool_calls: z.tuple([z.object({ function: z.object({ arguments: z.string() }) })]),
+			}),
+		}),
+	]),
+});
+const pixels = (data: string) => [
+	{ type: "image_url", image_url: { url: `data:image/png;base64,${data}` } },
+];
+const text = (words: string) => source({ op: "open", item: "4", partType: "text" }, "text", words);
+const comment = (key: string, words: string) =>
+	source({ op: "open", item: "4", partType: "comment", partKey: key }, key, words);
+
+void test("the recorded model reads the reply of the author before it corrects its own comment", () => {
+	const example = {
 		title: "Limits",
 		passage: "The default is ten.",
 		place: "Limits#1",
@@ -21,49 +129,22 @@ void test("the recorded model reads the authorized comment before correcting its
 		comment: "Why ten?",
 		correction: "I missed the reason.",
 	};
-	const model = new CourseModel(example);
-	function request(tool: string, stream: boolean, ...inputs: string[]) {
-		return model.answer({
-			model: "stand-in",
-			stream,
-			messages: inputs.map((content) => ({ role: "user", content })),
-			tools: [{ function: { name: tool } }],
-		}).body;
-	}
-	const prompt = JSON.stringify({
-		instruction: "Explain the fallback in Limits. Read reply actual in thread first.",
-		evidence: [
-			{
-				receipt: { pin: { work: "item" } },
-				pages: [
-					{
-						source: "body",
-						revision: "v1",
-						lines: [
-							[1, example.passage],
-							[2, example.explanation],
-						],
-					},
-				],
-			},
-		],
-	});
-	assert.match(request("respond", false, prompt), /NOT_MET/u);
+	const { model, review, session } = world(example, ["text", "comment"]);
+	const words = text(`${example.passage}\n${example.explanation}`);
+	assert.equal(review([words]).answer(), "no");
 	assert.match(
-		request("comment", true, "- entry|work: for Explain the fallback on the work, planned"),
+		session("comment", "- entry|work: for Explain the fallback on the work, planned"),
 		/Why ten/u,
 	);
-	const open = request("open", false, prompt);
-	assert.ok(open.includes("comment") && open.includes("actual"));
-	assert.throws(() => request("respond", false, prompt, reply("different", example.objection)));
-	assert.throws(() => request("respond", false, prompt, reply("actual", "Unrelated.")));
-	assert.match(
-		request("respond", false, prompt, reply("actual", example.objection)),
-		/I missed the reason/u,
-	);
-	const edit = request(
+	const about = "Read reply 901 in thread 9. Does it change Finding 1?";
+	assert.throws(() => review([words, comment("901", "Unrelated.")], about).answer());
+	const again = review([words, comment("90", example.objection)], about);
+	const open = again.open();
+	assert.ok(open.includes("comment") && open.includes("901"));
+	assert.throws(() => again.answer(again.after(comment("902", example.objection))));
+	assert.equal(again.answer(again.after(comment("901", example.objection))), "yes");
+	const edit = session(
 		"edit",
-		true,
 		'- entry|work: a correction is owed\n  Earlier: original, a comment of Hephaestus in thread first "Why ten?"',
 	);
 	assert.ok(
@@ -72,50 +153,49 @@ void test("the recorded model reads the authorized comment before correcting its
 	model.verify();
 });
 
-void test("the design reviewer requires the frame pixels before it judges the design", () => {
-	const model = new CourseModel({
+void test("the recorded model opens what the request does not show", () => {
+	const example = {
 		title: "Limits",
-		passage: "Ten",
-		place: "6:7",
-		frameImage: "AQID",
+		passage: "QueueTest failed",
+		place: "limits.ts#L1",
+		open: "ci_job",
 		explanation: "There is room for ten.",
 		objection: "See below.",
 		comment: "Why ten?",
 		correction: "I missed it.",
-	});
-	const prompt = JSON.stringify({
-		instruction: "Explain the fallback in Limits.",
-		evidence: [
-			{
-				receipt: { pin: { work: "4" } },
-				pages: [{ source: "pages", revision: "42", path: "6:7", lines: [[1, "Ten"]] }],
-			},
-		],
-	});
-	const answer = (tool: string, pixels?: string) =>
-		model.answer({
-			model: "stand-in",
-			stream: false,
-			tools: [{ function: { name: tool } }],
-			messages: [
-				{ role: "user", content: prompt },
-				...(pixels === undefined
-					? []
-					: [
-							{
-								role: "user",
-								content: [
-									{ type: "image_url", image_url: { url: `data:image/png;base64,${pixels}` } },
-								],
-							},
-						]),
-			],
-		}).body;
-	const open = answer("open");
+	};
+	const { review } = world(example, ["text", "ci_job"]);
+	const first = review([text(example.explanation)]);
+	assert.match(first.open(), /ci_job/u);
+	const jobs = source({ op: "open", item: "4", partType: "ci_job" }, "7", example.passage);
+	assert.equal(first.answer(first.after(jobs)), "no");
+	assert.throws(() =>
+		world(example, ["text"])
+			.review([text(example.explanation)])
+			.open(),
+	);
+});
+
+void test("the design reviewer requires the frame pixels before it judges the design", () => {
+	const { review } = world(
+		{
+			title: "Limits",
+			passage: "Ten",
+			place: "6:7",
+			frameImage: "AQID",
+			explanation: "There is room for ten.",
+			objection: "See below.",
+			comment: "Why ten?",
+			correction: "I missed it.",
+		},
+		["node"],
+	);
+	const first = review([source({ op: "open", item: "4", partType: "node" }, "6:7", "Ten")]);
+	const open = first.open();
 	assert.ok(open.includes("picture") && open.includes("6:7"));
-	assert.throws(() => answer("respond"));
-	assert.throws(() => answer("respond", "AAAA"));
-	assert.match(answer("respond", "AQID"), /NOT_MET/u);
+	assert.throws(() => first.answer());
+	assert.throws(() => first.answer(pixels("AAAA")));
+	assert.equal(first.answer(pixels("AQID")), "no");
 });
 
 void test("a question must open the exact search hit and see the answer before replying", () => {

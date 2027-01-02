@@ -735,7 +735,7 @@ async function java(env: Env, { op, key, body }: z.infer<typeof call>) {
 		}
 		return ok({
 			workspace: "Team",
-			practices: [{ id: "retry", title: "Name the retry", criteria: "Steps." }],
+			practices: [{ id: "retry", title: "Name the retry", summary: "Steps." }],
 		});
 	}
 	if (op === "open") {

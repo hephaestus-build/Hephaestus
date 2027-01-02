@@ -194,16 +194,13 @@ A search hit gives the workflow an address to open.
 The server verifies the quote against the evidence of that read.
 A hit alone cannot support a quote.
 
-## Practice definition and source requirements
+## Criteria and source requirements
 
-A practice version owns one authored definition.
-Reads names the sources and the required capture quality.
-Reviewed by controls automated, human or guidance-only behavior and retains its reason and limits.
-Review on selects automatic events and state. Applies when checks every review origin.
+The criteria of a [workflow version](./practice-catalog.mdx#workflow-packages) own what a review asks.
+`reads` names the sources and the required capture quality.
+`on` selects the kind of work and the automatic events. `appliesWhen` limits a criterion on every review origin.
 
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns applicability checks and capture refusal behavior.
-
-The practice's item kind is explicit and need not have an event.
 
 | Need     | Meaning                                                                                     |
 | -------- | ------------------------------------------------------------------------------------------- |
@@ -213,7 +210,7 @@ The practice's item kind is explicit and need not have an event.
 
 Scope and consent determine whether the material can be collected.
 The selected About role must resolve to one eligible account, unless About is explicitly null.
-Feedback mode Off stops delivery at every destination, not result recording.
+A switch for conversations that is off stops delivery, not result recording.
 A request bypasses event selection but never authorization or readiness.
 The [pipeline](./practice-review-pipeline.mdx) owns those boundaries.
 
@@ -289,7 +286,7 @@ Currentness is derived:
 
 Semantic currentness, automated-review-validation status, governance eligibility, and replayability remain separate.
 Result and review APIs expose `currentness` as `CURRENT`, `STALE`, or `UNVERIFIABLE`.
-They compare the [meaning key](./practice-catalog.mdx#meaning-key) of the evaluated practice version with that of the current practice version.
+They compare the practice version that the review used with the version in use.
 A result with an end time is `STALE`.
 
 Presentation-only edits retain semantic currentness.

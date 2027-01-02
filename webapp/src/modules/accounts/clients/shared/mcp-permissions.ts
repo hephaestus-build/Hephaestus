@@ -14,18 +14,19 @@ export const MCP_PERMISSIONS: Record<
 	},
 	"practices:write": {
 		label: "Change practices",
-		summary: "Edit, test or delete practices. Some edits take effect immediately.",
+		summary:
+			"Edit, test, archive or delete entries of Learning. Some changes take effect immediately.",
 		details: [
-			"Create, edit or delete drafts. Move, stop or resume practices.",
-			"Change review triggers, comment positions and most guidance immediately.",
-			"Some changes make the whole edit a proposal. Examples include changes to the criteria, the reviewer or “Why it matters”.",
-			"Choose whose work and which repositories to review. Set feedback modes and pause or resume feedback.",
+			"Create, edit or delete drafts of outcomes, activities and resources, which include practices.",
+			"Archive a published entry or bring it back. Change the links between entries and the order of outcomes. People see this immediately.",
+			"Choose whose work and which repositories to review. Turn shared or private conversations on or off.",
 			"Test practices on real work, compare results and save or delete test cases. Tests can incur model costs.",
 		],
 	},
 	"practices:publish": {
 		label: "Publish and use practice versions",
-		summary: "Publish drafts without testing and choose the version for new reviews.",
+		summary:
+			"Publish drafts without testing, take entries from the catalog, and choose the version in use.",
 		details: [],
 	},
 };

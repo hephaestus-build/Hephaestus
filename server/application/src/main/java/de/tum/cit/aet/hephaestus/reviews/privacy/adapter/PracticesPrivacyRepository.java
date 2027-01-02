@@ -25,11 +25,6 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         UNION ALL
         SELECT removal_reason FROM check_mark WHERE workspace_id=:ws AND removed_by_id=:account AND removal_reason IS NOT NULL
         UNION ALL
-        SELECT a.comment FROM feedback_response a
-          JOIN finding f ON f.workspace_id=a.workspace_id AND f.id=a.feedback_id
-          JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
-         WHERE a.workspace_id=:ws AND c.about_account_id=:account AND a.comment IS NOT NULL
-        UNION ALL
         SELECT quote FROM evidence
          WHERE workspace_id=:ws AND writer_account_ids=ARRAY[CAST(:account AS bigint)] AND quote IS NOT NULL
         """, nativeQuery = true)
@@ -75,8 +70,6 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         SELECT id, 'reason' AS field, reason AS words FROM check_mark WHERE workspace_id=:ws AND reason IS NOT NULL
         UNION ALL
         SELECT id, 'removal', removal_reason FROM check_mark WHERE workspace_id=:ws AND removal_reason IS NOT NULL
-        UNION ALL
-        SELECT id, 'response', comment FROM feedback_response WHERE workspace_id=:ws AND comment IS NOT NULL
         """, nativeQuery = true)
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
     Stream<Annotation> annotations(long ws);
@@ -94,13 +87,6 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         UPDATE check_mark SET removal_reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
         """, nativeQuery = true)
     int eraseRemovalReasons(long ws, List<UUID> ids);
-
-    @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = """
-        UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
-        """, nativeQuery = true)
-    int eraseComments(long ws, List<UUID> ids);
 
     /** The function deletes only the cases of this workspace. */
     @Query(

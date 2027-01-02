@@ -5,7 +5,6 @@ person_data_request
 instance_llm_settings
 connection_audit
 notification_subscription
-work_copy_generation
 slack.direct_message_grant
 plan_goal
 plan_step
