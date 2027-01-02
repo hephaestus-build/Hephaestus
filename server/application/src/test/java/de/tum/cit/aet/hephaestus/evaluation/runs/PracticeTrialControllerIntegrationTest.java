@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials.Tried;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
@@ -423,7 +423,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long workspace = scenario.workspace().getId();
         long item = scenario.item().getId();
         // Keep the source and quote permissions fixed while the reader loses access to the work.
-        doReturn(false).when(inputs).withholdsLiveCopy(any());
+        doReturn(true).when(inputs).available(any());
         doReturn(true).when(access).permitsTrialQuotes(any(), eq(requester()));
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
         var trial = trialWithAnAnswer();
@@ -488,6 +488,20 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null, DetailWithheldReason.SOURCE_REMOVED));
         assertClientOutcome(trial, DetailWithheldReason.SOURCE_REMOVED);
         assertThat(reportCleared(trial)).isFalse();
+    }
+
+    @Test
+    void shouldKeepOnlyTheOutcomeWhenTheSavedCaseIsGone(@Autowired MonitoredPullRequestData monitored) {
+        scenario = monitored.of(scenario);
+        var trial = trialWithAnAnswer();
+        fixtureRows.update(
+                "UPDATE review SET checks=checks || jsonb_build_object('savedTrial',true) WHERE workspace_id=? AND id=?",
+                scenario.workspace().getId(),
+                trial);
+        assertThat(getTrial(trial).outcome())
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null, DetailWithheldReason.SOURCE_REMOVED));
+        assertClientOutcome(trial, DetailWithheldReason.SOURCE_REMOVED);
     }
 
     private void assertClientOutcome(UUID trial, DetailWithheldReason reason) {

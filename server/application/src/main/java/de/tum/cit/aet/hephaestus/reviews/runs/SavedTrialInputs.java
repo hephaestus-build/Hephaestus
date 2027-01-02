@@ -68,12 +68,6 @@ public class SavedTrialInputs {
         return currentState(review) == State.READY;
     }
 
-    /** Reports and steps can quote the same copy. An unavailable saved case hides the whole trial. */
-    @Transactional(readOnly = true)
-    public boolean withholdsLiveCopy(Review review) {
-        return review.getKind() == ReviewKind.TRIAL && !review.isSavedTrial() && currentState(review) != State.READY;
-    }
-
     public enum State {
         READY,
         /** A saved case waits for access, with its own deadline. */

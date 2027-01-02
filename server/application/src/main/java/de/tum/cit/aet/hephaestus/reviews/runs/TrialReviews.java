@@ -60,6 +60,12 @@ public interface TrialReviews {
             Instant createdAt) {}
 
     @NamedInterface(name = "review", propagate = false)
+    enum DetailWithheldReason {
+        SOURCE_REMOVED,
+        ACCESS_REQUIRED
+    }
+
+    @NamedInterface(name = "review", propagate = false)
     @RawCheckAccess
     record Trial(
             UUID id,
@@ -74,7 +80,7 @@ public interface TrialReviews {
             Instant createdAt,
             @Nullable Instant completedAt,
             @Nullable JsonNode report,
-            boolean detailWithheld) {
+            @Nullable DetailWithheldReason detailWithheldReason) {
         public Trial {
             report = report == null ? null : report.deepCopy();
         }

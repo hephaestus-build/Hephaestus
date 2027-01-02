@@ -233,7 +233,7 @@ class PracticeTrialServiceTest {
                 trial.createdAt(),
                 trial.completedAt(),
                 JsonMapper.builder().build().valueToTree(TrialReport.empty()),
-                false);
+                null);
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(before));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(loaded.outcomeRemoved()).isFalse();
@@ -259,7 +259,7 @@ class PracticeTrialServiceTest {
                 Instant.EPOCH,
                 Instant.EPOCH,
                 null,
-                false);
+                null);
     }
 
     private void givenPracticeVersion() {

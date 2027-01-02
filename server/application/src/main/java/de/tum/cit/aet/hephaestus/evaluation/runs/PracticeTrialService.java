@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -162,9 +162,9 @@ public class PracticeTrialService {
 
     private ClientTrial client(long workspaceId, TrialReviews.Trial trial, boolean opens) {
         var item = items.find(workspaceId, trial.itemId()).orElse(null);
-        var reason = item == null
-                ? DetailWithheldReason.SOURCE_REMOVED
-                : !opens || trial.detailWithheld() ? DetailWithheldReason.ACCESS_REQUIRED : null;
+        var reason = trial.detailWithheldReason();
+        if (item == null) reason = DetailWithheldReason.SOURCE_REMOVED;
+        else if (!opens && reason == null) reason = DetailWithheldReason.ACCESS_REQUIRED;
         return new ClientTrial(
                 dto(workspaceId, trial, reason),
                 reason == null && item != null && mayReadDetail(workspaceId, trial, item));
