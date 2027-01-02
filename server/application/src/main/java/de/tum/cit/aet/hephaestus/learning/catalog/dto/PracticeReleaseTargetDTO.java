@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeTargetDTO;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.learning.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.learning.version.dto.ValidPracticeSlug;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import org.jspecify.annotations.NonNull;

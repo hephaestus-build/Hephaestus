@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

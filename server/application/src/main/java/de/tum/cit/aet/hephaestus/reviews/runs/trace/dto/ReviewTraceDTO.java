@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.runs.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;

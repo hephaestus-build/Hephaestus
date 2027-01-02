@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.history;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
 import java.time.Instant;
 import java.util.Collection;
 import org.jspecify.annotations.Nullable;

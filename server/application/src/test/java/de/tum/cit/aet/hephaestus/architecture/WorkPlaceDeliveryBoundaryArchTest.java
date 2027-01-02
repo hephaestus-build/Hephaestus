@@ -27,14 +27,14 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
-import de.tum.cit.aet.hephaestus.mentoring.board.BoardFeedbackStore;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCompleted;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
@@ -88,15 +88,9 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     BoardFeedbackPort.class.getName(),
                     Set.of("delivered"),
                     Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
-            new Door(
-                    DELIVERY + "FeedbackSendQueue",
-                    Set.of("queue", "follow"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
+            new Door(DELIVERY + "FeedbackSendQueue", Set.of("queue", "follow"), Set.of(DELIVERY, MENTOR)),
             new Door(InlineCommentWriter.class.getName(), Set.of("postPackage", "changeWords"), Set.of(DELIVERY)),
-            new Door(
-                    SummaryCommentWriter.class.getName(),
-                    Set.of("updateSummary"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
+            new Door(SummaryCommentWriter.class.getName(), Set.of("updateSummary"), Set.of(DELIVERY)),
             // A session decides, and this is its one way to the outbox of the connected tools.
             new Door(
                     IntegrationActions.class.getName(),

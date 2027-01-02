@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewCadence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.time.Duration;

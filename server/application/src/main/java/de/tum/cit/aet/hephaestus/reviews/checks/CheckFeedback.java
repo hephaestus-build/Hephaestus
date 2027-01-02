@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackRefDTO;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

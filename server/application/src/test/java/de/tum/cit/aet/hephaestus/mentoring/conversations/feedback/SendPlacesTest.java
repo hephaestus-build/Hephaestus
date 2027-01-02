@@ -9,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

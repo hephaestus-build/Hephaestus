@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest.CommentAnswer;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded.NotStarted;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest.CommentAnswer;
 import java.util.UUID;
 
 /**

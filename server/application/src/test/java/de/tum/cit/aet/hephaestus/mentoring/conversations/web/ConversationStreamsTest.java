@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;

@@ -910,7 +910,7 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks",
                     "de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress",
                     "de.tum.cit.aet.hephaestus.mentoring.context",
-                    "de.tum.cit.aet.hephaestus.reviews.context",
+                    "de.tum.cit.aet.hephaestus.reviews.runs.context",
                     "de.tum.cit.aet.hephaestus.context.entities.items.context",
                     "de.tum.cit.aet.hephaestus.mentoring.context.providers",
                 )
@@ -953,7 +953,7 @@ tasks.jacocoTestCoverageVerification {
             }
         }
         mapOf(
-                "reviews.review.admission" to "0.81",
+                "reviews.runs.admission" to "0.81",
                 "context.commands.text" to "0.85",
             )
             .forEach { (packageName, floor) ->

@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;

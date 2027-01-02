@@ -76,7 +76,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String PACKAGE = "de.tum.cit.aet.hephaestus.";
 
-    private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
+    private static final String DERIVED_RESULTS = "reviews.privacy.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
 
     private static final String EXPORTS = "mentoring.sessions.ExportsOfAWorkspaceIntegrationTest#";

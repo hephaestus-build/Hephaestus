@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

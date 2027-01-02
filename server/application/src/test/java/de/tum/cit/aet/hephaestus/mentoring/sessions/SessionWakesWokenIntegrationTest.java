@@ -4,8 +4,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveryFixtures;
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveryFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;

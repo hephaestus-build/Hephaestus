@@ -20,7 +20,7 @@ interface Entry {
 }
 
 // These callers still use the same Git types after the repository and commit packages move.
-const gitMoves = new Map<string, string>();
+const moves = new Map<string, string>();
 for (const [caller, type, from, to] of [
 	["GitChanges", "GitCloneUrl", "workdir", "sync"],
 	["GitChanges", "GitCredentials", "workdir", "sync"],
@@ -32,14 +32,56 @@ for (const [caller, type, from, to] of [
 	["GitFiles", "GitRepositoryManager", "workdir", "sync"],
 ] as const) {
 	const prefix = `context.entities.items.integrations.scm.git.${caller} -> context.integrations.git.`;
-	gitMoves.set(`${prefix}${to}.${type}`, `${prefix}${from}.${type}`);
+	moves.set(`${prefix}${to}.${type}`, `${prefix}${from}.${type}`);
+}
+
+// Each of these dependencies changed its package. Both ends of the edge must still match.
+for (const [after, before] of [
+	[
+		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.privacy.export.ConversationAccountErasure",
+		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.export.ConversationAccountErasure",
+	],
+	[
+		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.privacy.export.ConversationContent",
+		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.export.ConversationContent",
+	],
+	[
+		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.privacy.export.ConversationAccountErasure",
+		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.export.ConversationAccountErasure",
+	],
+	[
+		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.privacy.export.ConversationContent",
+		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.export.ConversationContent",
+	],
+	[
+		"reviews.mcp.GetReviewCallTool -> reviews.runs.ReviewSummaryQueryService",
+		"reviews.mcp.GetReviewCallTool -> reviews.review.ReviewSummaryQueryService",
+	],
+	[
+		"reviews.mcp.GetReviewCallTool -> reviews.runs.WorkReadAccess",
+		"reviews.mcp.GetReviewCallTool -> reviews.review.WorkReadAccess",
+	],
+	[
+		"reviews.mcp.GetReviewCallTool -> reviews.runs.model.Review",
+		"reviews.mcp.GetReviewCallTool -> reviews.review.model.Review",
+	],
+	[
+		"reviews.mcp.GetReviewCallTool -> reviews.checks.spi.ReviewOrigin",
+		"reviews.mcp.GetReviewCallTool -> reviews.spi.ReviewOrigin",
+	],
+	[
+		"reviews.mcp.ListReviewCallsTool -> reviews.runs.dto.ReviewContentState",
+		"reviews.mcp.ListReviewCallsTool -> reviews.review.dto.ReviewContentState",
+	],
+] as const) {
+	moves.set(after, before);
 }
 
 function wasListed(name: string, key: string, version: ReadonlyMap<string, Entry>) {
 	if (version.has(key)) {
 		return true;
 	}
-	const previous = name === "server-parts.txt" ? gitMoves.get(key) : undefined;
+	const previous = name === "server-parts.txt" ? moves.get(key) : undefined;
 	return previous !== undefined && version.has(previous);
 }
 
@@ -95,16 +137,35 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	const previous = entries(name, base ?? "");
 	const frozen =
 		base !== undefined &&
-		["moved-mentoring-packages.txt", "server-parts.txt", "webapp-structure.txt"].includes(name);
+		[
+			"moved-mentoring-packages.txt",
+			"server-parts.txt",
+			"review-cases.txt",
+			"learning-workflows.txt",
+			"mentoring-slack.txt",
+			"server-tables.txt",
+			"server-database.txt",
+			"webapp-structure.txt",
+		].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {
-		if (name === "server-parts.txt" && entry.reason === "") {
+		if (
+			[
+				"server-parts.txt",
+				"review-cases.txt",
+				"learning-workflows.txt",
+				"mentoring-slack.txt",
+				"server-tables.txt",
+				"server-database.txt",
+			].includes(name) &&
+			entry.reason === ""
+		) {
 			problems.push(`${name}:${String(entry.line)}: add the owner of ${key} after " | ".`);
 			continue;
 		}
 		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
-		const oldKey = name === "server-parts.txt" ? gitMoves.get(key) : undefined;
+		const oldKey = name === "server-parts.txt" ? moves.get(key) : undefined;
 		if (oldKey !== undefined && current.has(oldKey)) {
 			problems.push(`${name}:${String(entry.line)}: remove the previous name of ${key}.`);
 			continue;
@@ -140,7 +201,17 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		if (listed.has(name)) {
 			return git(["show", `${base}:${file}`], cwd);
 		}
-		if (!["server-parts.txt", "webapp-structure.txt"].includes(name)) {
+		if (
+			![
+				"server-parts.txt",
+				"review-cases.txt",
+				"learning-workflows.txt",
+				"mentoring-slack.txt",
+				"server-tables.txt",
+				"server-database.txt",
+				"webapp-structure.txt",
+			].includes(name)
+		) {
 			return;
 		}
 

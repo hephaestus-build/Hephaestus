@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Set;

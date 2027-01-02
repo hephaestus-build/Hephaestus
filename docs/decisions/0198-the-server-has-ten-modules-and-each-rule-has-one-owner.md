@@ -116,10 +116,10 @@ The change goes in steps. A part moves only together with the change that needs 
 
 ## Confirmation
 
-- `ModulithVerificationTest`, `PublishedTypesArchTest` and `RepositoryOwnershipArchTest` check the modules as they are packaged today, which are twelve. They cover dependencies, published types, and the use of entities and repositories.
-- `ModuleBordersArchTest` knows the ten modules. It refuses a new use of a class of a higher module. It also reads the SQL in the source. It refuses a new class that writes a table of another module or reads a table of a higher one.
+- `ModulithVerificationTest`, `PublishedTypesArchTest` and `RepositoryOwnershipArchTest` check the modules in the order of ADR 0210. They cover dependencies, published types, and the use of entities and repositories.
+- `ServerPartsArchTest` checks the module order and SQL in the source.
 - `ForeignKeyDirectionDatabaseTest` checks the functions, the triggers and the foreign keys of the migrated schema. It also refuses a table without an owner module.
-- The files in `borders/` list the uses that remain. `vp run gate:architecture-debt` refuses more uses than the base has, unless the map of the packages changes. The older lists for tables and foreign keys are empty, and their files go with [#7546](https://github.com/hephaestus-build/Hephaestus/issues/7546).
+- ADR 0210 lists the files for the remaining uses. `vp run gate:architecture-debt` refuses a new use.
 - Rules 4 to 9 get their tests with the steps that build them. They are sub-issues of [#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479).
 - Rule 10: [#7549](https://github.com/hephaestus-build/Hephaestus/issues/7549).
 

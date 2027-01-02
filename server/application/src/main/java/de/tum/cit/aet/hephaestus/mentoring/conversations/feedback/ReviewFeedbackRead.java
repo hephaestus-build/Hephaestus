@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ReviewFeedbackRepository.Fact;
-import de.tum.cit.aet.hephaestus.mentoring.spi.SilenceReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.FeedbackAfterReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.FeedbackAfterReviewDTO.Outcome;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;

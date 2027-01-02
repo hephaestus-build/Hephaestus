@@ -17,13 +17,10 @@ import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;

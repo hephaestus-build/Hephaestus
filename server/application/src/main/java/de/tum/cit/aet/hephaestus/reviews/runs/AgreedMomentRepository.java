@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
-interface AgreedMomentRepository extends Repository<AgreedMoment, UUID> {
+public interface AgreedMomentRepository extends Repository<AgreedMoment, UUID> {
     @Transactional
     AgreedMoment save(AgreedMoment moment);
 

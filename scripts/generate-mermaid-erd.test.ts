@@ -138,7 +138,7 @@ await describe("readModuleOwnership", async () => {
 			"context/connections/Connection.java": '@Table(name = "connection")',
 			"context/integrations/github/Commit.java": '@Table(schema = "github", name = "commit")',
 			"mentoring/integrations/slack/Reply.java": '@Table(schema = "slack", name = "reply")',
-			"mentoring/plans/Plan.java": '@Table(name = "plan")',
+			"plans/definitions/Plan.java": '@Table(name = "plan")',
 		};
 		for (const [file, source] of Object.entries(sources)) {
 			await mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -166,8 +166,8 @@ await describe("readModuleOwnership", async () => {
 			["context-connections.mmd", "Connection"],
 			["context-entities.mmd", "Item"],
 			["context-integrations.mmd", "GithubCommit"],
-			["mentoring.mmd", "Plan"],
 			["mentoring-integrations.mmd", "SlackReply"],
+			["plans.mmd", "Plan"],
 			["without-entity.mmd", "Shedlock"],
 		]);
 		assert.match(files.get("context-entities.mmd") ?? "", /Connection · Context connections/u);

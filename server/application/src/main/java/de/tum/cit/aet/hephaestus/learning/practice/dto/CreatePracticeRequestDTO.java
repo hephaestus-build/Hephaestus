@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.learning.practice.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeDefinitionInputDTO;
 import de.tum.cit.aet.hephaestus.learning.version.dto.ValidPracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.ValidPracticeSlug;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;

@@ -10,7 +10,7 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackAudience;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import jakarta.persistence.criteria.CriteriaQuery;
 import java.io.IOException;
 import java.io.InputStream;
@@ -67,7 +67,7 @@ import org.springframework.data.repository.Repository;
  * <ul>
  *   <li>{@code ONE_REVIEW}: reads the rows of one review that the caller has already let the reader read, or of the
  *       review being written;
- *   <li>{@code CHECKED_IN_JAVA}: the caller checks the audience in code ({@code BoardAudience.shown}, {@code
+ *   <li>{@code CHECKED_IN_JAVA}: the caller checks the audience in code ({@code BoardReviews.shown}, {@code
  *       BoardReaders.readable}, {@code ContentAudienceGuard});
  *   <li>{@code ALL_ROWS}: sees every row whatever the audience, for one reason that its first word names: {@code
  *       NEVER_SERVED} (a job, erasure, a lock or a writer, so no row reaches a reader), {@code NEVER_BOARD} (a

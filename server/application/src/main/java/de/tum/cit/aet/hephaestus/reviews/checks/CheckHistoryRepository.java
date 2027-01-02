@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

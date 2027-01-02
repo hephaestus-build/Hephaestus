@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.AbstractFeedbackIntegrationTest;
-import de.tum.cit.aet.hephaestus.reviews.checks.FeedbackViews;
-import de.tum.cit.aet.hephaestus.reviews.checks.FeedbackViews.OpportunityRequest;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageChecks;
-import de.tum.cit.aet.hephaestus.reviews.checks.trend.WorkResolution;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.FeedbackViews.OpportunityRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.trend.WorkResolution;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Comparator;

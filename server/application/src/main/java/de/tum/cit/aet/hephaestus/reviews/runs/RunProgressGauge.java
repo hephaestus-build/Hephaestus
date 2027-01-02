@@ -2,8 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import io.micrometer.core.instrument.Tags;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;

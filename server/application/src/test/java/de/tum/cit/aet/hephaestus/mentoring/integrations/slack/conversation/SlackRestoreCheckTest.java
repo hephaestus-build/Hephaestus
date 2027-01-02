@@ -20,12 +20,12 @@ import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys.SlackPaylo
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

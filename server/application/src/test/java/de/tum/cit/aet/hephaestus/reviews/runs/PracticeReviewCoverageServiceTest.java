@@ -1,0 +1,221 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositories;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class PracticeReviewCoverageServiceTest extends BaseUnitTest {
+    final ToolRepositories monitors = mock(ToolRepositories.class);
+    final ReviewScopeRepositoryRepository targets = mock(ReviewScopeRepositoryRepository.class);
+    final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
+    final WorkItems items = mock(WorkItems.class);
+    final ProductItemQuery productItems = mock(ProductItemQuery.class);
+    final ReviewSettingsRepository scope = mock(ReviewSettingsRepository.class);
+    final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
+            scope,
+            new ReviewRepositorySelection(targets),
+            new RepositoryMonitors(List.of(monitors)),
+            items,
+            indexed,
+            mock(MembershipReviewSelection.class),
+            productItems);
+    Workspace workspace;
+
+    @BeforeEach
+    void setUp() {
+        workspace = new Workspace();
+        workspace.setId(1L);
+        lenient().when(monitors.ofWorkspace(1L)).thenReturn(List.of());
+        lenient().when(targets.findByWorkspaceId(1L)).thenReturn(List.of());
+    }
+
+    @Test
+    void shouldCountOnlyIndexedSelectionsWhenReviewScopeChangesFromAllToSelected() {
+        when(scope.modes(1L))
+                .thenReturn(Optional.of(new ReviewSettingsRepository.Modes(ReviewScopeMode.ALL, ReviewScopeMode.ALL)));
+        var first = monitor(8L);
+        var second = monitor(9L);
+        when(monitors.ofWorkspace(1L)).thenReturn(List.of(first, second));
+        when(targets.findByWorkspaceId(1L))
+                .thenReturn(List.of(
+                        new ReviewScopeRepository(1L, 2L, List.of("main")),
+                        new ReviewScopeRepository(1L, 3L, List.of())));
+        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
+        when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L));
+
+        assertThat(service.summary(WorkspacePortFixtures.reviewWorkspace(workspace), 0)
+                        .selectedRepositories())
+                .isEqualTo(2);
+        when(scope.modes(1L))
+                .thenReturn(
+                        Optional.of(new ReviewSettingsRepository.Modes(ReviewScopeMode.SELECTED, ReviewScopeMode.ALL)));
+        var selected = WorkspacePortFixtures.reviewWorkspace(workspace);
+        assertThat(service.summary(selected, 0).selectedRepositories()).isEqualTo(1);
+        assertThat(service.scope(selected).repositories())
+                .containsExactly(new ReviewRepositoryTarget(2, List.of("main")));
+    }
+
+    @Test
+    void emptySelectedScopeAdmitsNoRepositoryOrPerson() {
+        var selected =
+                new WorkspaceReviewScope(ReviewScopeMode.SELECTED, ReviewScopeMode.SELECTED, List.of(), List.of());
+        assertThat(selected.admits(2L, "main", 1L)).isFalse();
+    }
+
+    @Test
+    void branchRestrictionIsAppliedOnlyToBranchWork() {
+        var selected = new WorkspaceReviewScope(
+                ReviewScopeMode.SELECTED,
+                ReviewScopeMode.ALL,
+                List.of(new ReviewRepositoryTarget(2L, List.of("main"))),
+                List.of());
+        assertThat(selected.admitsRepository(2L, "feature", true)).isFalse();
+        assertThat(selected.admitsRepository(2L, null, false)).isTrue();
+    }
+
+    @Test
+    void workStaysInScopeOnlyWhileItsRepositoryAndItsCurrentBaseBranchAre() {
+        var scope = new WorkspaceReviewScope(
+                ReviewScopeMode.SELECTED,
+                ReviewScopeMode.ALL,
+                List.of(new ReviewRepositoryTarget(2L, List.of("main")), new ReviewRepositoryTarget(3L, List.of())),
+                List.of());
+        var pull = new ItemRef(1L, 20L, new ItemKind("github.pull_request"), null);
+        var issue = new ItemRef(1L, 21L, new ItemKind("github.issue"), null);
+        when(items.repositoryItemId(1L, 20L)).thenReturn(2L);
+        when(items.repositoryItemId(1L, 21L)).thenReturn(2L);
+        when(items.repositoryItemId(1L, 30L)).thenReturn(3L);
+        when(items.repositoryItemId(1L, 40L)).thenReturn(4L);
+        when(items.repositoryItemId(1L, 50L)).thenReturn(null);
+        when(productItems.find(1L, 20L)).thenReturn(Optional.of(pull));
+        when(productItems.find(1L, 21L)).thenReturn(Optional.of(issue));
+        when(productItems.pin(pull, null))
+                .thenReturn(ItemFixtures.snapshot(pull, Map.of("baseBranch", "main"))
+                        .build())
+                .thenReturn(ItemFixtures.snapshot(pull, Map.of("baseBranch", "release"))
+                        .build())
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "not visible"));
+
+        assertThat(service.admitsWork(1L, scope, 20L))
+                .as("selected base branch")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 20L))
+                .as("moved to another base branch")
+                .isFalse();
+        assertThat(service.admitsWork(1L, scope, 20L))
+                .as("unreadable work is no scope decision")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 21L))
+                .as("an issue has no base branch")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 30L))
+                .as("a repository with every branch")
+                .isTrue();
+        assertThat(service.admitsWork(1L, scope, 40L))
+                .as("a repository that left the scope")
+                .isFalse();
+        assertThat(service.admitsWork(1L, scope, 50L))
+                .as("work without a repository")
+                .isTrue();
+        assertThat(service.admitsWork(1L, WorkspaceReviewScope.ALL, 40L)).isTrue();
+    }
+
+    @Test
+    void generatedPathsRejectUnknownRepositoryWithoutChangingMonitors() {
+        assertThatThrownBy(() -> service.patchGeneratedPaths(
+                        WorkspacePortFixtures.reviewWorkspace(workspace), Map.of("3", List.of("dist/**"))))
+                .isInstanceOf(InvalidReviewScopeException.class);
+    }
+
+    @Test
+    void generatedPathsHaveAReset() {
+        var monitor = monitor(8L);
+        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
+        when(monitors.ofWorkspace(1L)).thenReturn(List.of(monitor));
+        service.patchGeneratedPaths(WorkspacePortFixtures.reviewWorkspace(workspace), Map.of("2", List.of()));
+        verify(monitors).patchGeneratedPaths(1L, Map.of(8L, List.of()));
+    }
+
+    @Test
+    void wildcardPatternsAreNormalizedBeforePersistence() {
+        var monitor = monitor(8L);
+        when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
+        when(monitors.ofWorkspace(1L)).thenReturn(List.of(monitor));
+        service.patchGeneratedPaths(
+                WorkspacePortFixtures.reviewWorkspace(workspace), Map.of("2", List.of("dist/**", "dist/**")));
+        verify(monitors).patchGeneratedPaths(1L, Map.of(8L, List.of("dist/**")));
+    }
+
+    @Test
+    void equalProviderRepositoryNamesRemainDifferentNativeSelections() {
+        when(indexed.repositories(1))
+                .thenReturn(Map.of(
+                        2L,
+                        new MonitoredRepositoryRef(2, 8, "owner/repo"),
+                        3L,
+                        new MonitoredRepositoryRef(3, 9, "owner/repo")));
+        var selection = service.fromWire(
+                1,
+                new WorkspaceReviewScopeDTO(
+                        ReviewScopeMode.SELECTED,
+                        ReviewScopeMode.ALL,
+                        List.of(new ReviewScopeRepositoryDTO("3", List.of("main"))),
+                        List.of()));
+        assertThat(selection.repositories()).containsExactly(new ReviewRepositoryTarget(3, List.of("main")));
+        assertThat(selection.admitsRepository(3L, "main", true)).isTrue();
+        assertThat(selection.admitsRepository(2L, "main", true)).isFalse();
+    }
+
+    @Test
+    void shouldCountAChoiceForAnyConnectionThatReadsTheRepository() {
+        when(scope.modes(1L))
+                .thenReturn(
+                        Optional.of(new ReviewSettingsRepository.Modes(ReviewScopeMode.SELECTED, ReviewScopeMode.ALL)));
+        when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L, 9L, 2L));
+        when(targets.findByWorkspaceId(1L)).thenReturn(List.of(new ReviewScopeRepository(1L, 2L, List.of("main"))));
+
+        assertThat(service.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
+                        .repositories())
+                .containsExactly(new ReviewRepositoryTarget(2, List.of("main")));
+    }
+
+    @Test
+    void anOverflowingScopeIdIsInvalidInput() {
+        assertThatThrownBy(() -> service.fromWire(
+                        1,
+                        new WorkspaceReviewScopeDTO(
+                                ReviewScopeMode.SELECTED,
+                                ReviewScopeMode.ALL,
+                                List.of(new ReviewScopeRepositoryDTO("999999999999999999999999", List.of())),
+                                List.of())))
+                .isInstanceOf(InvalidReviewScopeException.class);
+    }
+
+    private static RepositoryMonitor monitor(long id) {
+        return new RepositoryMonitor(id, 1L, 7L, id, "owner/repo", List.of(), null, null, null, false, false);
+    }
+}

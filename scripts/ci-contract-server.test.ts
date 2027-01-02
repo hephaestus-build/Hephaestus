@@ -183,7 +183,7 @@ void describe("ci-contract: server", () => {
 			full_integration: "false",
 			migration_only: "false",
 			affected_integration:
-				"de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandSettlementIntegrationTest",
+				"de.tum.cit.aet.hephaestus.reviews.runs.ReviewCommandSettlementIntegrationTest",
 		};
 		const affected = (inputs: Record<string, string>) =>
 			jobRuns(tests, "server-integration-affected", "pull_request", {}, false, {

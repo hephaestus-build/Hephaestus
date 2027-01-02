@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
-import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;

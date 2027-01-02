@@ -65,6 +65,7 @@
             "platform::metrics",
             "platform::persistence",
             "platform::person-data",
+            "platform::privacy",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",

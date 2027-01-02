@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters.Outcome;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;

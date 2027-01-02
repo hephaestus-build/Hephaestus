@@ -1,3 +1,0 @@
-# debt: shrink-only
-Accounts account database-writes
-Mentoring mentoring_plan_person database-writes

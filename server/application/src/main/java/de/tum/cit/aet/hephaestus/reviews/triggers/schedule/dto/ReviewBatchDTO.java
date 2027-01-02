@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

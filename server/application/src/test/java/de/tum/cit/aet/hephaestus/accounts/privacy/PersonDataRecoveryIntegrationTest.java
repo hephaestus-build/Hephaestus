@@ -80,7 +80,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

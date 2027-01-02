@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScope
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.ComparisonPlanDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ComparisonRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ComparisonStartedDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialComparisons;
+import de.tum.cit.aet.hephaestus.reviews.runs.ComparisonPlanDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.ComparisonRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.ComparisonStartedDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialComparisons;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

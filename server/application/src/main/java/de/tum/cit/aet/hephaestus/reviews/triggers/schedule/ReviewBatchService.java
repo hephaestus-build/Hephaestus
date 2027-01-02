@@ -13,16 +13,16 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.CreateReviewBatchRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.ReviewBatchDTO;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.ReviewBatchSkipCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.UpdateReviewBatchStatusRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -179,7 +179,7 @@ public class ReviewBatchService {
         var batch = require(context.id(), id);
         var ofBatch = reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(context.id(), id);
         // No batch holds a board review (ADR 0167 decision 1), so a batch that does reads as an unknown batch.
-        if (!ofBatch.stream().allMatch(BoardAudience::shown))
+        if (!ofBatch.stream().allMatch(BoardReviews::shown))
             throw new EntityNotFoundException("Review batch", id.toString());
         checkVersion(batch.getVersion(), precondition);
         var before = ReviewBatchSnapshot.of(batch);

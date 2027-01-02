@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.checks.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

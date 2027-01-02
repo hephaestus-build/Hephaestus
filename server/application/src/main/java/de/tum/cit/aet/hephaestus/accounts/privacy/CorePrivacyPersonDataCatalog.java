@@ -56,7 +56,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
             SELECT 1 FROM jsonb_array_elements(CAST(:identities AS jsonb)) AS identity(value)
             WHERE identity.value = t.serialized_event::jsonb -> 'subjectIdentity'
          )
-         OR (t.event_type = 'de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent' AND EXISTS (
+         OR (t.event_type = 'de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent' AND EXISTS (
             SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
                 AS author("serverId" text, subject text, "teamId" text)
             WHERE author."serverId" = t.serialized_event::jsonb ->> 'serverId'

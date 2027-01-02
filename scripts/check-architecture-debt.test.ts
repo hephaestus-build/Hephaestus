@@ -32,7 +32,16 @@ function gateOn(cwd: string) {
 	}
 }
 
-for (const name of ["moved-mentoring-packages.txt", "server-parts.txt", "webapp-structure.txt"]) {
+for (const name of [
+	"moved-mentoring-packages.txt",
+	"server-parts.txt",
+	"review-cases.txt",
+	"learning-workflows.txt",
+	"mentoring-slack.txt",
+	"server-tables.txt",
+	"server-database.txt",
+	"webapp-structure.txt",
+]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nmentor.a | old`;
 		const after = `${DEBT_MARKER}\nmentor.b | replacement`;
@@ -68,6 +77,19 @@ void test("only the listed callers can follow a Git type to its new package", ()
 	assert.equal(problems(old, moved)?.length, 1);
 	assert.equal(problems(moved.replace("GitChanges", "GitFiles"))?.length, 1);
 	assert.equal(problems(moved.replace("GitCloneUrl", "GitCredentials"))?.length, 1);
+});
+
+void test("moving a review tool dependency does not grant another tool access", () => {
+	const before = "reviews.mcp.GetReviewCallTool -> reviews.review.WorkReadAccess | Reviews";
+	const moved = before.replace(".review.", ".runs.");
+	const problems = (entry: string) =>
+		baselineCount(
+			"server-parts.txt",
+			[DEBT_MARKER, entry].join("\n"),
+			[DEBT_MARKER, before].join("\n"),
+		)[0]?.problems;
+	assert.deepEqual(problems(moved), []);
+	assert.equal(problems(moved.replace("GetReviewCallTool", "ListReviewCallsTool"))?.length, 1);
 });
 
 void test("a renamed Git dependency must have existed throughout the pull request", (t) => {
@@ -279,7 +301,15 @@ void test("an unchanged list still counts its entries", (t) => {
 	assert.match(result.output, /foreign-uses: 1/u);
 });
 
-for (const name of ["server-parts.txt", "webapp-structure.txt"]) {
+for (const name of [
+	"server-parts.txt",
+	"review-cases.txt",
+	"learning-workflows.txt",
+	"mentoring-slack.txt",
+	"server-tables.txt",
+	"server-database.txt",
+	"webapp-structure.txt",
+]) {
 	void test(`the first committed ${name} freezes its keys within the same pull request`, (t) => {
 		const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
 

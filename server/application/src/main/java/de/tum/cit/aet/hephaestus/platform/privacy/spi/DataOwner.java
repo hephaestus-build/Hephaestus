@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
 public interface DataOwner {
     enum Owner {
         MENTORING,
+        PLANS,
         REVIEWS,
         PRACTICES,
         WORK,

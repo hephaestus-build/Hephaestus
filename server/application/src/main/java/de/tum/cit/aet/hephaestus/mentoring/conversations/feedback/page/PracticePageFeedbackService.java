@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.Feedb
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.trend.WorkResolution;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.trend.WorkResolution;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

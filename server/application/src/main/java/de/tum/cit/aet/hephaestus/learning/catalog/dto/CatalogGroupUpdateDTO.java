@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.learning.practice.GroupDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;

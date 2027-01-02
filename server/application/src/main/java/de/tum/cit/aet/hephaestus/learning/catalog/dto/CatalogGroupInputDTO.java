@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.learning.version.dto.ValidDefinitionSlug;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 

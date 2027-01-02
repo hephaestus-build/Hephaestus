@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewCadence;
-import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
+import de.tum.cit.aet.hephaestus.reviews.runs.AgreedMoment;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.ConstraintMode;

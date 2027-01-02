@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

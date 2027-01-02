@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
-import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.metrics.ConversationMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;

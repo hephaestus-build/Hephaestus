@@ -11,11 +11,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -35,7 +32,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 @Slf4j
-class WorkflowMoments {
+public class WorkflowMoments {
     private final AgreedMomentRepository moments;
     private final ReviewRepository reviews;
     private final ReviewRequestTransactions transactions;

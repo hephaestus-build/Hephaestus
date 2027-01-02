@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecy
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackConnectionStrategy;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges.Change;
-import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;

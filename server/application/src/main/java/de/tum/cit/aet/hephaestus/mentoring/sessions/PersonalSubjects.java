@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

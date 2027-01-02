@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import jakarta.persistence.criteria.AbstractQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;

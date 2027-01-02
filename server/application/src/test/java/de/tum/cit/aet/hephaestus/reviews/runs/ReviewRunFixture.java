@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckDetails;
+import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckDetails;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

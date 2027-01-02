@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.runs.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemEventDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 

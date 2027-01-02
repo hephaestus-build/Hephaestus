@@ -19,11 +19,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.runs.DeliveryTarget;
+import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;

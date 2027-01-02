@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Duration;

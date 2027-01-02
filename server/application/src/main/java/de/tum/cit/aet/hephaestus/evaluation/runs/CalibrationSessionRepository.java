@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs;
 
-import de.tum.cit.aet.hephaestus.reviews.review.CalibrationSessions;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationSessions;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.NativeQuery;

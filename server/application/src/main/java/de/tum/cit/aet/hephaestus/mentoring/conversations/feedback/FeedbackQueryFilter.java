@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackLocation;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.web.TimeWindow;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackSort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewFeedbackSort;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Positive;
 import java.time.Instant;

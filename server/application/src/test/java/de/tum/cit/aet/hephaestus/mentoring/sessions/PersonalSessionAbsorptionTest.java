@@ -7,6 +7,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentoring.privacy.sessions.ConversationHistory;
+import de.tum.cit.aet.hephaestus.mentoring.privacy.sessions.SessionAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;

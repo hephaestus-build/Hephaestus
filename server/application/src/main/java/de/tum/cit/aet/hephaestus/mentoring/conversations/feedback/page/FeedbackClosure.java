@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page;
 
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackClosedBy;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackClosedBy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;

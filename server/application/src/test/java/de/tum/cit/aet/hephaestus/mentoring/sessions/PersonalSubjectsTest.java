@@ -7,11 +7,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.StoredWorkVersion;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Check;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.StoredWorkVersion;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;

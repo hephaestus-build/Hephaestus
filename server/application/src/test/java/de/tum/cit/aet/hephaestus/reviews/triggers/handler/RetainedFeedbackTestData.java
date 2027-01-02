@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;

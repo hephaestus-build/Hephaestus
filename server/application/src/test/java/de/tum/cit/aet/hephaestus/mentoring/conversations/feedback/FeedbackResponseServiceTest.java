@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.Feedb
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackUsefulness;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;

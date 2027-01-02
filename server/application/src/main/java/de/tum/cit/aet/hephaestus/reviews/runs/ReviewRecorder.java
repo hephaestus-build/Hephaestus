@@ -1,0 +1,143 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.FeedbackSending;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequested;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewVersionKind;
+import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.util.LinkedHashSet;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Records a planned review in the locked step of its request: the review, its practice assignments and its memberships. Then it closes a review that withholds every
+ * membership, or publishes {@link ReviewRequested} for any other.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ReviewRecorder {
+    private final ReviewRepository reviews;
+    private final ReviewItemRepository memberships;
+    /** The rows of a new review carry their own keys, so a repository would first look for each one. */
+    private final EntityManager entities;
+
+    private final Clock clock;
+    private final ReviewClosure closure;
+    private final ApplicationEventPublisher events;
+    private final FeedbackSending sending;
+    private final JsonMapper json;
+
+    UUID record(ReviewRequest request, ReviewWorkspace workspace, ItemSnapshot pinned, ReviewPlanner.Plan plan) {
+        return record(request, workspace, pinned, plan, null);
+    }
+
+    UUID record(
+            ReviewRequest request,
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            ReviewPlanner.Plan plan,
+            @Nullable UUID savedCaseId) {
+        // A review of a board is for who opens that board, and it reads the version that its requester sent.
+        if (pinned.item().kind().isCapturedWork() != (request.audience() == ReviewAudience.BOARD)
+                || (request.audience() == ReviewAudience.BOARD && request.requestedById() == null))
+            throw new IllegalStateException("A review of a board needs the board as its audience and a requester.");
+        var now = clock.instant();
+        var ordered = plan.eventRecordedAt() != null ? plan.eventRecordedAt() : now;
+        var planned = plan.planned();
+        var cause = request.cause();
+        var question = request.question();
+        var review = reviews.save(Review.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(request.workspaceId())
+                .itemId(request.itemId())
+                .itemKind(pinned.item().kind().value())
+                .kind(request.kind())
+                .itemVersion(pinned.version().value())
+                .baseVersion(pinned.version().baseVersion())
+                .origin(request.origin())
+                // A board is reviewed at a version that a person sent, which every reader of it keys on.
+                .versionKind(
+                        pinned.item().kind().isCapturedWork()
+                                ? ReviewVersionKind.SUBMITTED_VERSION
+                                : ReviewVersionKind.ITEM_REVISION)
+                .audience(request.audience() != null ? request.audience() : DefaultAudience.of(request.kind()))
+                .eventId(request.eventId())
+                .batchId(request.batchId())
+                .savedCaseId(savedCaseId)
+                .requestedById(request.requestedById())
+                .causeSource(cause == null ? null : cause.source())
+                .causeId(cause == null ? null : cause.id())
+                .causeRoot(cause == null ? null : cause.root())
+                .question(question == null ? null : question.words())
+                .questionSources(question == null ? null : json.valueToTree(question.sources()))
+                .requestKey(request.requestKey())
+                .requestDigest(request.requestDigest())
+                .rolloutRevision(sending.of(request.workspaceId()).timesOff())
+                .orderedAt(ordered)
+                .createdAt(now)
+                .checks(plan.checks())
+                .build());
+        var people = new LinkedHashSet<Holder>();
+        for (var selected : planned) {
+            var practice = selected.practice();
+            var version = selected.version();
+            var definedAbout = version.definition().path("about");
+            var about = definedAbout.isString() ? AboutRole.valueOf(definedAbout.stringValue()) : null;
+            var assignment = ReviewPractice.builder()
+                    .reviewId(review.getId())
+                    .workspaceId(request.workspaceId())
+                    .practiceId(practice.id())
+                    .practiceVersionId(version.id())
+                    .about(about)
+                    .method(Objects.requireNonNull(plan.methods().get(practice.id())))
+                    .build();
+            entities.persist(assignment);
+            if (about != null) for (long account : selected.roles()) people.add(new Holder(about, account));
+            var reason = selected.reason();
+            entities.persist(ReviewItem.builder()
+                    .workspaceId(request.workspaceId())
+                    .reviewId(review.getId())
+                    .practiceId(practice.id())
+                    .itemId(request.itemId())
+                    .itemKind(pinned.item().kind().value())
+                    .itemVersion(pinned.version().value())
+                    .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
+                    .reason(reason)
+                    .build());
+            if (selected.reason() != null) assignment.withhold(selected.reason());
+        }
+        if (!people.isEmpty())
+            memberships.freezePeople(
+                    request.workspaceId(),
+                    review.getId(),
+                    people.stream().map(holder -> holder.role().name()).toArray(String[]::new),
+                    people.stream().map(Holder::account).toArray(Long[]::new));
+        if (memberships
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(request.workspaceId(), review.getId())
+                .stream()
+                .allMatch(m -> m.getState() == ReviewItemState.WITHHELD)) {
+            closure.close(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, now);
+        } else events.publishEvent(new ReviewRequested(review.getId(), request.workspaceId()));
+        return review.getId();
+    }
+
+    private record Holder(AboutRole role, long account) {}
+}

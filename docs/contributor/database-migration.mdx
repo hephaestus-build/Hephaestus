@@ -119,7 +119,7 @@ One example is `comment_placement` for `feedback_copy`.
 This also applies when a delete from `feedback` cascades to them.
 
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.
-The lists in `server/application/src/test/resources/architecture/borders/` hold the keys that remain.
+The file `server/application/src/test/resources/architecture/server-database.txt` lists the keys that remain.
 
 ## Schemas of Slack and Outline
 
@@ -129,7 +129,7 @@ All other tables are in `public`.
 - An entity names both, as in `@Table(name = "message", schema = "slack")`. SQL writes `slack.message`.
 - A list or a test names such a table with its schema. It names a table of `public` without a schema.
 - A constraint or an index keeps the name that it had in `public`, such as `sfk_slack_message_author`.
-- Only the integrations folder of the tool uses its tables. `ModuleBordersArchTest` checks SQL and JPQL.
+- Only the integrations folder of the tool uses its tables. `ServerPartsArchTest` checks SQL and JPQL.
 - A foreign key to such a table starts in the same schema. `ForeignKeyDirectionDatabaseTest` checks it.
 
 To move a table, write each statement on a line of its own, and name the schema in each:

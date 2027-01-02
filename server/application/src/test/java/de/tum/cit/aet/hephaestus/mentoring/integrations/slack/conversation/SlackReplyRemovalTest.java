@@ -15,10 +15,9 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
@@ -147,7 +146,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         assertThat(attempt(adapter(), erased(), 3)).isEqualTo(expected);
         if (code == null) verifyNoInteractions(erasures);
         else verify(erasures).note(WORKSPACE, QUESTION, code);
-        assertThat(meters.get(ConversationMetrics.ERASED_REPLY_DELETES)
+        assertThat(meters.get(SlackReplyRemoval.ERASED_REPLY_DELETES)
                         .tag("outcome", counted)
                         .tag("code", code == null ? "none" : code)
                         .counter()

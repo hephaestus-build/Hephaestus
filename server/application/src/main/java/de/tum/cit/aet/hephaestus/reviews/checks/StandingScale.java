@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 
 // STRENGTH needs a clear majority; DEVELOPING identifies where attention could help.
 public final class StandingScale {
@@ -30,7 +30,7 @@ public final class StandingScale {
                 || standing == PracticeStanding.DEVELOPING;
     }
 
-    static int rank(PracticeStanding standing) {
+    public static int rank(PracticeStanding standing) {
         return switch (standing) {
             case DEVELOPING -> 0;
             case STRENGTH -> 1;
@@ -44,7 +44,7 @@ public final class StandingScale {
      * Classifies a positive share in {@code [0,1]}. The caller must know there is evidence at all: this scale
      * cannot tell "half of it went badly" from "we know nothing", so 0.0 must never stand in for the latter.
      */
-    static PracticeStanding classify(double positiveShare) {
+    public static PracticeStanding classify(double positiveShare) {
         if (positiveShare > STRENGTH_SHARE) {
             return PracticeStanding.STRENGTH;
         }

@@ -28,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ExportRunner {
     static final List<Owner> ORDER = List.of(
             Owner.MENTORING,
+            Owner.PLANS,
             Owner.REVIEWS,
             Owner.PRACTICES,
             Owner.WORK,

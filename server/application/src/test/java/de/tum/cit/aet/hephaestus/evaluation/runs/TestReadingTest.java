@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.AboutDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

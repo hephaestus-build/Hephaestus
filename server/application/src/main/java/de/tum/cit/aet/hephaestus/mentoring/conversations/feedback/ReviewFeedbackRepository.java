@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

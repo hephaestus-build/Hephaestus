@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.ComparisonRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialComparisons;
+import de.tum.cit.aet.hephaestus.reviews.runs.ComparisonRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialComparisons;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.validation.Validator;
 import java.util.HashMap;

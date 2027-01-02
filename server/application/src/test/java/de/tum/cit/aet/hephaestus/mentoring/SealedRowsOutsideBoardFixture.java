@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.SealedReviewReads;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
 

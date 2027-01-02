@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.evaluation.studies;
 
 import de.tum.cit.aet.hephaestus.evaluation.studies.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch.ShippedDefinition;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.contract.FeedbackFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.contract.FeedbackFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.ResearchChecks.CheckRow;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.ResearchChecks.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews.ReviewPracticeRow;
+import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews.ReviewRow;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;

@@ -1,0 +1,148 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.learning.contract.Practices;
+import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFreshness;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewWithholdings;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * Steps 1 to 3 of an item's readiness edge: of the practices that an event review's occasions select, those that the
+ * review measures now, given the item's earlier reviews and the currentness of its newest checks. A review with an
+ * open run is still in progress ({@code REVIEW_IN_PROGRESS}): it holds the edge for the practices that
+ * it measures, and it does not close until that run ends.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ReviewReadinessEdge {
+    private final ReviewItemRepository memberships;
+    private final OwedPractices owed;
+    private final OffPracticeMilestones offMilestones;
+    private final Clock clock;
+    private final ReviewWindows windows;
+    private final ItemDescriptorRegistry itemOptions;
+    private final CheckRepository checks;
+    private final CheckFreshness freshness;
+    private final ReviewRuntimeQuery runtime;
+    private final Practices meanings;
+
+    /**
+     * The currentness of the item's newest checks, for an event review whose occasions a
+     * continuing check can skip. A check that the locked step finds but this read did not judge is not current, so
+     * its practice is measured.
+     */
+    Map<UUID, Currentness> currentness(ReviewRequest request, ItemSnapshot pinned) {
+        if (request.origin() != ReviewOrigin.EVENT
+                || request.occasions().stream()
+                        .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
+            return Map.of();
+        var claims = checks.findNewestOfItem(request.workspaceId(), request.itemId());
+        return freshness.states(request.workspaceId(), claims);
+    }
+
+    /**
+     * Of the practices the occasions select, those to measure now. Occasions that all continue leave out a practice in
+     * feedback mode Off that reviews at a milestone: it waits for that milestone and never follows a newer head. One
+     * that this version still owes, such as for its checks or a spent deadline, finishes here. A practice that an
+     * earlier review of the item still measures (queued, or running with an open run) holds the whole window until
+     * that review ends, so its occasions are never lost. An event review that never started holds a window of
+     * occasions that join it whatever it lists. The window's edge has already replaced it if its sources moved
+     * ({@link ReviewOccasionWorker}), so one that still holds measures current sources, and its claim replaces it if
+     * they move later. A continuing occasion leaves out every practice whose check is current; a milestone measures
+     * them again.
+     */
+    List<PracticeFacts> pending(
+            ItemSnapshot pinned,
+            Set<ItemEventName> occasions,
+            List<PracticeFacts> gated,
+            Map<UUID, Currentness> currentness) {
+        long workspaceId = pinned.item().workspaceId();
+        long itemId = pinned.item().itemId();
+        var kind = pinned.item().kind();
+        var waiting = new HashSet<Long>();
+        if (offMilestones.continuing(kind, occasions)) {
+            waiting.addAll(offMilestones.waitingForAMilestone(workspaceId, kind, gated));
+            waiting.removeAll(
+                    owed.atVersion(workspaceId, itemId, pinned.version().value(), ReviewWithholdings.CARRIED));
+        }
+        var selected = gated.stream().filter(p -> !waiting.contains(p.id())).toList();
+        var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());
+        // Starting a review commits before its run is queued, so a running review with no run yet still measures.
+        // One that never got a run stops holding the window one cap after it started.
+        Instant enqueuedBy = clock.instant().minus(windows.quietWindowCap(kind));
+        // An event review that never started holds a window whatever it lists: the edge replaced it already if its
+        // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
+        // replace it.
+        boolean replaceable = occasions.stream()
+                .allMatch(name -> itemOptions.occasion(kind, name).joinsWindow());
+        boolean measured = memberships.listedPractices(workspaceId, itemId).stream()
+                .anyMatch(listed -> (replaceable
+                                && listed.getStatus().equals(ReviewStatus.QUEUED.name())
+                                && listed.getStartedAt() == null
+                                && listed.getOrigin().equals(ReviewOrigin.EVENT.name()))
+                        || (selectedIds.contains(listed.getPracticeId())
+                                && (listed.getStatus().equals(ReviewStatus.QUEUED.name())
+                                        || hasOpenRun(workspaceId, listed.getReviewId())
+                                        || listed.getStartedAt() == null
+                                        || listed.getStartedAt().isAfter(enqueuedBy))));
+        if (measured)
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT,
+                    "An earlier review of this item still measures a selected practice.",
+                    ReviewRequestReason.REVIEW_IN_PROGRESS);
+        if (selected.isEmpty() && !waiting.isEmpty())
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.FEEDBACK_MODE_OFF,
+                    ReviewRequestReason.FEEDBACK_MODE_OFF);
+        if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
+            return selected;
+        var current = checks.findNewestOfItem(workspaceId, itemId).stream()
+                .filter(check ->
+                        currentness.get(check.getId()) == Currentness.CURRENT && check.getPracticeVersionId() != null)
+                .toList();
+        // A current check of a version with the same meaning key still answers the current version.
+        var reviewed = meanings.meanings(
+                        workspaceId,
+                        current.stream().map(ReviewCheck::getPracticeId).collect(Collectors.toSet()))
+                .alike(current.stream()
+                        .map(check -> Objects.requireNonNull(check.getPracticeVersionId()))
+                        .collect(Collectors.toSet()));
+        var pending = selected.stream()
+                .filter(p -> !reviewed.contains(p.current().id()))
+                .toList();
+        if (pending.isEmpty())
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.ALREADY_CURRENT,
+                    ReviewRequestReason.ALREADY_CURRENT);
+        return pending;
+    }
+
+    boolean hasOpenRun(long workspaceId, UUID reviewId) {
+        return !runtime.activeJobIds(workspaceId, reviewId).isEmpty();
+    }
+}

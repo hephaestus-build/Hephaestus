@@ -4,8 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
-import de.tum.cit.aet.hephaestus.reviews.spi.SessionTimers;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.SessionTimers;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Optional;

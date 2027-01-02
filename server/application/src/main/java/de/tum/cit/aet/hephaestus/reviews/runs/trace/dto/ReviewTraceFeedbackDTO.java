@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
+import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackOfChecks;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

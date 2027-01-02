@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.List;
 import java.util.Set;

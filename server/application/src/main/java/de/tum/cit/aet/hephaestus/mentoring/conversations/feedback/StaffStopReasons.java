@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 

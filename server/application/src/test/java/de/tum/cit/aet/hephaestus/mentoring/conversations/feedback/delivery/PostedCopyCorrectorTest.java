@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyRe
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.util.HashMap;
 import java.util.List;

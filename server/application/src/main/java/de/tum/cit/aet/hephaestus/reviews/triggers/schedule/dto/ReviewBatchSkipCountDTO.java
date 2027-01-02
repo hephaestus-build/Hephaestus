@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchSkipReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 

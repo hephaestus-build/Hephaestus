@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -36,9 +36,9 @@ public interface ReviewBatchRepository extends JpaRepository<ReviewBatch, UUID> 
             SELECT b FROM ReviewBatch b
             WHERE b.workspaceId = :workspaceId AND (:origin IS NULL OR b.origin = :origin)
             ORDER BY CASE WHEN b.status IN (
-                    de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus.AWAITING_CONFIRMATION,
-                    de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus.RUNNING,
-                    de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus.PAUSED)
+                    de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus.AWAITING_CONFIRMATION,
+                    de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus.RUNNING,
+                    de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus.PAUSED)
                 THEN 0 ELSE 1 END, b.createdAt DESC, b.id
             """)
     Page<ReviewBatch> pageOf(

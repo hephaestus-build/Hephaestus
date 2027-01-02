@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.handler;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.runs.admission.CitationVerification;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 

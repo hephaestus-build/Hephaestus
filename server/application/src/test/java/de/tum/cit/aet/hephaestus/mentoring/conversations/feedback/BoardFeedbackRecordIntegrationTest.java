@@ -4,18 +4,18 @@ import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.AbstractCheckAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;

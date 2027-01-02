@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import jakarta.persistence.Entity;
 import java.io.IOException;
@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 import org.springframework.modulith.core.ApplicationModules;
 
 /**
- * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. A use
+ * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link ServerParts}. A use
  * names a table and its place: a class, or the table whose trigger runs the SQL. A further statement in the same place
  * adds none. A function counts whole for each place that calls it, also the branches that the place does not reach. Two
  * kinds differ: {@link #SHARED_ERASURE} counts once, in a list of its own, and a higher module can call the {@link
@@ -138,13 +138,13 @@ final class TableUses {
      * of that module and calls no other function.
      */
     static final Map<String, String> CONTRACTS = Map.of(
-            "scm_credential_is_active", "Connections",
-            "release_artifacts", "Work",
+            "scm_credential_is_active", "context",
+            "release_artifacts", "context",
             "audit_silent_stop", "platform",
             "audit_restore_stop", "platform",
-            "withdraw_item_actions", "Actions",
+            "withdraw_item_actions", "context",
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
-            "delete_owned_moment", "Reviews");
+            "delete_owned_moment", "reviews");
 
     /**
      * Each class that uses a table across the border of the platform, and the table, by kind. Modules can read the tables of
@@ -183,6 +183,38 @@ final class TableUses {
 
     private TableUses() {}
 
+    private record PublishedView(String owner, Set<String> readers) {}
+
+    private static final Map<String, PublishedView> VIEWS = Map.ofEntries(
+            Map.entry(
+                    "account_view",
+                    new PublishedView("accounts", Set.of("context", "mentoring", "organizations", "reviews"))),
+            Map.entry("active_connection", new PublishedView("context", Set.of("mentoring"))),
+            Map.entry("artifact_contribution", new PublishedView("context", Set.of("reviews"))),
+            Map.entry("current_item", new PublishedView("context", Set.of("mentoring", "reviews"))),
+            Map.entry("current_item_event", new PublishedView("context", Set.of("reviews"))),
+            Map.entry(
+                    "integration_server_view",
+                    new PublishedView("accounts", Set.of("context", "mentoring", "reviews"))),
+            Map.entry("item_connection_view", new PublishedView("context", Set.of("reviews"))),
+            Map.entry("learning_entry_version_view", new PublishedView("learning", Set.of("reviews"))),
+            Map.entry("learning_entry_view", new PublishedView("learning", Set.of("reviews"))),
+            Map.entry("member_view", new PublishedView("organizations", Set.of("context", "mentoring"))),
+            Map.entry(
+                    "person_view",
+                    new PublishedView("accounts", Set.of("context", "mentoring", "organizations", "reviews"))),
+            Map.entry("provider_user_view", new PublishedView("context", Set.of("reviews"))),
+            Map.entry("review_subject", new PublishedView("reviews", Set.of("mentoring"))),
+            Map.entry("run_usage", new PublishedView("ai", Set.of("reviews"))),
+            Map.entry("scm_item_row", new PublishedView("context", Set.of("context"))),
+            Map.entry("scm_place_row", new PublishedView("context", Set.of("context"))),
+            Map.entry("scm_review_parent", new PublishedView("context", Set.of("context"))),
+            Map.entry("scm_work_participant", new PublishedView("context", Set.of("context"))),
+            Map.entry("scm_work_row", new PublishedView("context", Set.of("context"))),
+            Map.entry("standing_link_view", new PublishedView("accounts", Set.of("context", "reviews"))),
+            Map.entry("workspace_directory", new PublishedView("organizations", Set.of("ai", "context", "mentoring"))),
+            Map.entry("workspace_standing", new PublishedView("organizations", Set.of("context"))));
+
     /** A table that a statement names, and whether the statement changes it. */
     record Named(String table, boolean written) {}
 
@@ -196,6 +228,7 @@ final class TableUses {
         static Schema of(ApplicationModules modules, Iterable<JavaClass> classes) {
             var tables = new TreeMap<String, String>();
             TableOwners.byTable(modules).forEach((table, owner) -> tables.put(table, BASE_PACKAGE + "." + owner));
+            VIEWS.forEach((view, published) -> tables.put(view, BASE_PACKAGE + "." + published.owner()));
             var entities = new TreeMap<String, String>();
             for (JavaClass type : classes) {
                 if (!type.isAnnotatedWith(Entity.class)) continue;
@@ -351,7 +384,7 @@ final class TableUses {
             Map<String, String> bodies,
             Map<String, List<String>> statements,
             Map<String, String> contracts,
-            TargetModules modules,
+            ServerParts modules,
             Schema schema) {
         var normalized = new TreeMap<String, String>();
         bodies.forEach((name, body) -> normalized.put(name, SourceSql.normalized(body)));
@@ -388,7 +421,7 @@ final class TableUses {
      * module, or that calls a further function.
      */
     static Set<String> wrongContracts(
-            Map<String, String> contracts, Map<String, String> bodies, TargetModules modules, Schema schema) {
+            Map<String, String> contracts, Map<String, String> bodies, ServerParts modules, Schema schema) {
         var wrong = new TreeSet<String>();
         contracts.forEach((function, owner) -> {
             String body = SourceSql.normalized(bodies.getOrDefault(function, ""));
@@ -419,13 +452,9 @@ final class TableUses {
         return calls;
     }
 
-    /**
-     * The uses that must go, for each module by line. A write to a table of another module always does, a read and a
-     * foreign key do against the order, and a read does too when the tables of the owner are closed. A place is a class, or the table of a
-     * trigger or a key.
-     */
+    /** Only the owner may read or write its tables. A named reader can also read a published view. A foreign key can also point to a lower module. */
     static Map<String, Map<String, Set<Use>>> refused(
-            Map<String, ? extends Collection<Use>> uses, TargetModules modules, Schema schema) {
+            Map<String, ? extends Collection<Use>> uses, ServerParts modules, Schema schema) {
         var refused = new TreeMap<String, Map<String, Set<Use>>>();
         uses.forEach((kind, places) -> {
             for (Use use : places) {
@@ -434,12 +463,13 @@ final class TableUses {
                 String owner = modules.moduleOf(schema.tables().getOrDefault(use.used(), ""))
                         .orElse("");
                 if (module.isEmpty() || owner.isEmpty() || module.equals(owner)) continue;
-                boolean write = writes(kind);
-                boolean closed = !kind.equals(KEY) && modules.tablesClosed().contains(owner);
-                boolean workspaceRead = kind.equals(READS)
-                        && module.equals("Work")
-                        && (use.used().equals("workspace") || use.used().equals("membership"));
-                if (!write && !closed && !workspaceRead && modules.isBelow(owner, module)) continue;
+                var view = VIEWS.get(use.used());
+                if (view != null
+                        && view.owner().equals(owner)
+                        && (kind.equals(READS) || kind.equals(DATABASE_READS))
+                        && view.readers().contains(module)
+                        && modules.isBelow(owner, module)) continue;
+                if (kind.equals(KEY) && modules.isBelow(owner, module)) continue;
                 refused.computeIfAbsent(module, key -> new TreeMap<>())
                         .computeIfAbsent(owner + " " + use.used() + " " + kind, key -> new TreeSet<>())
                         .add(use);
@@ -453,7 +483,7 @@ final class TableUses {
      * module, or a module writes a table of the platform.
      */
     static Map<String, Set<Use>> acrossPlatform(
-            Map<String, ? extends Collection<Use>> uses, TargetModules modules, Schema schema) {
+            Map<String, ? extends Collection<Use>> uses, ServerParts modules, Schema schema) {
         var across = new TreeMap<String, Set<Use>>();
         uses.forEach((kind, places) -> {
             for (Use use : places) {
@@ -503,6 +533,14 @@ final class TableUses {
                         || use.user().contains(".context.integrations.gitlab."))
                 && Set.of("git.repository", "git.commit", "git.actor", "git.commit_actor", "git.actor_account")
                         .contains(use.used());
+    }
+
+    /** Pin the caller as well as the table. A second reader of the same table is a new use. */
+    static Set<String> violations(Map<String, Map<String, Set<Use>>> refused) {
+        var lines = new TreeSet<String>();
+        refused.forEach((module, targets) -> targets.forEach((target, uses) ->
+                uses.forEach(use -> lines.add(use.user().replace(BASE_PACKAGE + ".", "") + " -> " + target))));
+        return lines;
     }
 
     private static boolean writes(String kind) {

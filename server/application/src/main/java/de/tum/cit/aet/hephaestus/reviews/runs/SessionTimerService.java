@@ -2,8 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
-import de.tum.cit.aet.hephaestus.reviews.spi.SessionTimers;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.SessionTimers;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

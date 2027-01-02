@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.Feedb
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.dto.ReasonCountDTO;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;

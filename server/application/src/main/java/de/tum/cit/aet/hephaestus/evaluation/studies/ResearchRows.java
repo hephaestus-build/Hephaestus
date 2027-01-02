@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.evaluation.studies;
 
 import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.DecisionRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.ResponseRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.contract.FeedbackFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.contract.FeedbackFigures.DecisionRow;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.contract.FeedbackFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.contract.FeedbackFigures.ResponseRow;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.ResearchChecks.CheckRow;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.ResearchChecks.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews.ReviewPracticeRow;
+import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews.ReviewRow;
 import java.util.List;
 import java.util.Map;
 import lombok.With;

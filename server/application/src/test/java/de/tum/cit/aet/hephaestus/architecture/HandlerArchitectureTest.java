@@ -29,7 +29,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.triggers.handler.spi..")
+                    .resideInAPackage("..reviews.runs.job.preparation..")
                     .should()
                     .dependOnClassesThat(resideInAPackage("org.springframework..")
                             // The annotation of a module's interface is the only way to publish a type to another
@@ -43,10 +43,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnHandlerImpl() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.triggers.handler.spi..")
+                    .resideInAPackage("..reviews.runs.job.preparation..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..reviews.triggers.handler", "..mentoring.handler")
+                    .resideInAPackage("..reviews.runs.job")
                     .because("SPI must not reference implementation details")
                     .check(classes);
         }
@@ -59,7 +59,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnKubernetesInternals() {
             noClasses()
                     .that()
-                    .resideInAnyPackage("..reviews.triggers.handler..", "..mentoring.handler..")
+                    .resideInAPackage("..reviews.runs.job..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")
@@ -71,7 +71,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnPracticeAgent() {
             noClasses()
                     .that()
-                    .resideInAnyPackage("..reviews.triggers.handler..", "..mentoring.handler..")
+                    .resideInAPackage("..reviews.runs.job..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..ai.practice..")

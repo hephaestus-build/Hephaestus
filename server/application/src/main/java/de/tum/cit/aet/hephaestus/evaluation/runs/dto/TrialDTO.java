@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.dto;
 
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;

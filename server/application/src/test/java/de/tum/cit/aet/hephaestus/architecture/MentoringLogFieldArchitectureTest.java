@@ -76,7 +76,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".ai.models.spi",
                     BASE_PACKAGE + ".context.commands.spi",
                     BASE_PACKAGE + ".learning.spi",
-                    BASE_PACKAGE + ".reviews.spi",
+                    BASE_PACKAGE + ".reviews.[checks|findings|runs|triggers|workflows].spi",
                     BASE_PACKAGE + ".context.entities.items.contract",
                     BASE_PACKAGE + ".organizations.workspaces.authority.spi",
                     BASE_PACKAGE + ".organizations.workspaces.contract",
@@ -158,17 +158,17 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery",
             "de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces",
             // The question of a shared session for one review. It carries ids and a reason, and no result.
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook",
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer",
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Asked",
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Refused",
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Look",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook$Answer",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook$Answer$Asked",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook$Answer$Refused",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook$Look",
             // What an evaluation still waits for: the address of a session and its state. None of them logs.
             "de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation",
             "de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork$Item",
             "de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork$Outside",
             "org.springframework.web.client.RestClientException",
-            "de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCompositionTrace",
             // How a question ends. The counters have a closed set of labels, and none of these writes a log.
             "de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered",
             "de.tum.cit.aet.hephaestus.context.connections.contract.UnansweredMessages",
@@ -208,7 +208,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.accounts.account.domain.Account$Status",
             "de.tum.cit.aet.hephaestus.accounts.identities.people.People",
             "de.tum.cit.aet.hephaestus.accounts.identities.people.People$AccountView",
-            "de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.ReadableWork",
             "de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.web.errors.MentoringProblems",
             // A personal reply goes out through the connection of the tool. None of these logs or counts.
@@ -295,9 +295,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob",
             "de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob$Scope",
             "de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs",
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Revision$Observed",
-            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Revision$Reviewed",
-            "de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook$Revision$Observed",
+            "de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook$Revision$Reviewed",
+            "de.tum.cit.aet.hephaestus.reviews.triggers.ReviewTriggers",
             "de.tum.cit.aet.hephaestus.context.queries.ObservedItems",
             "de.tum.cit.aet.hephaestus.context.evidence.WorkReads",
             "de.tum.cit.aet.hephaestus.context.evidence.WorkTools",
@@ -329,7 +329,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor$Waiting",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor$Words",
             // Which results and items were erased, by id and time, and since when a person's work is gone.
-            "de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased",
+            "de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksErased",
             "de.tum.cit.aet.hephaestus.context.evidence.ItemsErased",
             "de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased",
             "org.springframework.context.event.EventListener",
@@ -419,11 +419,11 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
      */
     private static final DescribedPredicate<JavaClass> PERSON_DATA_STORE_TYPES = resideInAnyPackage(
                     "org.springframework.jdbc..",
-                    BASE_PACKAGE + ".mentoring.adapter.privacy",
+                    BASE_PACKAGE + ".mentoring.privacy.adapter",
                     BASE_PACKAGE + ".mentoring.conversations.feedback",
                     BASE_PACKAGE + ".platform.runtime",
-                    BASE_PACKAGE + ".reviews.model",
-                    BASE_PACKAGE + ".reviews.review.report",
+                    BASE_PACKAGE + ".reviews.[checks|disputes|findings].model",
+                    BASE_PACKAGE + ".reviews.findings.report",
                     BASE_PACKAGE + ".context.queries",
                     BASE_PACKAGE + ".context.entities.items.spi")
             .and(DescribedPredicate.not(JDK_WRITE_POINTS));

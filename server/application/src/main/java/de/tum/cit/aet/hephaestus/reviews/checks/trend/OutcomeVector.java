@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.trend;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 
 /** Counts every recorded check; abstentions do not change the decided denominator. */
 public record OutcomeVector(int met, int notMet, int doesNotApply, int couldNotDetermine) {
-    static final OutcomeVector EMPTY = new OutcomeVector(0, 0, 0, 0);
+    public static final OutcomeVector EMPTY = new OutcomeVector(0, 0, 0, 0);
 
     public OutcomeVector {
         if (met < 0 || notMet < 0 || doesNotApply < 0 || couldNotDetermine < 0) {

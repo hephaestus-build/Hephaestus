@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.platform.web.ClosedInput;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.ArrayList;
 import java.util.HashMap;

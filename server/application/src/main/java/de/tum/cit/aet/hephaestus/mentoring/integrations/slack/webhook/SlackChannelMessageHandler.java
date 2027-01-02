@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderEventHandling;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackChannelMessageHandler extends MentoringEventHandling<JsonNode> {
+public class SlackChannelMessageHandler extends ProviderEventHandling<JsonNode> {
     /**
      * Message subtypes that still carry user-authored text. {@code file_share} is included because an upload's
      * accompanying comment ("here's the failing trace — is this a race?") is exactly the conversational content the

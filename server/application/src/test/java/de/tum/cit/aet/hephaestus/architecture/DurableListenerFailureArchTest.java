@@ -89,12 +89,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " a token that nobody can read into an absent one, and the claim then records"
                                     + " that a person has to revoke it")),
             Map.entry(
-                    "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
+                    "reviews.triggers.ReviewCommandListener.on(reviews.triggers.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
                                     "context.entities.items.spi.GitOperationException",
                                     "context.integrations.git.sync.RepositoryFetchException",
-                                    "reviews.review.ReviewRequestRefused"),
+                                    "reviews.runs.ReviewRequestRefused"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The"
                                     + " listener only queues the reply: ActionExecutor retries, reads back or ends a send"
                                     + " that fails. ReviewRequestService turns ReviewRequestRefused into an answer."
@@ -106,9 +106,9 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     new Escape(
                             Set.of(
                                     "context.entities.items.spi.ItemCaptureException",
-                                    "reviews.review.ReviewRequestRefused",
-                                    "reviews.review.ReviewRequestRejected",
-                                    "reviews.review.SessionReviews$QuestionEnded"),
+                                    "reviews.runs.ReviewRequestRefused",
+                                    "reviews.runs.ReviewRequestRejected",
+                                    "reviews.runs.SessionReviews$QuestionEnded"),
                             "The walk sees only catches in this class. SessionReviews turns each of these into an"
                                     + " answer, and the listener ends with it")),
             Map.entry(

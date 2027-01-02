@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemBaselineState;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;

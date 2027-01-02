@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace;
 
-import static de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding.DEVELOPING;
-import static de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding.MIXED;
-import static de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding.NOT_OBSERVED;
-import static de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding.NO_OPPORTUNITY;
-import static de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding.STRENGTH;
+import static de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding.DEVELOPING;
+import static de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding.MIXED;
+import static de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding.NOT_OBSERVED;
+import static de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding.NO_OPPORTUNITY;
+import static de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding.STRENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.WorkspaceSplits.Verdict;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceRangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceSplitPartDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

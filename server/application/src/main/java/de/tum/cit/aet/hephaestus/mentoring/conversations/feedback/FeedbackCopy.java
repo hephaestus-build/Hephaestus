@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.CommentPlacements.Recei
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

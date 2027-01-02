@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemState;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 

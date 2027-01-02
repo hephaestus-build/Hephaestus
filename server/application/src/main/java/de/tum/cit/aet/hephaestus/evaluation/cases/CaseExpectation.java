@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.cases;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

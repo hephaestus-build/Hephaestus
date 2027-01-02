@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-class CopyEnds {
+public class CopyEnds {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
@@ -69,7 +69,7 @@ class CopyEnds {
      * Withdraws the ready exports of everyone with a personal session in the workspace, also while the runtime is away. The caller
      * can hold any lock: this has transactions of its own and leaves out a locked export. {@link #endExports} waits for it.
      */
-    void withdrawExports(long workspace) {
+    public void withdrawExports(long workspace) {
         List<Long> people = Objects.requireNonNull(alone().execute(status -> {
             owners.ofWorkspaceJob(workspace);
             return sessions.findPeople(workspace);
@@ -113,7 +113,7 @@ class CopyEnds {
         });
     }
 
-    void endExports(long account) {
+    public void endExports(long account) {
         transactions.executeWithoutResult(status -> {
             owners.ofJob(account);
             exports.changed(account);
@@ -121,7 +121,7 @@ class CopyEnds {
     }
 
     /** The mark stays. Only {@link #end} removes it, after the exports that did not read it have ended. */
-    void beforeExport(SessionRecord session) {
+    public void beforeExport(SessionRecord session) {
         if (session.getCopiesGoneFrom() != null) tell(session);
     }
 

@@ -39,7 +39,8 @@ This table gives their order, from low to high. Every module can use the platfor
 | `learning` | `context`, `organizations`, `accounts` |
 | `reviews` | `learning`, `context`, `ai`, `organizations`, `accounts` |
 | `profile` | `learning`, `organizations`, `accounts` |
-| `mentoring` | `profile`, `reviews`, `learning`, `context`, `ai`, `organizations`, `accounts` |
+| `plans` | `learning`, `context`, `organizations`, `accounts` |
+| `mentoring` | `plans`, `profile`, `reviews`, `learning`, `context`, `ai`, `organizations`, `accounts` |
 | `evaluation` | `mentoring`, `reviews`, `learning`, `context`, `ai`, `organizations`, `accounts` |
 | `operations` | Every module. No module uses `operations`. |
 
@@ -78,10 +79,10 @@ This table gives their order, from low to high. Every module can use the platfor
   `foreign-uses.txt` lists the exceptions for types.
 - The `# server` rows of `target-modules.tsv` hold the order of the modules and of their parts.
   `ModulithVerificationTest` refuses a declaration that this order forbids.
-- `ModuleBordersArchTest.shouldOnlyUseLowerServerParts` refuses a new use of a higher part or of another tool, and a new folder that is no part.
+- `ServerPartsArchTest.shouldOnlyUseLowerServerParts` refuses a new use of a higher part or of another tool, and a new folder that is no part.
   `server-parts.txt` lists the uses and folders that remain. `vp run gate:architecture-debt` refuses a longer list.
-- `ModuleBordersArchTest` and `ForeignKeyDirectionDatabaseTest` check the use of tables and foreign keys.
-  They still read the ten modules of ADR 0198, from the first rows of the same file.
+- `ServerPartsArchTest` and `ForeignKeyDirectionDatabaseTest` check the use of tables and foreign keys.
+  They use the same module order. `server-tables.txt` and `server-database.txt` list the remaining uses by caller, owner, table and kind.
 - `IntegrationStructuralRulesTest` refuses a provider that uses another provider.
 
 ## Revisit trigger

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;

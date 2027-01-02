@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewCadence;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.ReviewScheduleInputDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;

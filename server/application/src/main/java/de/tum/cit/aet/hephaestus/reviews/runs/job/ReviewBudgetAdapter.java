@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.job;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.ai.budgets.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewBudget;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

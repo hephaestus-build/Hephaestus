@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,6 +21,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackReplyRemoval {
+    /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
+    static final String ERASED_REPLY_DELETES = "person.data.slack.reply.deletes";
+
     private final ObjectProvider<SlackReplyDeletion> deletion;
     private final ErasureReplyRecord erasures;
     private final MeterRegistry meters;
@@ -84,8 +86,7 @@ class SlackReplyRemoval {
     }
 
     private void count(String outcome, String code) {
-        meters.counter(ConversationMetrics.ERASED_REPLY_DELETES, "outcome", outcome, "code", code)
-                .increment();
+        meters.counter(ERASED_REPLY_DELETES, "outcome", outcome, "code", code).increment();
     }
 
     /** A pace that Slack asks for a delete never spends an attempt. */

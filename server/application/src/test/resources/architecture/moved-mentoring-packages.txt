@@ -2,17 +2,5 @@
 # Packages and classes that arrived in the Mentor with the moves to the owners (ADR 0188). The rules for the Mentor's own
 # code pass over them, as they did on the tree before each move. The list must become empty: a package leaves the Mentor,
 # or it follows the rules.
-mentoring.adapter.DefaultConversationReadinessQuery | The module got its new name; the line is as old as the name before it.
-mentoring.adapter.FeedbackExportAdapter | The module got its new name; the line is as old as the name before it.
-mentoring.adapter.MemberAiReadinessAdapter | The module got its new name; the line is as old as the name before it.
-mentoring.context.providers | The module got its new name; the line is as old as the name before it.
-mentoring.conversations | The module got its new name; the line is as old as the name before it.
 mentoring.conversations.feedback | The module got its new name; the line is as old as the name before it.
-mentoring.handler | The module got its new name; the line is as old as the name before it.
 mentoring.conversations.provenance | The module got its new name; the line is as old as the name before it.
-mentoring.review.DeliveredWorkFeedbackController | The module got its new name; the line is as old as the name before it.
-mentoring.review.DeliveredWorkFeedbackService | The module got its new name; the line is as old as the name before it.
-mentoring.scm | The module got its new name; the line is as old as the name before it.
-mentoring.spi.FeedbackCompositionTrace | The module got its new name; the line is as old as the name before it.
-mentoring.spi.FeedbackLocation | The module got its new name; the line is as old as the name before it.
-mentoring.usage | The module got its new name; the line is as old as the name before it.

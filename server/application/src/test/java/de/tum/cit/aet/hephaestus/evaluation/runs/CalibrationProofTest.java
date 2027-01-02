@@ -23,11 +23,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceA
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
-import de.tum.cit.aet.hephaestus.reviews.review.OpenCases;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.runs.OpenCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;
-import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.TrialFinished;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.time.Clock;

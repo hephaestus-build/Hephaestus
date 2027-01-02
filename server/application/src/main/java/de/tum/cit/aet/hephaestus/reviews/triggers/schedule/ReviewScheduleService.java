@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.ReviewScheduleDTO;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.ReviewScheduleInputDTO;
 import java.time.Clock;

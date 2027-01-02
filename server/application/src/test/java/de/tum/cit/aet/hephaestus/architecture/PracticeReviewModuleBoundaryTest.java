@@ -22,9 +22,11 @@ import org.junit.jupiter.api.Test;
 class PracticeReviewModuleBoundaryTest {
     /** The runtime, its models and the code that prepares and handles its jobs, without the values that it publishes. */
     private static final DescribedPredicate<JavaClass> AGENT_INTERNALS = resideInAnyPackage(AGENT_CODE)
-            .or(resideInAnyPackage(BASE_PACKAGE + ".reviews.[composer|context|handler|job|practice|proxy|runtime].."))
+            .or(resideInAnyPackage(BASE_PACKAGE + ".reviews.runs.[context|job].."))
             .and(not(resideInAnyPackage(
-                    BASE_PACKAGE + ".ai.models.spi..", BASE_PACKAGE + ".mentoring.conversations.spi..")));
+                    BASE_PACKAGE + ".ai.models.spi..",
+                    BASE_PACKAGE + ".ai.usage.spi..",
+                    BASE_PACKAGE + ".mentoring.conversations.spi..")));
 
     @Test
     void shouldKeepDomainAndProviderTypesOutOfCoreProducts() {
@@ -42,8 +44,9 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepSharedReviewPortsFreeOfPersistenceAndOrchestration() {
         noClasses()
                 .that()
-                .resideInAPackage(BASE_PACKAGE
-                        + ".[ai|context.commands|mentoring|learning|reviews|organizations.workspaces].spi..")
+                .resideInAnyPackage(
+                        BASE_PACKAGE + ".[ai|mentoring|learning|reviews].*.spi..",
+                        BASE_PACKAGE + ".[context.commands|learning|organizations.workspaces].spi..")
                 .and()
                 .haveSimpleNameNotEndingWith("package-info")
                 .and()
@@ -63,7 +66,7 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".context.commands.text..")
+                        BASE_PACKAGE + ".reviews.runs.admission..", BASE_PACKAGE + ".context.commands.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -36,10 +36,10 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
 
         assertThat(readers)
                 .containsExactlyInAnyOrder(
-                        BASE + "reviews.checks.OpenEvidence",
+                        BASE + "reviews.runs.checks.OpenEvidence",
                         // Writes the row of each quote, and makes the citation of a stored check again.
-                        BASE + "reviews.checks.CheckProofMapper",
-                        BASE + "reviews.review.report.ProblemComparison",
+                        BASE + "reviews.findings.CheckProofMapper",
+                        BASE + "reviews.findings.report.ProblemComparison",
                         // Stores the words that an answer rests on.
                         BASE + "reviews.runs.RunResults$Answers",
                         // Looks for the quote of an earlier problem in the newer version of the work.
@@ -73,18 +73,18 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
             String base = BASE.replace('.', '/');
             assertThat(naming)
                     .containsExactlyInAnyOrder(
-                            base + "reviews/review/admission/CitationVerification.java",
+                            base + "reviews/runs/admission/CitationVerification.java",
                             // The runtime names the quote of an answer, and Hephaestus checks it against the source.
                             base + "reviews/runs/RuntimeProtocol.java",
                             base + "reviews/runs/RunQuotes.java",
                             // Shows the column only to who can open the work, and without the value of a key.
-                            base + "reviews/checks/ReviewAnswersRepository.java",
+                            base + "reviews/runs/checks/ReviewAnswersRepository.java",
                             base + "context/evidence/pin/EvidenceCoverage.java",
                             // A run learns the quotes of the problems that the item already has.
                             base + "reviews/runs/KnownWork.java",
                             // The column, and the erasure and the export of what it holds.
-                            base + "reviews/model/Evidence.java",
-                            base + "mentoring/adapter/privacy/PracticesPersonDataCatalog.java");
+                            base + "reviews/checks/model/Evidence.java",
+                            base + "mentoring/privacy/adapter/PracticesPersonDataCatalog.java");
         }
     }
 

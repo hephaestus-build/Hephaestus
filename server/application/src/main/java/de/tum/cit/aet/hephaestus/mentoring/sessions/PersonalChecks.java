@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.StoredWorkVersion;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Check;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.StoredWorkVersion;
+import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;

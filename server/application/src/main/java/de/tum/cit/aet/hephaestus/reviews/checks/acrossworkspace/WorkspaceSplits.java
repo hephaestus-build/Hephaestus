@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceRangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceSplitPartDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

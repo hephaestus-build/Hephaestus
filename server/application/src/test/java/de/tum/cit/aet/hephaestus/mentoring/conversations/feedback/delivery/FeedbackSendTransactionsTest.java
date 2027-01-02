@@ -32,9 +32,9 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQu
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;

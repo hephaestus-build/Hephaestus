@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackUsefulness;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;

@@ -182,37 +182,20 @@ All modules are closed. The architecture tests check their declared dependencies
 The [context map](#context-map) lists the modules of the server, and [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) gives their order and the rules for the borders.
 
 The `# server` rows of `server/application/src/test/resources/architecture/target-modules.tsv` hold this order, and the parts of each module from low to high.
-`ModulithVerificationTest` checks the modules, and `ModuleBordersArchTest.shouldOnlyUseLowerServerParts` checks the parts.
+`ModulithVerificationTest` checks the modules, and `ServerPartsArchTest.shouldOnlyUseLowerServerParts` checks the parts.
 `server-parts.txt` lists the uses of a higher part and the folders that are no part yet. Remove a line when its use goes away.
 
-The first rows of `target-modules.tsv` still have the ten modules of an earlier design.
-From low to high, they are Accounts, Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring and Operations.
-These rows give each package one of the ten modules. The rest of this section is about them.
-`ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
+If the test fails, use the contract of a lower module.
+If the lower module needs the higher one, declare an interface in the lower module and implement it in the higher one.
+Publish the contract as a named interface of the module. Use plain values such as IDs, text, numbers and times in that contract.
 
-If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
-After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` compares the number of lines for each pair of modules and each kind of use with the base.
+Only the owner of a table can write to it. To read data from a lower module, use a view or a function that it publishes for the caller.
+`ServerPartsArchTest` checks SQL and JPQL in the source. `ForeignKeyDirectionDatabaseTest` checks functions, triggers and foreign keys in the migrated schema.
+A foreign key can refer to a table of the same module or a lower one. For a higher module, store the ID without a foreign key.
 
-The same lists hold the uses of the tables of other modules.
-`ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
+`server-tables.txt` and `server-database.txt` list the caller, owner, table and kind of use for each remaining exception.
+Remove an entry when you remove its last use. `vp run gate:architecture-debt` refuses a new entry.
 
-A line names the other module and the table. It also says how the module uses the table.
-A module cannot add a write to another module's table. It cannot add a read if the owner is higher, `closed` or `tables-closed`.
-It cannot add a foreign key to a table of a higher module.
-A second use of the same kind needs no new line.
-
-If the owner of the table is lower, call its contract. In SQL, that is a function which `TableUses.CONTRACTS` lists with its module. If the owner is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
-
-If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
-To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
-
-When the list of a module is empty, set the module to `closed` in the map. In the same change, add the uses of it that remain outside its contract to the lists of the other modules. Each of these uses goes when its contract replaces it. Then other modules can only add uses of its `contract` package, its published classes and its annotations. A closed module cannot open again.
-
-A module can close its tables before its classes. Set it to `tables-closed`, and add the reads of its tables that remain to the lists in the same change. Then the test refuses each new read of its tables, also in a function or a trigger. A use of its classes and a foreign key follow the order of the modules as before.
-
-A class that carries no plain values, such as the client of a provider, cannot be a contract. If other modules must use one, write `published` as the third word of its own line in the map. The build refuses a package and a pattern there, and the line of a class that is gone.
-
-A contract is an interface, a record or an enum of the package `contract` directly in the package of a module. It carries only plain values: IDs, text, numbers, times, lists, and records and enums of the same package.
 A contract has one form and no version. Change it together with its callers, in the same pull request.
 
 The decisions of a module belong in its package `rules`. A rule gets each value, also the time, from the class that calls it. It uses no framework, database, file, clock or random source.
@@ -252,7 +235,7 @@ These tests apply the module rules:
 | Rule | Test |
 | --- | --- |
 | A module declares only dependencies that the module order allows. | `ModulithVerificationTest` |
-| The border lists cover classes and table access across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ModuleBordersArchTest` |
+| The tests check uses of classes and tables across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ServerPartsArchTest` |
 | Mentoring's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module. A foreign key to a higher module needs a line for its target table. | `ForeignKeyDirectionDatabaseTest` |
@@ -270,7 +253,7 @@ The rule for entities and repositories also applies when the owner is open.
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
-They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `borders/` cover classes, tables and foreign keys across a module border.
+They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `server-parts.txt`, `server-tables.txt` and `server-database.txt` cover classes, tables and foreign keys across a module border.
 Each entry must match the code. When you remove the last use, remove its entry.
 
 `MentoringLogFieldArchitectureTest` lists the framework dependencies and published ports that mentoring code can use.
@@ -433,7 +416,8 @@ The account service owns the `account` update and the token revocation. It write
 | `learning` | Competencies, learning material and the catalog | Customer/Supplier. It supplies definitions to Reviews and entries to Profile. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `reviews` | Workflows, checks, findings, disputes and runs | Customer/Supplier. It uses evidence from Context and supplies results to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `profile` | Personal goals, feedback preferences and reflections | Customer/Supplier. It supplies preferences to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
-| `mentoring` | Conversations, sessions and plans | Customer/Supplier. It uses review results and the preferences of the person. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `plans` | Mentoring Plans, versions and personal milestones | Customer/Supplier. It supplies milestone changes to Platform for the personal data export. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `mentoring` | Conversations and sessions | Customer/Supplier. It uses review results and the preferences of the person. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `evaluation` | Cases, trial runs, judgments and research disclosures | Customer/Supplier. Its research export reads data from Reviews, Mentoring, Learning and Context. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `operations` | Installation, releases, health and recovery | Customer/Supplier. It supplies release information to Evaluation. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 

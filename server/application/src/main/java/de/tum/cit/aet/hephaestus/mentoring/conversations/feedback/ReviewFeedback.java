@@ -62,7 +62,7 @@ class ReviewFeedback {
     private ReviewFeedbackState state;
 
     /**
-     * Why nothing was written: a {@link de.tum.cit.aet.hephaestus.mentoring.spi.SilenceReason}, or on a board's row a code
+     * Why nothing was written: a {@link de.tum.cit.aet.hephaestus.mentoring.conversations.spi.SilenceReason}, or on a board's row a code
      * for operators that no member sees.
      */
     @Column(name = "reason", updatable = false, length = 32)

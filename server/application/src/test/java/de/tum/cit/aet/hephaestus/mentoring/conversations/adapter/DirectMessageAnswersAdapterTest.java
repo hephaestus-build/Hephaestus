@@ -6,12 +6,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers.Refusal;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.SwitchLevel;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
-import de.tum.cit.aet.hephaestus.mentoring.settings.SwitchLevel;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

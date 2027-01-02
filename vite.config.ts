@@ -323,9 +323,7 @@ export default defineConfig({
 			"gate:api-operation-classification": run(
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
-			"gate:architecture-debt": run(
-				"node scripts/check-architecture-debt.ts && node scripts/check-module-borders.ts",
-			),
+			"gate:architecture-debt": run("node scripts/check-architecture-debt.ts"),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
 				`${gradlew} :application:test :application:jacocoTestCoverageVerification`,

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.StandingBasis;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

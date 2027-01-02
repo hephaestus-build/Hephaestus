@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.trace.dto;
 
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowMetaDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;

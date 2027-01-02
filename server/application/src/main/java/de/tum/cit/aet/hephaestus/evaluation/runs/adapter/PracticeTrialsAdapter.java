@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.DraftErasure;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

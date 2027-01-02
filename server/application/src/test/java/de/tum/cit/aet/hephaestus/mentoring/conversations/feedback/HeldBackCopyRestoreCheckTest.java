@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

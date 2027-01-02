@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewModelBindings;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

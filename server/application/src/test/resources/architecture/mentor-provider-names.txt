@@ -1,6 +1,6 @@
 # debt: shrink-only
 # Provider names in mentor and conversation types, fields and columns. Keep provider details in adapters.
-field de.tum.cit.aet.hephaestus.mentoring.basis.SourceKind#OUTLINE_DOCUMENT | The persisted source kind identifies an Outline document.
+field de.tum.cit.aet.hephaestus.mentoring.conversations.basis.SourceKind#OUTLINE_DOCUMENT | The persisted source kind identifies an Outline document.
 field de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationEntryDTO#slackDelivery | The response contract carries the delivery state of a Slack reply.
-field de.tum.cit.aet.hephaestus.mentoring.spi.Transport#SLACK | The shared transport code preserves the existing delivery contract.
+field de.tum.cit.aet.hephaestus.mentoring.conversations.spi.Transport#SLACK | The shared transport code preserves the existing delivery contract.
 type de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationEntryDTO$SlackDelivery | The response describes the delivery state of a Slack reply.

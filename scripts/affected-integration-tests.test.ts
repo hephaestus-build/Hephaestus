@@ -22,11 +22,11 @@ const durations: Durations = {
 	shards: 8,
 	recordedAt: "2026-12-20T00:00:00Z",
 	seconds: {
-		"de.tum.reviews.review.ReviewCommandSettlementIntegrationTest": 12,
+		"de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest": 12,
 		"de.tum.reviews.result.MigratedHistoryReadIntegrationTest": 20,
 	},
 	contexts: {
-		"de.tum.reviews.review.ReviewCommandSettlementIntegrationTest": "full",
+		"de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest": "full",
 		"de.tum.reviews.result.MigratedHistoryReadIntegrationTest": "full",
 	},
 	boots: { full: 40 },
@@ -34,18 +34,18 @@ const durations: Durations = {
 };
 
 const testFiles = [
-	tests("reviews/review/ReviewCommandSettlementIntegrationTest.java"),
-	tests("reviews/review/ReviewCommandListenerTest.java"),
-	tests("reviews/review/fixtures/ReviewFixturesIntegrationTest.java"),
+	tests("reviews/runs/ReviewCommandSettlementIntegrationTest.java"),
+	tests("reviews/runs/ReviewRequestAdmissionTest.java"),
+	tests("reviews/runs/fixtures/ReviewFixturesIntegrationTest.java"),
 	tests("reviews/result/MigratedHistoryReadIntegrationTest.java"),
 	tests("platform/schema/ProductionSchemaContractIntegrationTest.java"),
 ];
 
 void test("a changed main class selects the integration classes of its package, not of subpackages", () => {
 	assert.deepEqual(
-		affected([main("reviews/review/ReviewCommandListener.java")], testFiles, new Map(), durations),
+		affected([main("reviews/runs/ReviewRequestAdmission.java")], testFiles, new Map(), durations),
 		{
-			classes: ["de.tum.reviews.review.ReviewCommandSettlementIntegrationTest"],
+			classes: ["de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest"],
 			leftOut: [],
 			repository: false,
 			seconds: 12 * 0.81 + 40,
@@ -68,11 +68,11 @@ void test("a changed test file selects the integration classes of its package", 
 void test("a class tagged database is left to the database tests", () => {
 	assert.deepEqual(
 		affected(
-			[main("reviews/review/ReviewCommandListener.java")],
+			[main("reviews/runs/ReviewRequestAdmission.java")],
 			testFiles,
 			new Map(),
 			durations,
-			new Set([tests("reviews/review/ReviewCommandSettlementIntegrationTest.java")]),
+			new Set([tests("reviews/runs/ReviewCommandSettlementIntegrationTest.java")]),
 		).classes,
 		[],
 	);
@@ -98,7 +98,7 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 	assert.equal(
 		estimate(
 			[
-				"de.tum.reviews.review.ReviewCommandSettlementIntegrationTest",
+				"de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest",
 				"de.tum.reviews.result.MigratedHistoryReadIntegrationTest",
 				"de.tum.NewIntegrationTest",
 			],
@@ -109,9 +109,9 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 });
 
 void test("the single JVM can fit a package whose recorded work exceeds the budget", () => {
-	const name = "de.tum.reviews.review.ReviewCommandSettlementIntegrationTest";
+	const name = "de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest";
 	const result = affected(
-		[main("reviews/review/ReviewCommandListener.java")],
+		[main("reviews/runs/ReviewRequestAdmission.java")],
 		testFiles,
 		new Map(),
 		{

@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
-interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
+public interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     /** The items of both times together. An empty {@code items} names every item, as null does in the row. */
     String ITEMS = """
             CASE WHEN copies_gone_from IS NULL THEN NULLIF(CAST(:items AS text[]), '{}')

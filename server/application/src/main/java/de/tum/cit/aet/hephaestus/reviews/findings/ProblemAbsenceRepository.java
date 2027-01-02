@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ProblemAbsence;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.findings.model.ProblemAbsence;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;

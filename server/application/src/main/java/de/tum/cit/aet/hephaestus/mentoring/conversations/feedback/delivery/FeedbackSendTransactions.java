@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQu
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.MarkRemovalScope;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObservations;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

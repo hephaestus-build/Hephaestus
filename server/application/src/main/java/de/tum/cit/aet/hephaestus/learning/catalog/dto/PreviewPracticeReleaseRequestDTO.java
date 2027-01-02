@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeReleaseChoice;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;

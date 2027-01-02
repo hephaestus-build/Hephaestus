@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.eclipse.jgit.patch.FileHeader;

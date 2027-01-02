@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connecti
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
+import de.tum.cit.aet.hephaestus.reviews.runs.BoardStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;

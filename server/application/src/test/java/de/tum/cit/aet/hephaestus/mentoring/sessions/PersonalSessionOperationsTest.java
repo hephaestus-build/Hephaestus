@@ -14,10 +14,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationAuthorization;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationAuthorization.OnBusy;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization.OnBusy;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;

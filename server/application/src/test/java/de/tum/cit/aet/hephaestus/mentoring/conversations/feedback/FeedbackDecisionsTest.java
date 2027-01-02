@@ -6,9 +6,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionDecided;
-import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDecided;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

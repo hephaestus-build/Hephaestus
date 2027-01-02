@@ -1,131 +1,4 @@
-# The ten modules of the server: docs/contributor/system-design.mdx § Module borders.
-# From low to high. A module can use the modules above it in this list. A closed module is used only through its contract.
-# A module can close its tables first: then no other module adds a read of them, and its classes stay open.
-Accounts	open
-Workspaces	open
-Connections	closed
-Actions	open
-AI	open
-Work	tables-closed
-Practices	closed
-Reviews	open
-Mentoring	open
-Operations	open
-
-# The module of each package. The longest name wins, so a class or a package with a line of its own leaves the module
-# of the package around it. Every module can use the platform.
-# A third word, "published", on the line of a class lets others use the class of a closed module outside its contract.
-accounts	Accounts
-accounts.identities.spi.IntegrationFamily	Workspaces
-accounts.identities.spi.IntegrationKind	Workspaces
-ai	AI
-context.connections	Connections
-context.access.ConnectionReaders	Connections
-context.privacy.connections	Connections
-context.privacy.sync.ProviderEventPersonDataCatalog	Connections
-context.sync.inbox	Connections
-context.sync.webhook	Connections
-context.connections.connection.ActiveConnection	Connections	published
-context.connections.connection.ActiveConnections	Connections	published
-context.connections.connection.ConnectionAccessRestoredEvent	Connections	published
-context.connections.connection.ConnectionClients	Connections	published
-context.connections.connection.ConnectionDataErasure	Connections	published
-context.connections.connection.ConnectionEndedException	Connections	published
-context.connections.connection.ConnectionFencingToken	Connections	published
-context.connections.connection.ConnectionLifecycleEvent	Connections	published
-context.connections.connection.ConnectionProblemAction	Connections	published
-context.connections.connection.ConnectionProblemChangedEvent	Connections	published
-context.connections.connection.ConnectionProblemQuery	Connections	published
-context.connections.connection.ConnectionProblemType	Connections	published
-context.connections.connection.CredentialUnreadableException	Connections	published
-context.connections.connection.ErasureProgress	Connections	published
-context.connections.connection.ItemReaders	Connections	published
-context.sync.inbox.EventTypeKey	Connections	published
-context.sync.inbox.IntegrationEvents	Connections	published
-context.sync.inbox.StoredEvents	Connections	published
-context.connections.integrations.AccessRule	Connections	published
-context.connections.integrations.ActionDispatcher	Connections	published
-context.connections.integrations.ActionHandler	Connections	published
-context.connections.integrations.AuthMode	Connections	published
-context.connections.integrations.ConnectionVersion	Connections	published
-context.connections.integrations.DisconnectEffects	Connections	published
-context.connections.integrations.EventRouter	Connections	published
-context.connections.integrations.Integration	Connections	published
-context.connections.integrations.IntegrationSync	Connections	published
-context.connections.integrations.ItemContent	Connections	published
-context.connections.integrations.ItemParts	Connections	published
-context.connections.integrations.ItemReads	Connections	published
-context.connections.integrations.Observation	Connections	published
-context.connections.integrations.PartReads	Connections	published
-context.connections.integrations.ProviderReply	Connections	published
-context.connections.integrations.Requests	Connections	published
-context.connections.integrations.SyncRun	Connections	published
-context.connections.integrations.UnconfirmedAction	Connections	published
-context.connections.integrations.WorkspaceConnectionRef	Connections	published
-context.integrations.github.connections.AppInstallations	Connections	published
-context.integrations.github.connections.GitHubCalls	Connections	published
-context.integrations.github.connections.GitHubGraphQlModel	Connections	published
-context.integrations.gitlab.connections.GitLabCalls	Connections	published
-context.integrations.gitlab.connections.GitLabGraphQlModel	Connections	published
-context.integrations.gitlab.connections.GitLabGroupProjects	Connections	published
-context.integrations.slack.connections.SlackCalls	Connections	published
-context.commands	Actions
-context.privacy.commands	Actions
-notifications	Actions
-context.commands.scm.feedback	Actions
-context.commands.spi.FeedbackCopyKind	Mentoring
-context.commands.spi.FeedbackCopyState	Mentoring
-context.commands.spi.FeedbackDecisionAction	Mentoring
-context.commands.spi.FeedbackDecisionReason	Mentoring
-context.commands.spi.FeedbackSendState	Mentoring
-context.commands.spi.NoteThreadState	Mentoring
-context.commands.spi.WorkCopyGenerations	Mentoring
-mentoring	Mentoring
-profile	Mentoring
-mentoring.integrations.slack.capture	Work
-mentoring.integrations.slack.channel	Work
-mentoring.integrations.slack.domain	Work
-mentoring.integrations.slack.domain.EarlierConnection	Mentoring
-mentoring.integrations.slack.item	Work
-mentoring.integrations.slack.retention	Work
-mentoring.integrations.slack.sync	Work
-mentoring.integrations.slack.thread	Work
-operations	Operations
-platform	platform
-learning	Practices
-learning.material	Practices
-learning.version.RuntimePackages	Practices	published
-learning.version.WorkflowDrafts	Practices	published
-reviews	Reviews
-evaluation	Reviews
-evaluation.studies	Operations
-reviews.adapter.ConversationFeedbackErasureAdapter	Mentoring
-reviews.events	Mentoring
-reviews.feedback	Mentoring
-reviews.review.CompositionTrace	Mentoring
-reviews.review.DeliveryTarget	Mentoring
-reviews.review.FeedbackReviews	Mentoring
-reviews.review.FeedbackReviewsService	Mentoring
-reviews.review.ReviewCommandListener	Mentoring
-reviews.review.ReviewFeedbackTabCount	Mentoring
-reviews.review.model.ReviewCommand	Mentoring
-reviews.spi.ConversationFeedbackErasure	Mentoring
-reviews.spi.FeedbackErasure	Mentoring
-reviews.spi.FeedbackResolution	Mentoring
-reviews.spi.FeedbackState	Mentoring
-reviews.spi.FeedbackUsefulness	Mentoring
-reviews.spi.ReviewFeedbackSort	Mentoring
-reviews.spi.BoardFeedbackPort	Reviews
-context	Work
-organizations	Workspaces
-organizations.organization	Accounts
-organizations.workspaces.ProviderSync	Workspaces
-organizations.workspaces.ProviderSyncLocks	Workspaces
-organizations.workspaces.resource	Work
-organizations.workspaces.spi.ReviewAudience	Reviews
-organizations.workspaces.spi.ReviewCadence	Reviews
-
-# Web areas and shared domain folders by owner. The server reads only the rows above.
+# Web areas and shared domain folders by owner.
 # web	module	parts	domain
 # web	accounts	account signin sessions clients privacy	-
 # web	ai	models budgets usage	ai
@@ -150,9 +23,10 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # server	learning	material competencies catalog privacy	platform accounts organizations context
 # server	reviews	workflows checks findings disputes runs triggers privacy	platform accounts organizations ai context learning
 # server	profile	goals,preferences,reflections insights privacy	platform accounts organizations learning
-# server	mentoring	conversations sessions plans privacy	platform accounts organizations ai context learning reviews profile
+# server	plans	definitions participants privacy	platform accounts organizations context learning
+# server	mentoring	conversations sessions privacy	platform accounts organizations ai context learning reviews profile plans
 # server	evaluation	traces,cases configurations runs judgments studies privacy	platform accounts organizations ai context learning reviews mentoring
-# server	operations	installation,health,recovery,contributors,releases+health privacy	platform accounts organizations ai context notifications learning reviews profile mentoring evaluation
+# server	operations	installation,health,recovery,contributors,releases+health privacy	platform accounts organizations ai context notifications learning reviews profile plans mentoring evaluation
 # entry	profile/ProfileChanges.java
 # entry	profile/ProfileController.java
 # entry	profile/ProfileDTO.java

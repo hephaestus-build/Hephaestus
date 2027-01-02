@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.work
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;

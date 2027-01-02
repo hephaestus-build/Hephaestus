@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.runs.trace;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

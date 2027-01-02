@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions.Source;
-import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

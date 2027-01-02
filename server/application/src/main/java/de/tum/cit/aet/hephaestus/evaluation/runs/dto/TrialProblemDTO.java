@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.OpenBoardFeedback;
-import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardSilence;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogField;
@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.spi.ApprovedBoardReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ApprovedBoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackReposi
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.MarkRemovalScope;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;

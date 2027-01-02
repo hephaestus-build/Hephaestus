@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentId;
 import java.util.List;
 import org.springframework.modulith.NamedInterface;
 

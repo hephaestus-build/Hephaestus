@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.Collections;
 import java.util.Comparator;

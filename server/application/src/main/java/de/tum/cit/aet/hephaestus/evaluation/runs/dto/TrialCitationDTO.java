@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 

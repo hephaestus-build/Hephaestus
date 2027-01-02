@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProper
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ConversationController;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;

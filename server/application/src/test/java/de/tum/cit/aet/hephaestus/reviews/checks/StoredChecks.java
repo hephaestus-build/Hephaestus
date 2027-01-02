@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.findings.CheckProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.model.Finding;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.findings.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.findings.model.Problem;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;

@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.ProblemHistory;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.findings.model.Problem;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

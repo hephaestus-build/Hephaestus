@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 

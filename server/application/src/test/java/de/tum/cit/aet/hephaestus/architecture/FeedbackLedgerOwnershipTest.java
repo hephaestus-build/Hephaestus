@@ -13,15 +13,11 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import org.junit.jupiter.api.Test;
 
 class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
-    /** These Reviews packages held the readers before the move. Modulith checks their dependencies on the Mentor. */
-    private static final String FEEDBACK_READERS =
-            "..reviews.[acrossworkspace|adapter|feedback|profile|result|review|reviewoutput]..";
-
     @Test
     void shouldKeepFeedbackRepositoriesInsideTheirOwningModule() {
         noClasses()
                 .that()
-                .resideOutsideOfPackages("..mentoring..", FEEDBACK_READERS)
+                .resideOutsideOfPackages("..mentoring..")
                 .should()
                 .dependOnClassesThat(resideInAnyPackage("..mentoring.conversations.feedback.."))
                 .because("the runtime writes feedback through the review feedback port")

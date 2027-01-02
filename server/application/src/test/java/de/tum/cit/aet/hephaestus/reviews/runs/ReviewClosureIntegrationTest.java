@@ -1,0 +1,483 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@DisplayName("Closing a review closes what it never measured")
+class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
+    @Autowired
+    ReviewIntegrationData data;
+
+    @Autowired
+    ReviewAdmissionData admissions;
+
+    @Autowired
+    ReviewService reviews;
+
+    @Autowired
+    @FixtureSql.Rows
+    JdbcTemplate jdbc;
+
+    @Autowired
+    ReviewStart starts;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    MeterRegistry meters;
+
+    @Test
+    void shouldCountAReplacedReviewAndCloseItsMembersAndAssignments() {
+        var scenario = data.scenario();
+        var ordered = Instant.now().minusSeconds(60);
+        var review = data.activeReview(
+                scenario, Objects.requireNonNull(scenario.account().getId()), ReviewStatus.QUEUED, ordered, null);
+        long workspace = review.getWorkspaceId();
+        changedHead(review);
+        var event = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,recorded_at,found_by)"
+                        + " VALUES (?,?,?,'github.pull_request.synchronized','new-head',?,'WEBHOOK')",
+                event,
+                workspace,
+                review.getItemId(),
+                Timestamp.from(ordered.plusSeconds(30)));
+        OccasionHistory.decide(event, "RECORDED", null, null);
+        double before = ended("cancelled", "replaced");
+
+        var replaced = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
+        assertThat(replaced).isEqualTo(ReviewStopReason.REPLACED);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("CANCELLED/REPLACED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/REPLACED");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/REPLACED");
+        assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        var replacedAgain = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
+        assertThat(replacedAgain).isNull();
+        assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void shouldEndAQueuedEventReviewBeforeItsSandboxWhenANewerReviewTakesOverEveryPractice() {
+        var scenario = data.scenario();
+        long account = known(scenario.account());
+        var older = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(120), null);
+        var newer = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), null);
+        long workspace = older.getWorkspaceId();
+        double before = ended("cancelled", "replaced");
+
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, older.getId()));
+
+        assertThat(stopped).isEqualTo(ReviewStopReason.REPLACED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        older.getId()))
+                .isEqualTo("CANCELLED/REPLACED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        older.getId()))
+                .containsExactly("WITHHELD/REPLACED");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        older.getId()))
+                .containsExactly("WITHHELD/REPLACED");
+        assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        assertThat(recorded(older.getId()))
+                .as("the review took the person up, though every practice ended before the review did")
+                .containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
+        var again = transactions.execute(ignored -> starts.endIfUnwanted(workspace, older.getId()));
+        assertThat(again).as("an ended review is never ended twice").isNull();
+        assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        var newest = transactions.execute(ignored -> starts.endIfUnwanted(workspace, newer.getId()));
+        assertThat(newest).as("the newest revision is never ended").isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        newer.getId()))
+                .isEqualTo("QUEUED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"repository", "person"})
+    void shouldEndAQueuedEventReviewWithTheScopeAsTheReasonOnlyWhenTheScopeNoLongerCoversIt(String left) {
+        var scenario = data.scenario();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.QUEUED,
+                Instant.now().minusSeconds(60),
+                null);
+        long workspace = review.getWorkspaceId();
+        inARepository(workspace, review.getItemId());
+        MentoringSwitchFixtures.turnSharedOff(workspace);
+        var kept = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
+        assertThat(kept)
+                .as("a setting that is not about the review ends nothing")
+                .isNull();
+
+        switch (left) {
+            case "repository" ->
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_repositories='SELECTED' WHERE workspace_id=?",
+                                workspace);
+            default ->
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
+                                workspace);
+        }
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
+
+        assertThat(stopped).isEqualTo(ReviewStopReason.STALE_ROLLOUT_REVISION);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("CANCELLED/STALE_ROLLOUT_REVISION");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+    }
+
+    private void inARepository(long workspace, long itemId) {
+        var kind = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        long connection = WorkFixtures.active(workspace, kind);
+        var repository = WorkFixtures.supply(workspace, connection, kind, "4242", null);
+        jdbc.update("""
+                UPDATE item_connection SET parent_item_id=?
+                WHERE workspace_id=? AND connection_id=? AND item_id=?
+                """, repository.itemId(), workspace, connection, itemId);
+    }
+
+    @Test
+    void shouldKeepAQueuedEventReviewWhoseSourcesMovedWhenNoNewerReviewTakesItOver() {
+        var scenario = data.scenario();
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.QUEUED,
+                Instant.now().minusSeconds(60),
+                null);
+        long workspace = review.getWorkspaceId();
+        changedHead(review);
+
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
+
+        assertThat(stopped).as("the run captures the moved sources again").isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .isEqualTo("QUEUED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        review.getId()))
+                .containsExactly("LISTED");
+    }
+
+    @Test
+    void shouldNeverEndAPersonsRequestBeforeItsStartThoughANewerReviewTakesItOver() {
+        var scenario = data.scenario();
+        long account = Objects.requireNonNull(scenario.account().getId());
+        var request = data.activeReview(
+                scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(120), account);
+        data.activeReview(scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), null);
+        long workspace = request.getWorkspaceId();
+
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, request.getId()));
+
+        assertThat(stopped).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        request.getId()))
+                .isEqualTo("QUEUED");
+    }
+
+    private void changedHead(Review review) {
+        var ref = productItems.require(review.getWorkspaceId(), review.getItemId());
+        doReturn(Currentness.STALE).when(productItems).compareRevision(eq(ref), any());
+    }
+
+    private double ended(String status, String reason) {
+        return meters.counter(PracticeMetrics.REVIEW_ENDED, "status", status, "reason", reason)
+                .count();
+    }
+
+    @Test
+    void shouldCountARefusedSelectionAndKeepEachWithholdingReason() {
+        var scenario = data.scenario();
+        data.linkToGitHub(scenario);
+        long workspace = scenario.workspace().getId();
+        var ref = productItems.require(workspace, scenario.item().getId());
+        var version = new ItemVersion("closure-selection", null);
+        var pinned = new ItemSnapshot(
+                ref,
+                version,
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, null, 1L),
+                Map.of(),
+                List.of(),
+                new ItemLabel(ref.itemId(), "Work", "Work", "pull request", 1, null, null, IntegrationKind.GITHUB));
+        doReturn(pinned).when(productItems).pin(ref, version);
+        doReturn(true).when(budget).canRequest(workspace);
+        doReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)))
+                .when(models)
+                .models(workspace, List.of());
+        double before = ended("partial", "readiness_refused");
+
+        var id = reviews.request(ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(ref.itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .version(version)
+                .requestedById(scenario.account().getId())
+                .practiceIds(List.of(scenario.practice().getId()))
+                .build());
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        id))
+                .isEqualTo("PARTIAL/READINESS_REFUSED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        id))
+                .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
+                        String.class,
+                        workspace,
+                        id))
+                .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
+        assertThat(ended("partial", "readiness_refused")).isEqualTo(before + 1);
+        assertThat(recorded(id))
+                .as("a review that never took a person up has no record of them")
+                .containsExactly("WORK SILENT NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldWithholdAQueuedPracticeWhenAReviewWithoutAJobIsCancelled() {
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
+        jdbc.update(
+                "UPDATE review_item SET job_id=NULL WHERE review_id=?",
+                pending.review().getId());
+        jdbc.update(
+                "UPDATE review_practice SET status='QUEUED' WHERE review_id=?",
+                pending.review().getId());
+
+        double before = ended("cancelled", "cancelled");
+        assertThat(reviews.cancel(
+                        pending.review().getWorkspaceId(), pending.review().getId()))
+                .isTrue();
+
+        assertClosedWithheld(pending, "CANCELLED");
+        assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
+        assertThat(recorded(pending.review().getId()))
+                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COMPLETE", "PARTIAL"})
+    void shouldRecordNoFeedbackWhenAReviewEndsWithSavedChecks(String status) {
+        var scenario = data.scenario();
+        known(scenario.account());
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
+        long workspace = check.getWorkspaceId();
+        var reviewId = check.getReviewId();
+        var now = Instant.now();
+        nameTheAuthorOfThePractice(workspace, reviewId);
+        var settled = new ReviewCompletion(ReviewStatus.valueOf(status), null, now, now, true);
+
+        reviews.complete(workspace, reviewId, settled);
+        reviews.complete(workspace, reviewId, settled);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE workspace_id=? AND id=?", String.class, workspace, reviewId))
+                .isEqualTo(status);
+        assertThat(jdbc.queryForObject(
+                        "SELECT outcome FROM review_check WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        check.getId()))
+                .isEqualTo("NOT_MET");
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldRecordThatBackfillOnlyProducesChecks() {
+        var scenario = data.scenario();
+        known(scenario.account());
+        var now = Instant.now();
+        var check = data.check(scenario, CheckOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        long workspace = check.getWorkspaceId();
+        var reviewId = check.getReviewId();
+        nameTheAuthorOfThePractice(workspace, reviewId);
+        jdbc.update(
+                "UPDATE review SET origin='BACKFILL',requested_by_id=NULL WHERE workspace_id=? AND id=?",
+                workspace,
+                reviewId);
+
+        reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
+
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT CHECKS_ONLY", "WORK SILENT NO_FEEDBACK");
+    }
+
+    private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {
+        jdbc.update(
+                "UPDATE review_practice SET about='AUTHOR' WHERE workspace_id=? AND review_id=?", workspace, reviewId);
+    }
+
+    /** Only the practices that the review took up name the people who get a feedback record. */
+    @Test
+    void shouldKeepARecordOnlyForThePersonThatTheReviewTookUp() {
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
+        var review = pending.review();
+        data.withheldAtCreation(scenario, review);
+        data.freeze(
+                review.getWorkspaceId(),
+                review.getId(),
+                known(data.member(review.getWorkspaceId())),
+                AboutRole.ASSIGNEE);
+        var now = Instant.now();
+
+        reviews.complete(
+                review.getWorkspaceId(), review.getId(), new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
+
+        assertThat(recorded(review.getId()))
+                .containsExactly("PERSON SILENT REVIEW_NOT_FINISHED", "WORK SILENT REVIEW_NOT_FINISHED");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'",
+                                Long.class,
+                                review.getId()))
+                .isEqualTo(scenario.account().getId());
+    }
+
+    /** Links an identity, without which an account gets no record. */
+    private long known(Account account) {
+        long id = Objects.requireNonNull(account.getId());
+        jdbc.update(
+                "WITH provider AS (INSERT INTO integration_server(type,server_url) VALUES ('GITLAB',?) RETURNING id)"
+                        + " INSERT INTO identity(account_id,server_id,provider_user_key,linked_via)"
+                        + " SELECT ?,id,?,'MANUAL' FROM provider",
+                "https://" + UUID.randomUUID() + ".example.test",
+                id,
+                Long.toString(id));
+        return id;
+    }
+
+    /** What the review left as records of its feedback: the audience, the state and the reason. */
+    private static List<@Nullable String> recorded(UUID review) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT concat_ws(' ', audience, state, reason) FROM review_feedback WHERE review_id=?"
+                                + " ORDER BY audience",
+                        String.class,
+                        review);
+    }
+
+    private void assertClosedWithheld(ReviewAdmissionData.Pending pending, String reason) {
+        var id = pending.review().getId();
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, id))
+                .isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||':'||COALESCE(reason,'-') FROM review_practice WHERE review_id=?",
+                        String.class,
+                        id))
+                .isEqualTo("WITHHELD:" + reason);
+        assertThat(jdbc.queryForObject(
+                        "SELECT state||':'||COALESCE(reason,'-') FROM review_item WHERE review_id=?", String.class, id))
+                .isEqualTo("WITHHELD:" + reason);
+    }
+}

@@ -77,7 +77,6 @@ export const pushChecks = {
 		"scripts/check-api-pagination.ts",
 		"scripts/check-promise-inputs.ts",
 		"scripts/check-architecture-debt.ts",
-		"scripts/check-module-borders.ts",
 		"scripts/check-test-faults.ts",
 		...repositoryChecks,
 	],

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceGro
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceRangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.acrossworkspace.dto.WorkspaceTileDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;

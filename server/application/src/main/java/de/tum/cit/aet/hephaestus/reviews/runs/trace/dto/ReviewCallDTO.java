@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepView.FailureReason;

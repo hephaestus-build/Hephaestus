@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
-import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,8 +45,8 @@ class PlacePeople {
                 continue;
             }
             var subject = account.active()
-                    ? de.tum.cit.aet.hephaestus.mentoring.together.People.person(account.id())
-                    : de.tum.cit.aet.hephaestus.mentoring.together.People.toolAccount(account.id());
+                    ? de.tum.cit.aet.hephaestus.mentoring.conversations.together.People.person(account.id())
+                    : de.tum.cit.aet.hephaestus.mentoring.conversations.together.People.toolAccount(account.id());
             subjects.put(one, subject);
             appear.add(subject);
         }

@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEp
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Objects;

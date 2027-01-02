@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCheckFacts;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**

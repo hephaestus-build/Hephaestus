@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.trace;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.ItemEventState;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

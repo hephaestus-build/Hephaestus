@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

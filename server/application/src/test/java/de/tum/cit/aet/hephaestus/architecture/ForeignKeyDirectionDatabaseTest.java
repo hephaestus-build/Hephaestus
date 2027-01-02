@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * A new foreign key points to a table of the same module or a lower one, in the order of {@link TargetModules}. A
+ * A new foreign key points to a table of the same module or a lower one, in the order of {@link ServerParts}. A
  * reference to a higher module is a plain id with no foreign key. Every table has an owner module, so a table without an
  * entity is registered in {@link TableOwners#NATIVE_TABLES}.
  */
@@ -68,7 +68,7 @@ class ForeignKeyDirectionDatabaseTest {
     private static final TestDatabase MIGRATED =
             PostgreSQLTestContainer.createMigratedDatabase("foreign_key_direction");
 
-    /** The part of {@link ModuleBordersArchTest} that only the finished schema shows. */
+    /** The part of {@link ServerPartsArchTest} that only the finished schema shows. */
     @Test
     void shouldAddNoUseAcrossABorderInAFunctionATriggerOrAForeignKey() throws SQLException, IOException {
         var applicationModules = ModulithVerificationTest.applicationModules();
@@ -79,7 +79,7 @@ class ForeignKeyDirectionDatabaseTest {
         var schema = TableUses.Schema.of(applicationModules, production);
         var bodies = new TreeMap<String, String>();
         var triggers = new TreeMap<String, Set<String>>();
-        var keys = new HashSet<Borders.Use>();
+        var keys = new HashSet<ServerParts.Use>();
         try (var connection =
                         DriverManager.getConnection(MIGRATED.jdbcUrl(), MIGRATED.username(), MIGRATED.password());
                 var statement = connection.createStatement()) {
@@ -93,11 +93,11 @@ class ForeignKeyDirectionDatabaseTest {
                             .add(rows.getString(2));
             }
             try (var rows = statement.executeQuery(FOREIGN_KEYS)) {
-                while (rows.next()) keys.add(new Borders.Use(rows.getString(2), rows.getString(3)));
+                while (rows.next()) keys.add(new ServerParts.Use(rows.getString(2), rows.getString(3)));
             }
         }
-        var modules = TargetModules.read();
-        var uses = new TreeMap<String, Set<Borders.Use>>(TableUses.inFunctions(
+        var modules = ServerParts.read();
+        var uses = new TreeMap<String, Set<ServerParts.Use>>(TableUses.inFunctions(
                 triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
         // One violation must not hide the others.
@@ -124,7 +124,8 @@ class ForeignKeyDirectionDatabaseTest {
             all.assertThat(TableUses.acrossPlatform(uses, modules, schema))
                     .as("The platform uses no table of a module, and only the platform writes its own")
                     .isEmpty();
-            all.check(() -> Borders.assertListed(modules, uses.keySet(), TableUses.refused(uses, modules, schema)));
+            all.check(() -> LegacyBoundaryBaseline.assertMatches(
+                    "server-database", TableUses.violations(TableUses.refused(uses, modules, schema))));
         });
     }
 

@@ -50,6 +50,10 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventHandlerResolver
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
@@ -60,10 +64,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.metrics.SlackMetri
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackConversationDmMessageHandler;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackQuestions;
-import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
-import de.tum.cit.aet.hephaestus.mentoring.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -1674,12 +1674,6 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         } finally {
             MentoringSwitchFixtures.setOrganization(workspace.getId(), true);
         }
-    }
-
-    private enum SwitchLevel {
-        ORGANIZATION,
-        WORKSPACE,
-        CONNECTION
     }
 
     /** Ends the event as the consumer does, with the reason that its handler gave. */

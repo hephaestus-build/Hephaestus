@@ -43,6 +43,8 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldHoldANewPackageOfTheMentor() {
+        assertThat(holds("plans.definitions")).isTrue();
+        assertThat(holds("mentoring.conversations.settings")).isTrue();
         assertThat(holds("mentoring.unheard")).isTrue();
         assertThat(holds("mentoring.integrations.unheard")).isTrue();
         assertThat(holds("mentoring.integrations.slackfeed")).isTrue();
@@ -60,11 +62,11 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldLeaveOutOnlyThePackageOfThePrivacyAdapters() {
-        assertThat(holds("mentoring.adapter.privacy")).isFalse();
-        assertThat(holds("mentoring.adapter.privacy.Store")).isFalse();
-        assertThat(holds("mentoring.adapter.privacy.Store$Row")).isFalse();
-        assertThat(holds("mentoring.adapter.privacyfeed")).isTrue();
-        assertThat(holds("mentoring.adapter.CopiedIdentityMatch")).isTrue();
+        assertThat(holds("mentoring.privacy.adapter")).isFalse();
+        assertThat(holds("mentoring.privacy.adapter.Store")).isFalse();
+        assertThat(holds("mentoring.privacy.adapter.Store$Row")).isFalse();
+        assertThat(holds("mentoring.privacy.adapterfeed")).isTrue();
+        assertThat(holds("mentoring.conversations.adapter.CopiedIdentityMatch")).isTrue();
     }
 
     @Test
@@ -74,9 +76,9 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(MentoringModules.withoutCode(MentoringModules.INTEGRATIONS, names(JavaClass::getName)))
                 .isEmpty();
         assertThat(MentoringModules.withoutCode(
-                        Set.of("mentoring.integrations.slack", "mentoring.gone", "mentoring.review.Gone"),
+                        Set.of("mentoring.integrations.slack", "mentoring.gone", "mentoring.conversations.review.Gone"),
                         names(JavaClass::getName)))
-                .containsExactly("mentoring.gone", "mentoring.review.Gone");
+                .containsExactly("mentoring.gone", "mentoring.conversations.review.Gone");
     }
 
     private static boolean holds(String name) {

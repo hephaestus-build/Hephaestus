@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.DirectMessage;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.DirectMessages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -12,11 +13,12 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
-public class PersonalMessageIntake {
+public class PersonalMessageIntake implements DirectMessages {
     private final PersonalMessagePlaces places;
     private final PersonalSessionOperations operations;
 
     /** A retry uses the same place and revision even when the previous session call lost its response. */
+    @Override
     public void receive(DirectMessage delivery) {
         var place = places.remember(delivery).orElse(null);
         if (place == null) return;

@@ -157,6 +157,18 @@ class ModulithVerificationTest {
         var declared = declaredDependencies();
         assertThat(ServerParts.read().allowed().keySet()).containsExactlyInAnyOrderElementsOf(declared.keySet());
         assertThat(layerViolations(declared)).isEmpty();
+        for (var entry : declared.entrySet()) {
+            String name = entry.getKey();
+            var grants = entry.getValue().stream()
+                    .map(ModulithVerificationTest::moduleOf)
+                    .collect(Collectors.toSet());
+            var actual = dependencies(name)
+                    .filter(use -> MODULES.getModuleByName(name).orElseThrow().contains(use.getSourceType()))
+                    .map(use -> use.getTargetModule().getIdentifier().toString())
+                    .filter(target -> !target.equals(name))
+                    .collect(Collectors.toSet());
+            assertThat(grants).as("The modules that %s uses", name).isEqualTo(actual);
+        }
     }
 
     /**

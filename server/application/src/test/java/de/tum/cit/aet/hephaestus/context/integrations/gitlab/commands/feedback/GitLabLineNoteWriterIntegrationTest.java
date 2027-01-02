@@ -33,8 +33,8 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.Feedb
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;

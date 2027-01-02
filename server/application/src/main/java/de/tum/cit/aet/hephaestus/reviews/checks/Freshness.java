@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckValidity;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.UnverifiableReason;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -30,7 +30,7 @@ public record Freshness(CheckValidity validity, @Nullable Instant capturedAt) {
     }
 
     /** Only a change to the revision or to a part the check read establishes a change here. */
-    static Freshness compared(Currentness work, @Nullable Instant capturedAt) {
+    public static Freshness compared(Currentness work, @Nullable Instant capturedAt) {
         return switch (work) {
             case CURRENT -> current(capturedAt);
             case STALE -> lapsed(NoLongerHolds.WORK_CHANGED, capturedAt);
@@ -43,11 +43,11 @@ public record Freshness(CheckValidity validity, @Nullable Instant capturedAt) {
         return new Freshness(new CheckValidity.Current(), capturedAt);
     }
 
-    static Freshness lapsed(NoLongerHolds reason, @Nullable Instant capturedAt) {
+    public static Freshness lapsed(NoLongerHolds reason, @Nullable Instant capturedAt) {
         return new Freshness(new CheckValidity.Old(reason, false), capturedAt);
     }
 
-    Freshness checked(long pinnedMeaning, long currentMeaning) {
+    public Freshness checked(long pinnedMeaning, long currentMeaning) {
         return new Freshness(CheckValidity.decide(validity, pinnedMeaning, currentMeaning), capturedAt);
     }
 

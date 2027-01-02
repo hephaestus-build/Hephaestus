@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.context.commands.spi.WorkCopyGenerations;
-import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PracticesPersonDataCatalog;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

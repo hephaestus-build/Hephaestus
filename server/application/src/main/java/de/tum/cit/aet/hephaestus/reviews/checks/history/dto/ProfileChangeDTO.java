@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.history.dto;
 
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeDirection;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProfileChangeDirection;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProfileChangeResolvedBy;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProfileChangeType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

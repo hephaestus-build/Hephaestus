@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.trace;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.PracticeTraceEntryDTO;
 import java.util.ArrayList;
 import java.util.List;

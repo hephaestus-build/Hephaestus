@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchPauseReason;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchSkipReason;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

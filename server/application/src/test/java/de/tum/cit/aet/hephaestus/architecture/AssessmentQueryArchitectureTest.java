@@ -16,7 +16,7 @@ import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +55,7 @@ interface ReviewTargetRepository extends JpaRepository<ReviewTarget, UUID> {
         from ReviewTarget t join ReviewCheck x on x.workspaceId=t.workspaceId and x.id=t.checkId
         where t.workspaceId=:workspaceId and t.runId=:run and not exists (select 1 from CheckMark m
           where m.workspaceId=x.workspaceId and m.checkId=x.id and m.removedAt is null
-          and m.kind=de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind.INCORRECT)
+          and m.kind=de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind.INCORRECT)
         """)
     List<Answered> answered(long workspaceId, UUID run);
 

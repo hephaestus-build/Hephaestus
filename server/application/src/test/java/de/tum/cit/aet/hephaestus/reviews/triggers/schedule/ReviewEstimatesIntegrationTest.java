@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOverviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTimingRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.math.BigDecimal;

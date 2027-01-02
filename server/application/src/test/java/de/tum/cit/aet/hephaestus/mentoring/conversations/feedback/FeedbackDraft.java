@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackChecks;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackChecks;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

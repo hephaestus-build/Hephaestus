@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationAuthorization;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -83,16 +83,16 @@ public class PersonalSessionOperations {
     }
 
     /** The value of the owner header. */
-    static String owner(long workspace, long account) {
+    public static String owner(long workspace, long account) {
         return "session:" + address(workspace, account);
     }
 
     /** A body that names Hephaestus as its owner. */
-    static ObjectNode body(long workspace, long account) {
+    public static ObjectNode body(long workspace, long account) {
         return body(address(workspace, account));
     }
 
-    static ObjectNode body(String address) {
+    public static ObjectNode body(String address) {
         var node = JsonNodeFactory.instance.objectNode();
         node.putObject("owner").put("kind", "session").put("address", address);
         return node;

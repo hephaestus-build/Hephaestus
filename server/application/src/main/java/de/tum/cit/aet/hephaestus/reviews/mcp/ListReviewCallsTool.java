@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.ReviewTraceController;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDTO;

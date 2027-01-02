@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
-import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,10 +9,35 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Each part can use the parts to its left and the peers that it names after a plus sign. */
 record ServerParts(Map<String, Map<String, Set<String>>> parts, Map<String, Set<String>> allowed, Set<String> entries) {
+    /** A top-level class, or the table of a trigger or a foreign key, that uses another class or table. */
+    record Use(String user, String used) implements Comparable<Use> {
+        @Override
+        public int compareTo(Use other) {
+            return (user + " " + used).compareTo(other.user + " " + other.used);
+        }
+    }
+
+    /** Values in TableOwners can name the module, a package, or the class that maps a table. */
+    Optional<String> ownerOf(String type) {
+        if (!type.startsWith(BASE_PACKAGE + ".")) return Optional.empty();
+        String module = type.substring(BASE_PACKAGE.length() + 1).split("\\.", 2)[0];
+        return Optional.of(module).filter(allowed::containsKey);
+    }
+
+    /** Platform has a separate rule for its stores and the tables it may reach. */
+    Optional<String> moduleOf(String type) {
+        return ownerOf(type).filter(owner -> !owner.equals("platform"));
+    }
+
+    boolean isBelow(String lower, String higher) {
+        return allowed.getOrDefault(higher, Set.of()).contains(lower);
+    }
+
     static ServerParts read() throws IOException {
         return parse(Files.readAllLines(Path.of("src/test/resources/architecture/target-modules.tsv")));
     }
@@ -82,7 +106,7 @@ record ServerParts(Map<String, Map<String, Set<String>>> parts, Map<String, Set<
         String[] user = use.user().substring(prefix.length()).split("\\.", -1);
         String[] used = use.used().substring(prefix.length()).split("\\.", -1);
         if (user.length < 2 || used.length < 2) return false;
-        if (!user[0].equals(used[0]) && !allowed.getOrDefault(user[0], Set.of()).contains(used[0])) return true;
+        if (!user[0].equals(used[0]) && !isBelow(used[0], user[0])) return true;
         if (used.length >= 5 && used[0].equals("context") && used[1].equals("integrations")) {
             if (user.length < 5 || !user[0].equals("context") || !user[1].equals("integrations")) return true;
             if (!user[2].equals(used[2])) {

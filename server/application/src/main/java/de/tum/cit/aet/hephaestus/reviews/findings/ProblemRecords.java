@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Finding;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemState;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.findings.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.findings.model.Problem;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

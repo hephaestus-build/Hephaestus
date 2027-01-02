@@ -150,7 +150,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.GitHubRepositoryEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService",
+                    "de.tum.cit.aet.hephaestus.reviews.runs.PracticeReviewCoverageService",
                     RuntimeRole.SERVER_PROPERTY),
             // The config-audit viewer and retention sweep are server-only; the recorder deliberately is
             // not, because every role writes to the trail.

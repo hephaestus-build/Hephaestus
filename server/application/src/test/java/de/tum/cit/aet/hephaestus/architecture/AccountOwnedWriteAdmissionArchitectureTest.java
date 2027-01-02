@@ -85,7 +85,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldBindCaseWritesToTheAccountAndCopyFence() {
-        var holds = classes.get("de.tum.cit.aet.hephaestus.reviews.review.CaseHold");
+        var holds = classes.get("de.tum.cit.aet.hephaestus.reviews.runs.CaseHold");
         var hold = holds.getMethods().stream()
                 .filter(method -> method.getName().equals("hold"))
                 .findFirst()
@@ -110,7 +110,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "TrialComparisonsService",
                         List.of("start", "cancelTrial"))
                 .forEach((type, writes) -> writes.forEach(write -> assertThat(
-                                classes.get("de.tum.cit.aet.hephaestus.reviews.review." + type).getMethods().stream()
+                                classes.get("de.tum.cit.aet.hephaestus.reviews.runs." + type).getMethods().stream()
                                         .filter(m -> m.getName().equals(write))
                                         .flatMap(m -> m.getMethodCallsFromSelf().stream()))
                         .as("%s.%s", type, write)
@@ -173,8 +173,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */
     @Test
     void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonMilestoneRepository";
-        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentoring.plans.OwnMentoringPlans");
+        String repository = "de.tum.cit.aet.hephaestus.plans.participants.MentoringPlanPersonMilestoneRepository";
+        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.plans.participants.OwnMentoringPlans");
         var writers = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())
                 .filter(call -> call.getTargetOwner().getName().equals(repository))

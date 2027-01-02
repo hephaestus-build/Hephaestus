@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
-import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
-import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest.CommentAnswer;
+import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded.NotStarted;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest.CommentAnswer;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

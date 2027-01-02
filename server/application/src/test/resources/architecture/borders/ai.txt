@@ -1,2 +1,0 @@
-# debt: shrink-only
-Reviews review key

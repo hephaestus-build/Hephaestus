@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabC
 import de.tum.cit.aet.hephaestus.context.sync.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObserver;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchService;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewScheduleService;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.UpdateReviewBatchStatusRequestDTO;

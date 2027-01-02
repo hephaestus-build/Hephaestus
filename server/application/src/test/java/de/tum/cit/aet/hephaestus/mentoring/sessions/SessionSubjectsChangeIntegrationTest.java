@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.time.Clock;
 import org.junit.jupiter.api.Tag;

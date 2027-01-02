@@ -1,0 +1,39 @@
+package de.tum.cit.aet.hephaestus.reviews.runs.checks;
+
+import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.dto.ReviewBoundCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.trend.WorkResolution;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
+
+/** The checks that a piece of feedback rests on, as a staff read of the feedback shows them. */
+@NamedInterface(name = "check", propagate = false)
+public interface FeedbackViews {
+    /**
+     * One bound check for each id of {@code orderedIds}, in that order: a repeated id gives the same check again.
+     * Each id must be among {@code facts}. Only a {@code permitted} id shows its summary.
+     */
+    List<ReviewBoundCheckDTO> bound(
+            long workspaceId, Collection<CheckFacts> facts, Set<UUID> permitted, List<UUID> orderedIds);
+
+    /** The currentness of each of {@code facts}, in their order. The read checks the sources of all of them at once. */
+    List<Currentness> currentness(long workspaceId, Collection<CheckFacts> facts);
+
+    /**
+     * How the work after each requested feedback resolves it, keyed by feedback id in the order of {@code requests}.
+     * Each request reads the opportunities among {@code allowed} of its own practice and developer. The caller has
+     * already checked {@code allowed}, current sources included, so the resolution reads no freshness of its own.
+     */
+    Map<UUID, WorkResolution> opportunities(
+            long workspaceId, Collection<CheckFacts> allowed, List<OpportunityRequest> requests);
+
+    /** A feedback that the work after its preparation can resolve: its practice, its developer and when it was made. */
+    @NamedInterface(name = "check", propagate = false)
+    record OpportunityRequest(UUID feedbackId, long practiceId, long developerId, Instant preparedAt) {}
+}

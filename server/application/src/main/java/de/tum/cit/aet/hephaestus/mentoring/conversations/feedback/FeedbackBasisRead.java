@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackQueryRepository.Message;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.checks.CheckVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.checks.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.QuotesInText;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

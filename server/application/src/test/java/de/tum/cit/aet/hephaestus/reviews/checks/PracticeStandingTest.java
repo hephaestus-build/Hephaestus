@@ -4,12 +4,13 @@ import static de.tum.cit.aet.hephaestus.reviews.checks.trend.TrendChecks.clean;
 import static de.tum.cit.aet.hephaestus.reviews.checks.trend.TrendChecks.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.checks.trend.PracticeTrend;
-import de.tum.cit.aet.hephaestus.reviews.checks.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.checks.trend.TrendProperties;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.dto.PracticeStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.trend.PracticeTrend;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.trend.PracticeTrendService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

@@ -29,24 +29,24 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
 import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.mentoring.review.board.HistoryRowsFixture;
-import de.tum.cit.aet.hephaestus.mentoring.review.board.SealedRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.HistoryRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedCheckSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAssignmentQueryService;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.SealedReviewReads;
 import jakarta.persistence.Entity;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -73,8 +73,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import tools.jackson.databind.JsonNode;
 
 class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
-    private static final DescribedPredicate<JavaClass> STORAGE =
-            resideInAnyPackage("..reviews.checks..", "..reviews.reviewoutput..");
+    private static final DescribedPredicate<JavaClass> STORAGE = resideInAnyPackage(
+            "..reviews.checks",
+            "..reviews.checks.[acrossworkspace|dto|history|trend]..",
+            "..reviews.*.checks..",
+            "..reviews.*.reviewoutput..",
+            "..reviews.findings",
+            "..reviews.findings.dto..",
+            "..reviews.disputes",
+            "..reviews.disputes.dto..");
     private static final DescribedPredicate<JavaClass> MARKED_RAW = DescribedPredicate.describe(
             "marked as raw check access", type -> type.isAnnotatedWith(RawCheckAccess.class));
     static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = oncePerClass(DescribedPredicate.describe(
@@ -92,7 +99,8 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     // person. Its one caller gives them to the shared session of the board and stores what the session writes.
     private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
             named(".mentoring.sessions.BoardFeedbackDesk");
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentoring.review.board..");
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL =
+            resideInAnyPackage("..mentoring.conversations.review.board..");
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardCheck.class))
             .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
@@ -151,7 +159,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".context..",
                     BASE_PACKAGE + ".mentoring.conversations..",
                     BASE_PACKAGE + ".profile..",
-                    BASE_PACKAGE + ".mentoring.plans..",
+                    BASE_PACKAGE + ".plans..",
                     BASE_PACKAGE + ".mentoring.sessions.relationship..",
                     BASE_PACKAGE + ".mentoring.integrations.slack.."));
 

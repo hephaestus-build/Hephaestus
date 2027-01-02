@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.CommentPlacements;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;

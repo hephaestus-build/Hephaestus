@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.operations.installation.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;

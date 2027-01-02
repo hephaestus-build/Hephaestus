@@ -5,7 +5,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import de.tum.cit.aet.hephaestus.operations.installation.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.http.HttpStatus;

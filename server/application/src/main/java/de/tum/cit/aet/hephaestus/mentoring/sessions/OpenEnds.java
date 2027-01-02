@@ -15,13 +15,13 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class OpenEnds {
+public class OpenEnds {
     private final PersonalSessionRuntime runtime;
     private final EventPublicationStore publications;
     private final CopyEnds copies;
 
     /** Tells the session everything that is open, and gives the publications that it knows now. */
-    Set<UUID> tell(SessionRecord session) {
+    public Set<UUID> tell(SessionRecord session) {
         var open = open(session);
         for (var event : open.values())
             SessionEnds.tell(
@@ -33,7 +33,7 @@ class OpenEnds {
     }
 
     /** Whether an event came that the session was not told. */
-    boolean cameAfter(SessionRecord session, Set<UUID> told) {
+    public boolean cameAfter(SessionRecord session, Set<UUID> told) {
         return !told.containsAll(open(session).keySet());
     }
 

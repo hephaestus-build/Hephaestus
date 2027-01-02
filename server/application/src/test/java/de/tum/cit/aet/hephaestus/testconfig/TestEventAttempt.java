@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderEventH
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.Objects;
@@ -81,9 +80,7 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     }
 
     public static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
-        if ((handler instanceof WorkEventHandling<?>
-                        || handler instanceof MentoringEventHandling<?>
-                        || handler instanceof ProviderEventHandling<?>)
+        if ((handler instanceof WorkEventHandling<?> || handler instanceof ProviderEventHandling<?>)
                 && ReflectionTestUtils.getField(handler, "eventMapper") == null) {
             ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", mapper, transactions);
         }
