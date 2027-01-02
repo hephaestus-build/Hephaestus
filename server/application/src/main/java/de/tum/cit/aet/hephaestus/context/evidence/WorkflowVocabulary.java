@@ -26,7 +26,7 @@ public class WorkflowVocabulary {
             var kind = declaration.read();
             if (!selected.contains(kind.common())) continue;
             kinds.add(declaration.kind().value());
-            parts.addAll(kind.parts().keySet());
+            kind.parts().keySet().forEach(type -> parts.add(type.wire()));
             relations.addAll(kind.relations().keySet());
         }
         // Every reader can follow links that occur in the opened text.
@@ -39,7 +39,7 @@ public class WorkflowVocabulary {
         names.set("inputs", json.valueToTree(inputs));
         names.set("roles", json.valueToTree(new TreeSet<>(roles)));
         names.set("kinds", json.valueToTree(kinds));
-        names.set("parts", json.valueToTree(parts));
+        names.set("partTypes", json.valueToTree(parts));
         names.set("relations", json.valueToTree(relations));
         return names;
     }

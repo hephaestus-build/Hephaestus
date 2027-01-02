@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResul
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import java.sql.Connection;
@@ -64,8 +64,10 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @BeforeEach
-    void releaseSilentMode() {
-        setSilentMode(false);
+    void releaseRestoreHold() {
+        // Other tests share the Spring context and its captured mailbox.
+        clearOutbox();
+        setRestoreHold(false);
     }
 
     @AfterEach
@@ -170,10 +172,10 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportSilentModeInsteadOfSending() {
-        setSilentMode(true);
+    void shouldReportRestoreHoldInsteadOfSending() {
+        setRestoreHold(true);
         try {
-            EmailTestResponseDTO response = webTestClient
+            webTestClient
                     .post()
                     .uri("/admin/email/test")
                     .headers(asInstanceAdmin())
@@ -181,16 +183,11 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                     .bodyValue(Map.of("to", "ops@hephaestus.test"))
                     .exchange()
                     .expectStatus()
-                    .isOk()
-                    .expectBody(EmailTestResponseDTO.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(response).isNotNull();
-            assertThat(response.outcome()).isEqualTo(Outcome.SILENT_MODE);
+                    .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+                    .expectBody(Void.class);
             assertThat(mailSender.sent()).isEmpty();
         } finally {
-            setSilentMode(false);
+            setRestoreHold(false);
         }
     }
 
@@ -279,18 +276,22 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheLastResultWhenSilentModeWithholdsTheNextEmail() {
+    void shouldKeepTheLastResultWhenRestoreHoldWithholdsTheNextEmail() {
         sendTestEmail();
-        setSilentMode(true);
+        setRestoreHold(true);
         try {
-            sendTestEmail();
+            sendTestEmail(HttpStatus.SERVICE_UNAVAILABLE);
             status().jsonPath("$.lastEmail.result").isEqualTo("SENT");
         } finally {
-            setSilentMode(false);
+            setRestoreHold(false);
         }
     }
 
     private void sendTestEmail() {
+        sendTestEmail(HttpStatus.OK);
+    }
+
+    private void sendTestEmail(HttpStatus expected) {
         webTestClient
                 .post()
                 .uri("/admin/email/test")
@@ -299,7 +300,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .bodyValue(Map.of("to", "ops@hephaestus.test"))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isEqualTo(expected)
                 .expectBody(Void.class);
     }
 
@@ -329,7 +330,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(accountRepository.save(admin).getId());
     }
 
-    private void setSilentMode(boolean engaged) {
-        SilentModeRows.set(fixtureSql, engaged);
+    private void setRestoreHold(boolean engaged) {
+        RestoreRows.set(fixtureSql, engaged);
     }
 }

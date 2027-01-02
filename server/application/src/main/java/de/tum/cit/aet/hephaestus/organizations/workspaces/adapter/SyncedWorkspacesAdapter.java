@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -38,9 +37,8 @@ public class SyncedWorkspacesAdapter implements SyncedWorkspaces {
     }
 
     static List<SyncedWorkspace> synced(List<Workspace> workspaces, WorkspaceRoots.Organizations links) {
-        Map<Long, Long> organizations = links.linked(workspaces.stream()
-                .filter(w -> w.getMembershipConnectionId() != null)
-                .collect(Collectors.toMap(Workspace::getId, Workspace::getMembershipConnectionId)));
+        Map<Long, Long> organizations = links.ofRoleConnections(
+                workspaces.stream().map(Workspace::getId).toList());
         return workspaces.stream()
                 .map(w -> synced(w, organizations.get(w.getId())))
                 .toList();

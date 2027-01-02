@@ -259,13 +259,6 @@ public final class ScriptedGitHub {
                         "node",
                         Map.of("comments", Map.of("nodes", comments, "pageInfo", Map.of("hasNextPage", false)))));
             }
-            case "AddPullRequestComment" -> {
-                String id = threads.append(
-                        variables.path("subjectId").asString(),
-                        COMMENT_ID,
-                        variables.path("body").asString());
-                yield data(Map.of("addComment", Map.of("commentEdge", Map.of("node", Map.of("id", id)))));
-            }
             case "GetFeedbackReviews" ->
                 data(Map.of(
                         "repository",

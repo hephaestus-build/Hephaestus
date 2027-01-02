@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongPredicate;
 import org.jspecify.annotations.Nullable;
@@ -20,16 +20,19 @@ public final class ProviderSync {
     private final Set<PersonIdentity> people;
     private final PeopleRegistry.HeldAccounts accounts;
     private final LongPredicate tryHoldUnerased;
+    private final ConnectionPeople.Choice connections;
     private final LongPredicate listsMembers;
 
     ProviderSync(
             Workspace workspace,
+            ConnectionPeople.Choice connections,
             @Nullable Long organizationId,
             Set<PersonIdentity> people,
             PeopleRegistry.HeldAccounts accounts,
             LongPredicate tryHoldUnerased,
             LongPredicate listsMembers) {
         this.workspace = workspace;
+        this.connections = connections;
         this.organizationId = organizationId;
         this.people = people;
         this.accounts = accounts;
@@ -45,14 +48,14 @@ public final class ProviderSync {
         return organizationId;
     }
 
-    /** Whether people from this connection can join. Check after the sync has refreshed and locked the workspace. */
+    /** Whether people from this connection can join. */
     public boolean admits(long connectionId) {
-        return workspace.membersJoinFrom(connectionId);
+        return connections.letsJoin(connectionId);
     }
 
     /** Whether this connection also decides who is an ADMIN. Every other one makes only a MEMBER. */
     public boolean setsRoles(long connectionId) {
-        return admits(connectionId) && Objects.equals(workspace.getMembershipConnectionId(), connectionId);
+        return connections.setsRoles(connectionId);
     }
 
     /** Whether an earlier sync of this connection read its member list, so what is stored of it is a whole list. */

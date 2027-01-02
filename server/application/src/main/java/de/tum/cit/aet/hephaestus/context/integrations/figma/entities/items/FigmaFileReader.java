@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
@@ -63,7 +64,8 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
         var owner = accounts.resolveActiveAccountIds(row.server(), List.of(author), null)
                 .get(author);
         if (owner == null) return Optional.empty();
-        var address = new Address(FigmaSync.KIND, file.item(), "pages", Optional.empty(), Optional.of(file.version()));
+        var address =
+                Address.item(FigmaSync.KIND, file.item()).parts(PartType.NODE).at(file.version());
         var purpose = access.audience().equals("PERSONAL") ? ItemReaders.Purpose.PERSONAL : ItemReaders.Purpose.CASE;
         Authorized reader;
         try {
@@ -103,18 +105,18 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
                 || !admission.address().item().equals(content.value().item())
                 || content.value().parts().isEmpty()) return List.of();
         var text = content.value().parts().stream()
-                .map(part -> part.place() + " " + part.content())
+                .map(part -> part.partKey() + " " + part.fields().getOrDefault("type", "") + " " + part.content())
                 .collect(Collectors.joining("\n", "", "\n"));
         var entry = new Entry(
-                FigmaFileDescriptor.PAGES.value() + "/" + admission.address().item(),
+                FigmaFileDescriptor.NODES.value() + "/" + admission.address().item(),
                 revision,
-                "item/pages.txt",
+                "item/nodes.txt",
                 text,
                 null,
                 null,
                 null,
                 List.of(),
-                FigmaFileDescriptor.PAGES,
+                FigmaFileDescriptor.NODES,
                 null,
                 List.of(admission.writer()));
         return List.of(new Section("record", "complete", List.of(entry), List.of()));

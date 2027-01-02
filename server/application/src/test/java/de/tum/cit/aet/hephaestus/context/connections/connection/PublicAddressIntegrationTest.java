@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -220,44 +219,6 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(get().state()).isEqualTo(ProviderChangesState.HELD);
         assertThat(get().storedAddress()).isNull();
-    }
-
-    @Test
-    void shouldKeepTheAddressRevisionWhenAnotherAdminChangesSilentMode() {
-        PublicAddressRows.store(jdbc, OLD);
-        PublicAddressDTO read = get();
-        var otherAdmin = Objects.requireNonNull(
-                persistOrganizationAdmin("Silent mode admin").getId());
-        var token = "mock-jwt-organization-admin-" + otherAdmin;
-        var silentRevision = webTestClient
-                .patch()
-                .uri("/admin/settings/silent-mode")
-                .headers(headers -> headers.setBearerAuth(token))
-                .bodyValue(Map.of("engaged", true))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class)
-                .returnResult()
-                .getResponseHeaders()
-                .getETag();
-
-        assertThat(confirmed(read).state()).isEqualTo(ProviderChangesState.ALLOWED);
-        PublicAddressDTO hold = held();
-        assertThat(hold.state()).isEqualTo(ProviderChangesState.HELD);
-        webTestClient
-                .patch()
-                .uri("/admin/settings/silent-mode")
-                .headers(headers -> headers.setBearerAuth(token))
-                .header(HttpHeaders.IF_MATCH, Objects.requireNonNull(silentRevision))
-                .bodyValue(Map.of("engaged", false))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.engaged")
-                .isEqualTo(false);
-        assertThat(get()).isEqualTo(hold);
     }
 
     @Test

@@ -49,7 +49,7 @@ const target: Target = {
 		version: "ver",
 		name: "Check",
 		whatCountsHere: "",
-		required: ["description"],
+		required: ["text"],
 	},
 	about: { kind: "account", id: "author", role: "author" },
 	problems: [],
@@ -59,6 +59,9 @@ function page(path: string, body: unknown): Page {
 	return {
 		path,
 		id: path,
+		partType: "text",
+		partKey: path,
+		version: "rev",
 		text,
 		plain: text,
 		source: path,
@@ -141,16 +144,18 @@ async function run(
 		parse: (value: unknown) => quoteSchema.array().parse(value),
 	};
 	async function fixture(query: Exclude<Query, { op: "find" }>): Promise<Read> {
-		const scope = query.op === "follow" ? query.relation : query.part;
+		const scope = query.op === "follow" ? query.relation : (query.partType ?? "item");
 		queries.push(query);
 		const value =
 			query.item === pin.work || query.item === changed
-				? (sources[scope] ?? (scope === "description" ? [record] : []))
+				? (sources[scope] ?? (scope === "text" ? [record] : []))
 				: (sources[query.item] ?? []);
 		const available = value === "withheld" ? [] : value;
 		const pagesRead = Array.isArray(available) ? available : [available.truncated];
-		const matches = pagesRead.filter((p) => query.member === undefined || query.member === p.path);
-		// Search lists a member once even if opening it takes several pages.
+		const matches = pagesRead.filter(
+			(p) => query.partKey === undefined || query.partKey === p.path,
+		);
+		// Search lists a part once even if opening it takes several pages.
 		const all =
 			query.op === "search" && query.text === ""
 				? [...new Map(matches.map((p) => [p.path, p])).values()]
@@ -158,7 +163,7 @@ async function run(
 		const start = Number(query.cursor ?? 0);
 		const pages = all
 			.slice(start, start + 1)
-			.map((p) => (query.member === undefined ? p : openedMember(p)));
+			.map((p) => (query.partKey === undefined ? p : openedMember(p)));
 		const base = {
 			id: pages[0]?.receipt ?? scope,
 			pin,
@@ -197,7 +202,7 @@ async function run(
 		query: Extract<Query, { op: "search" | "follow" }>,
 	): Promise<PinnedRead<"search">> {
 		const part = await fixture(query);
-		const item = query.part === "change" ? changed : query.item;
+		const item = query.partType === "changed_file" ? changed : query.item;
 		return {
 			...part,
 			pages: [],
@@ -205,14 +210,14 @@ async function run(
 				state: "candidates",
 				items: part.pages.map((p) => ({
 					item: query.op === "follow" ? p.path : item,
-					part: query.part,
+					...(query.partType === undefined ? {} : { partType: query.partType }),
 					version: pin.revision,
-					...(query.op === "follow" ? {} : { member: p.path }),
+					...(query.op === "follow" ? {} : { partKey: p.path }),
 					kind: "change",
 					common: "change",
 					instructions: "",
 					filterHelp: "",
-					parts: {},
+					partTypes: {},
 					relations: {},
 				})),
 				...(part.receipt.status === "complete"
@@ -238,19 +243,21 @@ async function run(
 		},
 		async open(args) {
 			const part = await fixture({ op: "open", ...args });
+			// The answer repeats the reference, not how it was asked for.
+			const { as: _as, versions: _versions, ...reference } = args;
 			return {
 				...part,
 				result:
 					part.receipt.status === "complete"
 						? {
 								state: "opened",
-								...args,
+								...reference,
 								version: pin.revision,
 								kind: "change",
 								common: "change",
 								instructions: "",
 								filterHelp: "",
-								parts: {},
+								partTypes: {},
 								relations: {},
 								content: [],
 								evidence: part.receipt.id,
@@ -300,7 +307,7 @@ async function run(
 		calls,
 		branches,
 		queries,
-		reads: queries.map((query) => (query.op === "follow" ? query.relation : query.part)),
+		reads: queries.map((query) => (query.op === "follow" ? query.relation : query.partType)),
 	};
 }
 const allWorkflows = [
@@ -323,16 +330,9 @@ const allWorkflows = [
 await test("a missing capture cannot pass any shipped check", async () => {
 	for (const key of allWorkflows) {
 		const missing = Object.fromEntries(
-			[
-				"description",
-				"commits",
-				"discussion",
-				"messages",
-				"closes",
-				"change",
-				"body",
-				"reviews",
-			].map((scope) => [scope, "withheld"] as const),
+			["text", "commit", "comment", "closes", "changed_file", "review"].map(
+				(scope) => [scope, "withheld"] as const,
+			),
 		);
 		const result = await run(key, missing);
 		assert.equal(result.outcome, "partial");
@@ -341,11 +341,11 @@ await test("a missing capture cannot pass any shipped check", async () => {
 });
 await test("read requests and responses once across targets", async () => {
 	const turns = [page("early", "request"), page("late", "response")];
-	const result = await run(comments, { discussion: turns }, undefined, [
+	const result = await run(comments, { comment: turns }, undefined, [
 		target,
 		{ ...target, id: "second" },
 	]);
-	assert.deepEqual(result.reads, ["description", "discussion", "discussion", "reviews", "commits"]);
+	assert.deepEqual(result.reads, ["text", "comment", "comment", "review", "commit"]);
 	assert.equal(result.calls.length, 2);
 	for (const call of result.calls) {
 		assert.deepEqual(call.pages, [record, ...turns]);
@@ -354,25 +354,31 @@ await test("read requests and responses once across targets", async () => {
 await test("the default judges a complete change with its record and an empty linked issue list", async () => {
 	const selected: Target = {
 		...target,
-		practice: { ...target.practice, required: ["closes", "description", "change"] },
+		practice: { ...target.practice, required: ["closes", "text", "changed_file"] },
 	};
 	const diff = page("file.ts", "+ return 1;");
 	const result = await run(
 		standard,
-		{ description: [record], closes: [], change: [diff] },
+		{ text: [record], closes: [], changed_file: [diff] },
 		undefined,
 		[selected],
 	);
-	assert.deepEqual(result.reads, ["closes", "description", "change", "change"]);
+	assert.deepEqual(result.reads, ["closes", "text", "changed_file", "changed_file"]);
 	assert.deepEqual(result.queries.slice(2), [
-		{ op: "search", item: pin.work, part: "change", text: "" },
-		{ op: "open", item: changed, part: "change", member: diff.path, version: pin.revision },
+		{ op: "search", item: pin.work, partType: "changed_file", text: "" },
+		{
+			op: "open",
+			item: changed,
+			partType: "changed_file",
+			partKey: diff.path,
+			version: pin.revision,
+		},
 	]);
 	assert.deepEqual(result.calls[0]?.pages, [record, openedMember(diff)]);
 	assert.equal(result.calls[0].tools, false);
 	const lost = await run(
 		standard,
-		{ description: [record], closes: "withheld", change: [diff] },
+		{ text: [record], closes: "withheld", changed_file: [diff] },
 		undefined,
 		[selected],
 	);
@@ -382,22 +388,22 @@ await test("the default judges a complete change with its record and an empty li
 await test("the default opens every page of the listed file at the same revision", async () => {
 	const first = page("file.ts", "+ const attempts = 3;");
 	const last = { ...page("end", "+ retry(attempts);"), path: first.path };
-	const selected = { ...target, practice: { ...target.practice, required: ["change"] } };
-	const result = await run(standard, { change: [first, last] }, undefined, [selected]);
+	const selected = { ...target, practice: { ...target.practice, required: ["changed_file"] } };
+	const result = await run(standard, { changed_file: [first, last] }, undefined, [selected]);
 	const file = {
 		op: "open",
 		item: changed,
-		part: "change",
-		member: first.path,
+		partType: "changed_file",
+		partKey: first.path,
 		version: pin.revision,
 	};
 	assert.deepEqual(result.queries, [
-		{ op: "search", item: pin.work, part: "change", text: "" },
+		{ op: "search", item: pin.work, partType: "changed_file", text: "" },
 		file,
 		{ ...file, cursor: "1" },
 	]);
 	assert.deepEqual(result.calls[0]?.pages, [openedMember(first), openedMember(last)]);
-	const lost = await run(standard, { change: [first, last] }, undefined, [selected], true);
+	const lost = await run(standard, { changed_file: [first, last] }, undefined, [selected], true);
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
 });
@@ -405,9 +411,9 @@ await test("a recheck gives the judge the question and lets it open the reply on
 	const question = { words: "Read reply 9 in thread 3. Does it change this finding?", sources: [] };
 	const result = await run(
 		async (kit) => standard({ ...kit, question }),
-		{ change: [page("limits.ts", "+const limit = input || 10;")] },
+		{ changed_file: [page("limits.ts", "+const limit = input || 10;")] },
 		undefined,
-		[{ ...target, practice: { ...target.practice, required: ["change"] } }],
+		[{ ...target, practice: { ...target.practice, required: ["changed_file"] } }],
 	);
 	const [call] = result.calls;
 	assert.ok(call);
@@ -417,31 +423,37 @@ await test("a recheck gives the judge the question and lets it open the reply on
 await test("the default never judges without the commits that a practice needs", async () => {
 	const selected: Target = {
 		...target,
-		practice: { ...target.practice, required: ["description", "commits", "change"] },
+		practice: { ...target.practice, required: ["text", "commit", "changed_file"] },
 	};
 	const diff = page("file.ts", "+ return 1;");
 	const commit = page("commit", { sha: "c", parents: ["a"], message: "Keep UTC", files: [] });
-	const lost = await run(standard, { commits: "withheld", change: [diff] }, undefined, [selected]);
+	const lost = await run(standard, { commit: "withheld", changed_file: [diff] }, undefined, [
+		selected,
+	]);
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
-	const whole = await run(standard, { commits: [commit], change: [diff] }, undefined, [selected]);
+	const whole = await run(standard, { commit: [commit], changed_file: [diff] }, undefined, [
+		selected,
+	]);
 	assert.deepEqual(whole.calls[0]?.pages, [record, commit, openedMember(diff)]);
 	assert.equal(whole.calls[0].tools, false);
 	const long = page("commit", { sha: "c", parents: ["a"], message: "x".repeat(90_000), files: [] });
-	const apart = await run(standard, { commits: [long], change: [diff] }, undefined, [selected]);
+	const apart = await run(standard, { commit: [long], changed_file: [diff] }, undefined, [
+		selected,
+	]);
 	assert.deepEqual(apart.calls[0]?.pages, [record, openedMember(diff)]);
 	assert.equal(typeof apart.calls[0].tools, "object");
 	assert.match(apart.calls[0].prompt, /commits are too long/u);
 });
 await test("a truncated description cannot support a judgment, even when the visible steps look complete", async () => {
 	const example = page("example", "Disconnect once, reconnect, and expect two attempts in total.");
-	const result = await run(standard, { description: { truncated: example } });
+	const result = await run(standard, { text: { truncated: example } });
 	assert.deepEqual(result.value, { kind: "partial", missing: [{ reason: "INCOMPLETE" }] });
 	assert.equal(result.calls.length, 0);
 });
 await test("one investigation per target receives every required page", async () => {
 	const parts = [record, page("extra", "details")];
-	const result = await run(standard, { description: parts }, undefined, [
+	const result = await run(standard, { text: parts }, undefined, [
 		target,
 		{ ...target, id: "second" },
 	]);
@@ -458,13 +470,13 @@ await test("one investigation per target receives every required page", async ()
 await test("commit subjects exclude merges, distinguish missing data and disable tools", async () => {
 	const merge = fields("m", { sha: "m", parentCount: 2, message: "Merge" });
 	const commit = fields("c", { sha: "c", parentCount: 1, message: "Fix time\nBody" });
-	const empty = await run(subjects, { commits: merge });
+	const empty = await run(subjects, { commit: merge });
 	assert.equal(empty.outcome, "DOES_NOT_APPLY");
-	const withheld = await run(subjects, { commits: "withheld" });
+	const withheld = await run(subjects, { commit: "withheld" });
 	assert.equal(withheld.outcome, "partial");
-	const broken = await run(subjects, { commits: [page("bad", "{")] });
+	const broken = await run(subjects, { commit: [page("bad", "{")] });
 	assert.equal(broken.outcome, "partial");
-	const result = await run(subjects, { commits: [...merge, ...commit] });
+	const result = await run(subjects, { commit: [...merge, ...commit] });
 	assert.equal(result.outcome, "MET");
 	assert.equal(result.calls.length, 1);
 	const [call] = result.calls;
@@ -479,7 +491,7 @@ await test("commit subjects exclude merges, distinguish missing data and disable
 await test("a failed commit check cannot erase an independent finding", async () => {
 	const first = fields("a", { sha: "a", parentCount: 0, message: "changes" });
 	const second = fields("b", { sha: "b", parentCount: 1, message: "Use UTC" });
-	const result = await run(subjects, { commits: [...first, ...second] }, (call) => {
+	const result = await run(subjects, { commit: [...first, ...second] }, (call) => {
 		if (second.includes(line(call.pages))) {
 			throw failure;
 		}
@@ -494,27 +506,20 @@ await test("the default workflow reads every page of the uses of each changed na
 		"@@ -1 +1 @@\n-export function readRoute(id) {\n+export function readRoute(id, fallback) {",
 	);
 	const files = [page("src/map.ts", "readRoute(4);"), page("test/reader.test.ts", "readRoute(4);")];
-	const practice = { ...target.practice, required: ["change", "repository"] as const };
-	const result = await run(standard, { change: [diff], repository: files }, undefined, [
+	const practice = { ...target.practice, required: ["changed_file", "file"] as const };
+	const result = await run(standard, { changed_file: [diff], file: files }, undefined, [
 		{ ...target, practice: { ...practice, required: [...practice.required] } },
 	]);
 	// List and open the changed file, then search and open each use.
-	assert.deepEqual(result.reads, [
-		"change",
-		"change",
-		"repository",
-		"repository",
-		"repository",
-		"repository",
-	]);
+	assert.deepEqual(result.reads, ["changed_file", "changed_file", "file", "file", "file", "file"]);
 	assert.match(result.calls[0]?.prompt ?? "", /repository searches show/u);
 	const untouched = await run(
 		standard,
-		{ change: [page("a.md", "+text")], repository: files },
+		{ changed_file: [page("a.md", "+text")], file: files },
 		undefined,
 		[{ ...target, practice: { ...practice, required: [...practice.required] } }],
 	);
-	assert.deepEqual(untouched.reads, ["change", "change"]);
+	assert.deepEqual(untouched.reads, ["changed_file", "changed_file"]);
 });
 
 await test("uses that do not fit beside the change get their own calls with the changed declaration", async () => {
@@ -524,10 +529,10 @@ await test("uses that do not fit beside the change get their own calls with the 
 	);
 	const use = "readRoute(4);\n".repeat(4000);
 	const files = [page("src/map.ts", use), page("test/reader.test.ts", use)];
-	const practice = { ...target.practice, required: ["change", "repository"] as const };
+	const practice = { ...target.practice, required: ["changed_file", "file"] as const };
 	const result = await run(
 		standard,
-		{ change: [diff], repository: files },
+		{ changed_file: [diff], file: files },
 		({ name, pages }) => verdict(line(pages), name === "checkUses"),
 		[{ ...target, practice: { ...practice, required: [...practice.required] } }],
 	);
@@ -557,8 +562,8 @@ await test("uses that do not fit beside the change get their own calls with the 
 
 await test("preserve the item body paths when the default workflow reads the required scope", async () => {
 	for (const [scope, path] of [
-		["description", "body"],
-		["body", "text"],
+		["text", "text"],
+		["comment", "c1"],
 	] as const) {
 		const body = page(path, "The decision and its reason.");
 		const selected = { ...target, practice: { ...target.practice, required: [scope] } };
@@ -620,8 +625,8 @@ async function review(sources: Sources, replies: unknown[]) {
 await test("a wrong citation returns to the same investigation with the earlier read still visible", async () => {
 	const original = page("recovery", "The next build restores the missing section.");
 	const later = page("message", "The next test checks a log.");
-	const { value, prompts } = await review({ description: [original], checks: [later] }, [
-		{ op: "open", item: "work", part: "checks" },
+	const { value, prompts } = await review({ text: [original], ci_job: [later] }, [
+		{ op: "open", item: "work", partType: "ci_job" },
 		verdict({ ...later, text: original.text }),
 		verdict(original),
 	]);
@@ -633,10 +638,10 @@ await test("a wrong citation returns to the same investigation with the earlier 
 });
 
 await test("a withheld search cannot support a claim that a test is missing", async () => {
-	const query = { op: "search", item: "work", part: "checks", text: "restore" } as const;
+	const query = { op: "search", item: "work", partType: "ci_job", text: "restore" } as const;
 	const search = {
-		id: "checks",
-		scope: "checks",
+		id: "ci_job",
+		scope: "ci_job",
 		pin,
 		query,
 		scanned: 0,
@@ -648,7 +653,7 @@ await test("a withheld search cannot support a claim that a test is missing", as
 	const claim = {
 		kind: "missing",
 		expected: query.text,
-		scope: query.part,
+		scope: query.partType,
 		search,
 		statement: "There is no restore test.",
 		quotes: [quote(record)],
@@ -659,10 +664,10 @@ await test("a withheld search cannot support a claim that a test is missing", as
 		judgment: { outcome: "NOT_MET", summary: "No restore test.", findings: [claim] },
 	} satisfies Answer;
 	const read = query;
-	const denied = await review({ checks: "withheld" }, [read, finding, finding]);
+	const denied = await review({ ci_job: "withheld" }, [read, finding, finding]);
 	assert.match(denied.prompts.at(-1) ?? "", /UNPROVEN_ABSENCE/u);
 	assert.deepEqual(denied.branches, [{ id: target.id, ok: false, reason: "UNPROVEN_ABSENCE" }]);
-	const available = await review({ checks: [] }, [read, finding]);
+	const available = await review({ ci_job: [] }, [read, finding]);
 	assert.deepEqual(available.value, finding);
 });
 
@@ -679,7 +684,7 @@ await test("supply the earlier retry evidence alongside later fallback and conti
 		[failed, fallback, next],
 		[failed, retried],
 	]) {
-		const result = await run(standard, { description: parts });
+		const result = await run(standard, { text: parts });
 		const decision = result.calls.at(-1);
 		assert.equal(decision?.name, "judge");
 		assert.equal(result.calls.length, 1);
@@ -693,7 +698,7 @@ await test("a later complete receipt cannot restore a skipped match on an earlie
 		const parts = [body, continuation];
 		const result = await run(
 			workflow,
-			{ description: parts, discussion: parts, messages: parts, body: parts, change: parts },
+			{ text: parts, comment: parts, changed_file: parts },
 			undefined,
 			[target],
 			true,
@@ -712,7 +717,9 @@ await test("match dependency locks in ancestors, plus nested Swift resolutions",
 		"app/yarn.lock",
 		"app/example/yarn.lock",
 	];
-	const result = await run(dependencies, { change: paths.map((path) => page(path, "changed")) });
+	const result = await run(dependencies, {
+		changed_file: paths.map((path) => page(path, "changed")),
+	});
 	const { prompt } = result.calls[0] ?? { prompt: "" };
 	assert.ok(prompt.includes(JSON.stringify({ path: paths[0], lockPaths: [paths[1]] })));
 	assert.ok(prompt.includes(JSON.stringify({ path: paths[3], lockPaths: [paths[4]] })));
@@ -726,11 +733,11 @@ await test("a deferred request retains discussion, decisions, changed files and 
 		page("code.ts", "changed"),
 	];
 	const result = await run(deferred, {
-		discussion: parts.slice(0, 1),
-		reviews: parts.slice(1, 2),
+		comment: parts.slice(0, 1),
+		review: parts.slice(1, 2),
 		closes: [page("linked", "issue")],
 		linked: parts.slice(2, 3),
-		change: parts.slice(3),
+		changed_file: parts.slice(3),
 	});
 	assert.deepEqual(result.calls[0]?.pages, [record, ...parts]);
 });
@@ -746,13 +753,13 @@ await test("atomicity uses each commit's files, including renames and counts, se
 		"file:0:additions": 3,
 		"file:0:deletions": 1,
 	});
-	const mergeOnly = await run(atomic, { commits: merge });
+	const mergeOnly = await run(atomic, { commit: merge });
 	assert.equal(mergeOnly.outcome, "DOES_NOT_APPLY");
-	const truncated = await run(atomic, { commits: commit.slice(0, 3) });
+	const truncated = await run(atomic, { commit: commit.slice(0, 3) });
 	assert.equal(truncated.outcome, "partial");
 	const result = await run(atomic, {
-		commits: [...merge, ...commit],
-		change: [page("final", "diff")],
+		commit: [...merge, ...commit],
+		changed_file: [page("final", "diff")],
 	});
 	assert.deepEqual(result.calls[0]?.pages, commit);
 	assert.match(result.calls[0].prompt, /final/u);
@@ -768,14 +775,7 @@ await test("follow distinguishes a closing reference from a mention and opens bo
 	};
 	const result = await run(links, sources);
 	assert.deepEqual(result.calls[0]?.pages, [record, one, two]);
-	assert.deepEqual(result.reads, [
-		"description",
-		"closes",
-		"description",
-		"mentions",
-		"description",
-		"commits",
-	]);
+	assert.deepEqual(result.reads, ["text", "closes", "text", "mentions", "text", "commit"]);
 	for (const missing of ["one", "two", "closes", "mentions"]) {
 		const hidden = await run(links, { ...sources, [missing]: "withheld" });
 		assert.equal(hidden.outcome, "partial");
@@ -795,7 +795,7 @@ await test("compare the issue date only if every commit is dated", async () => {
 		const result = await run(plans, {
 			closes: [page("one", "link")],
 			one: [openedAt],
-			commits: [...commits],
+			commit: [...commits],
 		});
 		assert.ok(
 			result.calls[0]?.prompt.includes(
@@ -807,39 +807,39 @@ await test("compare the issue date only if every commit is dated", async () => {
 await test("each question problem and example must start with the target author's own turn", async () => {
 	const own = {
 		...page("question", "Where should I look?"),
-		byline: {
+		version: "first",
+		writer: {
 			serverId: "chat",
 			subject: "U1",
 			accountId: "author",
 			time: "2026-01-01T10:00:00Z",
-			version: "first",
 		},
 	};
 	const reply = {
 		...page("answer", "In settings."),
-		byline: {
+		version: "second",
+		writer: {
 			serverId: "chat",
 			subject: "U2",
 			accountId: "peer",
 			time: "2026-01-01T10:00:01Z",
-			version: "second",
 		},
 	};
 	const discussion = [own, reply];
-	const pass = await run(questions, { messages: discussion });
+	const pass = await run(questions, { comment: discussion });
 	assert.deepEqual(pass.calls.at(-1)?.pages, discussion);
 	assert.deepEqual(pass.calls.at(-1)?.focus, discussion.map(quote));
 	assert.match(pass.calls.at(-1)?.prompt ?? "", /wrote messages 1\./u);
 	for (const incomplete of [
 		[page("question", own.text), reply],
-		[own, { ...own, byline: { ...own.byline, version: "edited" } }],
-		[own, { ...reply, byline: { ...reply.byline, time: "" } }],
+		[own, { ...own, version: "edited" }],
+		[own, { ...reply, writer: { ...reply.writer, time: "" } }],
 	]) {
-		const result = await run(questions, { messages: incomplete });
+		const result = await run(questions, { comment: incomplete });
 		assert.equal(result.outcome, "partial");
 		assert.equal(result.calls.length, 0);
 	}
-	const missing = await run(questions, { messages: [reply] });
+	const missing = await run(questions, { comment: [reply] });
 	assert.equal(missing.outcome, "partial");
 	for (const bad of [
 		verdict(reply, true),
@@ -853,7 +853,7 @@ await test("each question problem and example must start with the target author'
 			},
 		},
 	]) {
-		const rejected = await run(questions, { messages: discussion }, (call) =>
+		const rejected = await run(questions, { comment: discussion }, (call) =>
 			call.name === "judge" ? bad : undefined,
 		);
 		assert.equal(rejected.branches[0]?.ok, false);
@@ -870,24 +870,24 @@ await test("check each document problem against the body and preserve cross-sect
 	};
 	const title = page("item/title", "Decision");
 	const document = [title, body, reason];
-	const pass = await run(decisions, { body: document }, (call) =>
+	const pass = await run(decisions, { text: document }, (call) =>
 		call.name === "judge" ? verdict(body) : undefined,
 	);
 	assert.equal(pass.outcome, "MET");
 	assert.deepEqual(pass.calls.at(-1)?.focus, document.map(quote));
 	for (const bad of [verdict(title), verdict(title, true)]) {
-		const invalid = await run(decisions, { body: document }, (call) =>
+		const invalid = await run(decisions, { text: document }, (call) =>
 			call.name === "judge" ? bad : undefined,
 		);
 		assert.equal(invalid.branches[0]?.ok, false);
 	}
-	const lost = await run(decisions, { body: document }, (call) => {
+	const lost = await run(decisions, { text: document }, (call) => {
 		if (call.name === "excerpt" && call.pages[0] === reason) {
 			throw failure;
 		}
 	});
 	assert.equal(lost.outcome, "partial");
-	const direct = await run(decisions, { body: [body] });
+	const direct = await run(decisions, { text: [body] });
 	assert.equal(direct.calls.length, 1);
 });
 // The server refuses a result when a section that the practice needs was not read whole.
@@ -897,17 +897,17 @@ await test("open and unknown issues need no model after the whole read, closed o
 		["UNKNOWN", "COULD_NOT_DETERMINE"],
 	] as const) {
 		const open = [page("state", state)];
-		const result = await run(issue, { description: open });
+		const result = await run(issue, { text: open });
 		assert.equal(result.outcome, expected);
 		assert.equal(result.calls.length, 0);
-		assert.ok(result.reads.includes("discussion"));
-		const unread = await run(issue, { description: open, discussion: "withheld" });
+		assert.ok(result.reads.includes("comment"));
+		const unread = await run(issue, { text: open, comment: "withheld" });
 		assert.equal(unread.outcome, "partial");
 	}
 	const state = page("state", "CLOSED");
-	const body = page("body", "[x] restore");
+	const body = page("text", "[x] restore");
 	const later = page("issue:342:body", "Correction. The fix was reverted.");
-	const sources = { description: [state, body], discussion: [later] };
+	const sources = { text: [state, body], comment: [later] };
 	for (const evidence of [state, body, later]) {
 		const result = await run(issue, sources, (call) =>
 			call.name === "judge" ? verdict(evidence) : undefined,
@@ -922,13 +922,12 @@ const reviewer = {
 	teamId: "private-team",
 	subject: "native-reviewer",
 	time: "2026-01-01T00:00:00Z",
-	version: "review-version",
 };
-function attributed(member: string, values: Record<string, unknown>, byline?: Page["byline"]) {
-	return fields(member, values).map((part) => ({ ...part, ...(byline && { byline }) }));
+function attributed(member: string, values: Record<string, unknown>, writer?: Page["writer"]) {
+	return fields(member, values).map((part) => ({ ...part, ...(writer && { writer }) }));
 }
 const approved = {
-	byline: reviewer,
+	writer: reviewer,
 	byAuthor: false,
 	state: "APPROVED",
 	submittedAt: "2026-01-01T00:00:00Z",
@@ -936,9 +935,9 @@ const approved = {
 };
 const request = { ...approved, state: "CHANGES_REQUESTED", submittedAt: "2026-01-02T00:00:00Z" };
 const laterApproval = { ...approved, submittedAt: "2026-01-02T10:00:00Z" };
-const history = (rows: readonly (Record<string, unknown> & { byline?: Page["byline"] })[]) =>
-	rows.flatMap(({ byline, ...row }, index) =>
-		attributed(`r:${index}`, { dismissed: false, ...row }, byline),
+const history = (rows: readonly (Record<string, unknown> & { writer?: Page["writer"] })[]) =>
+	rows.flatMap(({ writer, ...row }, index) =>
+		attributed(`r:${index}`, { dismissed: false, ...row }, writer),
 	);
 const merged = fields("", {
 	state: "MERGED",
@@ -958,10 +957,10 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 	for (const [rows, expected] of [
 		[[approved], "MET"],
 		[[request, approved], "NOT_MET"],
-		[[request, { ...approved, byline: { ...reviewer, subject: "other" } }], "NOT_MET"],
-		[[{ ...approved, byline: undefined }], "COULD_NOT_DETERMINE"],
-		[[request, { ...laterApproval, byline: { ...reviewer, serverId: "other" } }], "NOT_MET"],
-		[[request, { ...laterApproval, byline: { ...reviewer, teamId: "other" } }], "NOT_MET"],
+		[[request, { ...approved, writer: { ...reviewer, subject: "other" } }], "NOT_MET"],
+		[[{ ...approved, writer: undefined }], "COULD_NOT_DETERMINE"],
+		[[request, { ...laterApproval, writer: { ...reviewer, serverId: "other" } }], "NOT_MET"],
+		[[request, { ...laterApproval, writer: { ...reviewer, teamId: "other" } }], "NOT_MET"],
 		[[laterApproval, request], "MET"],
 		[[approved, { ...request, submittedAt: approved.submittedAt }], "COULD_NOT_DETERMINE"],
 		[[{ ...approved, dismissed: true }], "COULD_NOT_DETERMINE"],
@@ -972,13 +971,13 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 		[[{ ...approved, byAuthor: undefined }], "COULD_NOT_DETERMINE"],
 		[[{ ...approved, bot: "unknown" }], "partial"],
 	] as const) {
-		const result = await run(approval, { description: merged, reviews: history(rows) });
+		const result = await run(approval, { text: merged, review: history(rows) });
 		assert.equal(result.outcome, expected, JSON.stringify(rows));
 		assert.equal(result.calls.length, 0);
 	}
-	const incomplete = await run(approval, { description: merged, reviews: "withheld" });
+	const incomplete = await run(approval, { text: merged, review: "withheld" });
 	assert.equal(incomplete.outcome, "partial");
-	const split = await run(approval, { description: merged, reviews: history([request, approved]) });
+	const split = await run(approval, { text: merged, review: history([request, approved]) });
 	assert.equal(split.outcome, "NOT_MET");
 	for (const [mergedByAuthor, says] of [
 		[true, /^The author merged/u],
@@ -990,22 +989,22 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 			mergedAt: "2026-01-03T00:00:00Z",
 			mergedByAuthor,
 		});
-		const { value } = await run(approval, { description: mergeInfo, reviews: [] });
+		const { value } = await run(approval, { text: mergeInfo, review: [] });
 		assert.ok(value?.kind === "check");
 		assert.match(value.judgment.summary, says);
 	}
 });
 await test("a change that has not merged needs no model after the whole read", async () => {
 	for (const [check, needed] of [
-		[approval, ["description", "reviews"]],
-		[threads, ["description", "reviews", "discussion"]],
+		[approval, ["text", "review"]],
+		[threads, ["text", "review", "comment"]],
 	] as const) {
 		const open = [page("state", "OPEN")];
-		const result = await run(check, { description: open });
+		const result = await run(check, { text: open });
 		assert.equal(result.outcome, "DOES_NOT_APPLY");
 		assert.equal(result.calls.length, 0);
 		assert.deepEqual([...new Set(result.reads)], needed);
-		const unread = await run(check, { description: open, reviews: "withheld" });
+		const unread = await run(check, { text: open, review: "withheld" });
 		assert.equal(unread.outcome, "partial");
 	}
 });
@@ -1043,9 +1042,9 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		{ ...reviewer, subject: "native-author" },
 	);
 	const result = await run(threads, {
-		reviews,
-		description: merged,
-		discussion: [...threadsAtMerge.flat(), ...inline, ...waiver, ...answer],
+		review: reviews,
+		text: merged,
+		comment: [...threadsAtMerge.flat(), ...inline, ...waiver, ...answer],
 	});
 	assert.equal(result.calls.length, 5);
 	const prompts = result.calls.map((call) => call.prompt).join("\n");
@@ -1058,8 +1057,8 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		assert.ok([...inline, ...waiver].every((p) => call.pages.includes(p)));
 	}
 	const malformed = await run(threads, {
-		reviews,
-		description: fields("", { state: "MERGED", mergedAt: "2026-01-02" }),
+		review: reviews,
+		text: fields("", { state: "MERGED", mergedAt: "2026-01-02" }),
 	});
 	assert.equal(malformed.outcome, "COULD_NOT_DETERMINE");
 });
@@ -1068,18 +1067,24 @@ await test("group split declarations by source, line and name and retain authors
 	const view = page("A.swift", "+ struct ViewA:\n+ View {");
 	const host = page("B.swift", "+ HStack { ViewA() }");
 	const candidate = { name: "ViewA", quotes: [quote(view)] };
-	const result = await run(preview, { change: [view, host, page("notes", "none")] }, (call) => {
-		if (call.name === "find") {
-			return call.pages[0] === view ? [candidate, candidate, { ...candidate, name: "ViewB" }] : [];
-		}
-		return verdict(view);
-	});
+	const result = await run(
+		preview,
+		{ changed_file: [view, host, page("notes", "none")] },
+		(call) => {
+			if (call.name === "find") {
+				return call.pages[0] === view
+					? [candidate, candidate, { ...candidate, name: "ViewB" }]
+					: [];
+			}
+			return verdict(view);
+		},
+	);
 	const checks = result.calls.filter((call) => call.name === "judge");
 	assert.equal(checks.length, 2);
 	assert.deepEqual(checks[0]?.focus, [quote(view)]);
 	assert.ok(checks[0].pages.includes(host));
 	assert.equal(result.outcome, "MET");
-	const none = await run(preview, { change: [page("notes", "no Swift")] });
+	const none = await run(preview, { changed_file: [page("notes", "no Swift")] });
 	assert.equal(none.outcome, "DOES_NOT_APPLY");
 	assert.equal(none.calls.length, 0);
 });
@@ -1087,7 +1092,7 @@ await test("a failed view discovery blocks a pass but preserves a separate confi
 	const source = page("A.swift", "+ struct A: View {");
 	const other = page("B.swift", "+ struct B: View {");
 	for (const problem of [false, true]) {
-		const result = await run(preview, { change: [source, other] }, (call) => {
+		const result = await run(preview, { changed_file: [source, other] }, (call) => {
 			if (call.name === "find" && call.pages[0] === other) {
 				throw failure;
 			}
@@ -1108,7 +1113,7 @@ await test("refute traces separately and keep the original problem when another 
 		quotes: [quote(source)],
 	};
 	for (const problem of [false, true]) {
-		const result = await run(input, { change: [source, other] }, (call) => {
+		const result = await run(input, { changed_file: [source, other] }, (call) => {
 			if (call.name === "find" && call.pages[0] === other) {
 				throw failure;
 			}
@@ -1129,7 +1134,7 @@ await test("safe, uncertain and absent input traces have different results", asy
 	const source = page("A.ts", "+ save(input)");
 	const trace = { statement: "An input reaches save.", severity: "MINOR", quotes: [quote(source)] };
 	for (const outcome of ["MET", "COULD_NOT_DETERMINE", "DOES_NOT_APPLY"]) {
-		const result = await run(input, { change: [source] }, (call) => {
+		const result = await run(input, { changed_file: [source] }, (call) => {
 			if (call.name === "find") {
 				return outcome === "DOES_NOT_APPLY" ? [] : [trace];
 			}
@@ -1158,7 +1163,7 @@ function line(pages: Page[]) {
 }
 const changePractice = {
 	...target,
-	practice: { ...target.practice, required: ["change"] },
+	practice: { ...target.practice, required: ["changed_file"] },
 } satisfies Target;
 await test("large changes split by file and hunk without dropping problems or hiding a failed part", async () => {
 	const body = "+ a changed statement\n".repeat(3200);
@@ -1167,9 +1172,12 @@ await test("large changes split by file and hunk without dropping problems or hi
 		page("b.java", body),
 		page("c.java", `@@ -1 +1 @@\n${body}@@ -2 +2 @@\n${body}`),
 	];
-	const result = await run(standard, { change: files }, ({ pages }) => verdict(line(pages), true), [
-		changePractice,
-	]);
+	const result = await run(
+		standard,
+		{ changed_file: files },
+		({ pages }) => verdict(line(pages), true),
+		[changePractice],
+	);
 	assert.ok(result.calls.length >= 3);
 	assert.equal(
 		result.calls
@@ -1186,7 +1194,7 @@ await test("large changes split by file and hunk without dropping problems or hi
 	assert.equal(result.value.judgment.findings.length, result.calls.length);
 	const gap = await run(
 		standard,
-		{ change: files },
+		{ changed_file: files },
 		({ pages }) => {
 			if (pages[0]?.path === "a.java") {
 				throw failure;

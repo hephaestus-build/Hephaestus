@@ -175,14 +175,12 @@ final class FigmaEvents implements EventHandler {
                 Optional.of(subject),
                 Optional.of(notice.at()),
                 address,
-                Optional.of(new ItemParts.Address(
-                        FigmaSync.KIND,
-                        item,
-                        "comments",
-                        notice.comment(),
-                        Optional.of(comments.discussion(item, required(message, "id"))
-                                .value()
-                                .version()))));
+                comments.parts(ItemParts.Address.item(FigmaSync.KIND, item)).parts().stream()
+                        .filter(part -> part.partKey().equals(required(message, "id")))
+                        .findFirst()
+                        .map(part -> ItemParts.Address.item(FigmaSync.KIND, item)
+                                .part(part.ref())
+                                .at(part.version())));
         return Optional.of(new FigmaEvent(notice, List.of(added)));
     }
 }

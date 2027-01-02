@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
@@ -109,7 +109,7 @@ class FeedbackGateTest {
                 mock(FeedbackModeQuery.class),
                 mock(EvidenceAuthorization.class),
                 removals,
-                mock(SilentModeQuery.class),
+                mock(RestoreHold.class),
                 mock(),
                 Clock.systemUTC(),
                 members,

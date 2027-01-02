@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Clock;
 import java.time.Instant;
@@ -88,8 +88,8 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     private CapturingJavaMailSender mailSender;
 
     @BeforeEach
-    void releaseSilentMode() {
-        SilentModeRows.turnOff(fixtureSql);
+    void releaseRestoreHold() {
+        RestoreRows.turnOff(fixtureSql);
         // A request and a worker do these in their organization. Only the daily job starts without one.
         workspaceMembershipService = fixtureSql.asCaller(workspaceMembershipService);
         accountRepository = fixtureSql.asCaller(accountRepository);

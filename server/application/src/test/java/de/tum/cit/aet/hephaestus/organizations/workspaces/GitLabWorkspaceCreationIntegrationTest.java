@@ -540,7 +540,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         var workspace =
                 createGitLabTokenWorkspace("two-groups", "Two groups", "my-group", "glpat-test", caller.scmUser());
         long workspaceId = persistedId(workspace.getId());
-        long first = Objects.requireNonNull(workspace.getMembershipConnectionId());
+        long first = WorkspaceTestFixtures.connectionOf(workspace);
 
         webTestClient
                 .post()
@@ -564,7 +564,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .isNumber();
 
         var unchanged = workspaceRepository.findById(workspaceId).orElseThrow();
-        assertThat(unchanged.getMembershipConnectionId()).isEqualTo(first);
+        assertThat(WorkspaceTestFixtures.rolesConnection(unchanged)).isEqualTo(first);
         assertThat(unchanged.getAccountLogin()).isEqualTo("my-group");
         assertThat(connectionRepository.findByWorkspaceId(workspaceId))
                 .hasSize(2)
@@ -861,7 +861,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(stored("gitlab-first-group").getMembershipConnectionId()).isNull();
+        assertThat(WorkspaceTestFixtures.rolesConnection(stored("gitlab-first-group")))
+                .isNull();
     }
 
     /** Hephaestus renews the token, and GitLab then ends it for every other holder. */

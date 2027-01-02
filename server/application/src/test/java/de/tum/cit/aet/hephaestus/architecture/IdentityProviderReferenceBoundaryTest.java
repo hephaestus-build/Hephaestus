@@ -12,7 +12,11 @@ class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        "..context.queries..", "..context.entities..", "..context.evidence..", "..context.sync..")
+                        "..context.queries..",
+                        "..context.entities..",
+                        "..context.integrations.git..",
+                        "..context.evidence..",
+                        "..context.sync..")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(SourceProviderNamespaces.class.getName())

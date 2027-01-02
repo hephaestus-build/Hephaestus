@@ -81,6 +81,11 @@ public class Connection {
     @SuppressWarnings("UnusedVariable") // JPQL names it
     private @Nullable String providerAccountId;
 
+    /** A designated roster sets roles only while the workspace admits its people. */
+    @Formula("sets_roles AND people_can_join")
+    @SuppressWarnings("UnusedVariable") // JPQL names it
+    private boolean setsRoles;
+
     /** The canonical origin of the server that the config names, for comparisons. Null when it names none. */
     @Column(length = 512)
     private @Nullable String origin;

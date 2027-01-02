@@ -804,7 +804,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * the same moment. An at-most-once kind whose write may have started is never taken again. An expired action is not
      * taken, nor an expired one that lost its lease before any write, nor one that its owner withdrew.
      * {@link ActionStore#endStale} ends them. A lost lease whose write may have started is taken again to read back,
-     * expired or not. A removal is not: it would delete after its last time.
+     * expired or not. A removal is not: it would delete after its last time. The claim ends the wait of the action, also
+     * when a restore check answered before that wait was over, so that a running attempt never reads as a reread.
      */
     @WorkspaceAgnostic("One executor claims the due lane heads of every workspace and of the instance")
     @Query(
@@ -831,7 +832,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             a AS (
               UPDATE agent_action c
                  SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
-                     leased_until = clock_timestamp() + make_interval(secs => :lease), updated_at = clock_timestamp()
+                     leased_until = clock_timestamp() + make_interval(secs => :lease), updated_at = clock_timestamp(),
+                     next_attempt_at = LEAST(c.next_attempt_at, now())
                 FROM due WHERE c.id = due.id
               RETURNING c.*)
             """ + CLAIMED
@@ -1169,14 +1171,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         """, nativeQuery = true)
     List<EvaluationWork.Row> findEvaluationWork(@Param("workspaceIds") List<Long> workspaceIds);
 
-    /**
-     * Whether silent mode was on at any time since the action was queued, and is off now. It goes off only after it was
-     * on. Both times are from the clock of the database.
-     */
-    @WorkspaceAgnostic("Compares one claimed action by its id with the silent mode of its organization")
+    /** Both the queue time and the release time use the database clock. */
+    @WorkspaceAgnostic("Compares a claimed action with the last release of the instance hold")
     @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM agent_action a JOIN silent_mode s ON s.changed_at >= a.created_at
-                WHERE a.id = :id AND s.organization_id = current_organization() AND NOT s.engaged)
+            SELECT EXISTS (SELECT 1 FROM agent_action a JOIN restore_barrier b ON b.lifted_at >= a.created_at
+                WHERE a.id = :id)
             """, nativeQuery = true)
-    boolean silencedSinceQueued(@Param("id") UUID id);
+    boolean queuedBeforeRelease(@Param("id") UUID id);
 }

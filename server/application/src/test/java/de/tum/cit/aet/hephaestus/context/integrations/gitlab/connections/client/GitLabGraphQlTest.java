@@ -197,7 +197,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(asked).hasSize(1);
         assertThat(guarded).containsExactly("scm.graphql.AddNote");
         ProviderWriteGuard silent = operation -> {
-            throw new UnsupportedOperationException("Silent Mode");
+            throw new UnsupportedOperationException("The restore hold");
         };
         assertEnds(gitlab.graphQl(LONGEST, silent), NOTE, UnsupportedOperationException.class);
         assertEnds(gitlab.graphQl(LONGEST), NOTE, IllegalStateException.class);

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import jakarta.persistence.EntityManager;
@@ -60,7 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderSyncLocks {
 
     private final WorkspaceRepository workspaces;
-    private final MembershipRepository memberships;
+    private final ConnectionPeople connections;
     private final WorkspaceRoots.Organizations links;
     private final EntityManager entityManager;
     private final GitProviderRegistry providers;
@@ -92,13 +93,17 @@ public class ProviderSyncLocks {
             entityManager.refresh(workspace);
             return new ProviderSync(
                     workspace,
+                    connections.choice(workspaceId),
                     links.organizationOf(workspace).orElse(null),
                     held,
                     held.isEmpty()
                             ? new PeopleRegistry.HeldAccounts(Set.of(), Set.of())
                             : people.getObject().holdAccounts(held),
                     accountId -> people.getObject().tryHoldUnerased(accountId),
-                    connectionId -> memberships.existsListedBy(workspaceId, connectionId));
+                    connectionId -> !connections
+                            .listed(workspaceId, connectionId)
+                            .here()
+                            .isEmpty());
         });
     }
 }

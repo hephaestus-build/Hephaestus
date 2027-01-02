@@ -7,20 +7,22 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
+import jakarta.mail.Multipart;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -54,10 +56,53 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
-    @BeforeEach
-    void allowDelivery() {
-        fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOff(fixtureSql);
+    @Autowired
+    private RestoreBarrierReport report;
+
+    @Autowired
+    private RestoreCheckStore checks;
+
+    @Test
+    void shouldReleaseEachQueuedSecurityNoticeOnceEvenAfterADay() throws Exception {
+        Account admin = new Account("Recovery admin");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long actor = Objects.requireNonNull(repository.save(admin).getId());
+        Account account = account(Account.Status.ACTIVE);
+        long id = Objects.requireNonNull(account.getId());
+        Instant occurred = Instant.parse("2026-01-02T03:04:05Z");
+        RestoreRows.turnOn(fixtureSql);
+        try {
+            var before = report.read(actor, null, 1);
+            commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, occurred));
+            commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.IDENTITY_LINKED, occurred));
+            executor.runDue();
+            assertThat(executor.awaitIdle(ActionExecutor.LEASE)).isTrue();
+            assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
+            assertThat(report.read(actor, null, 1).waitingSecurityEmails())
+                    .isEqualTo(before.waitingSecurityEmails() + 2);
+            assertThat(report.read(id, null, 1).waitingSecurityEmails()).isZero();
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT count(*) FROM agent_action WHERE kind='EMAIL' AND subject_account_id=? AND state='ADMITTED' AND lease_epoch=0",
+                            Long.class,
+                            id))
+                    .isEqualTo(2L);
+            assertThat(checks.confirm(Objects.requireNonNull(before.heldSince()), () -> {}))
+                    .isTrue();
+            ActionTestSupport.drain(executor, fixtureRows);
+            ActionTestSupport.drain(executor, fixtureRows);
+            var messages = sender.sent().stream()
+                    .filter(m -> recipient(m).equals(account.getPrimaryEmail()))
+                    .toList();
+            assertThat(messages).hasSize(2);
+            for (MimeMessage message : messages) {
+                Multipart mixed = (Multipart) message.getContent();
+                Multipart bodies = (Multipart) mixed.getBodyPart(0).getContent();
+                assertThat((String) bodies.getBodyPart(0).getContent()).contains(occurred.toString());
+                assertThat((String) bodies.getBodyPart(1).getContent()).contains(occurred.toString());
+            }
+        } finally {
+            RestoreRows.turnOff(fixtureSql);
+        }
     }
 
     @Test

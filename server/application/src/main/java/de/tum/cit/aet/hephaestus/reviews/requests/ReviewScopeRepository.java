@@ -36,14 +36,22 @@ public class ReviewScopeRepository {
     @Column(name = "item_id", nullable = false)
     private Long itemId;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "base_branches", nullable = false, columnDefinition = "jsonb")
-    private List<String> baseBranches = List.of();
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "base_branches", nullable = false, columnDefinition = "text[]")
+    private String[] baseBranches = new String[0];
+
+    public List<String> getBaseBranches() {
+        return List.of(baseBranches);
+    }
+
+    public void setBaseBranches(List<String> baseBranches) {
+        this.baseBranches = baseBranches.toArray(String[]::new);
+    }
 
     public ReviewScopeRepository(Long workspaceId, Long itemId, List<String> baseBranches) {
         this.workspaceId = workspaceId;
         this.itemId = itemId;
-        this.baseBranches = List.copyOf(baseBranches);
+        this.baseBranches = baseBranches.toArray(String[]::new);
     }
 
     @NoArgsConstructor

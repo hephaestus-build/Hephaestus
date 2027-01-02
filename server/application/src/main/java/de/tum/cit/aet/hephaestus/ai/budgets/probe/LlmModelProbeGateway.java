@@ -17,9 +17,8 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent.CallUsage;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import io.netty.channel.ChannelOption;
 import java.net.ConnectException;
@@ -59,7 +58,6 @@ public class LlmModelProbeGateway {
     private final LlmBudgetService budgets;
     private final LlmCallPoolRepository pools;
     private final LlmUsageEventRepository ledger;
-    private final EmergencyStop stop;
     private final RestoreHold restore;
     private final ObjectMapper mapper;
     private final WebClient client;
@@ -73,7 +71,6 @@ public class LlmModelProbeGateway {
             LlmBudgetService budgets,
             LlmCallPoolRepository pools,
             LlmUsageEventRepository ledger,
-            EmergencyStop stop,
             RestoreHold restore,
             WebClient.Builder clients,
             ObjectMapper mapper,
@@ -85,7 +82,6 @@ public class LlmModelProbeGateway {
         this.budgets = budgets;
         this.pools = pools;
         this.ledger = ledger;
-        this.stop = stop;
         this.restore = restore;
         this.mapper = mapper;
         this.ownTransaction = new TransactionTemplate(transactions);
@@ -203,7 +199,6 @@ public class LlmModelProbeGateway {
             int input,
             long output) {
         if (restore.heldForStart()) return refused(503, Refusal.UNAVAILABLE, "Model calls are paused during recovery.");
-        if (stop.isOn()) return refused(503, Refusal.UNAVAILABLE, "The emergency stop is on, so no model is called.");
         Long workspace = model.workspaceId();
         var choice = workspace == null ? recorder.lockInstallationBudget() : null;
         var charge = admission.admitProbe(model);

@@ -116,8 +116,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     FROM workspace WHERE slug LIKE 'other-%'
                 """);
         jdbc.update("""
-                INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb
+                INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner)
+                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app'
                 FROM connection WHERE workspace_id IN (SELECT id FROM workspace WHERE slug LIKE 'other-%')
                 """);
         jdbc.execute("ANALYZE workspace, connection, github.connected_repository, gitlab.connected_project");
@@ -494,8 +494,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         long one = connected(owner, "first.example.test", 42);
         long two = connected(owner, "second.example.test", 42);
         owner.update("""
-                INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, server_id, 42, 'FanOutOrg/app', '[]'::jsonb
+                INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner)
+                SELECT workspace_id, id, server_id, 42, 'FanOutOrg/app'
                 FROM connection WHERE workspace_id IN (?,?)
                 """, one, two);
         var github = IntegrationKind.GITHUB;

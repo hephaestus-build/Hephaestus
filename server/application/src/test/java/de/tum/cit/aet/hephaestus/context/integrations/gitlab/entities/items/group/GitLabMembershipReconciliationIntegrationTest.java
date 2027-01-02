@@ -1720,11 +1720,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private void followOnly(ConnectionFencingToken source, long workspaceId) {
-        jdbc.update(
-                "UPDATE workspace SET membership_connection_id=?, member_connection_ids=ARRAY[?::bigint] WHERE id=?",
-                source.connectionId(),
-                source.connectionId(),
-                workspaceId);
+        WorkspaceTestFixtures.designate(workspaceId, source.connectionId());
     }
 
     @Test

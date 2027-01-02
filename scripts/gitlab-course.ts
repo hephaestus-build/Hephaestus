@@ -112,7 +112,6 @@ const courseModel = new CourseModel({
 	comment,
 	objection,
 	correction,
-	discussion: "discussion",
 });
 const diffReads: string[] = [];
 const reads = new Set<string>();
@@ -497,7 +496,6 @@ async function linkAuthor(owner: Person) {
 
 async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
-	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
 	const workspace = asRecord(
 		await owner.json("POST", "/workspaces", { workspaceSlug: "course", displayName: "Course" }),
@@ -568,7 +566,7 @@ async function course() {
 		text: "Which default limit protects the queue?",
 		filter: "protect the queue",
 		kind: "gitlab.merge_request",
-		part: "description",
+		partType: "text",
 		title: merge.title,
 		answer: merge.description,
 		link: merge.web_url,

@@ -26,7 +26,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,7 +51,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
     private TransactionTemplate transactions;
 
     @Mock
-    private ApplicationEventPublisher events;
+    private InstanceConnectionRetest retest;
 
     @InjectMocks
     private LlmConnectionService connectionService;
@@ -228,7 +227,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             assertThat(connection.apiKey(secrets)).isEqualTo("sk-stored");
             assertThat(connection.isEnabled()).isTrue();
             // The key did not change, so the models keep their results and are not tested again.
-            verifyNoInteractions(events);
+            verifyNoInteractions(retest);
         }
 
         @Test
@@ -239,7 +238,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
 
             assertThat(connection.apiKey(secrets)).isNull();
             // A cleared key is a key change too. The test then cannot finish, so each model keeps its result.
-            verify(events).publishEvent(new LlmConnectionService.KeyReplaced(5L));
+            verify(retest).retestInstanceConnection(5L);
         }
 
         @Test
@@ -249,7 +248,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             connectionService.update(5L, new UpdateLlmConnectionRequestDTO(null, "sk-new", false, null, null, null));
 
             assertThat(connection.apiKey(secrets)).isEqualTo("sk-new");
-            verify(events).publishEvent(new LlmConnectionService.KeyReplaced(5L));
+            verify(retest).retestInstanceConnection(5L);
         }
 
         @Test

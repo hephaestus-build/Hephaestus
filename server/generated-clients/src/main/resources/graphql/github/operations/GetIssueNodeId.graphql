@@ -1,5 +1,4 @@
-# Resolves an issue's node ID so agent feedback can be posted on it via the
-# generic addComment mutation (AddPullRequestComment also works for issues).
+# Resolve the issue separately because a pull request lookup returns null for an issue.
 query GetIssueNodeId($owner: String!, $name: String!, $number: Int!) {
     rateLimit {
         cost

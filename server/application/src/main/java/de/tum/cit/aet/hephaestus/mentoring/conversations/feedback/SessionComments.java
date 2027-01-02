@@ -30,8 +30,8 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequest
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Touch;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
 import java.time.Clock;
 import java.time.Duration;
@@ -66,7 +66,7 @@ class SessionComments implements PersonalFeedback.Delivery {
     private final Clock clock;
     private final WorkTools tools;
     private final ConversationAddress conversation;
-    private final SilentModeQuery silentMode;
+    private final RestoreHold restoreHold;
 
     @Override
     public void startMessage(long workspace, long account, UUID receipt, long item, Instant at) {
@@ -92,7 +92,7 @@ class SessionComments implements PersonalFeedback.Delivery {
         var account = clients.open(new Receiver(workspace, connection.get()))
                 .principal()
                 .account();
-        return tools.discussion(workspace, item)
+        return tools.messages(workspace, item)
                 .map(found -> PlaceNews.of(
                         found.messages(), account, thread, items.onItem(workspace, item, thread), question, since));
     }
@@ -304,7 +304,7 @@ class SessionComments implements PersonalFeedback.Delivery {
                 var point = Objects.requireNonNull(held.allowed().get(entry));
                 if (inputs.containsKey("place") && !point.commentAtPlace()) return refuse(ws, item, send);
                 var said = point.said();
-                if (!silentMode.allowsSendFor(said.reviewedAt()))
+                if (!restoreHold.allowsSendFor(said.reviewedAt()))
                     return sends.notAllowed(ws, item, send, WorkDoor.HELD_BACK);
                 var target = reviews.target(ws, said.reviewId()).orElse(null);
                 if (target == null

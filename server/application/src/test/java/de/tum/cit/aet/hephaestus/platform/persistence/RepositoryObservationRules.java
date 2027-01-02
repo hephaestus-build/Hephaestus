@@ -274,7 +274,7 @@ abstract class RepositoryObservationRules {
             INSERT INTO github.connected_repository(id, workspace_id,connection_id,server_id, generated_paths, name_with_owner, native_id)
             VALUES (979623,979603,979603,
                     (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://other.example.test'),
-                    '[]', 'other/provider', 979619);
+                    '{}', 'other/provider', 979619);
             """));
         // An admin of another workspace added the new repository, so its monitor is at the path before
         // its first sync.
@@ -282,7 +282,7 @@ abstract class RepositoryObservationRules {
             INSERT INTO github.connected_repository(id, workspace_id,connection_id,server_id, generated_paths, name_with_owner, native_id)
             VALUES (979624,979602,979602,
                     (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
-                    '[]', 'test/old', 979620);
+                    '{}', 'test/old', 979620);
             """));
         jdbc.queryForObject(tool.sql("""
                 SELECT github.store_repository_observation(
@@ -413,7 +413,7 @@ abstract class RepositoryObservationRules {
                     native_id, proof_generation, proof_generation_at)
                 VALUES (979621,979601,979601,
                         (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
-                        '[]', 'test/old', 979619, 4, '2020-01-01');
+                        '{}', 'test/old', 979619, 4, '2020-01-01');
                 """));
         if (!beforeB.equals("UNMONITORED")) {
             jdbc.update(tool.sql("""
@@ -422,7 +422,7 @@ abstract class RepositoryObservationRules {
                         proof_generation_at, proof_connection_id, proof_access_generation)
                     VALUES (979622,979602,979602,
                         (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
-                        '[]', 'test/old', 979619,
+                        '{}', 'test/old', 979619,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'UNAVAILABLE' THEN statement_timestamp() END, '2020-01-01', 979602,

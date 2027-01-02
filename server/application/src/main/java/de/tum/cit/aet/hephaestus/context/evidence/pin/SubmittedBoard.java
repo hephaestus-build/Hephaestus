@@ -22,11 +22,11 @@ final class SubmittedBoard {
                 || !work.pin().required("work").equals(input.path("item"))
                 || (input.has("version") && !work.pin().required("revision").equals(input.path("version"))))
             return gap("refused");
-        var part = input.path("part").asString("");
+        var part = input.path("partType").asString("");
         var cursor = input.path("cursor").asString("0");
         if (!operation.equals("open")
-                || !Set.of("record", "content").contains(part)
-                || !Set.of("item", "part", "version", "cursor").containsAll(input.propertyNames())
+                || !Set.of("record", "node").contains(part)
+                || !Set.of("item", "partType", "version", "cursor").containsAll(input.propertyNames())
                 || !cursor.matches("0|[1-9][0-9]{0,8}")) return gap("unsupported");
         if (snapshot.sections().size() != 1) return gap("unavailable");
         var record = snapshot.sections().getFirst();
@@ -43,14 +43,14 @@ final class SubmittedBoard {
                 .put("kind", board.value())
                 .put("common", board.common())
                 .put("item", EvidenceQuery.text(work.pin(), "work"))
-                .put("part", part)
+                .put("partType", part)
                 .put("version", snapshot.revision())
                 .put("evidence", manifest.toString())
                 .put(
                         "instructions",
                         "The sender shared these elements in reading order. The selection has no pictures.")
                 .put("filterHelp", "");
-        result.putObject("parts").put("content", "Design in reading order").put("record", "Submitted elements");
+        result.putObject("partTypes").put("node", "Design in reading order").put("record", "Submitted elements");
         result.putObject("relations");
         var content = result.putArray("content");
         int remaining = 32 * 1024;
@@ -63,7 +63,12 @@ final class SubmittedBoard {
                 result.put("cursor", Integer.toString(i)).put("gap", "incomplete");
                 break;
             }
-            content.addObject().put("place", entry.source()).put("kind", "text").put("content", entry.text());
+            content.addObject()
+                    .put("partType", part)
+                    .put("partKey", entry.source())
+                    .put("version", snapshot.revision())
+                    .put("format", "text")
+                    .put("content", entry.text());
             remaining -= entry.text().length();
         }
         if (record.status().equals("partial")) result.put("gap", "incomplete");

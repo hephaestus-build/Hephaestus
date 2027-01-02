@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.connections.integrations.notebook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Absence;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Performed;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
@@ -11,12 +10,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Ac
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Usage;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ActionClient;
@@ -38,20 +38,26 @@ public record NotebookProvider(Map<String, Note> stored)
                 ItemParts<Visibility>,
                 AccessRule<Visibility> {
     public static final URI ORIGIN = URI.create("https://notes.example");
+    /** A type that only this tool has: the name of the notebook that holds the note. */
+    public static final PartType BOOK = PartType.of("notebook.book");
 
-    public record Message(String item, Optional<String> thread, String originalKey, Location location, String body)
+    private static final String TEXT_KEY = "text";
+    private static final String NAME = "name";
+
+    public record Message(
+            String item, Optional<String> thread, String originalKey, ActionHandler.Location location, String body)
             implements ActionHandler.EditTarget {}
 
     private static Message message(ActionInput input, Integration.State seen) {
         var address = input.address();
-        var place = new Location(address.item(), address.thread().orElse("note"));
+        var place = new ActionHandler.Location(address.item(), address.thread().orElse("note"));
         return switch (input) {
             case ActionInput.Comment c ->
                 new Message(
                         address.item(),
                         address.thread(),
                         "",
-                        new Location(address.item(), c.place().orElse("note")),
+                        new ActionHandler.Location(address.item(), c.place().orElse("note")),
                         c.text());
             case ActionInput.React r -> new Message(address.item(), address.thread(), "", r.message(), r.emoji());
             case ActionInput.Reply r -> new Message(address.item(), address.thread(), "", place, r.text());
@@ -65,17 +71,19 @@ public record NotebookProvider(Map<String, Note> stored)
 
     public record Write(String key, Message message) {}
 
-    public static final Requests.Read<Location, Optional<String>> TEXT = new Requests.Read<>("text");
-    public static final Requests.Read<String, Optional<Location>> FIND = new Requests.Read<>("find");
-    public static final Requests.Change<ActionInput.DirectMessage, Location> DIRECT = new Requests.Change<>("direct");
-    public static final Requests.Change<Write, Location> COMMENT = new Requests.Change<>("comment");
-    public static final Requests.Change<Write, Location> REPLY = new Requests.Change<>("reply");
-    public static final Requests.Change<Write, Location> EDIT = new Requests.Change<>("edit");
-    public static final Requests.Change<Write, Location> RESOLVE = new Requests.Change<>("resolve");
-    public static final Requests.Change<Write, Location> REACT = new Requests.Change<>("react");
-    public static final Requests.Change<Location, Boolean> REMOVE = new Requests.Change<>("remove");
+    public static final Requests.Read<ActionHandler.Location, Optional<String>> TEXT = new Requests.Read<>("text");
+    public static final Requests.Read<String, Optional<ActionHandler.Location>> FIND = new Requests.Read<>("find");
+    public static final Requests.Change<ActionInput.DirectMessage, ActionHandler.Location> DIRECT =
+            new Requests.Change<>("direct");
+    public static final Requests.Change<Write, ActionHandler.Location> COMMENT = new Requests.Change<>("comment");
+    public static final Requests.Change<Write, ActionHandler.Location> REPLY = new Requests.Change<>("reply");
+    public static final Requests.Change<Write, ActionHandler.Location> EDIT = new Requests.Change<>("edit");
+    public static final Requests.Change<Write, ActionHandler.Location> RESOLVE = new Requests.Change<>("resolve");
+    public static final Requests.Change<Write, ActionHandler.Location> REACT = new Requests.Change<>("react");
+    public static final Requests.Change<ActionHandler.Location, Boolean> REMOVE = new Requests.Change<>("remove");
 
-    private record Post(Requests.Change<Write, Location> send) implements ActionHandler.Reversible<Message> {
+    private record Post(Requests.Change<Write, ActionHandler.Location> send)
+            implements ActionHandler.Reversible<Message> {
         @Override
         public PerformResult perform(Action<Message, ActionClient> action) {
             return new Performed(List.of(action.client().send(send, new Write(action.key(), action.target()))));
@@ -90,7 +98,8 @@ public record NotebookProvider(Map<String, Note> stored)
         }
 
         @Override
-        public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+        public Optional<String> preview(
+                ConnectionClient client, ActionInput.Address address, ActionHandler.Location location) {
             return client.send(TEXT, location);
         }
 
@@ -242,10 +251,11 @@ public record NotebookProvider(Map<String, Note> stored)
                         id,
                         note.revision(),
                         List.of(new ItemContent.Part(
-                                "paragraph",
-                                ItemContent.Kind.TEXT,
-                                note.text(),
-                                note.text().startsWith("https://") ? List.of(URI.create(note.text())) : List.of()))));
+                                        PartType.TEXT, TEXT_KEY, note.revision(), ItemContent.Format.TEXT, note.text())
+                                .links(
+                                        note.text().startsWith("https://")
+                                                ? List.of(URI.create(note.text()))
+                                                : List.of()))));
     }
 
     @Override
@@ -271,31 +281,27 @@ public record NotebookProvider(Map<String, Note> stored)
     }
 
     @Override
-    public Optional<Target> parse(ItemAccess<Visibility> access, URI origin, URI uri) {
+    public Optional<Address> parse(ItemAccess<Visibility> access, URI origin, URI uri) {
         if (!uri.getPath().matches("/[1-9][0-9]{0,17}")) return Optional.empty();
-        return Optional.of(new Target(
-                new Address(
-                        "note",
-                        uri.getPath().substring(1),
-                        "body",
-                        Optional.empty(),
-                        Optional.ofNullable(uri.getQuery())),
-                Optional.ofNullable(uri.getFragment())));
+        // The query names a version. The fragment quotes words of the text.
+        return Optional.of(Address.of(
+                "note",
+                uri.getPath().substring(1),
+                uri.getFragment() == null ? null : PartType.TEXT.wire(),
+                uri.getFragment() == null ? null : TEXT_KEY,
+                null,
+                uri.getFragment() == null ? null : Location.text(uri.getFragment()),
+                uri.getQuery()));
     }
 
     @Override
-    public URI link(ItemAccess<Visibility> access, URI origin, Target target) {
-        return origin.resolve("/" + target.address().item()
-                + target.address().version().map(v -> "?" + v).orElse("")
-                + target.place().map(p -> "#" + p).orElse(""));
-    }
-
-    @Override
-    public Optional<String> locate(String place, ItemContent current) {
-        return current.parts().stream()
-                .map(ItemContent.Part::place)
-                .filter(place::equals)
-                .findFirst();
+    public URI link(ItemAccess<Visibility> access, URI origin, Address target) {
+        return origin.resolve("/" + target.item()
+                + target.version().map(v -> "?" + v).orElse("")
+                + target.location()
+                        .map(Location::quote)
+                        .map(quote -> "#" + quote)
+                        .orElse(""));
     }
 
     @Override
@@ -311,20 +317,17 @@ public record NotebookProvider(Map<String, Note> stored)
                         "document",
                         "Read the note before quoting it.",
                         "Filter by a substring of the note ID, for example 12.",
-                        Map.of("body", "Read the note text by paragraph.", "book", "Read the notebook name."),
+                        Map.of(
+                                PartType.TEXT,
+                                Declared.text("Read the text of the note."),
+                                BOOK,
+                                Declared.text("Read the name of the notebook.")),
                         Map.of("mentions", "Follow references between notes.")));
     }
 
     @Override
     public Optional<String> visibility(ItemAccess<Visibility> access, Address address) {
-        return get(access, address.item())
-                .filter(item -> address.member().isEmpty())
-                .map(item -> "published");
-    }
-
-    @Override
-    public Optional<String> sharedPart(String kind) {
-        return kind.equals("note") ? Optional.of("body") : Optional.empty();
+        return get(access, address.item()).map(item -> "published");
     }
 
     @Override
@@ -334,19 +337,28 @@ public record NotebookProvider(Map<String, Note> stored)
 
     @Override
     public Answer open(ItemAccess<Visibility> access, Address address) {
-        var item = part(get(access, address.item()).orElseThrow(), address.part());
-        var writer = new PersonIdentity(
-                1, Objects.requireNonNull(stored.get(address.item())).author(), null);
+        var note = Objects.requireNonNull(stored.get(address.item()));
+        var whole = get(access, address.item()).orElseThrow();
+        var writer = new PersonIdentity(1, note.author(), null);
+        // The item itself: what the tool says about the note, who wrote it and how many parts of each type it has.
+        var item = address.partType().isEmpty()
+                ? new ItemContent(
+                        whole.item(),
+                        whole.version(),
+                        Map.of("book", note.book(), "published", Boolean.toString(note.published())),
+                        List.of(new ItemContent.Person(ItemContent.Person.AUTHOR, writer, null)),
+                        Map.of(PartType.TEXT, 1, BOOK, 1))
+                : part(whole, address.partType().orElseThrow());
         return new Content(item, Set.of(writer), Optional.empty());
     }
 
-    private ItemContent part(ItemContent item, String name) {
-        if (!name.equals("book")) return item;
+    private ItemContent part(ItemContent item, PartType type) {
+        if (!type.equals(BOOK)) return item;
         var book = Objects.requireNonNull(stored.get(item.item())).book();
         return new ItemContent(
                 item.item(),
                 item.version(),
-                List.of(new ItemContent.Part("book", ItemContent.Kind.TEXT, book, List.of())));
+                List.of(new ItemContent.Part(BOOK, NAME, item.version(), ItemContent.Format.TEXT, book)));
     }
 
     @Override
@@ -358,14 +370,8 @@ public record NotebookProvider(Map<String, Note> stored)
                         .findFirst()
                         .map(access -> new Located(
                                 access.parameters().connectionId(),
-                                new Address(
-                                        "note",
-                                        id,
-                                        "body",
-                                        Optional.empty(),
-                                        Optional.of(
-                                                get(access, id).orElseThrow().version())),
-                                Optional.empty()))
+                                Address.item("note", id)
+                                        .at(get(access, id).orElseThrow().version())))
                         .stream())
                 .filter(hit -> hit.address().item().contains(find.filter()))
                 .skip(find.page().offset())
@@ -382,18 +388,28 @@ public record NotebookProvider(Map<String, Note> stored)
     @Override
     public Candidates query(ItemAccess<Visibility> access, Query query) {
         var page = query.page();
-        var name = query instanceof Search search ? search.root().part() : "body";
+        // A search names the type of the parts to search. Without one it searches the text.
+        var type = query instanceof Search search ? search.root().partType().orElse(PartType.TEXT) : null;
         var matches = list(access, 0, stored.size()).stream()
                 .filter(item -> switch (query) {
                     case Find find -> item.item().contains(find.filter());
                     case Search search ->
                         item.item().equals(search.root().item())
-                                && part(item, name).parts().getFirst().content().contains(search.text());
-                    case Follow ignored -> false;
+                                && part(item, Objects.requireNonNull(type))
+                                        .parts()
+                                        .getFirst()
+                                        .content()
+                                        .contains(search.text());
                 })
                 .skip(page.offset())
                 .limit(page.limit() + 1L)
-                .map(item -> new Address("note", item.item(), name, Optional.empty(), Optional.of(item.version())))
+                .map(item -> {
+                    var found = Address.item("note", item.item()).at(item.version());
+                    // A find answers with items. A search answers with the parts that hold the text.
+                    return type == null
+                            ? found
+                            : found.part(part(item, type).parts().getFirst().ref());
+                })
                 .toList();
         var next = next(page, matches.size());
         var version = query instanceof Search search && next.isEmpty() && page.offset() == 0

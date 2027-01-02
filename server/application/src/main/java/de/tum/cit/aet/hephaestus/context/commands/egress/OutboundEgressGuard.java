@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.commands.egress;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Final, fail-closed check immediately before an external delivery-write attempt. Silent Mode and the restore barrier
- * each refuse it; a read, such as a readback or a restore check, never asks.
+ * Final, fail-closed check immediately before an external delivery-write attempt. The restore hold blocks writes.
+ * A read, such as a readback or a restore check, never asks.
  */
 @NamedInterface(name = "spi", propagate = false)
 public interface OutboundEgressGuard {

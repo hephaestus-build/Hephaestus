@@ -121,7 +121,7 @@ function checkRead(
 		if (name === undefined) {
 			continue;
 		}
-		if (key === "kind" || key === "part" || key === "relation") {
+		if (key === "kind" || key === "partType" || key === "relation") {
 			allowed(prop.initializer, name, declarations?.[`${key}s`], fail);
 		}
 	}

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 class SlackReplyDeletionAdapter implements SlackReplyDeletion {
     // channel_not_found is not here: the app may only have lost sight of a private channel (#5447 C1).
     private static final Set<String> GONE = Set.of("message_not_found");
-    private static final Set<String> NOT_SENT = Set.of("silent_mode_engaged", "not_admitted");
+    private static final Set<String> NOT_SENT = Set.of("restore_hold", "not_admitted");
 
     private final SlackMessageService messages;
 

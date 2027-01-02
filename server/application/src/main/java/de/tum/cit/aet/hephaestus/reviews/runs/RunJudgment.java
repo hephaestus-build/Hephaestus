@@ -63,11 +63,16 @@ record RunJudgment(
         return "complete".equals(receipt.path("status").asString(""))
                 && !receipt.has("cursor")
                 && switch (query.path("op").asString("")) {
-                    case "open" -> receipt.path("scope").equals(query.path("part"));
-                    // Replay also checks that the caller opened every member of an unfiltered listing.
+                    // A field, a location or a picture is not the whole part.
+                    case "open" ->
+                        receipt.path("scope").equals(query.path("partType"))
+                                && !query.has("field")
+                                && !query.has("location")
+                                && !query.has("as");
+                    // Replay also checks that the caller opened every part of an unfiltered listing.
                     case "search" ->
                         "".equals(query.path("text").asString(null))
-                                && receipt.path("scope").equals(query.path("part"));
+                                && receipt.path("scope").equals(query.path("partType"));
                     case "follow" ->
                         query.path("relation").isString()
                                 && receipt.path("scope").equals(query.path("relation"))
@@ -76,7 +81,7 @@ record RunJudgment(
                 }
                 && work.isString()
                 && work.equals(query.path("item"))
-                && !query.has("member");
+                && !query.has("partKey");
     }
 
     private static String readerText(JsonNode node, String key) {

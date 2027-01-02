@@ -18,7 +18,7 @@ final class SlackReplyDeleteCodes {
             "no_active_slack_connection",
             "credential_unreadable",
             "credential_key_missing",
-            "silent_mode_engaged",
+            "restore_hold",
             "ratelimited",
             "rate_limited",
             "team_added_to_org",

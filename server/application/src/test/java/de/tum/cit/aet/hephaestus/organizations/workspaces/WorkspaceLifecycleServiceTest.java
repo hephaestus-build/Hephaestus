@@ -443,6 +443,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(AuditLog.class),
                 mock(PersonalSpaceAuditErasure.class),
                 journal,
-                mock(PersonalSpaceErasureScope.class));
+                mock(PersonalSpaceErasureScope.class),
+                mock());
     }
 }

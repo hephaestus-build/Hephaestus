@@ -1,17 +1,17 @@
 ---
 title: Prepare an instance for production
-description: Before people rely on an instance, publish the legal pages, keep the keys outside the cluster, test a restore, set up alerts, and turn off silent mode.
+description: Before people rely on an instance, publish the legal pages, keep the keys outside the cluster, test a restore, set up alerts, and test delivery.
 page_type: how-to
 ---
 
 Do this procedure once, before you give other people access to the instance or connect their repositories.
 Each step links to the page that gives its details.
-Do the stages in this order. Silent mode stays on until the last stage.
+Do the stages in this order.
 
 ## Before you start
 
 - You are an instance admin, and you have `kubectl` access to the release namespace.
-- You did [First steps](./first-steps) up to the first practice review, and silent mode is still on.
+- You did [First steps](./first-steps) up to the first practice review.
 - You have an S3-compatible bucket for this instance alone, or your own backup of the database.
 
 ## 1. Meet the duties of the controller
@@ -62,10 +62,10 @@ Do the stages in this order. Silent mode stays on until the last stage.
 2. On the row of each workspace, select **Choose budget**.
 3. Enter the monthly budget for the shared models ([Usage](./instance-admin#usage)).
 
-## 8. Turn off silent mode
+## 8. Verify delivery
 
-Prove that the instance sends nothing, then turn off silent mode ([Prove silence, then turn off silent mode](./silent-deployment)).
-That page also gives the check of the first post.
+[Run a review on work you control](./first-steps#7-run-the-first-practice-review).
+Check who can read the feedback on the provider before you give other people access.
 
 ## Check that it worked
 
@@ -73,4 +73,5 @@ That page also gives the check of the first post.
 2. The query `up{job="hephaestus"}` returns `1` for each server Pod.
 3. Your dead-man check receives `HephaestusWatchdog`.
 4. You signed in to the restored clone, and your copy of the keys is outside the cluster.
-5. Under **Instance administration → Instance settings**, the **Operating mode** card shows **Live**.
+5. Under **Instance administration → Settings**, check **Sends held after a restore**.
+   The card shows that the hold ended or that no messages are held.

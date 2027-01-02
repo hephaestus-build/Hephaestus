@@ -164,13 +164,12 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 | `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the undo of an integration action | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
 | `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, and an email | The action runs. |
 
-A `WITHHELD` action without a write marker also ends when silent mode was on after the action was queued.
-It ends `CANCELLED` with `SILENCED`, also when it is first due after silent mode went off (`ActionStore.silencedSinceQueued`).
+A `WITHHELD` action without a write marker ends if the last restore hold ended at or after its queue time.
+It ends `CANCELLED` with `SILENCED` (`ActionStore.queuedBeforeRelease`).
 The outbox compares two times of the database, so a restart does not change the answer.
 
 An email has no such check, because no email carries feedback on work (`EmailKind`).
-Silent mode ends an email whose attempt comes while it is on.
-If no attempt comes in that time, a retry can send the email later. Each attempt first asks its `EmailNotice` whether the email is still wanted.
+Delivery waits for the hold to end. On each attempt the adapter asks its `EmailNotice` whether the email is still wanted.
 
 A deletion for an erasure, the confirmation of a consent withdrawal, and a restore check still reach Slack.
 The readback of a started write on the work still reaches GitHub and GitLab (`ConnectionPurpose.STARTED_WRITE`).
@@ -258,12 +257,12 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `INTEGRATION` | the owner of the decision still wants it (`Authority.hold`), and the switches of Mentoring and Reviews have been on since the decision (`SendPermission.hold`). The correction or removal of an own message needs no switch. |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
-| `SLACK_NOTICE` | Silent Mode is off, and private conversations have been on since the decision (`SendPermission.hold`) |
+| `SLACK_NOTICE` | The hold has ended, and private conversations have been on since the decision (`SendPermission.hold`) |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `SLACK_REMOVE` | no check: nothing takes the erasure back |
 
 For a new Slack notice, admission runs after credential lookup and connection setup, immediately before the HTTP write.
-The write transaction checks the source, and after that Silent Mode.
+The write transaction checks the source, and after that the restore hold.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
 If the source check refuses, or the owner withdrew the action, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
@@ -392,18 +391,16 @@ An action that was live then can have reached its provider later, and the restor
 The restore barrier holds every send until each such action is checked or suppressed.
 The code is `RestoreBarrier`, `RestoreChecks` and `RestoreCheckStore`.
 
-The `erasure-recovery` profile raises the barrier and turns on Silent Mode in one transaction, after the privacy journal replay.
+The `erasure-recovery` profile raises the barrier in one transaction, after the privacy journal replay.
 `RestoreHolds` in Accounts orders this hold and the hold of provider changes. `RestoredSendsHold` in Delivery raises the barrier.
 `restore_barrier.raised_for_restore_point` names the recovery point.
 A restart for the same recovery point keeps a barrier that is up, with its check results. Any other start of the profile raises a new one.
-The lift does not wait for Silent Mode.
-After the lift, a refusal by Silent Mode ends an action as at any other time.
-Thus most released sends are withheld and not sent later.
+The hold stays active until an instance admin confirms it. Confirmation and its audit event commit together.
 
 While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
-- `OutboundEgressGuard` refuses every delivery write. The GitLab token rotation repeats no effect, so it does not ask the guard. It asks `SilentModeQuery`, and it waits while [provider changes are stopped](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
+- `OutboundEgressGuard` refuses every delivery write. The GitLab token rotation repeats no effect, so it does not ask the guard. It asks `RestoreHold`, and it waits while [provider changes are stopped](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
 - The reaper ends nothing, and `withdraw` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 
 Each action kind declares a restore scope rule, and every request carries the scope that rule requires.

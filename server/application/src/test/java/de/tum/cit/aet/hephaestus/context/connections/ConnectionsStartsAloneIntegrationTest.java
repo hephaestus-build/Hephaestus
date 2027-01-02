@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceActivity;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CommandPublication;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
@@ -51,6 +50,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PurgedWorkspaceObjects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -120,7 +120,7 @@ class ConnectionsStartsAloneIntegrationTest {
             ConnectionProgress.class,
             ConversationContextLocks.class,
             OpenProviderEvents.class,
-            SilentModeQuery.class);
+            RestoreHold.class);
 
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
             MemberAiReadiness.class,

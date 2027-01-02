@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ParsedPayload;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.graphql.GitLabDescendantGroupResponse;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.grou
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.ParsedPayload;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

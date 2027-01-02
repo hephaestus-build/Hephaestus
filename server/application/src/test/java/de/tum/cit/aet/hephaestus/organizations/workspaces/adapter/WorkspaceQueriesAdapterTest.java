@@ -37,7 +37,7 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceQueriesAdapter(workspaces, mock(), metadata);
+        adapter = new WorkspaceQueriesAdapter(workspaces, mock(), metadata, mock());
     }
 
     @Test

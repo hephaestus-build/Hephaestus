@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credenti
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenEndedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
 import java.io.Serial;

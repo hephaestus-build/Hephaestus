@@ -139,15 +139,14 @@ If a comparison fails, the server compares again at the next check of all tokens
 The server stores a SHA-256 digest of each GitLab token for the comparison.
 It does not rotate a token that it did not compare.
 
-### Rotation in silent mode
+### Token rotation during recovery
 
-While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.
-Thus, while silent mode is on, a restore clone cannot rotate a token that the live installation still uses.
-Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
+The restore hold blocks token rotation. The workspace shows the token as expiring.
+Keep a [restore clone](./backup-restore#isolated-restore-drill) isolated from the live providers.
 
-While silent mode is on, the server also does not revoke the token of a disconnected workspace.
+During recovery, the server also does not revoke the token of a disconnected workspace.
 Hephaestus erases its copy of the token 24 hours after a disconnect, and at the end of a workspace removal.
-If silent mode is still on then, revoke the token in GitLab yourself. The block of the token then says so.
+If the hold is still active then, revoke the token in GitLab yourself. The block of the token then says so.
 
 If the check fails, the server log names the HTTP status of the GitLab response, for example `status=401` for a refused token.
 

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
@@ -101,10 +102,9 @@ public class ScmWorkItemIndex {
         var targets = issueIds.stream()
                 .sorted()
                 .map(id -> select(selection, id, ISSUES, root).orElseThrow())
-                .map(issue -> new ItemRelations.Target(description(issue), Optional.empty(), place))
+                .map(issue -> new ItemRelations.Target(item(issue), place))
                 .toList();
-        return relations.replace(
-                workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
+        return relations.replace(workspace, connection, item(change).at(updatedAt.toString()), "closes", targets);
     }
 
     private @Nullable Selection forWrite(long workspace, long repositoryId, @Nullable Long connection) {
@@ -126,7 +126,7 @@ public class ScmWorkItemIndex {
         if (selection == null) return Optional.empty();
         return select(selection, issue.id(), ISSUES, selection.root().itemId())
                 .map(item -> new SelectedIssue(
-                        selection.source().connectionId(), description(item).at(updated.toString())));
+                        selection.source().connectionId(), item(item).at(updated.toString())));
     }
 
     public int dependencies(long workspace, IssueLink issue, Inventory side, List<IssueLink> peers) {
@@ -164,15 +164,8 @@ public class ScmWorkItemIndex {
                 root.address(),
                 "duplicate",
                 target.stream()
-                        .map(address -> new ItemRelations.Target(
-                                new Address(
-                                        address.kind(),
-                                        address.item(),
-                                        address.part(),
-                                        Optional.empty(),
-                                        Optional.empty()),
-                                Optional.empty(),
-                                "duplicateOf"))
+                        .map(address ->
+                                new ItemRelations.Target(Address.item(address.kind(), address.item()), "duplicateOf"))
                         .toList());
     }
 
@@ -207,10 +200,10 @@ public class ScmWorkItemIndex {
             var target =
                     select(holder, parent.id(), ISSUES, holder.root().itemId()).orElse(null);
             if (target == null) return ParentChange.UNCHANGED;
-            targets = List.of(new ItemRelations.Target(description(target), Optional.empty(), "parent"));
+            targets = List.of(new ItemRelations.Target(item(target), "parent"));
         }
-        boolean changed = relations.replace(
-                workspace, connection, description(child).at(updatedAt.toString()), "parent", targets);
+        boolean changed =
+                relations.replace(workspace, connection, item(child).at(updatedAt.toString()), "parent", targets);
         return new ParentChange(changed, previous);
     }
 
@@ -221,9 +214,9 @@ public class ScmWorkItemIndex {
                 .map(ScmItemQueryRepository.Related::id);
     }
 
-    private static Address description(ItemRef item) {
-        return new Address(
-                item.kind().value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.empty());
+    /** The provider states these relations about the item, not in one of its parts. */
+    private static Address item(ItemRef item) {
+        return Address.item(item.kind().value(), Long.toString(item.itemId()));
     }
 
     void reconcile(Selection selection) {
@@ -262,16 +255,17 @@ public class ScmWorkItemIndex {
                 selection.source(), selection.version(), new ItemKind(row.kind()), row.nativeId(), parentItemId);
         if (row.updated() != null && row.url() != null) {
             var links = ItemContent.urls(row.url());
+            // The title is a field of the item. Its words are found with the words of the text.
             itemText.stored(
                     selected,
-                    "description",
+                    PartType.TEXT,
                     row.updated().toString(),
                     links,
                     Map.of(
-                            "title",
-                            Objects.requireNonNullElse(row.title(), ""),
-                            "body",
-                            Objects.requireNonNullElse(row.body(), "")));
+                            "text",
+                            Objects.requireNonNullElse(row.title(), "")
+                                    + "\n\n"
+                                    + Objects.requireNonNullElse(row.body(), "")));
         }
         return selected;
     }
@@ -440,14 +434,14 @@ public class ScmWorkItemIndex {
             var item = selected.get();
             if (event instanceof ScmDomainEvent.ReviewEvent) {
                 var reader = readers.getObject().bind(workspace, source.connectionId(), 0, ItemReaders.Purpose.WORK);
-                var address = description(item);
+                var address = item(item);
                 if (reader.open(address) instanceof Content content) {
                     relations.replace(
                             workspace,
                             source.connectionId(),
                             address.at(content.value().version()),
                             "reviewOf",
-                            List.of(new ItemRelations.Target(description(parent), Optional.empty(), "pullRequest")));
+                            List.of(new ItemRelations.Target(item(parent), "pullRequest")));
                 }
                 if (!(event instanceof ScmDomainEvent.ReviewSubmitted)) continue;
             }

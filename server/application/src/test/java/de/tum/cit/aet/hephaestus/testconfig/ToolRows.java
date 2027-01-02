@@ -185,7 +185,7 @@ public final class ToolRows {
                     generated_paths)
                 SELECT s.workspace_id, s.connection_id, r.server_id, r.native_id, r.%2$s, 'RESTRICTED', 'PROVEN',
                     'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation,
-                    CAST('[]' AS jsonb)
+                    CAST('{}' AS text[])
                 FROM %3$s r JOIN active_connection s ON s.server_id = r.server_id
                 WHERE r.id = ? AND s.workspace_id = ? AND s.connection_id = ? RETURNING id
                 """.formatted(tool.connected, tool.path, tool.repository), repository, workspace, connection);

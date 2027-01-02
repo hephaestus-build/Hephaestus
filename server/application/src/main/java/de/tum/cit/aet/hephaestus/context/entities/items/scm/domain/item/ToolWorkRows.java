@@ -28,7 +28,7 @@ public interface ToolWorkRows {
     IntegrationKind tool();
 
     /** The head of the page of an issue or a pull request. */
-    Optional<Work> work(ItemKind kind, long sourceId);
+    Optional<Work> work(long workspaceId, ItemKind kind, long sourceId);
 
     /** The author, the assignees, and who closed or merged the work as it stands now. */
     List<Involved> people(ItemKind kind, long sourceId);

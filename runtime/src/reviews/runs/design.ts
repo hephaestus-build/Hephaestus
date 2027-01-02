@@ -1,21 +1,28 @@
-import type { Kit } from "#src/reviews/workflows/contract/kit.ts";
+import type { DesignElement, Kit } from "#src/reviews/workflows/contract/kit.ts";
 
 export const design: Kit["design"] = (result) => {
-	if (result.state !== "opened" || result.common !== "design" || result.part !== "content") {
+	if (result.state !== "opened" || result.common !== "design" || result.partType !== "node") {
 		return;
 	}
-	const { item, version, kind } = result;
+	const { item, kind } = result;
 	if (kind !== "design.board" && kind !== "figma.file") {
 		return;
 	}
-	const content = result.content.map(({ place, content: text, kind: type }) => ({
-		place,
-		text,
-		...(kind === "figma.file" && type === "frame" && Object.hasOwn(result.parts, "image")
-			? { image: { item, version, part: "image", member: place } }
-			: {}),
-	}));
-	return kind === "design.board"
-		? { kind, content, elements: { item, version, part: "record" } }
-		: { kind, content, pages: { item, version, part: "pages" } };
+	const content: DesignElement[] = [];
+	for (const { partKey, version, content: text, fields } of result.content) {
+		// A long node comes as several entries with the same key.
+		const last = content.at(-1);
+		if (last?.partKey === partKey) {
+			last.text += text;
+			continue;
+		}
+		content.push({
+			partKey,
+			text,
+			...(kind === "figma.file" && fields?.type === "FRAME"
+				? { image: { item, version, partType: "node", partKey, as: "picture" } }
+				: {}),
+		});
+	}
+	return { kind, content };
 };

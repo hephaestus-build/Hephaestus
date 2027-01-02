@@ -6,9 +6,9 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted;
@@ -60,7 +60,7 @@ class RunOutcomes {
     private final RuntimePayments payments;
     private final RunAdmission checks;
     private final CriterionChecks answers;
-    private final EmergencyStop stop;
+    private final RestoreBarrierHistory stop;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -308,7 +308,7 @@ class RunOutcomes {
 
     private boolean startedBeforeStop(Review review) {
         var started = review.firstStartedAt();
-        var stopped = stop.lastOn();
+        var stopped = stop.lastHeldSince().orElse(null);
         return started != null && stopped != null && !started.isAfter(stopped);
     }
 
@@ -338,10 +338,10 @@ class RunOutcomes {
                 item.withhold(reason);
             }
         }
-        // The stop refuses the calls of a run, so the run can end before EmergencyStopReviews ends its review.
+        // The stop refuses the calls of a run, so the run can end before RestoredReviews ends its review.
         boolean stopped = partial && startedBeforeStop(review);
         var status = stopped ? ReviewStatus.CANCELLED : partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
-        var reason = stopped ? ReviewStopReason.EMERGENCY_STOP : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
+        var reason = stopped ? ReviewStopReason.RESTORE_HOLD : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
         closure.close(
                 review,
                 status,

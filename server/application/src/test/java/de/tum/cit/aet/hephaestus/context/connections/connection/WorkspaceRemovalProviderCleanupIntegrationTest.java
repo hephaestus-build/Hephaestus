@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceProv
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.io.IOException;
 import java.net.URI;
@@ -153,8 +153,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     @UnboundEntryPoint
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
-        // Silent mode would hold the revocation.
-        SilentModeRows.turnOff(fixtureSql);
+        // The restore hold would hold the revocation.
+        RestoreRows.turnOff(fixtureSql);
         Workspace workspace = workspace();
         long project = projectId();
         // Its own server: a token of another test that nobody can read would count as a second holder.

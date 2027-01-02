@@ -31,9 +31,9 @@ final class EvidenceCoverage {
     private final Map<JsonNode, String> searches = new HashMap<>();
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
-    private final Set<Member> listed = new HashSet<>();
+    private final Set<Keyed> listed = new HashSet<>();
     private final Set<SourceKind> opened = new HashSet<>();
-    private final Set<Member> openedMembers = new HashSet<>();
+    private final Set<Keyed> openedParts = new HashSet<>();
     private final Set<JsonNode> continuations = new HashSet<>();
     private final List<JsonNode> receipts = new ArrayList<>();
     private final List<Opened> pages = new ArrayList<>();
@@ -44,8 +44,11 @@ final class EvidenceCoverage {
         return name.startsWith("item:") ? name.split(":", 3)[1] : name;
     }
 
-    /** The member is set when the run opened only that member. */
-    record Opened(String item, String part, @Nullable String member, JsonNode page) {}
+    /**
+     * @param partType the type of the part that the page shows
+     * @param partKey set when the run opened only that part
+     */
+    record Opened(String item, String partType, @Nullable String partKey, JsonNode page) {}
 
     List<Opened> pages() {
         return List.copyOf(pages);
@@ -56,12 +59,12 @@ final class EvidenceCoverage {
         return List.copyOf(receipts);
     }
 
-    Set<Member> listed() {
+    Set<Keyed> listed() {
         return Set.copyOf(listed);
     }
 
-    Set<Member> openedMembers() {
-        return Set.copyOf(openedMembers);
+    Set<Keyed> openedParts() {
+        return Set.copyOf(openedParts);
     }
 
     JsonNode pin() {
@@ -96,7 +99,7 @@ final class EvidenceCoverage {
             if (!work.pin().equals(closure.path("pin")) || !coverage.isArray() || coverage.isEmpty()) return false;
             for (var step : coverage) checkStep(step);
             String kind = EvidenceQuery.text(closure, "kind");
-            if ((kind.equals("check") || kind.equals("checked")) && !openedMembers.containsAll(listed)) return false;
+            if ((kind.equals("check") || kind.equals("checked")) && !openedParts.containsAll(listed)) return false;
             return switch (kind) {
                 case "check" -> {
                     var judgment = closure.path("judgment");
@@ -137,18 +140,19 @@ final class EvidenceCoverage {
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
-            if (query.path("item").equals(work.pin().path("work")) && query.has("part"))
+            if (query.path("item").equals(work.pin().path("work")) && query.has("partType"))
                 answer.object()
                         .ifPresent(id -> inputsByPart
-                                .computeIfAbsent(EvidenceQuery.text(query, "part"), _ -> new HashSet<>())
+                                .computeIfAbsent(EvidenceQuery.text(query, "partType"), _ -> new HashSet<>())
                                 .add(id));
             for (var page : replay.path("pages")) {
                 if (!query.path("op").asString().equals("open")) throw EvidenceQuery.invalid();
                 Span span = Span.of(page);
+                // An open of the item itself names no part type. Each page names its own.
                 pages.add(new Opened(
                         itemId(query),
-                        EvidenceQuery.text(query, "part"),
-                        query.path("member").asString(null),
+                        EvidenceQuery.text(page, "partType"),
+                        query.path("partKey").asString(null),
                         page));
                 answer.object().ifPresent(id -> originals.put(span.source(), id));
                 var original = new SourceOperations.Entry(
@@ -171,22 +175,24 @@ final class EvidenceCoverage {
             if ("opened".equals(result.path("state").asString(""))) opened.addAll(answer.sources());
             if ("search".equals(query.path("op").asString(""))
                     && "".equals(query.path("text").asString(null))
-                    && !query.has("member")
+                    && !query.has("partKey")
                     && query.path("item").equals(work.pin().path("work"))) {
-                for (var item : result.path("items")) listed.add(Member.of(item));
+                for (var item : result.path("items")) listed.add(Keyed.of(item));
             }
             if ("opened".equals(result.path("state").asString(""))
-                    && result.has("member")
-                    && "complete".equals(receipt.path("status").asString(""))) openedMembers.add(Member.of(result));
+                    && result.has("partKey")
+                    && !result.has("field")
+                    && !result.has("location")
+                    && "complete".equals(receipt.path("status").asString(""))) openedParts.add(Keyed.of(result));
             if (!query.has("cursor")
-                    && !query.has("member")
+                    && !query.has("partKey")
                     && receipt.path("status").asString().equals("complete")
                     && receipt.path("matches").asInt() == 0
                     && replay.path("result").hasNonNull("completeAt")
                     && query.path("item").equals(work.pin().path("work"))) {
                 if (query.path("op").asString().equals("search")
                         && !query.path("text").asString("").isEmpty()
-                        && query.path("part").equals(receipt.path("scope")))
+                        && query.path("partType").equals(receipt.path("scope")))
                     searches.put(receipt, EvidenceQuery.text(query, "text"));
                 if (query.path("op").asString().equals("follow")
                         && query.path("relation").equals(receipt.path("scope"))
@@ -227,8 +233,8 @@ final class EvidenceCoverage {
             switch (EvidenceQuery.text(claim, "kind")) {
                 case "missing" -> {
                     var search = claim.path("search");
-                    inputs.addAll(
-                            inputsByPart.getOrDefault(search.at("/query/part").asString(""), Set.of()));
+                    inputs.addAll(inputsByPart.getOrDefault(
+                            search.at("/query/partType").asString(""), Set.of()));
                     if (!claim.path("scope").equals(search.path("scope"))
                             || !EvidenceQuery.text(claim, "expected").equals(searches.get(search))) return false;
                 }
@@ -265,12 +271,13 @@ final class EvidenceCoverage {
         return true;
     }
 
-    record Member(String item, String part, String member, String version) {
-        static Member of(JsonNode value) {
-            return new Member(
+    /** One part with a key, at the version that was listed or opened. */
+    record Keyed(String item, String partType, String partKey, String version) {
+        static Keyed of(JsonNode value) {
+            return new Keyed(
                     itemId(value),
-                    EvidenceQuery.text(value, "part"),
-                    EvidenceQuery.text(value, "member"),
+                    EvidenceQuery.text(value, "partType"),
+                    EvidenceQuery.text(value, "partKey"),
                     EvidenceQuery.text(value, "version"));
         }
     }

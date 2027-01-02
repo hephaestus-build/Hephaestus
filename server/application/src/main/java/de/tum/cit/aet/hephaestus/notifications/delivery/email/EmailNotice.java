@@ -28,10 +28,13 @@ public interface EmailNotice<E> {
      * @param key the natural key of this notification to this recipient; the same key enqueues nothing new
      * @param recipientAccountId the account the email addresses; its erasure deletes the email
      * @param workspaceId the workspace the email is about, or {@code null} for an account or instance notice
-     * @param expiresAt when the email is no news any more, if it has not been sent by then
+     * @param expiresAt when the email expires, or null for a security change that still matters after recovery
      */
     record Address(
-            String key, long recipientAccountId, @Nullable Long workspaceId, Instant expiresAt) {}
+            String key,
+            long recipientAccountId,
+            @Nullable Long workspaceId,
+            @Nullable Instant expiresAt) {}
 
     sealed interface Prepared {
         record Send(EmailMessage message) implements Prepared {}

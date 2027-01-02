@@ -392,21 +392,21 @@ The send of feedback, the claim of a server run and the recheck of a run use thi
 ## Where membership rows come from
 
 Workspace administration, an invitation link or the member list of a connection creates account membership.
-`workspace.member_connection_ids` names the connections whose people can join.
-`workspace.membership_connection_id` names the one that also sets roles. The people from every other connection join as members.
+`connection.people_can_join` is set for each connection whose people can join.
+`connection.sets_roles` is set for the one that also sets roles. The people from every other connection join as members.
 
 A membership stores what holds it.
-`membership.listed_by_connection_ids` names the connections that list the person.
+`connection_member` has a row for each connection that lists the person. The row goes with the membership and with the connection.
 `membership.joined_directly` is set for a founder and for a person who used an invitation link.
 It is also set for a person whom an admin added while no connection set roles.
 
-`ProviderMembershipService.drop` removes one connection from that list.
+`ProviderMembershipService.drop` decides what remains when one connection lists the person no more.
 The membership ends when nothing else holds it. An owner stays.
 
 An admin turns a connection off through `MemberConnections.change`, and the end of a connection calls `MemberConnections.release`.
 Both take the workspace row first, and then each account that would leave.
 If an account is busy, the change is refused and nothing is stored.
-A disconnect keeps the ID in `member_connection_ids`, so the same people can join after a reconnect.
+A disconnect keeps `people_can_join`, so the same people can join after a reconnect.
 
 Activity and profile paths read membership without granting access.
 Provider adapters retain exact instance, native identity and team keys.

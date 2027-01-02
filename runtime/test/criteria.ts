@@ -75,7 +75,7 @@ function read(op: string, input: Record<string, unknown>) {
 		id: `receipt-${op}`,
 		pin,
 		query: { op, ...input },
-		scope: "discussion",
+		scope: "comment",
 		status: "complete",
 		omitted: [],
 		matches: members.length,
@@ -88,12 +88,12 @@ function read(op: string, input: Record<string, unknown>) {
 		common: "change",
 		instructions: "",
 		filterHelp: "",
-		parts: {},
+		partTypes: {},
 		relations: {},
-		part: "discussion",
+		partType: "comment",
 	};
 	if (op === "search") {
-		const items = members.map(([member]) => ({ ...item, member, version: `v-${member}` }));
+		const items = members.map(([partKey]) => ({ ...item, partKey, version: `v-${partKey}` }));
 		return {
 			receipt,
 			pages: [],
@@ -104,7 +104,10 @@ function read(op: string, input: Record<string, unknown>) {
 		receipt,
 		pages: members.map(([member, text]) => ({
 			id: `page-${member}`,
-			path: `${member}:body`,
+			path: member,
+			partType: "comment",
+			partKey: member,
+			version: `v-${member}`,
 			source: member,
 			revision: "r",
 			receipt: receipt.id,
@@ -301,7 +304,7 @@ async function begin(run: string) {
 					cause: { source: "event", id: "e1", at: pin.asOf },
 					questions: {
 						reads: data.reads,
-						names: { comment: "discussion" },
+						names: { comment: "comment" },
 						earlier: [],
 						criteria: data.criteria.map((one) => ({
 							...one,

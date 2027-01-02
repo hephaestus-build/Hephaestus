@@ -462,10 +462,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                             workspace.getId(),
                             connection.getId()))
                     .isOne();
-            owner.update(
-                    "UPDATE workspace SET membership_connection_id=NULL WHERE id=? AND membership_connection_id=?",
-                    workspace.getId(),
-                    connection.getId());
             connectionRepository.deleteById(connection.getId());
             return List.of(snapshot(102L, "HephaestusTest/after-connection-erasure", "after-connection-erasure", true));
         });

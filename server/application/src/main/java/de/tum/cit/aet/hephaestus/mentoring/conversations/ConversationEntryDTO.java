@@ -61,7 +61,7 @@ public record ConversationEntryDTO(
                 description =
                         "Only on a question asked in Slack: whether Hephaestus's reply reached Slack. FAILED means"
                                 + " Slack does not show the whole reply: it is not there, or a stream showed only part of it"
-                                + " before Slack or Silent Mode refused the rest; the full reply is in the app. UNCERTAIN means"
+                                + " before Slack or the restore hold refused the rest; the full reply is in the app. UNCERTAIN means"
                                 + " Slack cannot tell.")
         @Nullable
         SlackDelivery slackDelivery,

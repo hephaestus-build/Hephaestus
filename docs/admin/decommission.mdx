@@ -20,7 +20,7 @@ Delete data only when your retention rules permit it.
 
 ## Stop the instance
 
-1. Turn on silent mode, as [Contain an incident](./contain-an-incident#stop-external-writes) describes.
+1. Turn off Mentoring and Reviews in each organization. Block new provider deliveries.
 2. If feedback copies must go, remove them, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
 3. If pull-based deployment runs, stop its timer, as [Operating it](./pull-based-deployment#operating-it) describes.
 4. In your site values, set `server.stopped: true`, and run `helm upgrade`.

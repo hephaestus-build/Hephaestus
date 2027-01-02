@@ -2,14 +2,14 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Ask questions a teammate can answer",
-	inputs: ["messages", "targets"],
+	inputs: ["comment", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["messages"] as const;
+	const scopes = ["comment"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -18,7 +18,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -44,17 +44,16 @@ export default (async (kit) => {
 	);
 	const versions = new Map<string, string>();
 	for (const { page } of parts) {
-		const { byline, path } = page;
+		const { writer, path, version } = page;
 		if (
-			!byline ||
-			!byline.version ||
-			!Number.isFinite(Date.parse(byline.time)) ||
-			(versions.has(path) && versions.get(path) !== byline.version)
+			!writer ||
+			!Number.isFinite(Date.parse(writer.time)) ||
+			(versions.has(path) && versions.get(path) !== version)
 		) {
 			missing.push({ reason: "INCOMPLETE" });
 			break;
 		}
-		versions.set(path, byline.version);
+		versions.set(path, version);
 	}
 	const focus: Quote[] = [];
 	if (missing.length === 0 && parts.length > 1) {
@@ -91,7 +90,7 @@ export default (async (kit) => {
 
 		const person = target.about.kind === "account" ? target.about.id : undefined;
 		const turns = parts.flatMap(({ page }, index) =>
-			page.byline?.accountId === person && page.text.trim().length > 0
+			page.writer?.accountId === person && page.text.trim().length > 0
 				? [{ page, number: index + 1 }]
 				: [],
 		);

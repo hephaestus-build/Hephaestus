@@ -180,9 +180,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecordSilentModeAsCancellation() {
+    void shouldRecordRestoreHoldAsCancellation() {
         membership(false);
-        doThrow(new SlackSendException(WORKSPACE, CHANNEL, "silent_mode_engaged"))
+        doThrow(new SlackSendException(WORKSPACE, CHANNEL, "restore_hold"))
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
         assertThat(adapter.execute(attempt(false, true)))

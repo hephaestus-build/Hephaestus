@@ -210,7 +210,7 @@ class GuardTriggerTimingDatabaseTest {
                 INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,
                         name_with_owner,native_id,visibility_class,proof_state,proof_reason,proof_connection_id,
                         proof_access_generation,proof_generation_at,proof_changed_at)
-                    SELECT 997114,997114,997114,id,'[]','course/proof-times',997114,'RESTRICTED','PROVEN',
+                    SELECT 997114,997114,997114,id,'{}','course/proof-times',997114,'RESTRICTED','PROVEN',
                            'READERS_LISTED',997114,1,'2000-01-01','2000-01-01'
                     FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com';
                 INSERT INTO github.repository_access(workspace_id,connected_repository_id,server_id,reader_native_id)

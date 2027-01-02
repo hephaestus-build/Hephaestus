@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExemption;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import java.io.Serial;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -45,7 +45,7 @@ public class GitLabWebhookClient {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabWebhookClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
-    /** Silent Mode holds feedback. Whether a webhook may change is decided before the call. */
+    /** The restore hold blocks feedback. Whether a webhook may change is decided before the call. */
     private static final ProviderWriteGuard NO_FEEDBACK = operation -> {};
 
     private static final ParameterizedTypeReference<Map<String, Object>> HOOK = new ParameterizedTypeReference<>() {};

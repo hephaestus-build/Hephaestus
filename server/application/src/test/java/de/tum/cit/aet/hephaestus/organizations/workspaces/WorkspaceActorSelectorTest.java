@@ -51,8 +51,9 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
     void shouldRequireOneMatchingActorWhenTwoOriginsAreConnected() {
         when(provider.activeSources(WORKSPACE_ID))
                 .thenReturn(List.of(
-                        new ConnectedProvider.Provider(3L, IntegrationKind.GITLAB, "https://gitlab.example.org"),
-                        new ConnectedProvider.Provider(4L, IntegrationKind.GITLAB, "https://other.example.org")));
+                        new ConnectedProvider.Provider(3L, IntegrationKind.GITLAB, "https://gitlab.example.org", false),
+                        new ConnectedProvider.Provider(
+                                4L, IntegrationKind.GITLAB, "https://other.example.org", false)));
         var first = new GitProviderRegistry.ActorProfile(
                 11L, 1L, "GITLAB", "https://other.example.org", "123", "first", "First", true);
         var second = new GitProviderRegistry.ActorProfile(
@@ -65,7 +66,7 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
 
     private void connectGitLab() {
         when(provider.activeSources(WORKSPACE_ID))
-                .thenReturn(
-                        List.of(new ConnectedProvider.Provider(3L, IntegrationKind.GITLAB, "https://gitlab.lrz.de")));
+                .thenReturn(List.of(
+                        new ConnectedProvider.Provider(3L, IntegrationKind.GITLAB, "https://gitlab.lrz.de", false)));
     }
 }

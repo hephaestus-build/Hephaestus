@@ -1052,6 +1052,7 @@ public class ReviewIntegrationData {
         ReviewPeopleFixtures.name(jdbcTemplate, workspaceId, reviewId, person, role);
     }
     /** A finished run of the check's review whose practice script called one model. */
+    @Transactional
     public UUID scriptCall(ReviewCheck check) {
         var at = check.getRecordedAt();
         var run = run(check.getWorkspaceId(), check.getReviewId(), at, at, at);

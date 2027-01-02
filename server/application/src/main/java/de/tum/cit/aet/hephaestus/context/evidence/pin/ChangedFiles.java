@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -45,8 +44,9 @@ class ChangedFiles {
             var reader = reads.bind(workspace, connection, 0, Purpose.WORK);
             var declaration = reader.kinds().get(kind);
             if (declaration == null || !declaration.common().equals("change")) return;
-            var address = new Address(
-                    kind, item, "change", Optional.empty(), event.version().map(ProviderVersion::value));
+            var address = Address.item(kind, item)
+                    .parts(PartType.CHANGED_FILE)
+                    .at(event.version().orElseThrow().value());
             var owner = UUID.nameUUIDFromBytes((workspace + "/" + connection + "/" + item + "/"
                             + event.version().orElseThrow().value())
                     .getBytes(StandardCharsets.UTF_8));

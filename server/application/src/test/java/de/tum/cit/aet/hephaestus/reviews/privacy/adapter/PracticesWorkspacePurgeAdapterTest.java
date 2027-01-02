@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
     @Autowired
@@ -32,15 +34,24 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
     PracticesWorkspacePurgeAdapter purge;
 
     @Autowired
+    OwnerScope owners;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
     @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Test
-    @Transactional("fixtureTransactionManager")
     void purgeDeletesFinalRowsOnlyForItsWorkspace() {
         var mine = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         var other = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
-        purge.deleteWorkspaceData(mine.getWorkspaceId());
+        // One transaction never changes its workspace, so the purge has one of its own.
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(mine.getWorkspaceId());
+            purge.deleteWorkspaceData(mine.getWorkspaceId());
+        });
         assertThat(jdbc.sql("SELECT EXISTS(SELECT 1 FROM review_check WHERE workspace_id=:ws AND id=:id)")
                         .param("ws", mine.getWorkspaceId())
                         .param("id", mine.getId())

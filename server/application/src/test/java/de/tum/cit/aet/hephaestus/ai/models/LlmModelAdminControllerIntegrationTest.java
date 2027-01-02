@@ -272,6 +272,17 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBody(Void.class);
 
         assertThat(listedModel(created.id())).isEmpty();
+        assertThat(jdbc.queryForList(
+                        """
+                SELECT details::jsonb ->> 'slug' FROM auth_event
+                WHERE event_type = 'LLM_MODEL_DELETED'
+                    AND details::jsonb ->> 'modelId' = ?
+                    AND details::jsonb ->> 'connectionId' = ?
+                """,
+                        String.class,
+                        created.id().toString(),
+                        connection.getId().toString()))
+                .containsExactly(created.slug());
     }
 
     @Test

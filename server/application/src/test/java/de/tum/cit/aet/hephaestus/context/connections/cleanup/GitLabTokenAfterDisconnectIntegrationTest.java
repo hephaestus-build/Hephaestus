@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credent
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -50,7 +53,6 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -131,7 +133,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     private Runnable answerToRevoke = () -> {};
     private Runnable duringWebhookRemoval = () -> {};
     private Runnable duringTokenCheck = () -> {};
-    private boolean silent;
+    private final RestoreHold recovery = mock(RestoreHold.class);
     private boolean addressConfirmed = true;
 
     private TransactionTemplate transactions;
@@ -182,7 +184,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                         new InstanceWebhooksFixture(RECEIVER)),
                 changesWhen(() -> addressConfirmed),
                 Clock.systemUTC());
-        dispatcher = services.dispatcher(changesWhen(() -> addressConfirmed), () -> silent, new SimpleMeterRegistry());
+        dispatcher = services.dispatcher(changesWhen(() -> addressConfirmed), recovery, new SimpleMeterRegistry());
     }
 
     /** An active connection of this server that stays would be compared with the token of the next test. */
@@ -486,8 +488,8 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldTheTokenInSilentModeAndRevokeItAfterwards() {
-        silent = true;
+    void shouldHoldTheTokenInRestoreHoldAndRevokeItAfterwards() {
+        when(recovery.isUp()).thenReturn(true);
         Connection owner = connect(true);
         disconnect(owner);
 
@@ -495,15 +497,15 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).containsExactly("webhook");
         assertThat(states(owner)).containsExactly("PENDING");
 
-        silent = false;
+        when(recovery.isUp()).thenReturn(false);
         dispatchAll(owner);
         assertThat(changes).containsExactly("webhook", token);
     }
 
     /** Nothing can revoke the token without the key, so the page must tell a person to do it. */
     @Test
-    void shouldLeaveTheTokenToAPersonWhenTheKeyIsGoneInSilentMode() {
-        silent = true;
+    void shouldLeaveTheTokenToAPersonWhenTheKeyIsGoneInRestoreHold() {
+        when(recovery.isUp()).thenReturn(true);
         Connection owner = connect(true);
         disconnect(owner);
         dispatchAll(owner);
@@ -519,24 +521,19 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(states(owner)).containsExactly("NEEDS_AUTHORIZATION");
     }
 
-    /** Silent mode starts after the claim, in the moment before the request. */
+    /** The restore hold starts after the claim, in the moment before the request. */
     @Test
-    void shouldHoldTheTokenWhenSilentModeStartsDuringTheAttempt() {
-        var asked = new ArrayList<Boolean>();
-        var engaging = services.dispatcher(
-                changesWhen(() -> true),
-                () -> {
-                    asked.add(true);
-                    return asked.size() > 1;
-                },
-                new SimpleMeterRegistry());
+    void shouldHoldTheTokenWhenRestoreHoldStartsDuringTheAttempt() {
+        var hold = mock(RestoreHold.class);
+        when(hold.isUp()).thenReturn(false, true);
+        var engaging = services.dispatcher(changesWhen(() -> true), hold, new SimpleMeterRegistry());
         Connection owner = connect(true);
         disconnect(owner);
         dispatcher.dispatch(operation(owner, false));
 
         engaging.dispatch(operation(owner, true));
 
-        assertThat(asked).hasSize(2);
+        verify(hold, times(2)).isUp();
         assertThat(changes).containsExactly("webhook");
         assertThat(states(owner)).containsExactly("PENDING");
     }

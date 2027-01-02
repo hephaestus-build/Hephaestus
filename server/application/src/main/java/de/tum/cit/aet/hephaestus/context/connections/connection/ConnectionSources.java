@@ -30,5 +30,6 @@ public interface ConnectionSources {
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported,
-            @Nullable Long serverId) {}
+            @Nullable Long serverId,
+            boolean setsRoles) {}
 }

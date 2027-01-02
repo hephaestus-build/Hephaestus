@@ -5,6 +5,7 @@
  * when one has neither a page nor an entry here. Astro writes each entry as a page that redirects at once.
  */
 export const RELEASED_REDIRECTS = {
+	"/admin/silent-deployment": "/admin/first-steps",
 	// 1.0 keeps nothing for 0.x (ADR 0096): the 1.0 cutover owns the moves from a release before 1.0.0-rc.1.
 	"/admin/compose-to-kubernetes": "/admin/upgrade-to-1-0",
 	"/admin/liquibase-baseline-runbook": "/admin/upgrade-to-1-0",

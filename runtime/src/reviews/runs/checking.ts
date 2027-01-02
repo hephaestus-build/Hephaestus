@@ -157,13 +157,13 @@ export class Checking {
 	}
 	private async list(type: SubjectType, where: string[]): Promise<Found> {
 		const { item } = this.work;
-		const part = this.named(type);
-		// A file is opened by itself, because a diff can be large. Every other part is read once, and its members are
+		const partType = this.named(type);
+		// A file is opened by itself, because a diff can be large. Every other type is read once, and its parts are
 		// then listed at the version that was read.
 		const full =
 			type === "changed_file"
 				? undefined
-				: await this.all({ op: "open", item, part }, [...where, "open"]);
+				: await this.all({ op: "open", item, partType }, [...where, "open"]);
 		const opened = full?.reads[0]?.result;
 		if (full && opened?.state !== "opened") {
 			return { complete: false, subjects: [] };
@@ -172,46 +172,46 @@ export class Checking {
 			{
 				op: "search",
 				item,
-				part,
+				partType,
 				text: "",
 				...(opened?.state === "opened" ? { version: opened.version } : {}),
 			},
 			[...where, "list"],
 		);
-		const members = index.reads.flatMap(membersOf);
-		const unnamed = members.some(({ member }) => !fitsKey(member));
-		const named = members.filter(({ member }) => fitsKey(member));
-		const pages = full ? pagesByMember(full.reads, members) : await this.each(part, named, where);
+		const parts = index.reads.flatMap(listedOf);
+		const unnamed = parts.some(({ key }) => !fitsKey(key));
+		const named = parts.filter(({ key }) => fitsKey(key));
+		const pages = full ? pagesByKey(full.reads) : await this.each(partType, named, where);
 		return {
 			complete: index.complete && !unnamed,
 			...(unnamed ? { unnamed } : {}),
-			subjects: named.map(({ member, version }) => {
-				const own = pages.get(member) ?? [];
-				const byline = own.find((page) => page.byline !== undefined)?.byline;
+			subjects: named.map(({ key, version }) => {
+				const own = pages.get(key) ?? [];
+				const writer = own.find((page) => page.writer !== undefined)?.writer;
 				return {
-					id: `${type}/${member}`,
+					id: `${type}/${key}`,
 					partType: type,
-					partKey: member,
+					partKey: key,
 					version,
-					...(byline === undefined ? {} : { byline }),
+					...(writer === undefined ? {} : { writer }),
 					pages: own,
 				};
 			}),
 		};
 	}
-	/** The pages of each member that could be read to its end. */
-	private async each(part: string, members: readonly Member[], where: string[]) {
+	/** The pages of each part that could be read to its end. */
+	private async each(partType: string, parts: readonly Listed[], where: string[]) {
 		const { item } = this.work;
 		const pages = new Map<string, Page[]>();
 		await Promise.all(
-			members.map(async ({ member, version }) => {
-				const { complete, reads } = await this.all({ op: "open", item, part, member, version }, [
-					...where,
-					member,
-				]);
+			parts.map(async ({ key, version }) => {
+				const { complete, reads } = await this.all(
+					{ op: "open", item, partType, partKey: key, version },
+					[...where, key],
+				);
 				if (complete) {
 					pages.set(
-						member,
+						key,
 						reads.flatMap((read) => read.pages),
 					);
 				}
@@ -245,7 +245,7 @@ export class Checking {
 	}
 
 	/**
-	 * The required sources that no read reached to the end, and the members of each part that were. A question about a
+	 * The required sources that no read reached to the end, and the parts of each type that were. A question about a
 	 * part needs the whole list of the parts and its own one, so a file that cannot be read closes no other file. The
 	 * server refuses a result by the same rules.
 	 */
@@ -346,8 +346,8 @@ export class Checking {
 					{
 						op: "open",
 						item,
-						part: this.named(partType),
-						...(partKey === undefined ? {} : { member: partKey }),
+						partType: this.named(partType),
+						...(partKey === undefined ? {} : { partKey }),
 					},
 					[...where, "corrections", name],
 				),
@@ -729,29 +729,25 @@ export class Checking {
 	}
 }
 
-interface Member {
-	member: string;
+interface Listed {
+	key: string;
 	version: string;
 }
-function membersOf({ result, receipt }: PinnedRead): Member[] {
-	return (result.state === "candidates" ? result.items : []).flatMap(({ member, version }) =>
-		member === undefined ? [] : [{ member, version: version ?? receipt.pin.revision }],
+function listedOf({ result, receipt }: PinnedRead): Listed[] {
+	return (result.state === "candidates" ? result.items : []).flatMap(({ partKey, version }) =>
+		partKey === undefined ? [] : [{ key: partKey, version: version ?? receipt.pin.revision }],
 	);
 }
-/** A read of a whole part names the member of each page at the start of its path. */
-function pagesByMember(reads: readonly PinnedRead[], members: readonly Member[]) {
+function pagesByKey(reads: readonly PinnedRead[]) {
 	const pages = new Map<string, Page[]>();
 	for (const page of reads.flatMap((read) => read.pages)) {
-		const owner = members.find(({ member }) => page.path.startsWith(`${member}:`))?.member;
-		if (owner !== undefined) {
-			pages.set(owner, [...(pages.get(owner) ?? []), page]);
-		}
+		pages.set(page.partKey, [...(pages.get(page.partKey) ?? []), page]);
 	}
 	return pages;
 }
 const lists = (query: Query): query is Extract<Query, { op: "search" }> =>
 	query.op === "search" && query.text === "";
-/** The parts of the item that the run read to the end, those whose list it has to the end, and the members it opened. */
+/** The part types that the run read to the end, those whose list it has to the end, and the parts it opened by key. */
 function reachedBy(all: readonly Receipt[]) {
 	const receipts = new Map(
 		all
@@ -763,18 +759,18 @@ function reachedBy(all: readonly Receipt[]) {
 	const ended = new Set<string>();
 	const opened = new Map<string, Set<string>>();
 	for (const { query, scope, status, matches } of receipts.values()) {
-		if (lists(query) && query.member === undefined) {
+		if (lists(query) && query.partKey === undefined) {
 			listed.set(scope, (listed.get(scope) ?? 0) + matches);
 			if (status === "complete") {
 				ended.add(scope);
 			}
-		} else if (status === "complete" && query.op === "open" && query.member !== undefined) {
-			opened.set(scope, (opened.get(scope) ?? new Set()).add(query.member));
+		} else if (status === "complete" && query.op === "open" && query.partKey !== undefined) {
+			opened.set(scope, (opened.get(scope) ?? new Set()).add(query.partKey));
 		} else if (status === "complete" && query.op !== "search") {
 			complete.add(scope);
 		}
 	}
-	// A listing alone reads nothing, so its part counts only when each member was opened too.
+	// A listing alone reads nothing, so its type counts only when each part was opened too.
 	for (const { query, scope, status } of receipts.values()) {
 		const each = (opened.get(scope)?.size ?? 0) >= (listed.get(scope) ?? Number.POSITIVE_INFINITY);
 		if (status === "complete" && lists(query) && each) {

@@ -11,12 +11,12 @@ public class OutboundEgressSuppressedException extends FeedbackDeliveryException
     private static final long serialVersionUID = 1L;
 
     public OutboundEgressSuppressedException(String operation) {
-        super("Silent mode blocked the outbound operation: " + operation);
+        super("The restore hold blocked the outbound operation: " + operation);
     }
 
     public OutboundEgressSuppressedException(String operation, Throwable cause) {
         super(
-                "Hephaestus blocked the outbound operation because it could not read the silent mode state: "
+                "Hephaestus blocked the outbound operation because it could not read the restore hold state: "
                         + operation,
                 cause);
     }

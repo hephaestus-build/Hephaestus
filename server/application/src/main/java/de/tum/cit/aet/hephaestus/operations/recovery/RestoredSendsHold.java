@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Raises the restore barrier over the sends of the backup, and turns silent mode on with it. */
+/** Raises the restore barrier over the sends from the backup. */
 @Component
 @Profile("erasure-recovery")
 @ConditionalOnServerRole

@@ -143,7 +143,7 @@ class Shown {
 	readonly complete: Read["receipt"][] = [];
 	page(page: Page, name = page.path) {
 		this.pages.push(page);
-		const by = page.byline ? ` | ${JSON.stringify(attribution(page.byline))}` : "";
+		const by = page.writer ? ` | ${JSON.stringify(attribution(page.writer))}` : "";
 		return `[page ${this.pages.length}] ${name}${by}\n${page.text}`;
 	}
 	source(read: Evidence, hidden: ReadonlySet<string>) {
@@ -221,9 +221,7 @@ export function form(request: Request) {
 						`A person corrected an earlier answer to ${criterion.key}${requirement === undefined ? "" : ` about “${requirement}”`} (data): “${answer}”, because: ${reason}\nKeep that answer, unless a page shows something that this person did not go by. Then quote it.`,
 				),
 			),
-			...subject.pages.map((page) =>
-				shown.page(page, page.path.replace(`${subject.partKey ?? ""}:`, "")),
-			),
+			...subject.pages.map((page) => shown.page(page, page.path)),
 		].join("\n\n");
 	});
 	const hidden = new Set(subjects.flatMap(({ pages }) => pages.map(({ id }) => id)));

@@ -111,14 +111,14 @@ class FigmaFileSource implements WorkPins, ItemSourceAccess, ModelItemLabels {
             if (item.workspaceId() != reader.workspaceId()
                     || !Objects.equals(item.connectionId(), reader.connectionId())
                     || !item.kind().equals(FigmaFileDescriptor.FILE)) throw new SecurityException();
-            reader.visibility(metadata(item.itemId())).ifPresent(projection -> allowed.put(item.itemId(), projection));
+            reader.visibility(file(item.itemId())).ifPresent(projection -> allowed.put(item.itemId(), projection));
         }
         if (allowed.isEmpty()) return Map.of();
         var result = new HashMap<Long, ItemLabel>();
         for (var file : files.personal(reader.workspaceId(), reader.connectionId(), allowed.keySet())) {
             long id = Long.parseLong(file.item());
             if (!file.projection().equals(allowed.get(id))
-                    || reader.visibility(metadata(id))
+                    || reader.visibility(file(id))
                             .filter(file.projection()::equals)
                             .isEmpty()) throw new SecurityException();
             result.put(id, label(file));
@@ -126,8 +126,8 @@ class FigmaFileSource implements WorkPins, ItemSourceAccess, ModelItemLabels {
         return result;
     }
 
-    private static Address metadata(long id) {
-        return new Address(FigmaSync.KIND, Long.toString(id), "metadata", Optional.empty(), Optional.empty());
+    private static Address file(long id) {
+        return Address.item(FigmaSync.KIND, Long.toString(id));
     }
 
     public Optional<Version> current(ItemRef item) {

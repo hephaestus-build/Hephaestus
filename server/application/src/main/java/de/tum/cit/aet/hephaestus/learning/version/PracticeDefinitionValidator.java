@@ -157,10 +157,6 @@ public class PracticeDefinitionValidator {
             if (!applicable.contains(source.source())) {
                 throw new InvalidInputException("Choose read sources offered for this item kind.");
             }
-            if (source.need() != ReadNeed.OPTIONAL
-                    && items.requireSource(source.source()).memberOnly()) {
-                throw new InvalidInputException("This source covers one part of the work. Choose Optional or Off.");
-            }
         }
         if (automated && reads.sources().stream().noneMatch(source -> source.need() != ReadNeed.OPTIONAL)) {
             throw new InvalidInputException("Hephaestus needs at least one required read source.");

@@ -37,6 +37,13 @@ public interface ItemReaders {
 
     Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
 
+    /**
+     * The stored work that a link names, for each usable connection that has it. The read belongs to no person, with
+     * {@link Purpose#WORK}. It reads the workspace and its connections once for all connections, because the match
+     * reads stored rows only and ends at once. The answer names the item and gives none of its content.
+     */
+    Map<Long, Address> matches(long workspaceId, URI link);
+
     /** Bind a personal query without requiring it to name a starting item. */
     Authorized personal(long workspaceId, long accountId);
 

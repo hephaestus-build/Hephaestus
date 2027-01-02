@@ -203,9 +203,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         "connection_id",
                         base + workspaceId,
                         "name_with_owner",
-                        "source/" + workspaceId,
-                        "generated_paths",
-                        "[]"));
+                        "source/" + workspaceId));
     }
 
     private long workspace() {

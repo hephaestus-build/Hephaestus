@@ -105,8 +105,8 @@ const wake = {
 		seen: 3,
 		effect: "TURN",
 		version: "head",
-		messagePart: "discussion",
-		messageMember: "review:11",
+		messagePartType: "comment",
+		messagePartKey: "review:11",
 		messageVersion: "v1",
 		message: "review:11",
 		thread: "9",
@@ -119,7 +119,7 @@ assert.equal(
 	await request(JSON.stringify({ ...wake, body: { ...wake.body, thread: undefined } })),
 	"invalid",
 );
-for (const field of ["messagePart", "messageMember", "messageVersion"]) {
+for (const field of ["messagePartType", "messagePartKey", "messageVersion"]) {
 	for (const value of [undefined, "", "x".repeat(513)]) {
 		assert.equal(
 			await request(JSON.stringify({ ...wake, body: { ...wake.body, [field]: value } })),
@@ -145,13 +145,13 @@ const { turn } = z
 assert.notEqual(turn, id);
 assert.deepEqual(JSON.parse(final.question[0]?.details ?? "null"), {
 	turn,
-	input: { item: "item:42", part: "discussion", member: "review:11", version: "v1" },
+	input: { item: "item:42", partType: "comment", partKey: "review:11", version: "v1" },
 	cause,
 });
 assert.equal(final.open.length, 2);
 assert.deepEqual(final.open[0], final.open[1]);
 assert.deepEqual(JSON.parse(final.open[0]?.details ?? "null"), {
-	input: { item: "item:42", part: "checks" },
+	input: { item: "item:42", partType: "ci_job" },
 	turn,
 	cause,
 });
@@ -201,8 +201,8 @@ const followUps = [
 		message: "1712345678.012345",
 		thread: "10",
 		text: "CI.",
-		messagePart: "messages",
-		messageMember: "1712345678.012345",
+		messagePartType: "comment",
+		messagePartKey: "1712345678.012345",
 		messageVersion: "thread-v3",
 	},
 	{
@@ -210,14 +210,14 @@ const followUps = [
 		message: "13",
 		thread: "11",
 		text: "No.",
-		messagePart: "comments",
-		messageMember: "11",
+		messagePartType: "comment",
+		messagePartKey: "11",
 		messageVersion: "comment-v5",
 	},
 ];
 const accepted = await Promise.all(
 	followUps.map(
-		async ({ id: event, message, thread, messagePart, messageMember, messageVersion }) =>
+		async ({ id: event, message, thread, messagePartType, messagePartKey, messageVersion }) =>
 			request(
 				JSON.stringify({
 					...wake,
@@ -226,8 +226,8 @@ const accepted = await Promise.all(
 						...wake.body,
 						message,
 						thread,
-						messagePart,
-						messageMember,
+						messagePartType,
+						messagePartKey,
 						messageVersion,
 						effect: "CLARIFY",
 					},
@@ -246,8 +246,8 @@ for (const {
 	message,
 	thread,
 	text,
-	messagePart,
-	messageMember,
+	messagePartType,
+	messagePartKey,
 	messageVersion,
 } of followUps) {
 	const opened = settled.question.find((entry) => details(entry).cause.id === event);
@@ -256,8 +256,8 @@ for (const {
 	assert.notEqual(assigned.turn, turn);
 	assert.deepEqual(z.object({ input: z.unknown() }).parse(JSON.parse(opened.details)).input, {
 		item: "item:42",
-		part: messagePart,
-		member: messageMember,
+		partType: messagePartType,
+		partKey: messagePartKey,
 		version: messageVersion,
 	});
 	assert.deepEqual(

@@ -66,8 +66,8 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkChanged;
@@ -194,25 +194,25 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender that writes packages on work through {@code notes}, and everything else through this test's provider. */
     protected Sender newSender(InlineCommentWriter notes) {
-        return newSender(notes, mock(SilentModeQuery.class));
+        return newSender(notes, mock(RestoreHold.class));
     }
 
-    /** A sender like {@link #newSender(InlineCommentWriter)} that reads Silent Mode from {@code silentMode}. */
-    protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode) {
+    /** A sender like {@link #newSender(InlineCommentWriter)} that reads the restore hold from {@code restoreHold}. */
+    protected Sender newSender(InlineCommentWriter notes, RestoreHold restoreHold) {
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doAnswer(call -> call.getArgument(0)).when(targets).current(any());
-        return newSender(notes, silentMode, targets);
+        return newSender(notes, restoreHold, targets);
     }
 
     /** A sender whose target resolver does not find the work any more. */
     protected Sender newSenderWithoutTarget() {
         var targets = new FeedbackTargetResolver(
                 mock(WorkItems.class), mock(FeedbackReviews.class), mock(StoredWorkReads.class), mock(Evidence.class));
-        return newSender(provider, mock(SilentModeQuery.class), targets);
+        return newSender(provider, mock(RestoreHold.class), targets);
     }
 
-    protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode, FeedbackTargetResolver targets) {
+    protected Sender newSender(InlineCommentWriter notes, RestoreHold restoreHold, FeedbackTargetResolver targets) {
         var corrector =
                 new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections, targets);
         return sender(
@@ -222,7 +222,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         List.of(notes),
                         corrector,
                         new FeedbackReadbackMeters(readbackRegistry, TestTool.catalog()),
-                        silentMode,
+                        restoreHold,
                         Clock.systemUTC(),
                         new EarlierCommentReadback(feedback, copies, targets, earlierCommentReaders(), transactions)),
                 notes);

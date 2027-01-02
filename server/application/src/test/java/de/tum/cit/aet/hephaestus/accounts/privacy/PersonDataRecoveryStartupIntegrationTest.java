@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.file.Files;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -206,11 +207,13 @@ class PersonDataRecoveryStartupIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc(
                 new TestDatabase(environment.getRequiredProperty("spring.datasource.url"), "", ""));
         assertThat(owner.queryForList("""
-                SELECT event.details::jsonb ->> 'engaged' FROM auth_event event JOIN emergency_stop stop
-                    ON stop.stopped_at = event.occurred_at
-                WHERE event.organization_id IS NULL AND event.event_type = 'EMERGENCY_STOP_CHANGED'
+                SELECT event.details::jsonb ->> 'heldSince' FROM auth_event event JOIN restore_barrier hold
+                    ON hold.held_since = event.occurred_at
+                WHERE event.organization_id IS NULL AND event.event_type = 'RESTORE_HOLD_RAISED'
                     AND event.acting_account_id IS NULL AND event.result = 'SUCCESS'
-                """, String.class)).containsExactly("true");
+                """, String.class))
+                .singleElement()
+                .satisfies(time -> assertThat(Instant.parse(time)).isEqualTo(raised));
         assertThat(first.call(() -> checks.confirm(raised, () -> {}))).isFalse();
         first.run(() ->
                 assertThat(ActionTestSupport.claim(server, executor, FIRST)).isEmpty());

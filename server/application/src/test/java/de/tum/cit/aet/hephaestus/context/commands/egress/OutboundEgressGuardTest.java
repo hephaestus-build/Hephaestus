@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class OutboundEgressGuardTest extends BaseUnitTest {
 
     @Test
-    void shouldAllowDeliveryWhenSilentModeAndTheBarrierAreOff() {
+    void shouldAllowDeliveryWhenTheHoldIsDown() {
         OutboundEgressGuard guard = EgressGuards.open();
 
         assertThatCode(() -> guard.requireDeliveryAllowed("test")).doesNotThrowAnyException();
@@ -19,35 +19,21 @@ class OutboundEgressGuardTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseDeliveryWhenSilentModeIsEngaged() {
-        assertRefused(EgressGuards.of(() -> true, () -> false));
-    }
-
-    @Test
     void shouldRefuseDeliveryWhenTheRestoreBarrierIsUp() {
-        assertRefused(EgressGuards.of(() -> false, () -> true));
-    }
-
-    @Test
-    void shouldRefuseDeliveryWhenSilentModeCannotBeRead() {
-        assertRefusedAsUnreadable(EgressGuards.of(OutboundEgressGuardTest::unreadable, () -> false));
+        assertRefused(EgressGuards.of(() -> true));
     }
 
     @Test
     void shouldRefuseDeliveryWhenTheRestoreBarrierCannotBeRead() {
-        assertRefusedAsUnreadable(EgressGuards.of(() -> false, OutboundEgressGuardTest::unreadable));
+        assertRefusedAsUnreadable(EgressGuards.of(OutboundEgressGuardTest::unreadable));
     }
 
     @Test
-    void shouldReadBothAnswersAgainForEveryWrite() {
-        var silent = new AtomicBoolean();
+    void shouldReadTheHoldAgainForEveryWrite() {
         var barrierUp = new AtomicBoolean();
-        OutboundEgressGuard guard = EgressGuards.of(silent::get, barrierUp::get);
+        OutboundEgressGuard guard = EgressGuards.of(barrierUp::get);
         assertThat(guard.deliveryAllowed("test")).isTrue();
 
-        silent.set(true);
-        assertRefused(guard);
-        silent.set(false);
         barrierUp.set(true);
         assertRefused(guard);
         barrierUp.set(false);
@@ -59,11 +45,6 @@ class OutboundEgressGuardTest extends BaseUnitTest {
         assertThatThrownBy(() -> guard.requireDeliveryAllowed("test"))
                 .isInstanceOf(OutboundEgressSuppressedException.class)
                 .hasNoCause();
-    }
-
-    @Test
-    void shouldRefuseEachWriteWhileTheInstanceIsStoppedAlsoWithoutSilentMode() {
-        assertThat(EgressGuards.stopped().deliveryAllowed("test")).isFalse();
     }
 
     private static void assertRefusedAsUnreadable(OutboundEgressGuard guard) {

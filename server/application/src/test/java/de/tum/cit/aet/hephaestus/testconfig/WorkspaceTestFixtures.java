@@ -108,11 +108,7 @@ public final class WorkspaceTestFixtures {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             WorkFixtures.registerServer(workspace.getId(), connectionId);
         if (workspace.getAccountType() == AccountType.ORG) {
-            workspace.setMembershipConnectionId(connectionId);
-            workspace.letMembersJoinFrom(connectionId, true);
-            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-                designate(workspace, connectionId);
-            }
+            designate(workspace, connectionId);
         }
     }
 
@@ -161,11 +157,7 @@ public final class WorkspaceTestFixtures {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             WorkFixtures.registerServer(workspace.getId(), connectionId);
         if (workspace.getAccountType() == AccountType.ORG) {
-            workspace.setMembershipConnectionId(connectionId);
-            workspace.letMembersJoinFrom(connectionId, true);
-            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-                designate(workspace, connectionId);
-            }
+            designate(workspace, connectionId);
         }
     }
 
@@ -421,15 +413,27 @@ public final class WorkspaceTestFixtures {
         }));
     }
 
+    /** Makes this connection the only one whose people join, and the one that sets roles. */
     public static void designate(Workspace workspace, long connectionId) {
-        workspace.setMembershipConnectionId(connectionId);
-        workspace.letMembersJoinFrom(connectionId, true);
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE workspace SET membership_connection_id=?, member_connection_ids=ARRAY[?::bigint] WHERE id=?",
-                        connectionId,
-                        connectionId,
-                        workspace.getId());
+        designate(workspace.getId(), connectionId);
+    }
+
+    public static void designate(long workspaceId, long connectionId) {
+        var jdbc = monitorJdbc();
+        jdbc.update("UPDATE connection SET sets_roles=false, people_can_join=false WHERE workspace_id=?", workspaceId);
+        jdbc.update(
+                "UPDATE connection SET sets_roles=true, people_can_join=true WHERE workspace_id=? AND id=?",
+                workspaceId,
+                connectionId);
+    }
+
+    public static @Nullable Long rolesConnection(Workspace workspace) {
+        return monitorJdbc()
+                .queryForList(
+                        "SELECT id FROM connection WHERE workspace_id=? AND sets_roles", Long.class, workspace.getId())
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     /** Retained monitors in a fixture that exercises no live connection still need an owner. */
@@ -458,8 +462,8 @@ public final class WorkspaceTestFixtures {
 
     public static @Nullable Long organizationOf(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
-                SELECT s.organization_id FROM workspace w LEFT JOIN github.workspace_organization s
-                  ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
+                SELECT (SELECT s.organization_id FROM github.workspace_organization s JOIN connection c ON c.id=s.connection_id
+                        WHERE s.workspace_id=w.id AND c.sets_roles) FROM workspace w WHERE w.id=?
                 """, Long.class, workspace.getId());
     }
 
@@ -478,8 +482,8 @@ public final class WorkspaceTestFixtures {
     /** The GitLab group that the workspace holds through the connection whose people join it. */
     public static @Nullable Long groupOf(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
-                SELECT s.group_id FROM workspace w LEFT JOIN gitlab.workspace_group s
-                  ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
+                SELECT (SELECT s.group_id FROM gitlab.workspace_group s JOIN connection c ON c.id=s.connection_id
+                        WHERE s.workspace_id=w.id AND c.sets_roles) FROM workspace w WHERE w.id=?
                 """, Long.class, workspace.getId());
     }
 
@@ -523,9 +527,8 @@ public final class WorkspaceTestFixtures {
 
     /** The connection that the workspace reads its members from, or its only one. */
     public static long connectionOf(Workspace workspace) {
-        return workspace.getMembershipConnectionId() == null
-                ? sourceId(workspace.getId())
-                : workspace.getMembershipConnectionId();
+        Long roles = rolesConnection(workspace);
+        return roles == null ? sourceId(workspace.getId()) : roles;
     }
 
     /** Stores which repositories a committed workspace follows. */

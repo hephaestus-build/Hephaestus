@@ -9,46 +9,39 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredentialException;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.ReviewDescriptors;
-import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
-import de.tum.cit.aet.hephaestus.context.integrations.figma.declaration.FigmaManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Selected;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 
 @Tag("unit")
 class FigmaMetadataTest {
-    private static final Address TITLE = new Address("figma.file", "9", "metadata", Optional.empty(), Optional.empty());
+    private static final Address FILE = Address.item("figma.file", "9");
     private final FigmaFileRepository files = mock();
     private final ConnectionClients clients = mock();
     private final Selected file =
@@ -79,45 +72,25 @@ class FigmaMetadataTest {
         var source = new FigmaRead(files, clients, mock(), mock(), mock());
         var descriptors = ReviewDescriptors.all();
         var fileKind = Objects.requireNonNull(source.kinds().get("figma.file"));
-        for (var part : fileKind.parts().keySet()) {
-            var expected = part.equals("content") ? "design.content" : "design.file." + part;
-            assertThat(descriptors.openedSources("figma.file", part)).containsExactly(new SourceKind(expected));
+        for (var type : fileKind.parts().keySet()) {
+            var own = new SourceKind("design.file." + type.wire());
+            // The design in reading order is a source of its own. Who reads the nodes of a file reads both.
+            assertThat(descriptors.openedSources("figma.file", type.wire()))
+                    .isEqualTo(type.equals(PartType.NODE) ? List.of(SourceKind.DESIGN_CONTENT, own) : List.of(own));
         }
         assertThat(descriptors.openedSources("figma.file", "unknown")).isEmpty();
-    }
-
-    @Test
-    void oneFrameCanSupportFeedbackWithoutCoveringTheFile() {
-        var source = new FigmaRead(files, clients, mock(), mock(), mock());
-        var active = mock(ItemReaders.class);
-        when(active.active(1)).thenReturn(Map.of(2L, "figma"));
-        var integration = new FigmaIntegration().figma(source, files);
-        ObjectProvider<Integration<?, ?, ?, ?>> integrations = mock();
-        when(integrations.stream()).thenAnswer(_ -> Stream.of(integration));
-        var work = new WorkDeclarations(
-                integrations,
-                new IntegrationManifestRegistry(List.of(new FigmaManifest())),
-                ReviewDescriptors.all(),
-                active,
-                mock());
-        var declared = work.connected(1).getFirst();
-        var frame = new SourceKind("design.file.frame");
-        var image = new SourceKind("design.file.image");
-        assertThat(declared.sources()).contains(frame, image);
-        assertThat(declared.complete()).contains(FigmaFileDescriptor.PAGES).doesNotContain(frame, image);
     }
 
     @Test
     void referencesUseOnlyLocalMetadataAndTheMembersCurrentSelection() {
         var view = reader("VIEW");
         when(files.item(any(), eq("9"))).thenReturn(Optional.of(file));
-        assertThat(FigmaReferences.file(view, "9", TITLE)).isPresent();
-        assertThat(view.metadata(TITLE.at("40"))).isEmpty();
-        assertThat(view.metadata(new Address("figma.file", "9", "metadata", Optional.of("6:7"), Optional.empty())))
-                .isEmpty();
-        assertThat(view.metadata(new Address("figma.file", "9", "frame", Optional.empty(), Optional.empty())))
-                .isEmpty();
-        assertThat(reader("REVIEW").metadata(TITLE)).isEmpty();
+        assertThat(FigmaReferences.file(view, "9", FILE)).isPresent();
+        assertThat(view.current(FILE)).isPresent();
+        assertThat(view.current(FILE.at("40"))).isEmpty();
+        assertThat(view.current(FILE.part(PartType.NODE, "6:7"))).isEmpty();
+        assertThat(view.current(FILE.parts(PartType.NODE))).isEmpty();
+        assertThat(reader("REVIEW").current(FILE)).isEmpty();
         verifyNoInteractions(clients);
     }
 
@@ -131,8 +104,8 @@ class FigmaMetadataTest {
                 .thenReturn(Optional.of(file))
                 .thenReturn(Optional.of(file))
                 .thenReturn(Optional.empty());
-        assertThat(view.metadata(TITLE)).isEmpty();
-        assertThat(view.metadata(TITLE)).isEmpty();
+        assertThat(view.current(FILE)).isEmpty();
+        assertThat(view.current(FILE)).isEmpty();
         verifyNoInteractions(clients);
     }
 
@@ -157,13 +130,14 @@ class FigmaMetadataTest {
                 .thenReturn(new Access(
                         new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()),
                         new Request("SHARED", Set.of())));
-        var comment = new Address("figma.file", "9", "comments", Optional.of("101"), Optional.of("v1"));
+        var comment =
+                Address.item("figma.file", "9").part(PartType.COMMENT, "101").at("v1");
         assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
         assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
         assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
         assertThat(source.open(access, comment)).isEqualTo(Gap.REFUSED);
-        var pages = new Address("figma.file", "9", "pages", Optional.empty(), Optional.empty());
-        assertThat(source.open(access, pages)).isEqualTo(Gap.UNAVAILABLE);
-        assertThatThrownBy(() -> source.open(access, pages)).isInstanceOf(SecurityException.class);
+        var nodes = Address.item("figma.file", "9").parts(PartType.NODE);
+        assertThat(source.open(access, nodes)).isEqualTo(Gap.UNAVAILABLE);
+        assertThatThrownBy(() -> source.open(access, nodes)).isInstanceOf(SecurityException.class);
     }
 }

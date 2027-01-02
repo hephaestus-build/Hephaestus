@@ -34,7 +34,7 @@ class StoredRefusalDatabaseTest {
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
             INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
-            VALUES(978120,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978120);
+            VALUES(978120,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/repo',978120);
             """;
 
     private static final String CALL_POOL =
@@ -152,7 +152,7 @@ class StoredRefusalDatabaseTest {
                     MONITORED_REPOSITORY,
                     """
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
-                    VALUES(978122,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
+                    VALUES(978122,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/repo',978122)""",
                     "uk_connected_repository_path"),
             new Refusal(
                     "a failure time without its failure",

@@ -166,8 +166,9 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         StoredWorkFixtures.connect(jdbc, workspace, connection, second);
         erase(commit(Place.AUTHOR), Place.AUTHOR);
         long detached = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO git.actor(repository_id, name, email) VALUES (?, 'Partial', ?) RETURNING id
-                """, Long.class, second.id(), OTHER));
+                INSERT INTO git.actor(repository_id, server_id, name, email)
+                SELECT id, server_id, 'Partial', ? FROM git.repository WHERE id=? RETURNING id
+                """, Long.class, OTHER, second.id()));
 
         new TransactionTemplate(transactions)
                 .executeWithoutResult(status -> erasures.deleteDetachedActor(repository, detached));

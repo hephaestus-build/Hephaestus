@@ -90,8 +90,8 @@ public class SessionDeliveries {
             var address = stored.messageAddress();
             if (address != null) {
                 if (!address.item().equals(Long.toString(item))) throw new SecurityException("Wrong message item");
-                input.put("messagePart", address.part())
-                        .put("messageMember", address.member().orElseThrow())
+                input.put("messagePartType", address.partType().orElseThrow().wire())
+                        .put("messagePartKey", address.partKey().orElseThrow())
                         .put("messageVersion", address.version().orElseThrow());
             }
             if (stored.parent() != null) input.put("parent", stored.parent().value());

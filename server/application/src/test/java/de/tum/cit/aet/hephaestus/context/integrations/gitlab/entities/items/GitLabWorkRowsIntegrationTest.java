@@ -49,9 +49,12 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         + " WHERE id = ?",
                 change.getId());
 
-        var unread = rows.work(ScmItemEvents.MERGE_REQUEST, change.getId()).orElseThrow();
+        item(ScmItemEvents.MERGE_REQUEST, change);
+        var unread = rows.work(workspaceId, ScmItemEvents.MERGE_REQUEST, change.getId())
+                .orElseThrow();
         jdbc.update("UPDATE gitlab.merge_request SET read_whole_at = now() WHERE id = ?", change.getId());
-        var read = rows.work(ScmItemEvents.MERGE_REQUEST, change.getId()).orElseThrow();
+        var read = rows.work(workspaceId, ScmItemEvents.MERGE_REQUEST, change.getId())
+                .orElseThrow();
 
         assertThat(unread.changedFiles()).isNull();
         assertThat(read.changedFiles()).isZero();
@@ -64,23 +67,29 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         ToolWorkRows.Work::mergeStatus)
                 .containsExactly(project.getPathWithNamespace(), "OPEN", "topic", "main", "conflict");
         assertThat(read.currentChecks()).hasToString("FAILURE");
-        assertThat(rows.work(ScmItemEvents.WORK_ITEM, change.getId())).isEmpty();
+        assertThat(rows.work(workspaceId, ScmItemEvents.WORK_ITEM, change.getId()))
+                .isEmpty();
     }
 
     @Test
     void shouldShowAPipelineWithItsOwnCommitWhenASyncReplacesItDuringTheRead(
             @Autowired MeetingTransactions meetings, @Autowired TransactionOperations transactions) {
-        long id = mergeRequest(7, true).getId();
+        var change = mergeRequest(7, true);
+        long id = change.getId();
         Function<HeadPipelineDetails, Boolean> sync = pipeline -> transactions.execute(status -> {
             var row = mergeRequests.findById(id).orElseThrow();
             row.observeHeadPipeline(pipeline.sha(), "failed", Instant.parse("2026-12-01T10:00:00Z"));
             return row.setHeadPipeline(pipeline);
         });
         assertThat(sync.apply(pipeline("a", 1, "first"))).isTrue();
+        assertThat(mergeRequests.findHeadPipeline(workspaceId, id)).isEmpty();
+        item(ScmItemEvents.MERGE_REQUEST, change);
+        assertThat(mergeRequests.findHeadPipeline(workspaceId + 1, id)).isEmpty();
         var next = pipeline("b", 2, "second", "third");
 
         var met = meetings.meet(
-                Tx.stopping(() -> rows.work(ScmItemEvents.MERGE_REQUEST, id), "from gitlab.merge_request "),
+                Tx.stopping(
+                        () -> rows.work(workspaceId, ScmItemEvents.MERGE_REQUEST, id), "from gitlab.merge_request "),
                 Tx.running(() -> sync.apply(next)));
 
         var shown = met.first().orElseThrow();
@@ -118,13 +127,17 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         jdbc.update("UPDATE gitlab.merge_request SET deleted_at = now() WHERE id = ?", deleted.getId());
         var shown = issue(3, 0);
 
-        assertThat(rows.work(ScmItemEvents.WORK_ITEM, confidential.getId())).isEmpty();
-        assertThat(rows.work(ScmItemEvents.MERGE_REQUEST, deleted.getId())).isEmpty();
-        assertThat(rows.work(ScmItemEvents.WORK_ITEM, shown.getId())).isPresent();
+        assertThat(rows.work(workspaceId, ScmItemEvents.WORK_ITEM, confidential.getId()))
+                .isEmpty();
+        assertThat(rows.work(workspaceId, ScmItemEvents.MERGE_REQUEST, deleted.getId()))
+                .isEmpty();
+        assertThat(rows.work(workspaceId, ScmItemEvents.WORK_ITEM, shown.getId()))
+                .isPresent();
 
         erase(author);
 
-        assertThat(rows.work(ScmItemEvents.WORK_ITEM, shown.getId())).isEmpty();
+        assertThat(rows.work(workspaceId, ScmItemEvents.WORK_ITEM, shown.getId()))
+                .isEmpty();
         assertThat(rows.people(ScmItemEvents.WORK_ITEM, shown.getId())).isEmpty();
     }
 

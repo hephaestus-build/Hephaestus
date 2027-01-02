@@ -21,7 +21,6 @@
             "platform::cache",
             "platform::counts",
             "platform::database-migration",
-            "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::image",

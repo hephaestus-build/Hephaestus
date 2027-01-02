@@ -83,7 +83,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 SINCE,
                 null,
                 Map.of(),
-                7L);
+                7L,
+                false);
         active(app, token);
         when(connections.findActiveOrNamed(42L, 7L)).thenReturn(List.of(app));
         when(connections.findActiveOrNamed(42L, 8L)).thenReturn(List.of(token));
@@ -296,7 +297,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 SINCE,
                 unreadableSince,
                 reported,
-                7L);
+                7L,
+                false);
     }
 
     private static ActiveConnection gitLab() {
@@ -316,6 +318,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 SINCE,
                 Set.of(),
                 facts,
-                7L);
+                7L,
+                false);
     }
 }

@@ -128,8 +128,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         "no_active_slack_connection"),
                 Arguments.of(
                         new Outcome.NotDeletable("credential_unreadable"), later, "transient", "credential_unreadable"),
-                Arguments.of(
-                        new Outcome.Transient("silent_mode_engaged", null), later, "transient", "silent_mode_engaged"),
+                Arguments.of(new Outcome.Transient("restore_hold", null), later, "transient", "restore_hold"),
                 Arguments.of(
                         new Outcome.Transient("ratelimited", Duration.ofSeconds(90)),
                         new ActionResult.NotWritten(Duration.ofSeconds(90)),

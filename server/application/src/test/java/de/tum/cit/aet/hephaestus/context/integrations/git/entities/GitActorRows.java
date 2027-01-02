@@ -8,8 +8,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public record GitActorRows(JdbcTemplate jdbc) {
     public long add(long commit, String role, @Nullable Long user, String name, String email) {
         long actor = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO git.actor(repository_id,name,email)
-                SELECT repository_id,?,? FROM git.commit WHERE id=? RETURNING id
+                INSERT INTO git.actor(repository_id,server_id,name,email)
+                SELECT r.id,r.server_id,?,? FROM git.commit c JOIN git.repository r ON r.id=c.repository_id
+                WHERE c.id=? RETURNING id
                 """, Long.class, name, email, commit));
         jdbc.update("""
                 INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
@@ -36,8 +37,9 @@ public record GitActorRows(JdbcTemplate jdbc) {
 
     public void link(long commit, String role, long user) {
         jdbc.update("""
-                INSERT INTO git.actor_account(actor_id,user_id,source,since)
-                SELECT actor_id, ?, 'HOST', now() FROM git.commit_actor WHERE commit_id=? AND role=?
+                INSERT INTO git.actor_account(actor_id,server_id,user_id,source,since)
+                SELECT ca.actor_id, a.server_id, ?, 'HOST', now()
+                FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND ca.role=?
                 """, user, commit, role);
     }
 

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,9 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.CaseDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.EditDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.SettingDTO;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts.State;
@@ -34,12 +31,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -219,63 +214,6 @@ class CalibrationProofTest {
             @Nullable String find,
             @Nullable String replacement) {
         return new EditDTO("demo", null, 0L, op, files, path, find, replacement, null, practices);
-    }
-
-    @Test
-    void shouldPauseTheSettingIfTheExactAnswerIsUnavailableAndRequireAReplacement() {
-        var drafts = mock(WorkflowDrafts.class);
-        var trials = mock(CalibrationTrials.class);
-        var history = mock(TrialHistory.class);
-        var service =
-                new WorkflowAdoption(drafts, mock(RuntimePackages.class), history, trials, Clock.systemUTC(), JSON);
-        var at = Instant.parse("2026-03-04T01:02:03.123456Z");
-        var criteria = List.of(new CaseDTO(saved, at.toString()));
-        var setting = new SettingDTO("demo", 1, "automatic", criteria, false, BigDecimal.ONE);
-        var policy = JSON.createObjectNode();
-        policy.set("policy", JSON.valueToTree(setting));
-        var state = new State(
-                "1",
-                "2",
-                3,
-                1,
-                practices,
-                JSON.createObjectNode(),
-                "2",
-                Map.of(),
-                null,
-                List.of(),
-                3L,
-                policy,
-                List.of());
-        when(drafts.read(8, 3, "demo", null, true)).thenReturn(state);
-        when(trials.expected(8, 3, saved, at)).thenReturn(Optional.empty());
-        service.adoptProven(new TrialFinished(8, 3, initial, "demo"));
-        var paused = ArgumentCaptor.forClass(WorkflowDrafts.Decision.class);
-        verify(drafts).decide(eq(8L), eq(3L), eq("demo"), eq(state), paused.capture());
-        verifyNoInteractions(history);
-        assertThat(paused.getValue().version()).isNull();
-        assertThat(paused.getValue().adoption()).isNull();
-        assertThat(paused.getValue().automatic()).isTrue();
-        var frozen = paused.getValue().setting();
-        assertThat(frozen.required("paused").asString()).isEqualTo("CASE_UNAVAILABLE_OR_CHANGED");
-        assertThat(frozen.at("/policy/revision").asLong()).isEqualTo(2);
-        var next = new State(
-                "1",
-                "2",
-                3,
-                2,
-                practices,
-                JSON.createObjectNode(),
-                "2",
-                Map.of(),
-                null,
-                List.of(),
-                null,
-                frozen,
-                List.of());
-        when(drafts.read(8, 3, "demo", null, true)).thenReturn(next);
-        var stale = new SettingDTO("demo", 2, "automatic", criteria, false, BigDecimal.ONE);
-        assertThatThrownBy(() -> service.configure(8, 3, stale)).isInstanceOf(InvalidInputException.class);
     }
 
     @Test

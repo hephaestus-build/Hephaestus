@@ -5,9 +5,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Part;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
@@ -51,8 +52,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class SlackParts implements ItemParts<Scope> {
     private static final String KIND = ThreadEvents.THREAD.value();
-    private static final String MESSAGES = "messages";
-    private static final String FILES = "files";
     /** More threads than a turn can use. Older ones stay one search away. */
     private static final int THREADS = 20;
 
@@ -77,22 +76,23 @@ public class SlackParts implements ItemParts<Scope> {
         var item = new ItemRef(change.workspaceId(), row.item(), ThreadEvents.THREAD, change.connectionId());
         var current = view(change.workspaceId(), change.connectionId(), row);
         if (current.isEmpty()) {
-            itemText.clear(item, MESSAGES);
+            itemText.clear(item, PartType.COMMENT);
             return;
         }
         var thread = current.get();
         var urls = new ArrayList<URI>();
-        var places = new LinkedHashMap<String, String>();
+        var words = new LinkedHashMap<String, String>();
         for (var message : thread.discussion().messages()) {
             var url = message.url();
             if (url != null) urls.add(URI.create(url));
-            places.put(message.ts(), visibleText(message.text()));
+            words.put(message.ts(), visibleText(message.text()));
         }
-        itemText.stored(item, MESSAGES, thread.version(), urls, places);
+        itemText.stored(item, PartType.COMMENT, thread.version(), urls, words);
     }
 
+    /** One message of a thread is a comment. Its key is its Slack timestamp. */
     public static Address message(String item, String stamp, String revision) {
-        return new Address(KIND, item, MESSAGES, Optional.of(stamp), Optional.of(revision));
+        return Address.item(KIND, item).part(PartType.COMMENT, stamp).at(revision);
     }
 
     @Override
@@ -104,20 +104,14 @@ public class SlackParts implements ItemParts<Scope> {
                         "Read the opening message and replies in order. Attribute each decision to its author and link to that message.",
                         "Find threads by words in a message.",
                         Map.of(
-                                MESSAGES,
-                                "Read the messages or one message by its Slack timestamp.",
-                                FILES,
-                                "Read a shared file by message timestamp and file ID."),
+                                PartType.COMMENT,
+                                Declared.text("One message by its Slack timestamp. The first one opens the thread.")
+                                        .written(),
+                                PartType.ATTACHMENT,
+                                new Declared(
+                                        "One shared file by message timestamp and file ID.", Set.of(), true, true)),
                         Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
-                        Set.of(FILES),
-                        Set.of(MESSAGES, FILES),
-                        Set.of(),
                         List.of("File contents")));
-    }
-
-    @Override
-    public Optional<String> sharedPart(String kind) {
-        return KIND.equals(kind) ? Optional.of(MESSAGES) : Optional.empty();
     }
 
     @Override
@@ -137,9 +131,12 @@ public class SlackParts implements ItemParts<Scope> {
                         != ThreadProjection.ThreadReadability.READABLE) return Optional.empty();
         var payload = projection.threadPayload(workspace, row.team(), row.channel(), row.root());
         var turns = new ArrayList<Message>();
+        // A stored thread holds a message that no model may read without its time. The thread is then not whole.
+        boolean leftOut = false;
         for (var node : payload.path("messages")) {
             String stamp = node.path("ts").asString("");
             var at = SlackTs.toInstant(stamp);
+            if (at == null) leftOut = true;
             if (at == null || at.isAfter(clock.instant())) continue;
             turns.add(new Message(
                     stamp,
@@ -158,7 +155,8 @@ public class SlackParts implements ItemParts<Scope> {
         return Optional.of(new View(
                 team,
                 row,
-                new Discussion(row.root(), turns, payload.path("truncated").asBoolean(false)),
+                new Discussion(
+                        row.root(), turns, leftOut || payload.path("truncated").asBoolean(false)),
                 revision));
     }
 
@@ -185,14 +183,9 @@ public class SlackParts implements ItemParts<Scope> {
                                 "open")));
     }
 
-    @Override
-    public Optional<String> discussionPart(String kind) {
-        return sharedPart(kind);
-    }
-
     /** The people of a channel read all its threads. So the talk there is the channel, not one thread. */
     @Override
-    public Optional<ItemParts.Messages> discussion(ItemAccess<Scope> access, Address address) {
+    public Optional<ItemParts.Messages> messages(ItemAccess<Scope> access, Address address) {
         var own = checked(access, address.item()).orElse(null);
         if (own == null) return Optional.empty();
         var views = new ArrayList<View>(List.of(own));
@@ -218,8 +211,8 @@ public class SlackParts implements ItemParts<Scope> {
                         view.row().root(),
                         message.ts(),
                         message.ts().equals(view.row().root()),
-                        byline(view, message).writer(),
-                        byline(view, message).name(),
+                        written(view, message).writer(),
+                        written(view, message).name(),
                         message.sentAt(),
                         visibleText(message.text()),
                         false));
@@ -284,16 +277,43 @@ public class SlackParts implements ItemParts<Scope> {
         if (!KIND.equals(address.kind())) return Optional.empty();
         var view = read(access, address.item()).orElse(null);
         if (view == null) return Optional.empty();
-        if (FILES.equals(address.part())) return files.visibility(view, address);
-        if (!MESSAGES.equals(address.part())
+        if (address.is(PartType.ATTACHMENT)) return files.visibility(view, address);
+        if (address.partType().filter(type -> !type.equals(PartType.COMMENT)).isPresent()
                 || address.version().filter(v -> !v.equals(view.version())).isPresent()
-                || address.member()
+                || address.partKey()
                         .filter(m -> view.discussion().messages().stream().noneMatch(turn -> m.equals(turn.ts())))
                         .isPresent()) return Optional.empty();
+        // The thread and the list of its messages are the same projection: the thread has no other words.
         return Optional.of(new CanonicalDigest()
                 .add(view.version())
-                .add(address.member().orElse(""))
+                .add(address.partKey().orElse(""))
                 .hex());
+    }
+
+    /** The thread itself has no text of its own. Its fields say where it is and how long it is. */
+    private static ItemContent thread(String item, View view) {
+        var messages = view.discussion().messages();
+        return new ItemContent(
+                item,
+                view.version(),
+                Map.of("startedAt", messages.getFirst().sentAt().toString()),
+                List.of(new ItemContent.Person(
+                        ItemContent.Person.AUTHOR,
+                        written(view, messages.getFirst()).writer(),
+                        written(view, messages.getFirst()).name())),
+                Map.of(PartType.COMMENT, messages.size()));
+    }
+
+    private static Part comment(View view, Message message) {
+        String text = visibleText(message.text());
+        var by = written(view, message);
+        var part = new Part(PartType.COMMENT, message.ts(), view.version(), ItemContent.Format.TEXT, text)
+                .fields(Map.of(PartList.THREAD, view.row().root()))
+                .links(links(text))
+                .by(by.writer(), by.name(), by.time());
+        return message.reply()
+                ? part.in(ItemContent.PartRef.of(PartType.COMMENT, view.row().root()))
+                : part;
     }
 
     @Override
@@ -301,29 +321,29 @@ public class SlackParts implements ItemParts<Scope> {
         if (!KIND.equals(address.kind())) return Gap.UNSUPPORTED;
         var view = checked(access, address.item()).orElse(null);
         if (view == null) return Gap.REFUSED;
-        if (FILES.equals(address.part())) return files.open(view, address);
-        if (!MESSAGES.equals(address.part())
+        if (address.is(PartType.ATTACHMENT)) return files.open(view, address);
+        if (address.partType().filter(type -> !type.equals(PartType.COMMENT)).isPresent()
                 || address.version().filter(v -> !v.equals(view.version())).isPresent()) return Gap.UNAVAILABLE;
+        if (address.partType().isEmpty()) return new Content(thread(address.item(), view), Set.of(), Optional.empty());
         var parts = new ArrayList<Part>();
         for (var message : view.discussion().messages()) {
-            if (address.member().filter(member -> !member.equals(message.ts())).isPresent()) continue;
-            String text = visibleText(message.text());
-            parts.add(new Part(message.ts(), ItemContent.Kind.TEXT, text, links(text), byline(view, message)));
+            if (address.partKey().filter(key -> !key.equals(message.ts())).isPresent()) continue;
+            parts.add(comment(view, message));
         }
         if (parts.isEmpty()) return Gap.UNAVAILABLE;
         return new Content(
                 new ItemContent(address.item(), view.version(), parts),
                 Set.of(),
-                view.discussion().partial() && address.member().isEmpty()
+                view.discussion().partial() && address.partKey().isEmpty()
                         ? Optional.of(Gap.INCOMPLETE)
                         : Optional.empty());
     }
 
     @Override
     public ImageRead image(ItemAccess<Scope> access, Address address) {
-        if (!FILES.equals(address.part())
+        if (!address.is(PartType.ATTACHMENT)
                 || address.version().isEmpty()
-                || address.member().isEmpty()) return Gap.UNSUPPORTED;
+                || address.partKey().isEmpty()) return Gap.UNSUPPORTED;
         return checked(access, address.item())
                 .<ImageRead>map(v -> files.image(v, address))
                 .orElse(Gap.REFUSED);
@@ -333,15 +353,14 @@ public class SlackParts implements ItemParts<Scope> {
         return MENTION.matcher(text).replaceAll("@someone");
     }
 
-    static ItemContent.Byline byline(View view, Message message) {
+    static ItemContent.Written written(View view, Message message) {
         var writer = new PersonIdentity(
                 view.row().server(), message.author(), view.row().team());
         String name = message.authorName();
-        return new ItemContent.Byline(
+        return new ItemContent.Written(
                 writer,
                 name == null || name.isBlank() || name.strip().equals(message.author()) ? null : visibleText(name),
-                message.sentAt(),
-                view.version());
+                message.sentAt());
     }
 
     static List<URI> links(String text) {
@@ -363,7 +382,7 @@ public class SlackParts implements ItemParts<Scope> {
     }
 
     private static Address root(String item) {
-        return new Address(KIND, item, MESSAGES, Optional.empty(), Optional.empty());
+        return Address.item(KIND, item);
     }
 
     Optional<ItemContent> get(ItemAccess<Scope> access, String item) {
@@ -389,25 +408,23 @@ public class SlackParts implements ItemParts<Scope> {
         if (query instanceof Find find) {
             if (!KIND.equals(find.kind())) return gap(Gap.UNSUPPORTED);
             return candidates(access, find.filter(), page);
-        } else {
-            var address = query instanceof Search search ? search.root() : ((Follow) query).root();
-            if (!(open(access, address) instanceof Content content)) return gap(Gap.REFUSED);
-            if (query instanceof Search search) {
-                for (var part : content.value().parts())
-                    if (matches(part.content(), search.text())) {
-                        var match = new Address(
-                                KIND,
-                                address.item(),
-                                address.part(),
-                                Optional.of(part.place()),
-                                Optional.of(content.value().version()));
-                        items.add(match);
-                        passages.put(match, List.of(content.authorsOf(part.place())));
-                    }
-                if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
-                    complete = Optional.of(content.value().version());
-            } else return gap(Gap.UNSUPPORTED);
         }
+        var search = (Search) query;
+        var root = search.root();
+        // A thread has its messages to search. Its files are listed.
+        var listed = root.partType().isEmpty() ? root.parts(PartType.COMMENT) : root;
+        if (!(open(access, listed) instanceof Content content)) return gap(Gap.REFUSED);
+        for (var part : content.value().parts()) {
+            var address = root.part(part.partType(), part.partKey()).at(part.version());
+            var match = search.text().isEmpty()
+                    ? Optional.of(address)
+                    : part.find(search.text()).map(address::at);
+            if (match.isEmpty()) continue;
+            items.add(match.get());
+            passages.put(match.get(), List.of(content.authorsOf(part.ref())));
+        }
+        if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
+            complete = Optional.of(content.value().version());
         var next = items.size() > page.offset() + page.limit()
                 ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
                 : Optional.<Page>empty();
@@ -435,12 +452,8 @@ public class SlackParts implements ItemParts<Scope> {
         return new Candidates(items, Optional.of(Gap.INCOMPLETE), next, Optional.empty());
     }
 
-    private static boolean matches(String value, String text) {
-        return value.toLowerCase(Locale.ROOT).contains(text.toLowerCase(Locale.ROOT));
-    }
-
     private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
+        return Candidates.gap(gap);
     }
 
     static Optional<ItemContent.Destination> destination(URI link) {
@@ -448,10 +461,12 @@ public class SlackParts implements ItemParts<Scope> {
         if (!match.matches()) return Optional.empty();
         var stamp = match.group(2) + "." + match.group(3);
         return Optional.of(new ItemContent.Destination(
-                match.group(1) + "/" + stamp, MESSAGES, Optional.empty(), Optional.of(stamp), Optional.empty()));
+                match.group(1) + "/" + stamp,
+                Optional.of(ItemContent.PartRef.of(PartType.COMMENT, stamp)),
+                Optional.empty()));
     }
 
-    Optional<Target> parse(ItemAccess<Scope> access, URI link) {
+    Optional<Address> parse(ItemAccess<Scope> access, URI link) {
         var scope = access.parameters();
         if (!"https".equals(link.getScheme())
                 || link.getRawUserInfo() != null
@@ -468,17 +483,14 @@ public class SlackParts implements ItemParts<Scope> {
                 .linkedItem(scope.workspaceId(), scope.connectionId(), match.group(1), stamp)
                 .flatMap(id -> checked(access, Long.toString(id)))
                 .filter(v -> v.discussion().messages().stream().anyMatch(m -> stamp.equals(m.ts())))
-                .map(v -> new Target(root(Long.toString(v.row().item())).at(v.version()), Optional.of(stamp)));
+                .map(v -> message(Long.toString(v.row().item()), stamp, v.version()));
     }
 
-    URI link(ItemAccess<Scope> access, Target target) {
-        var address = target.address();
+    URI link(ItemAccess<Scope> access, Address address) {
         var view = checked(access, address.item()).orElseThrow(SecurityException::new);
         if (visibility(access, address).isEmpty()) throw new SecurityException();
-        var stamp = target.place()
-                .or(() -> address.member())
-                .orElse(view.row().root())
-                .split("/", 2)[0];
+        // The key of a file starts with the timestamp of its message.
+        var stamp = address.partKey().orElse(view.row().root()).split("/", 2)[0];
         return view.discussion().messages().stream()
                 .filter(m -> stamp.equals(m.ts()))
                 .map(Message::url)

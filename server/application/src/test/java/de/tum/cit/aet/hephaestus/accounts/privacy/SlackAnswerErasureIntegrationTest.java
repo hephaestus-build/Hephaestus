@@ -439,10 +439,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(deleted).hasSize(1).containsOnly(postedReply(CHANNEL, asked));
     }
 
-    /** #5447 C1 row 6: Silent Mode says "not now"; the delete tries again and the erasure completes. */
+    /** #5447 C1 row 6: The restore hold says "not now"; the delete tries again and the erasure completes. */
     @Test
-    void shouldDeleteTheReplyAfterSilentModeEnds() {
-        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+    void shouldDeleteTheReplyAfterRestoreHoldEnds() {
+        slack.add(new SlackReplyDeletion.Outcome.Transient("restore_hold", null));
         slack.add(new SlackReplyDeletion.Outcome.Deleted());
         Asked asked = delivered();
         UUID request = previewId();
@@ -562,7 +562,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldRestAWaitingRequestWhileItsDeleteMayStillRun() {
         // Slack keeps saying "not now", so the delete stays live whenever the outbox runs it.
-        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+        slack.add(new SlackReplyDeletion.Outcome.Transient("restore_hold", null));
         delivered();
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
@@ -791,7 +791,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         var lanes = openLanes(request);
         assertThat(lanes).hasSize(2);
 
-        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+        slack.add(new SlackReplyDeletion.Outcome.Transient("restore_hold", null));
         answerLane(lanes.get(0));
         answerLane(lanes.get(1));
 
@@ -869,7 +869,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.run(first);
         personData.run(second);
 
-        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+        slack.add(new SlackReplyDeletion.Outcome.Transient("restore_hold", null));
         answerOnce(first);
         answerDeletes(second);
         personData.run(second);

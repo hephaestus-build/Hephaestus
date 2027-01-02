@@ -8,10 +8,13 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClient
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
@@ -30,11 +33,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -83,40 +85,22 @@ record FigmaRead(
                 KIND,
                 new Kind(
                         "design",
-                        "Open frame for text and components. Open image with the same node ID and version for its picture.",
+                        "A page, a frame, a section, a sticky note and a text are nodes. Open node without a key"
+                                + " for each node of the file, or one node by its key for it and the nodes inside it."
+                                + " Open a node as a picture to see it.",
                         "Find file names and folder IDs. Use folder: followed by an ID for one folder. "
-                                + "Open the file to search frame text and comments.",
+                                + "Search the file for the text of nodes and comments.",
                         Map.of(
-                                "metadata",
-                                "File name and the latest version seen in Work.",
-                                "content",
-                                "Frames and text in reading order. Open image at the frame ID for a picture.",
-                                "pages",
-                                "Pages and top-level frames or sections. Use the node ID to open a subtree.",
-                                "frame",
-                                "A node and its contents.",
-                                "image",
-                                "A picture of one frame or section by node ID.",
-                                "comments",
-                                "All comments or one thread by its root comment ID.",
-                                "versions",
-                                "Versions with their IDs and dates. Use the last ID as member for earlier versions."),
-                        Map.of(
-                                "frames",
-                                "Frames and sections on a page.",
-                                "image",
-                                "Picture of this frame.",
-                                "threads",
-                                "Threads pinned to this node."),
-                        Set.of("comments", "versions"),
-                        Set.of("comments", "versions"),
-                        Set.of("frames", "image", "threads"),
-                        List.of("Figma comments", "Text inside Figma frames")));
-    }
-
-    @Override
-    public Optional<String> sharedPart(String kind) {
-        return KIND.equals(kind) ? Optional.of("pages") : Optional.empty();
+                                PartType.NODE,
+                                Declared.text("One node with its words. The field type says what it is. A node is"
+                                                + " inside the node around it.")
+                                        .with(Location.Form.REGION, Location.Form.TEXT),
+                                PartType.COMMENT,
+                                Declared.text("A comment. A reply is inside the comment that starts its thread.")
+                                        .own()
+                                        .written()),
+                        Map.of(),
+                        List.of("Figma comments", "Text inside Figma files")));
     }
 
     @Override
@@ -132,7 +116,7 @@ record FigmaRead(
     @Override
     public List<ItemContent> list(ItemAccess<Access> access, int offset, int limit) {
         return files.find(access, "", offset, limit).stream()
-                .map(Selected::title)
+                .map(Selected::content)
                 .toList();
     }
 
@@ -143,57 +127,40 @@ record FigmaRead(
 
     @Override
     public Optional<ItemContent> get(ItemAccess<Access> access, String id) {
-        return files.item(access, id).map(Selected::title);
+        return files.item(access, id).map(Selected::content);
     }
 
     @Override
     public Optional<ItemContent> evidence(ItemAccess<Access> access, Snapshot snapshot) {
-        var address =
-                new Address(KIND, snapshot.item(), "pages", Optional.empty(), Optional.of(snapshot.evidenceVersion()));
-        return open(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+        return get(access, snapshot.item()).filter(value -> value.version().equals(snapshot.evidenceVersion()));
     }
 
     @Override
     public Optional<ItemContent.Destination> destination(URI origin, URI link) {
         return FigmaFileLink.parse(link)
                 .map(file -> new ItemContent.Destination(
-                        file.key(),
-                        file.node().isPresent() ? "frame" : "pages",
-                        file.node(),
-                        file.node(),
-                        file.version()));
+                        file.key(), file.node().map(node -> new PartRef(PartType.NODE, node)), file.version()));
     }
 
     @Override
-    public Optional<Target> parse(ItemAccess<Access> access, URI origin, URI link) {
+    public Optional<Address> parse(ItemAccess<Access> access, URI origin, URI link) {
         if (!FigmaApi.ORIGIN.equals(origin)) return Optional.empty();
         return FigmaFileLink.parse(link)
-                .flatMap(parsed -> files.key(access, parsed.key())
-                        .map(file -> new Target(
-                                new Address(
-                                        KIND,
-                                        file.item(),
-                                        parsed.node().isPresent() ? "frame" : "pages",
-                                        parsed.node(),
-                                        parsed.version()),
-                                parsed.node())));
+                .flatMap(parsed -> files.key(access, parsed.key()).map(file -> {
+                    var item = Address.item(KIND, file.item());
+                    var target = parsed.node()
+                            .map(node -> item.part(PartType.NODE, node))
+                            .orElse(item);
+                    return parsed.version().map(target::at).orElse(target);
+                }));
     }
 
     @Override
-    public URI link(ItemAccess<Access> access, URI origin, Target target) {
-        var file = files.item(access, target.address().item()).orElseThrow(SecurityException::new);
-        var node = Set.of("frame", "image").contains(target.address().part())
-                ? target.address().member()
-                : Optional.<String>empty();
-        return new FigmaFileLink(file.key(), node, target.address().version()).uri(file.editor());
-    }
-
-    @Override
-    public Optional<String> locate(String place, ItemContent current) {
-        return current.parts().stream()
-                .map(ItemContent.Part::place)
-                .filter(place::equals)
-                .findFirst();
+    public URI link(ItemAccess<Access> access, URI origin, Address target) {
+        var file = files.item(access, target.item()).orElseThrow(SecurityException::new);
+        var node = (target.is(PartType.NODE) ? target.partKey() : Optional.<String>empty()).filter(FigmaApi::isNodeId);
+        return new FigmaFileLink(file.key(), node, target.is(PartType.NODE) ? target.version() : Optional.empty())
+                .uri(file.editor());
     }
 
     @Override
@@ -237,77 +204,85 @@ record FigmaRead(
         var selected = files.item(access, address.item());
         if (selected.isEmpty()) return Gap.REFUSED;
         var file = selected.orElseThrow();
-        if (address.part().equals("metadata")) {
-            if (address.member().isPresent()) return Gap.UNSUPPORTED;
+        if (address.partType().isEmpty())
             return address.version()
                             .filter(version -> !version.equals(file.version()))
                             .isPresent()
                     ? Gap.UNAVAILABLE
-                    : new Content(file.title(), Set.of(), Optional.empty());
-        }
+                    : new Content(file.content(), Set.of(), Optional.empty());
         if (!stillAllowed(access, file)) return Gap.REFUSED;
         try {
             var client = client(access);
-            var result = switch (address.part()) {
-                case "content" -> {
-                    if (address.member().isPresent()) yield Gap.UNSUPPORTED;
-                    var revision =
-                            new FigmaApi.Revision(file.key(), address.version().orElse(file.version()));
-                    var content = FigmaFileContent.content(file.item(), client.send(FigmaApi.CONTENT, revision));
-                    if (!revision.version().equals(content.version())) yield Gap.UNAVAILABLE;
-                    yield by(access, client, file, content);
-                }
-                case "pages" -> {
-                    if (address.member().isPresent()) yield Gap.UNSUPPORTED;
-                    var pages = address.version()
-                            .map(version -> client.send(FigmaApi.PAGES, new FigmaApi.Revision(file.key(), version)))
-                            .orElseGet(() -> client.send(FigmaApi.FILE, file.key()));
-                    yield by(access, client, file, FigmaFileContent.pages(file.item(), pages));
-                }
-                case "frame", "image" -> {
-                    if (address.member().isEmpty()) yield Gap.UNSUPPORTED;
+            return switch (address.partType().orElseThrow().common()) {
+                case NODE -> {
+                    if (address.partKey().isEmpty()) {
+                        var nodes = nodes(client, file, address.version());
+                        var listed = nodes.open(
+                                address, Optional.of(nodes.parts().getFirst().version()));
+                        yield by(access, client, file, listed);
+                    }
                     String version = address.version()
                             .orElseGet(() -> required(
                                     client.send(FigmaApi.META, file.key()).path("file"), "version"));
-                    var node = new FigmaApi.Node(file.key(), address.member().orElseThrow(), version);
-                    var frame = FigmaFileContent.frame(
-                            client, file.item(), node, address.part().equals("image"));
-                    yield by(access, client, file, frame.value());
+                    var inside = FigmaFileContent.inside(
+                            client,
+                            new FigmaApi.Node(file.key(), address.partKey().orElseThrow(), version));
+                    yield by(
+                            access,
+                            client,
+                            file,
+                            new Content(new ItemContent(file.item(), version, inside), Set.of(), Optional.empty()));
                 }
-                case "comments" -> {
-                    var all = access.parameters().request().purpose().equals("VIEW")
-                            ? FigmaFileComments.includingAcknowledgements(client, file.key())
-                            : FigmaFileComments.read(client, file.key());
-                    yield address.member()
-                            .map(member -> all.discussion(file.item(), member))
-                            .orElseGet(() -> all.content(file.item()));
-                }
-                case "versions" -> versions(client, file, address.member());
-                default -> Gap.UNSUPPORTED;
+                case COMMENT -> comments(access, client, file).open(address);
+                case null, default -> Gap.UNSUPPORTED;
             };
-            if (result instanceof Content content
-                    && address.version()
-                            .filter(v -> !v.equals(content.value().version()))
-                            .isPresent()) return Gap.UNAVAILABLE;
-            return result;
         } catch (Failure | ProviderReply.ThrottleException failed) {
-            if (address.part().equals("comments")) throwIfAway(failed);
+            if (address.partType().equals(Optional.of(PartType.COMMENT))) throwIfAway(failed);
             return failed instanceof Failure known ? FigmaFileContent.gap(known) : Gap.UNAVAILABLE;
         } catch (ExpiredCredentialException expired) {
-            if (address.part().equals("comments")) throwIfAway(expired);
+            if (address.partType().equals(Optional.of(PartType.COMMENT))) throwIfAway(expired);
             throw expired;
         } catch (IllegalArgumentException invalid) {
             return Gap.UNSUPPORTED;
         }
     }
 
-    /** Figma names who saved a version, and nobody for a frame. So that person is the author of the whole version. */
-    private Content by(ItemAccess<Access> access, ConnectionClient client, Selected file, ItemContent content) {
+    /** The whole file at one version. A file with no visible page has no node to open. */
+    private static PartList nodes(ConnectionClient client, Selected file, Optional<String> version) {
+        var revision = new FigmaApi.Revision(file.key(), version.orElse(file.version()));
+        var nodes = FigmaFileContent.nodes(client.send(FigmaApi.CONTENT, revision));
+        if (nodes.parts().isEmpty()
+                || !revision.version().equals(nodes.parts().getFirst().version()))
+            throw new Failure(FigmaApi.Reason.UNAVAILABLE);
+        return nodes;
+    }
+
+    /** Figma names who saved a version, and nobody for a node. So that person is the author of the whole version. */
+    private Answer by(ItemAccess<Access> access, ConnectionClient client, Selected file, Answer answer) {
+        if (!(answer instanceof Content opened)) return answer;
+        var value = opened.value();
+        return Content.by(savedBy(access, client, file, value.version()), value, opened.gap());
+    }
+
+    /** Each node of a version is by the person who saved it, also in a list. */
+    private Candidates by(
+            ItemAccess<Access> access, ConnectionClient client, Selected file, String version, Candidates found) {
+        if (found.items().isEmpty()) return found;
+        var authors = savedBy(access, client, file, version);
+        var passages = new HashMap<Address, List<Set<PersonIdentity>>>();
+        found.items().forEach(item -> passages.put(item, List.of(authors)));
+        return found.matching(passages);
+    }
+
+    private Set<PersonIdentity> savedBy(
+            ItemAccess<Access> access, ConnectionClient client, Selected file, String version) {
         var parameters = access.parameters();
-        var author = files.savedBy(parameters.workspaceId(), parameters.connectionId(), file.item(), content.version())
-                .or(() -> savedBy(client, file.key(), content.version()))
-                .map(subject -> new PersonIdentity(client.principal().server(), subject, null));
-        return Content.by(author.stream().collect(Collectors.toSet()), content, Optional.empty());
+        return files
+                .savedBy(parameters.workspaceId(), parameters.connectionId(), file.item(), version)
+                .or(() -> savedBy(client, file.key(), version))
+                .map(subject -> new PersonIdentity(client.principal().server(), subject, null))
+                .stream()
+                .collect(Collectors.toSet());
     }
 
     private static Optional<String> savedBy(ConnectionClient client, String key, String version) {
@@ -331,14 +306,16 @@ record FigmaRead(
         throw new Failure(FigmaApi.Reason.UNAVAILABLE);
     }
 
-    @Override
-    public Optional<String> discussionPart(String kind) {
-        return Optional.of("comments");
+    private static PartList comments(ItemAccess<Access> access, ConnectionClient client, Selected file) {
+        var all = access.parameters().request().purpose().equals("VIEW")
+                ? FigmaFileComments.includingAcknowledgements(client, file.key())
+                : FigmaFileComments.read(client, file.key());
+        return all.parts(Address.item(KIND, file.item()));
     }
 
     @Override
-    public Optional<Messages> discussion(ItemAccess<Access> access, Address address) {
-        var file = files.item(access, address.item()).orElse(null);
+    public Optional<Messages> messages(ItemAccess<Access> access, Address item) {
+        var file = files.item(access, item.item()).orElse(null);
         if (file == null || !stillAllowed(access, file)) return Optional.empty();
         try {
             return Optional.of(
@@ -359,8 +336,8 @@ record FigmaRead(
 
     @Override
     public ImageRead image(ItemAccess<Access> access, Address address) {
-        if (!address.part().equals("image")
-                || address.member().isEmpty()
+        if (!address.is(PartType.NODE)
+                || address.partKey().isEmpty()
                 || address.version().isEmpty()) return Gap.UNSUPPORTED;
         var selected = files.item(access, address.item());
         if (selected.isEmpty() || !stillAllowed(access, selected.orElseThrow())) return Gap.REFUSED;
@@ -368,7 +345,7 @@ record FigmaRead(
         try {
             var node = new FigmaApi.Node(
                     file.key(),
-                    address.member().orElseThrow(),
+                    address.partKey().orElseThrow(),
                     address.version().orElseThrow());
             var bytes = client(access).send(FigmaApi.IMAGE, node);
             return selected.equals(files.item(access, address.item())) ? new Image(bytes) : Gap.REFUSED;
@@ -381,28 +358,48 @@ record FigmaRead(
         }
     }
 
-    static Content versions(ConnectionClient client, Selected file, Optional<String> before) {
-        var response = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), before));
-        var versions = response.path("versions");
-        if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
-        var parts = new ArrayList<ItemContent.Part>();
-        for (var version : versions) {
-            String id = required(version, "id");
-            String description = (text(version, "label") + " " + text(version, "description")).strip();
-            parts.add(new ItemContent.Part(
-                    id,
-                    ItemContent.Kind.TEXT,
-                    description.isEmpty() ? "Version " + id : description,
-                    List.of(),
-                    FigmaFileComments.byline(client.principal().server(), version, id)));
+    private static final int VERSION_PAGES = 5;
+
+    /** Figma lists saved versions from the newest in pages. Beyond a few pages the list says that it is not complete. */
+    @Override
+    public Answer versions(ItemAccess<Access> access, Address item) {
+        var selected = files.item(access, item.item());
+        if (selected.isEmpty() || !stillAllowed(access, selected.orElseThrow())) return Gap.REFUSED;
+        try {
+            return versions(client(access), selected.orElseThrow());
+        } catch (Failure failed) {
+            return FigmaFileContent.gap(failed);
+        } catch (ProviderReply.ThrottleException limited) {
+            return Gap.UNAVAILABLE;
         }
-        var content = new ItemContent(file.item(), CanonicalDigest.sha256Hex(versions.toString()), parts);
-        return new Content(
-                content,
-                Set.of(),
-                text(response.path("pagination"), "next_page").isEmpty()
-                        ? Optional.empty()
-                        : Optional.of(Gap.INCOMPLETE));
+    }
+
+    static Content versions(ConnectionClient client, Selected file) {
+        var saved = new ArrayList<ItemContent.Version>();
+        var writers = new HashSet<PersonIdentity>();
+        Optional<String> before = Optional.empty();
+        boolean more = true;
+        for (int page = 0; more && page < VERSION_PAGES; page++) {
+            var response = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), before));
+            var versions = response.path("versions");
+            if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
+            for (var version : versions) {
+                String id = required(version, "id");
+                String name = (text(version, "label") + " " + text(version, "description")).strip();
+                var by = FigmaFileComments.written(client.principal().server(), version);
+                if (by != null) writers.add(by.writer());
+                saved.add(new ItemContent.Version(
+                        id,
+                        by == null ? null : by.time(),
+                        by == null ? null : by.writer(),
+                        by == null ? null : by.name(),
+                        name.isEmpty() ? null : name));
+                before = Optional.of(id);
+            }
+            more = !versions.isEmpty()
+                    && !text(response.path("pagination"), "next_page").isEmpty();
+        }
+        return new Content(file.content().with(saved), writers, more ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
     @Override
@@ -414,90 +411,67 @@ record FigmaRead(
             var items = found.stream()
                     .map(file -> {
                         digest.add(file.item()).add(file.version());
-                        return new Address(KIND, file.item(), "pages", Optional.empty(), Optional.of(file.version()));
+                        return Address.item(KIND, file.item()).at(file.version());
                     })
                     .toList();
             boolean limited = !find.filter().isBlank() && !FigmaFileRepository.folder(find.filter());
-            return candidates(items, page, digest.hex(), limited ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+            if (items.size() > page.limit())
+                return new Candidates(
+                        items.subList(0, page.limit()),
+                        Optional.of(Gap.INCOMPLETE),
+                        Optional.of(new Page(page.offset() + page.limit(), page.limit())),
+                        Optional.empty());
+            if (page.offset() > 0 || limited)
+                return new Candidates(items, Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty());
+            return new Candidates(items, Optional.empty(), Optional.empty(), Optional.of(digest.hex()));
         }
-        var root = query instanceof Search search ? search.root() : ((Follow) query).root();
-        if (query instanceof Follow follow
-                && (follow.incoming()
-                        || !Objects.requireNonNull(kinds().get(KIND))
-                                .relations()
-                                .containsKey(follow.relation()))) return gap(Gap.UNSUPPORTED);
-        if (query instanceof Follow follow && follow.relation().equals("threads")) return threads(access, follow);
-        var answer = open(access, root);
-        if (!(answer instanceof Content content)) return gap((Gap) answer);
-        var result = content.value();
-        if (query instanceof Follow follow && follow.relation().equals("image")) {
-            if (!root.part().equals("frame") || root.member().isEmpty()) return gap(Gap.UNSUPPORTED);
-            var image = new Address(KIND, root.item(), "image", root.member(), Optional.of(result.version()));
-            return candidates(page.offset() == 0 ? List.of(image) : List.of(), page, result.version(), content.gap());
-        }
-        // Comments and versions are searched as one part, so one result can stand for several passages.
-        var items = new LinkedHashMap<Address, List<Set<PersonIdentity>>>();
-        for (var part : result.parts()) {
-            if (part.kind() == ItemContent.Kind.IMAGE) continue;
-            var frame =
-                    new Address(KIND, root.item(), "frame", Optional.of(part.place()), Optional.of(result.version()));
-            if (query instanceof Search search) {
-                if (!part.content()
-                        .toLowerCase(Locale.ROOT)
-                        .contains(search.text().toLowerCase(Locale.ROOT))) continue;
-                boolean node = root.part().equals("frame") && part.place().matches("[0-9]{1,20}:[0-9]{1,20}");
-                items.computeIfAbsent(node ? frame : root.at(result.version()), _ -> new ArrayList<>())
-                        .add(content.authorsOf(part.place()));
-            } else if (part.kind() == ItemContent.Kind.FRAME && !root.member().equals(Optional.of(part.place()))) {
-                items.putIfAbsent(frame, List.of());
-            }
-        }
-        var found =
-                candidates(items.keySet().stream().skip(page.offset()).toList(), page, result.version(), content.gap());
-        return query instanceof Search ? found.matching(items) : found;
-    }
-
-    private Candidates threads(ItemAccess<Access> access, Follow follow) {
-        var root = follow.root();
-        var file = files.item(access, root.item());
-        if (file.isEmpty() || !stillAllowed(access, file.orElseThrow())) return gap(Gap.REFUSED);
+        var search = (Search) query;
+        var root = search.root();
+        var selected = files.item(access, root.item());
+        if (selected.isEmpty() || !stillAllowed(access, selected.orElseThrow())) return Candidates.gap(Gap.REFUSED);
+        var file = selected.orElseThrow();
+        // A search of the item looks into its nodes. Comments change on their own and are named.
+        var type = root.partType().orElse(PartType.NODE);
+        var typed = root.partType().isPresent() ? root : root.parts(type);
         try {
-            var comments =
-                    FigmaFileComments.read(client(access), file.orElseThrow().key());
-            var items = comments.messages().stream()
-                    .filter(message -> text(message, "parent_id").isEmpty())
-                    .filter(message -> root.member()
-                            .filter(id -> !id.equals(text(message.path("client_meta"), "node_id")))
-                            .isEmpty())
-                    .map(message -> new Address(
-                            KIND, root.item(), "comments", Optional.of(required(message, "id")), Optional.empty()))
-                    .skip(follow.page().offset())
-                    .toList();
-            return candidates(
-                    items,
-                    follow.page(),
-                    comments.revision(),
-                    root.version().isPresent() ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+            var client = client(access);
+            return switch (type.common()) {
+                case NODE -> {
+                    if (root.partKey().isPresent()) {
+                        if (!(open(access, root) instanceof Content content)) yield Candidates.gap(Gap.UNAVAILABLE);
+                        // The root names one node. The nodes inside it are searched with it.
+                        String version = content.value().version();
+                        var inside = new PartList(content.value().parts(), Optional.empty())
+                                .search(
+                                        new Search(root.parts(type).at(version), search.text(), page),
+                                        Optional.of(version));
+                        yield by(access, client, file, version, inside);
+                    }
+                    var nodes = search.text().isEmpty()
+                            ? outline(client, file, root.version())
+                            : nodes(client, file, root.version());
+                    String version = nodes.parts().getFirst().version();
+                    var found = nodes.search(new Search(typed, search.text(), page), Optional.of(version));
+                    yield by(access, client, file, version, found);
+                }
+                case COMMENT -> comments(access, client, file).search(search);
+                case null, default -> Candidates.gap(Gap.UNSUPPORTED);
+            };
         } catch (Failure failed) {
-            return gap(FigmaFileContent.gap(failed));
+            return Candidates.gap(FigmaFileContent.gap(failed));
         } catch (ProviderReply.ThrottleException limited) {
-            return gap(Gap.UNAVAILABLE);
+            return Candidates.gap(Gap.UNAVAILABLE);
+        } catch (IllegalArgumentException invalid) {
+            return Candidates.gap(Gap.UNSUPPORTED);
         }
     }
 
-    private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
-    }
-
-    private static Candidates candidates(List<Address> items, Page page, String revision, Optional<Gap> gap) {
-        if (items.size() > page.limit())
-            return new Candidates(
-                    items.subList(0, page.limit()),
-                    Optional.of(Gap.INCOMPLETE),
-                    Optional.of(new Page(page.offset() + page.limit(), page.limit())),
-                    Optional.empty());
-        if (page.offset() > 0 || gap.isPresent())
-            return new Candidates(items, Optional.of(gap.orElse(Gap.INCOMPLETE)), Optional.empty(), Optional.empty());
-        return new Candidates(items, Optional.empty(), Optional.empty(), Optional.of(revision));
+    /** The pages and the nodes directly on them. Figma answers this without what is inside. */
+    private static PartList outline(ConnectionClient client, Selected file, Optional<String> version) {
+        var pages = version.map(asked -> client.send(FigmaApi.PAGES, new FigmaApi.Revision(file.key(), asked)))
+                .orElseGet(() -> client.send(FigmaApi.FILE, file.key()));
+        var nodes = FigmaFileContent.nodes(pages);
+        if (nodes.parts().isEmpty()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
+        return nodes;
     }
 }

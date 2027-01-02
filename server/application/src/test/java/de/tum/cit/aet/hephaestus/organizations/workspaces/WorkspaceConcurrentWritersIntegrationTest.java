@@ -461,11 +461,11 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .orElseThrow();
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(administratorUserId, Optional.of(ProviderMembers.Role.MEMBER)));
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(fixture.userId(), Optional.of(ProviderMembers.Role.MEMBER)));
             })));
             awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
@@ -537,7 +537,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .orElseThrow();
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(fixture.userId(), Optional.of(ProviderMembers.Role.MEMBER)));
             })));
             awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
@@ -575,12 +575,12 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                     .orElseThrow();
             providerMembers.apply(
                     sync,
-                    Objects.requireNonNull(sync.workspace().getMembershipConnectionId()),
+                    WorkspaceTestFixtures.connectionOf(sync.workspace()),
                     new ProviderMembers.Complete(Map.of(
                             fixture.userId(), ProviderMembers.Role.ADMIN, newcomer, ProviderMembers.Role.MEMBER)));
             return providerMembers.apply(
                     sync,
-                    Objects.requireNonNull(sync.workspace().getMembershipConnectionId()),
+                    WorkspaceTestFixtures.connectionOf(sync.workspace()),
                     new ProviderMembers.Incomplete(Set.of(newcomer), Set.of(newcomer)));
         }));
 
@@ -655,7 +655,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .orElseThrow();
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(fixture.userId(), Optional.of(ProviderMembers.Role.ADMIN)));
             })));
             awaitBlockedBy(syncBackend, writerBackend.get(), sync);
@@ -700,7 +700,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .orElseThrow();
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(fixture.userId(), Optional.empty()));
             })));
 
@@ -760,11 +760,11 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .orElseThrow();
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(listedUserId, Optional.of(ProviderMembers.Role.MEMBER)));
                 providerMembers.apply(
                         held,
-                        Objects.requireNonNull(held.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(held.workspace()),
                         new ProviderMembers.One(administratorUserId, Optional.of(ProviderMembers.Role.MEMBER)));
             })));
             awaitBlockedBy(syncBackend, holderBackend.get(), sync);
@@ -867,12 +867,12 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             if (fullRoster)
                 providerMembers.apply(
                         sync,
-                        Objects.requireNonNull(sync.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(sync.workspace()),
                         new ProviderMembers.Complete(Map.of(fixture.userId(), Objects.requireNonNull(role))));
             else
                 providerMembers.apply(
                         sync,
-                        Objects.requireNonNull(sync.workspace().getMembershipConnectionId()),
+                        WorkspaceTestFixtures.connectionOf(sync.workspace()),
                         new ProviderMembers.One(fixture.userId(), Optional.ofNullable(role)));
         });
     }

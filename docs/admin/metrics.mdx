@@ -285,7 +285,7 @@ It deletes the Slack replies of Hephaestus that it lists, through the outbox, an
 
 `outcome` is `deleted`, `already_gone`, `not_confirmed_gone`, `not_deletable`, `transient`, or `not_configured`.
 `code` is a Slack error code from a fixed list, `none`, or `other`.
-`code` on the blocked gauge is `credential_key_missing`, `credential_unreadable`, `no_active_slack_connection`, or `silent_mode_engaged`.
+`code` on the blocked gauge is `credential_key_missing`, `credential_unreadable`, `no_active_slack_connection`, or `restore_hold`.
 No metric has a person, request, workspace or message label.
 
 A count above 0 after a recovery means that the research steward still owes removals.

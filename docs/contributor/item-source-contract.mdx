@@ -78,20 +78,33 @@ The next major version of the source-use contract renames it.
 
 ## Integration declarations
 
-Declare readable parts and relations in `ItemParts.Kind`.
-List the parts that need a writer in `authoredParts`.
-Supply the writer, time and version in `ItemContent.Byline` for each place in those parts.
-A missing byline makes the read incomplete.
+Declare the part types and the relations of a kind in `ItemParts.Kind`.
+`Kind.parts()` lists the part types of a kind.
+A part type is a common one, such as `text`, `comment` or `changed_file`, or one of the tool with the name `<tool>.<name>`.
+Each part has a key that names it in its item.
 
-If the tool names authors for a part without a byline, supply them in `ItemParts.Content.authors`.
-In a search, supply the authors of each passage that matched with `Candidates.matching`.
+If each part of a type names its writer, declare the type with `Declared.written()`.
+Supply the writer and the time of each such part in `ItemContent.Part.by`.
+A part without a writer makes the read incomplete.
+
+If the tool names the writer and not yet the time, supply the writer without the time.
+The read is then incomplete too, but the **No AI** choice of the writer applies to the part.
+
+If the parts of a type change on their own, as a comment does, declare the type with `Declared.own()`.
+Such a part has its own version.
+
+If the tool names authors for a part that has no writer, supply them in `ItemParts.Content.authors`.
+If the tool names the authors of the fields, such as the writers of a page for its title, supply them in `ItemParts.Content.fieldAuthors`.
+`Content.by` names the same authors for the fields and for each part.
+The author of a saved version is in `ItemContent.Version.author`.
+In a search, supply the authors of each result with `Candidates.matching`.
 Do not name a person who only took part, such as a co-author of a shared change.
 
-For every purpose except `VIEW`, `PartReads` leaves out the parts and results of an author who chose **No AI**.
+For every purpose except `VIEW`, `PartReads` leaves out the fields, parts, versions and results of an author who chose **No AI**.
 The answer then has a gap. `ItemEvidence` asks again when it opens a stored part.
 `ToolWorkContract` tests this for each connected tool.
 
-For a relation, supply the places in the source that refer to each target in `Candidates.sourcePlaces`.
+For a relation, supply the parts of the source that state it in `Located.from`.
 A page with a cursor cannot prove that a relation is absent.
 To prove absence, read all pages in order at the same version without gaps.
 
@@ -149,7 +162,7 @@ A gap, a missing page or a refusal cannot prove an empty list.
 To check that a member is absent, follow the cursors for the same question at the same version.
 If a page is unavailable or the version changes, report the limitation.
 
-A citation identifies a place in a part that the workflow opened.
+A citation identifies a part that the workflow opened, and can identify a location in it.
 A search hit gives the workflow an address to open.
 The server verifies the quote against the evidence of that read.
 A hit alone cannot support a quote.
@@ -210,10 +223,10 @@ If no practice is eligible, no model request is made.
 The host limits each practice to the sources in its frozen definition.
 The [practice review runtime](./practice-review-runtime.mdx#authority) gives the operations of a run.
 
-The server checks quotes against captured text and binds them to places in that capture.
+The server checks quotes against captured text and binds them to parts of that capture.
 A board quote must fit within one captured element.
-The place identifies that element in the captured version.
-A later rename does not change the stored place.
+The key of the part identifies that element in the captured version.
+A later rename does not change the stored key.
 
 [Check admission](./practice-review-pipeline.mdx#admit-results) owns the quote, change, author and read rules.
 

@@ -165,7 +165,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                     LINKED_WORK_NOT_ACCESSIBLE,
                     CANCELLED,
                     CANCELLED_BY_ADMIN,
-                    EMERGENCY_STOP,
+                    RESTORE_HOLD,
                     READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
             case BOARD_REVIEWS_OFF, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->

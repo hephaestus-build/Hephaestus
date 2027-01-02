@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-An instance admin can confirm the public address while another admin changes silent mode. The two settings have separate revisions.
+Hephaestus removed silent mode before release. Public address confirmation can no longer conflict with a change to silent mode.

@@ -2,11 +2,11 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Merge only after someone else approved",
-	inputs: ["description", "reviews", "targets"],
+	inputs: ["text", "review", "targets"],
 	roles: {},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["description", "reviews"] as const;
+	const scopes = ["text", "review"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -15,7 +15,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -41,9 +41,7 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const description = evidence
-			.filter((r) => r.receipt.scope === "description")
-			.flatMap((r) => r.pages);
+		const description = evidence.filter((r) => r.receipt.scope === "text").flatMap((r) => r.pages);
 		const record = description.find((p) => p.path === "state");
 		if (!record || !["OPEN", "OPENED", "CLOSED", "MERGED", "LOCKED"].includes(record.text)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
@@ -64,7 +62,7 @@ export default (async (kit) => {
 				},
 			};
 		}
-		const pages = evidence.filter((r) => r.receipt.scope === "reviews").flatMap((r) => r.pages);
+		const pages = evidence.filter((r) => r.receipt.scope === "review").flatMap((r) => r.pages);
 		const people = new Map<string, string>();
 		const rows: unknown[] = members(pages, people);
 		if (!rows.every(validDecision)) {
@@ -98,8 +96,8 @@ function members(pages: Page[], people: Map<string, string>) {
 				return [key, value] as const;
 			}),
 		);
-		const byline = group[0]?.byline;
-		const key = byline && JSON.stringify([byline.serverId, byline.teamId, byline.subject]);
+		const writer = group[0]?.writer;
+		const key = writer && JSON.stringify([writer.serverId, writer.teamId, writer.subject]);
 		if (key !== undefined && !people.has(key)) {
 			people.set(key, String(people.size + 1));
 		}

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import java.util.List;
 import java.util.Objects;
@@ -26,11 +28,13 @@ public record ChangeCopies(ArtifactRecords records, ItemRef item) {
     private UUID capture(String version) {
         long workspace = item.workspaceId();
         var id = UUID.randomUUID();
+        // The address is written as ChangeInventory writes it, so that the queries on its JSON read the stored form.
         var address = JsonNodeFactory.instance.objectNode();
-        address.putObject("address")
-                .put("item", Long.toString(item.itemId()))
-                .put("version", version.repeat(40))
-                .put("part", "change");
+        address.set(
+                "address",
+                EvidenceService.JSON.valueToTree(Address.item(item.kind().value(), Long.toString(item.itemId()))
+                        .parts(PartType.CHANGED_FILE)
+                        .at(version.repeat(40))));
         var metadata =
                 new ArtifactIndex.Metadata("input", "inventory", address, 42, List.of(), List.of("source"), null);
         assertThat(records.begin(workspace, id.toString(), id, null, metadata)).isTrue();

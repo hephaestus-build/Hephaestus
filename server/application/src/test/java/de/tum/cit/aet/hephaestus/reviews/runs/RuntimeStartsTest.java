@@ -13,15 +13,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -56,7 +54,6 @@ class RuntimeStartsTest {
                 evidence,
                 client,
                 outcomes,
-                EmergencyStops.off(),
                 ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
@@ -93,6 +90,8 @@ class RuntimeStartsTest {
         var client = mock(RuntimeClient.class);
         var outcomes = mock(RunOutcomes.class);
         var json = JsonMapper.builder().build();
+        var restore = mock(RestoreHold.class);
+        when(restore.reviewStartTime()).thenReturn(Optional.of(Instant.EPOCH));
         var starts = new RuntimeStarts(
                 runs,
                 mock(ReviewRepository.class),
@@ -102,9 +101,8 @@ class RuntimeStartsTest {
                 mock(PinnedEvidence.class),
                 client,
                 outcomes,
-                EmergencyStops.off(),
                 ReviewSwitchFixtures.on(),
-                mock(RestoreHold.class),
+                restore,
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         var review = Review.builder()
@@ -148,9 +146,9 @@ class RuntimeStartsTest {
         verify(client, never()).start(anyLong(), any(), any(), anyLong(), any(), any());
     }
 
-    /** The stop has its time from the database, so a server with another clock must not give the start. */
+    /** The restore hold has its time from the database, so a server with another clock must not give the start. */
     @Test
-    void shouldStartTheReviewAtTheTimeThatTheEmergencyStopGives() {
+    void shouldStartTheReviewAtTheTimeThatTheRestoreHoldGives() {
         var startsAt = Instant.parse("2026-12-31T10:00:00Z");
         var runs = mock(ReviewRunRepository.class);
         var authority = mock(RunAuthority.class);
@@ -158,7 +156,6 @@ class RuntimeStartsTest {
         var evidence = mock(PinnedEvidence.class);
         var client = mock(RuntimeClient.class);
         var outcomes = mock(RunOutcomes.class);
-        var stop = mock(EmergencyStop.class);
         var restore = mock(RestoreHold.class);
         var bodies = mock(RuntimeStartBody.class);
         var json = JsonMapper.builder().build();
@@ -172,7 +169,6 @@ class RuntimeStartsTest {
                 evidence,
                 client,
                 outcomes,
-                stop,
                 permission,
                 restore,
                 bodies,
@@ -205,17 +201,11 @@ class RuntimeStartsTest {
         when(outcomes.reconcile(held, "running")).thenReturn(false, true);
         when(evidence.permits(any(), any(), any(), any())).thenReturn(true);
         when(bodies.of(held, pin)).thenReturn(json.createObjectNode());
-        when(restore.heldForStart()).thenReturn(true, false);
+        when(restore.reviewStartTime()).thenReturn(Optional.empty()).thenReturn(Optional.of(startsAt));
         starts.start(7, run.getRunId());
         assertThat(review.firstStartedAt())
                 .as("a restore started after dispatch")
                 .isNull();
-        verifyNoInteractions(stop);
-        when(outcomes.reconcile(held, "running")).thenReturn(false, true);
-        when(stop.holdOff()).thenReturn(Optional.empty()).thenReturn(Optional.of(startsAt));
-
-        starts.start(7, run.getRunId());
-        assertThat(review.firstStartedAt()).as("the stop is on").isNull();
         when(outcomes.reconcile(held, "running")).thenReturn(false, true);
         when(permission.hold()).thenReturn(false, true);
         starts.start(7, run.getRunId());
@@ -229,12 +219,11 @@ class RuntimeStartsTest {
     }
 
     @Test
-    void shouldLeaveTheQueueAloneDuringAnEmergencyStopAndReadItAfterTheRelease() {
+    void shouldLeaveTheQueueAloneDuringARestoreHoldAndReadItAfterTheRelease() {
         var reviews = mock(ReviewRepository.class);
         var runs = mock(ReviewRunRepository.class);
         var tx = mock(ReviewRequestTransactions.class);
         var outcomes = mock(RunOutcomes.class);
-        var stop = mock(EmergencyStop.class);
         var restore = mock(RestoreHold.class);
         var starts = new RuntimeStarts(
                 runs,
@@ -245,7 +234,6 @@ class RuntimeStartsTest {
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
-                stop,
                 ReviewSwitchFixtures.on(),
                 restore,
                 mock(RuntimeStartBody.class),
@@ -253,11 +241,7 @@ class RuntimeStartsTest {
         when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
-        when(stop.isOn()).thenReturn(true, false);
         when(restore.isUp()).thenReturn(true, false);
-
-        starts.dispatch();
-        verifyNoInteractions(reviews, runs, outcomes);
 
         starts.dispatch();
         verifyNoInteractions(reviews, runs, outcomes);
@@ -283,7 +267,6 @@ class RuntimeStartsTest {
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
-                EmergencyStops.off(),
                 ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
@@ -326,7 +309,6 @@ class RuntimeStartsTest {
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
-                EmergencyStops.off(),
                 ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),

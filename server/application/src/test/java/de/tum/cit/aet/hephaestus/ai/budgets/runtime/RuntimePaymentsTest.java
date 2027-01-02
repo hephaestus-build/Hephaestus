@@ -24,8 +24,7 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -99,7 +98,6 @@ class RuntimePaymentsTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ModelCallOutcomes outcomes = new ModelCallOutcomes(connections, catalog, meters);
     private final RestoreHold restore = mock(RestoreHold.class);
-    private final EmergencyStop stop = mock(EmergencyStop.class);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
             usage,
@@ -109,7 +107,6 @@ class RuntimePaymentsTest {
             models,
             mock(LlmModelResolver.class),
             outcomes,
-            stop,
             restore,
             mapper);
     private final RuntimePayments.Attempt attempt =
@@ -188,7 +185,7 @@ class RuntimePaymentsTest {
 
     @Test
     void shouldCallNoModelWhileTheInstanceIsStoppedAndStillTakeTheBillOfAnEarlierCall() {
-        when(stop.isOn()).thenReturn(true);
+        when(restore.heldForStart()).thenReturn(true);
         var row = grant();
 
         assertThatThrownBy(() -> payments.reserve(
@@ -307,37 +304,6 @@ class RuntimePaymentsTest {
         assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(8000);
         when(pool.getTokensPerMinute()).thenReturn(900L);
         assertThat(CallCapacity.withinPool(32000, 1000, pool)).isZero();
-    }
-
-    @Test
-    void shouldLearnFromASaturatedGrantOnlyOnce() {
-        var row = grant();
-        row.setRuntimePoolId(8L);
-        row.setDispatchedAt(Instant.EPOCH);
-        row.setRuntimeAttempt(mapper.createObjectNode()
-                .put("maxInput", 50)
-                .put("maxOutput", 6)
-                .put("inputDigest", "digest")
-                .put("saturated", true)
-                .put("throttleMark", 17L));
-        var pool = mock(LlmCallPoolRepository.Admission.class);
-        when(pools.lockAdmission(8L)).thenReturn(Optional.of(pool));
-        when(pool.getThrottleMark()).thenReturn(17L);
-        when(pool.getMaxConcurrentCalls()).thenReturn(8);
-        when(pool.getLearnedLimit()).thenReturn(4);
-        when(pool.getProbing()).thenReturn(true);
-        var receipt =
-                mapper.createObjectNode().put("lease", row.getId().toString()).put("end", "usable");
-        receipt.putObject("response").put("id", "call").put("digest", "actual");
-        receipt.putObject("usage")
-                .put("input", 9)
-                .put("cached", 2)
-                .put("output", 3)
-                .put("elapsedMs", 16);
-        when(usage.complete(eq(row.getId()), eq(4L), any())).thenReturn(true);
-        payments.settle(attempt, receipt, "measured");
-        payments.settle(attempt, receipt, "measured");
-        verify(pools).learned(8L, 5, 0);
     }
 
     @Test

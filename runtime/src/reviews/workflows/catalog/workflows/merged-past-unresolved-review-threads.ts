@@ -12,11 +12,11 @@ import type {
 
 export const meta = {
 	name: "Resolve review threads before merging",
-	inputs: ["description", "reviews", "discussion", "targets"],
+	inputs: ["text", "review", "comment", "targets"],
 	roles: { judge: { kind: "decision", required: true } },
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["description", "reviews", "discussion"] as const;
+	const scopes = ["text", "review", "comment"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -25,7 +25,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -51,9 +51,7 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const description = evidence
-			.filter((r) => r.receipt.scope === "description")
-			.flatMap((r) => r.pages);
+		const description = evidence.filter((r) => r.receipt.scope === "text").flatMap((r) => r.pages);
 		const record = description.find((p) => p.path === "state");
 		if (!record || !["OPEN", "OPENED", "CLOSED", "MERGED", "LOCKED"].includes(record.text)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
@@ -74,7 +72,7 @@ export default (async (kit) => {
 				},
 			};
 		}
-		const pages = evidence.filter((r) => r.receipt.scope === "reviews").flatMap((r) => r.pages);
+		const pages = evidence.filter((r) => r.receipt.scope === "review").flatMap((r) => r.pages);
 		const people = new Map<string, string>();
 		const rows: unknown[] = members(pages, people);
 		if (!rows.every(validDecision)) {
@@ -90,7 +88,7 @@ export default (async (kit) => {
 			return undecided(quotes);
 		}
 		const comments = members(
-			evidence.filter((r) => r.receipt.scope === "discussion").flatMap((r) => r.pages),
+			evidence.filter((r) => r.receipt.scope === "comment").flatMap((r) => r.pages),
 			people,
 		);
 		const threads = [
@@ -155,8 +153,8 @@ function members(pages: Page[], people: Map<string, string>) {
 				return [key, value] as const;
 			}),
 		);
-		const byline = group[0]?.byline;
-		const key = byline && JSON.stringify([byline.serverId, byline.teamId, byline.subject]);
+		const writer = group[0]?.writer;
+		const key = writer && JSON.stringify([writer.serverId, writer.teamId, writer.subject]);
 		if (key !== undefined && !people.has(key)) {
 			people.set(key, String(people.size + 1));
 		}

@@ -678,7 +678,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
                 var recorded = new ScmReviewFixtures(fixtureJdbc, fixturePeople, transactionTemplate, objectMapper)
                         .result(
                                 savedWorkspace.getId(),
-                                Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
+                                WorkspaceTestFixtures.connectionOf(savedWorkspace),
                                 new ScmReviewFixtures.Work(
                                         current.getId(),
                                         current.getProject().getId(),

@@ -69,8 +69,8 @@ class FixtureSqlIntegrationTest extends RealAuthIntegrationTest {
         long count = fixtureSql.read(
                 sql -> Objects.requireNonNull(sql.queryForObject("SELECT count(*) FROM account", Long.class)));
         assertThat(count).isZero();
-        SilentModeRows.turnOff(fixtureSql);
-        assertThat(SilentModeRows.isOn(fixtureSql)).isFalse();
+        RestoreRows.turnOff(fixtureSql);
+        assertThat(RestoreRows.isOn(fixtureSql)).isFalse();
         assertUnbound();
     }
 
