@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationMetrics;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -59,6 +59,7 @@ class EmailAdapterTest extends BaseUnitTest {
 
     private final CapturingJavaMailSender sender = new CapturingJavaMailSender();
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private boolean restoreHold;
     private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
     private EmailRateLimiter rateLimiter = new EmailRateLimiter(
             (key, config) -> buckets.computeIfAbsent(
@@ -113,10 +114,8 @@ class EmailAdapterTest extends BaseUnitTest {
                 .set(EmailAdapter.PAYLOAD_EVENT, MAPPER.valueToTree(new DirectEmailNotice.Direct(message)));
     }
 
-    private EmailDeliveryResult send(EmailAdapter adapter, EmailMessage message) {
-        ActionResult result = execute(adapter, message, "email:test:" + UUID.randomUUID());
-        return new EmailDeliveryResult(
-                EmailAdapter.outcome(result), result instanceof ActionResult.Done done ? done.readbackRef() : null);
+    private EmailOutcome send(EmailAdapter adapter, EmailMessage message) {
+        return EmailAdapter.outcome(execute(adapter, message, "email:test:" + UUID.randomUUID()));
     }
 
     @Test
@@ -125,13 +124,15 @@ class EmailAdapterTest extends BaseUnitTest {
                 Optional.of(sender),
                 new EmailProperties("noreply@hephaestus.example", "Hephaestus", "team@hephaestus.example"));
 
-        EmailDeliveryResult result = send(adapter, MESSAGE);
+        var result = execute(adapter, MESSAGE, "email:test:accepted");
+        assertThat(result).isInstanceOf(ActionResult.Done.class);
+        var messageId = ((ActionResult.Done) result).readbackRef();
 
-        assertThat(result.outcome()).isEqualTo(Outcome.SENT);
-        assertThat(result.messageId()).matches("<[0-9a-f-]{36}@hephaestus\\.example>");
+        assertThat(EmailAdapter.outcome(result)).isEqualTo(EmailOutcome.SENT);
+        assertThat(messageId).matches("<[0-9a-f-]{36}@hephaestus\\.example>");
         assertThat(sender.sent()).hasSize(1);
         MimeMessage sent = sender.sent().getFirst();
-        assertThat(sent.getHeader("Message-ID")).containsExactly(result.messageId());
+        assertThat(sent.getHeader("Message-ID")).containsExactly(messageId);
         assertThat(sent.getFrom()).containsExactly(new InternetAddress("noreply@hephaestus.example", "Hephaestus"));
         assertThat(sent.getReplyTo()).containsExactly(new InternetAddress("team@hephaestus.example"));
         assertThat(sent.getRecipients(Message.RecipientType.TO))
@@ -199,7 +200,7 @@ class EmailAdapterTest extends BaseUnitTest {
         EmailAdapter adapter =
                 adapter(Optional.empty(), new EmailProperties("noreply@hephaestus.example", "Hephaestus", null));
 
-        assertThat(send(adapter, MESSAGE).outcome()).isEqualTo(Outcome.NOT_CONFIGURED);
+        assertThat(send(adapter, MESSAGE)).isEqualTo(EmailOutcome.NOT_CONFIGURED);
         assertThat(sender.sent()).isEmpty();
     }
 
@@ -207,7 +208,7 @@ class EmailAdapterTest extends BaseUnitTest {
     void shouldReportNotConfiguredWhenTheSenderAddressIsMissing() {
         EmailAdapter adapter = adapter(Optional.of(sender), new EmailProperties("", "Hephaestus", null));
 
-        assertThat(send(adapter, MESSAGE).outcome()).isEqualTo(Outcome.NOT_CONFIGURED);
+        assertThat(send(adapter, MESSAGE)).isEqualTo(EmailOutcome.NOT_CONFIGURED);
         assertThat(sender.sent()).isEmpty();
     }
 
@@ -224,9 +225,9 @@ class EmailAdapterTest extends BaseUnitTest {
     void shouldRefuseAnythingButOneValidMailbox(String to) {
         EmailAdapter adapter = configuredAdapter();
 
-        EmailDeliveryResult result = send(adapter, new EmailMessage(EmailKind.TEST_MESSAGE, to, "s", "t", "h", null));
+        EmailOutcome result = send(adapter, new EmailMessage(EmailKind.TEST_MESSAGE, to, "s", "t", "h", null));
 
-        assertThat(result.outcome()).isEqualTo(Outcome.INVALID_ADDRESS);
+        assertThat(result).isEqualTo(EmailOutcome.INVALID_ADDRESS);
         assertThat(sender.sent()).isEmpty();
     }
 
@@ -235,7 +236,7 @@ class EmailAdapterTest extends BaseUnitTest {
         restoreHold = true;
         EmailAdapter adapter = configuredAdapter();
 
-        assertThat(send(adapter, MESSAGE).outcome()).isEqualTo(Outcome.RESTORE_HOLD);
+        assertThat(send(adapter, MESSAGE)).isEqualTo(EmailOutcome.RESTORE_HOLD);
         assertThat(sender.sent()).isEmpty();
         assertThat(registry.get(NotificationMetrics.EMAIL_DELIVERY)
                         .tag("outcome", "restore_hold")
@@ -254,15 +255,13 @@ class EmailAdapterTest extends BaseUnitTest {
         var adapter = configuredAdapter();
         var alert = new EmailMessage(EmailKind.WORKSPACE_ALERT, MESSAGE.to(), "s", "t", "h", "https://example.org/off");
         var security = new EmailMessage(EmailKind.ACCOUNT_SECURITY_CHANGED, MESSAGE.to(), "s", "t", "h", null);
-        for (int i = 0; i < 2; i++) assertThat(send(adapter, alert).outcome()).isEqualTo(Outcome.UNAVAILABLE);
-        for (int i = 0; i < 3; i++)
-            assertThat(send(adapter, security).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        for (int i = 0; i < 2; i++) assertThat(send(adapter, alert)).isEqualTo(EmailOutcome.UNAVAILABLE);
+        for (int i = 0; i < 3; i++) assertThat(send(adapter, security)).isEqualTo(EmailOutcome.UNAVAILABLE);
 
         sender.failWith(null);
-        for (int i = 0; i < 2; i++) assertThat(send(adapter, alert).outcome()).isEqualTo(Outcome.SENT);
+        for (int i = 0; i < 2; i++) assertThat(send(adapter, alert)).isEqualTo(EmailOutcome.SENT);
         assertThat(execute(adapter, alert, "email:test:limit")).isInstanceOf(ActionResult.Defer.class);
-        for (int i = 0; i < 3; i++)
-            assertThat(send(adapter, security).outcome()).isEqualTo(Outcome.SENT);
+        for (int i = 0; i < 3; i++) assertThat(send(adapter, security)).isEqualTo(EmailOutcome.SENT);
         assertThat(execute(adapter, security, "email:test:limit")).isInstanceOf(ActionResult.Defer.class);
     }
 
@@ -270,7 +269,7 @@ class EmailAdapterTest extends BaseUnitTest {
     void shouldClassifyBadCredentialsAsUnavailable() {
         sender.failWith(new MailAuthenticationException("535"));
 
-        assertThat(send(configuredAdapter(), MESSAGE).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(send(configuredAdapter(), MESSAGE)).isEqualTo(EmailOutcome.UNAVAILABLE);
     }
 
     @Test
@@ -279,40 +278,40 @@ class EmailAdapterTest extends BaseUnitTest {
         SendFailedException refused = new SendFailedException("550 no such user", null, null, null, invalid);
         sender.failWith(new MailSendException(Map.of(new MimeMessage((Session) null), refused)));
 
-        EmailDeliveryResult result = send(configuredAdapter(), MESSAGE);
+        EmailOutcome result = send(configuredAdapter(), MESSAGE);
 
-        assertThat(result.outcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result).isEqualTo(EmailOutcome.REJECTED);
     }
 
     @ParameterizedTest
     @CsvSource({"451, UNAVAILABLE", "554, REJECTED"})
-    void shouldClassifyDataFailureWithoutInvalidAddresses(int code, Outcome expected) {
+    void shouldClassifyDataFailureWithoutInvalidAddresses(int code, EmailOutcome expected) {
         var failure = new SMTPSendFailedException(".", code, "relay response", null, null, null, null);
         sender.failWith(new MailSendException(Map.of(new MimeMessage((Session) null), failure)));
 
-        assertThat(send(configuredAdapter(), MESSAGE).outcome()).isEqualTo(expected);
+        assertThat(send(configuredAdapter(), MESSAGE)).isEqualTo(expected);
     }
 
     @ParameterizedTest
     @CsvSource({"450, UNAVAILABLE", "550, REJECTED"})
-    void shouldClassifyNestedSenderFailure(int code, Outcome expected) throws MessagingException {
+    void shouldClassifyNestedSenderFailure(int code, EmailOutcome expected) throws MessagingException {
         var failure = new SMTPSenderFailedException(
                 new InternetAddress("noreply@hephaestus.example"), "MAIL FROM", code, "relay response");
         sender.failWith(new MailSendException(
                 Map.of(new MimeMessage((Session) null), new MessagingException("send failed", failure))));
 
-        assertThat(send(configuredAdapter(), MESSAGE).outcome()).isEqualTo(expected);
+        assertThat(send(configuredAdapter(), MESSAGE)).isEqualTo(expected);
     }
 
     @ParameterizedTest
     @CsvSource({"450, UNAVAILABLE", "550, REJECTED"})
-    void shouldClassifyNestedRecipientFailure(int code, Outcome expected) throws MessagingException {
+    void shouldClassifyNestedRecipientFailure(int code, EmailOutcome expected) throws MessagingException {
         var failure = new SMTPAddressFailedException(
                 new InternetAddress("dev@example.org"), "RCPT TO", code, "relay response");
         sender.failWith(new MailSendException(
                 Map.of(new MimeMessage((Session) null), new MessagingException("recipient failed", failure))));
 
-        assertThat(send(configuredAdapter(), MESSAGE).outcome()).isEqualTo(expected);
+        assertThat(send(configuredAdapter(), MESSAGE)).isEqualTo(expected);
     }
 
     @Test
@@ -339,7 +338,7 @@ class EmailAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotSendWhenTheRecipientUnsubscribesBeforeTheWriteStarts() {
-        assertThat(sendWhileTheNoticeChangesTo(EmailNotice.Prepared.withhold(Outcome.UNSUBSCRIBED)))
+        assertThat(sendWhileTheNoticeChangesTo(EmailNotice.Prepared.withhold(EmailOutcome.UNSUBSCRIBED)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
         assertThat(sender.sent()).isEmpty();
     }
@@ -399,7 +398,7 @@ class EmailAdapterTest extends BaseUnitTest {
         ActionResult result = execute(configuredAdapter(), MESSAGE, "email:test:unclear");
 
         assertThat(result).isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        assertThat(EmailAdapter.outcome(result)).isEqualTo(Outcome.UNCONFIRMED);
+        assertThat(EmailAdapter.outcome(result)).isEqualTo(EmailOutcome.UNCONFIRMED);
     }
 
     @Test

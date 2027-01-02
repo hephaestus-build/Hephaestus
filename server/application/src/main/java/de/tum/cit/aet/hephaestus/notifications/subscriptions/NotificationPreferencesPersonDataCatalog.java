@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.notifications.privacy;
+package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;

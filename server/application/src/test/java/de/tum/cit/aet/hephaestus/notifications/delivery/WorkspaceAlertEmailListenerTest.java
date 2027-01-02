@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.commands.OutlineAl
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackAlertsConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailTestSupport;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailUnsubscribeLinks;
@@ -105,7 +105,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @Test
     void shouldSuppressAnIncidentSupersededByRecovery() {
         assertThat(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)))
-                .isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
         verifyNoInteractions(contacts, subscriptions);
     }
 
@@ -113,7 +113,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     void shouldHonorOptOutBeforeDelivery() {
         when(problems.isCurrent(change)).thenReturn(true);
         assertThat(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)))
-                .isEqualTo(Prepared.withhold(Outcome.UNSUBSCRIBED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.UNSUBSCRIBED));
     }
 
     @Test
@@ -125,7 +125,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         when(memberships.membershipsForAccount(42L))
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(8L, "other", "Other", Role.ADMIN)));
         assertThat(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)))
-                .isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+                .isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @Test

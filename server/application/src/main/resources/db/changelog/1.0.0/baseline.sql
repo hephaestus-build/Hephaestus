@@ -10495,8 +10495,6 @@ CREATE INDEX idx_mentoring_plan_workspace ON public.mentoring_plan USING btree (
 
 CREATE INDEX idx_notice_connection ON public.notice USING btree (connection_id, workspace_id);
 
-CREATE INDEX idx_notification_subscription_delivery ON public.notification_subscription USING btree (kind, enabled, account_id);
-
 CREATE INDEX idx_oauth_state_nonce_connection ON public.oauth_state_nonce USING btree (connection_id, workspace_id);
 
 CREATE INDEX idx_person_data_request_state ON public.person_data_request USING btree (state);

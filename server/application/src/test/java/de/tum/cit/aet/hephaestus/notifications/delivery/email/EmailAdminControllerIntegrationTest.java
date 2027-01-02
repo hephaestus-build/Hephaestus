@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -108,7 +107,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.outcome()).isEqualTo(Outcome.SENT);
+        assertThat(response.outcome()).isEqualTo(EmailOutcome.SENT);
         assertThat(response.to()).isEqualTo("ops@hephaestus.test");
         assertThat(response.messageId()).endsWith("@hephaestus.test>");
         assertThat(mailSender.sent()).hasSize(1);
@@ -211,7 +210,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.outcome()).isEqualTo(Outcome.SENT);
+        assertThat(response.outcome()).isEqualTo(EmailOutcome.SENT);
         assertThat(response.to()).isEqualTo(address);
     }
 
@@ -232,7 +231,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.outcome()).isEqualTo(Outcome.NO_RECIPIENT);
+        assertThat(response.outcome()).isEqualTo(EmailOutcome.NO_RECIPIENT);
         assertThat(response.to()).isNull();
     }
 

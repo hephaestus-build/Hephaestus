@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.notifications.delivery.ClosedWorkspaceEmails.Requested;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailTestSupport;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
@@ -76,10 +76,10 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheEmailWhenAnOwnerDecidedOrTheWorkspaceReopenedOrClosedAgain() {
         when(closed.undecided()).thenReturn(List.of());
-        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
 
         when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED.plusSeconds(60))));
-        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
     }
 
     @Test
@@ -101,11 +101,11 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheEmailFromAPersonWhoNoLongerOwnsTheWorkspaceOrHasNoVerifiedAddress() {
         when(memberships.ownerAccountIds(WORKSPACE)).thenReturn(List.of());
-        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
 
         when(memberships.ownerAccountIds(WORKSPACE)).thenReturn(List.of(OWNER));
         when(contacts.activeVerifiedPrimaryEmail(OWNER)).thenReturn(Optional.empty());
-        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @Test

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.context.commands.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
@@ -52,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The SMTP boundary, and the only adapter of {@link #KIND}. Email has no readback, so each message is sent
- * at most once: a send whose outcome the relay left unclear ends {@link EmailDeliveryResult.Outcome#UNCONFIRMED} and
+ * at most once: a send whose outcome the relay left unclear ends {@link EmailOutcome#UNCONFIRMED} and
  * is never sent again. Its Message-ID derives from the action's idempotency key, so a recipient's client can tell one
  * message from another. Delivery policy lives in ADR 0044.
  */
@@ -222,7 +221,7 @@ public class EmailAdapter implements ActionAdapter {
         return notice.prepare(mapper.treeToValue(event, notice.eventType()));
     }
 
-    private static Delivery withheld(Outcome outcome) {
+    private static Delivery withheld(EmailOutcome outcome) {
         ActionResult result = switch (outcome) {
             case EXPIRED -> new ActionResult.Cancelled(ActionStopReason.EXPIRED);
             case UNSUBSCRIBED -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -235,41 +234,41 @@ public class EmailAdapter implements ActionAdapter {
     }
 
     /** The outcome an admin sees for one attempt's result. */
-    static Outcome outcome(ActionResult result) {
+    static EmailOutcome outcome(ActionResult result) {
         return switch (result) {
-            case ActionResult.Done done -> Outcome.SENT;
-            case ActionResult.Retry retry -> Outcome.UNAVAILABLE;
-            case ActionResult.NotWritten refused -> Outcome.RATE_LIMITED;
-            case ActionResult.Defer defer -> Outcome.RATE_LIMITED;
-            case ActionResult.ToolPaused paused -> Outcome.UNAVAILABLE;
-            case ActionResult.Uncertain uncertain -> Outcome.UNCONFIRMED;
-            case ActionResult.Reread reread -> Outcome.UNCONFIRMED;
-            case ActionResult.Absent absent -> Outcome.UNCONFIRMED;
+            case ActionResult.Done done -> EmailOutcome.SENT;
+            case ActionResult.Retry retry -> EmailOutcome.UNAVAILABLE;
+            case ActionResult.NotWritten refused -> EmailOutcome.RATE_LIMITED;
+            case ActionResult.Defer defer -> EmailOutcome.RATE_LIMITED;
+            case ActionResult.ToolPaused paused -> EmailOutcome.UNAVAILABLE;
+            case ActionResult.Uncertain uncertain -> EmailOutcome.UNCONFIRMED;
+            case ActionResult.Reread reread -> EmailOutcome.UNCONFIRMED;
+            case ActionResult.Absent absent -> EmailOutcome.UNCONFIRMED;
             case ActionResult.Cancelled cancelled ->
                 switch (cancelled.reason()) {
-                    case EXPIRED -> Outcome.EXPIRED;
-                    case WITHDRAWN -> Outcome.UNSUBSCRIBED;
-                    default -> Outcome.RESTORE_HOLD;
+                    case EXPIRED -> EmailOutcome.EXPIRED;
+                    case WITHDRAWN -> EmailOutcome.UNSUBSCRIBED;
+                    default -> EmailOutcome.RESTORE_HOLD;
                 };
-            case ActionResult.Abandoned abandoned -> Outcome.UNAVAILABLE;
+            case ActionResult.Abandoned abandoned -> EmailOutcome.UNAVAILABLE;
             case ActionResult.Failed failed ->
                 switch (failed.reason()) {
-                    case NOT_CONFIGURED -> Outcome.NOT_CONFIGURED;
-                    case RECIPIENT_UNAVAILABLE -> Outcome.INVALID_ADDRESS;
-                    default -> Outcome.REJECTED;
+                    case NOT_CONFIGURED -> EmailOutcome.NOT_CONFIGURED;
+                    case RECIPIENT_UNAVAILABLE -> EmailOutcome.INVALID_ADDRESS;
+                    default -> EmailOutcome.REJECTED;
                 };
         };
     }
 
     /** The outcome for the delivery metric, absent when the attempt lost its lease, and the attempt's result. */
-    private record Delivery(@Nullable Outcome outcome, ActionResult result) {}
+    private record Delivery(@Nullable EmailOutcome outcome, ActionResult result) {}
 
     private Delivery deliver(EmailNotice<?> notice, EmailMessage message, ActionAttempt attempt) {
         JavaMailSender sender = mailSender.orElse(null);
         String from = properties.from();
         if (sender == null || from == null || !properties.hasFrom()) {
             log.debug("email: not configured, withheld kind={}", message.kind().tag());
-            return new Delivery(Outcome.NOT_CONFIGURED, new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
+            return new Delivery(EmailOutcome.NOT_CONFIGURED, new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
         }
         InternetAddress to = parseSingleAddress(message.to());
         if (to == null) {
@@ -277,7 +276,7 @@ public class EmailAdapter implements ActionAdapter {
                     "email: recipient address invalid, withheld kind={}",
                     message.kind().tag());
             return new Delivery(
-                    Outcome.INVALID_ADDRESS, new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE));
+                    EmailOutcome.INVALID_ADDRESS, new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE));
         }
         try {
             egressGuard.requireDeliveryAllowed(EGRESS_OPERATION);
@@ -285,7 +284,7 @@ public class EmailAdapter implements ActionAdapter {
             log.info(
                     "email: The restore hold engaged, withheld kind={}",
                     message.kind().tag());
-            return new Delivery(Outcome.RESTORE_HOLD, new ActionResult.Cancelled(ActionStopReason.SILENCED));
+            return new Delivery(EmailOutcome.RESTORE_HOLD, new ActionResult.Cancelled(ActionStopReason.SILENCED));
         }
 
         String messageId = messageId(attempt.idempotencyKey(), from);
@@ -305,11 +304,11 @@ public class EmailAdapter implements ActionAdapter {
                     message.kind().tag(),
                     messageId,
                     e.getClass().getName());
-            return new Delivery(Outcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
+            return new Delivery(EmailOutcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
         }
         var admission = rateLimiter.acquire(message.kind().optional());
         if (admission instanceof EmailRateLimiter.Deferred deferred) {
-            return new Delivery(Outcome.RATE_LIMITED, new ActionResult.Defer(deferred.refill()));
+            return new Delivery(EmailOutcome.RATE_LIMITED, new ActionResult.Defer(deferred.refill()));
         }
         var permit = (EmailRateLimiter.Permit) admission;
         var changed = new AtomicBoolean();
@@ -328,7 +327,7 @@ public class EmailAdapter implements ActionAdapter {
             return failed(message.kind(), messageId, attempt.attempt(), e);
         }
         log.info("email: sent kind={} messageId={}", message.kind().tag(), messageId);
-        return new Delivery(Outcome.SENT, new ActionResult.Done(messageId));
+        return new Delivery(EmailOutcome.SENT, new ActionResult.Done(messageId));
     }
 
     /** One message's stable Message-ID: the same action never names two messages, and two actions never share one. */
@@ -358,8 +357,8 @@ public class EmailAdapter implements ActionAdapter {
      * to the transport leaves its delivery unknown.
      */
     private static Delivery classify(MailException e, int attempt) {
-        var retry = new Delivery(Outcome.UNAVAILABLE, new ActionResult.Retry(ActionExecutor.backoff(attempt)));
-        var rejected = new Delivery(Outcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
+        var retry = new Delivery(EmailOutcome.UNAVAILABLE, new ActionResult.Retry(ActionExecutor.backoff(attempt)));
+        var rejected = new Delivery(EmailOutcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
         if (connectionFailed(e)) return retry;
         if (e instanceof MailSendException sendException) {
             for (Exception failure : sendException.getMessageExceptions()) {
@@ -371,7 +370,7 @@ public class EmailAdapter implements ActionAdapter {
                 }
             }
         }
-        return new Delivery(Outcome.UNCONFIRMED, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        return new Delivery(EmailOutcome.UNCONFIRMED, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
     }
 
     private static boolean connectionFailed(MailException failure) {

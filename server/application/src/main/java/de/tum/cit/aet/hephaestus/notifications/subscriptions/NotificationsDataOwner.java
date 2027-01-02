@@ -1,7 +1,5 @@
-package de.tum.cit.aet.hephaestus.notifications.privacy;
+package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationAccountErasureAdapter;
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesExportAdapter;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;

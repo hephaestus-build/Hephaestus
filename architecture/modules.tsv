@@ -48,7 +48,6 @@ context/integrations/outline	context/integrations	Connect to Outline
 notifications	platform accounts organizations context	Account notices
 notifications/subscriptions	notifications	Which notices a person wants
 notifications/delivery	notifications notifications/subscriptions	Send and retry notices
-notifications/privacy	notifications notifications/subscriptions notifications/delivery	Personal data export and erasure
 learning	platform accounts organizations context	Learning material and competencies
 learning/material	learning	Learning material
 learning/competencies	learning learning/material	What a person can learn

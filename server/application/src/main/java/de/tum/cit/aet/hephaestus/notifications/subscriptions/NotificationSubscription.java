@@ -6,7 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
@@ -21,7 +20,6 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "notification_subscription",
-        indexes = @Index(name = "idx_notification_subscription_delivery", columnList = "kind,enabled,account_id"),
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_notification_subscription_account_kind",

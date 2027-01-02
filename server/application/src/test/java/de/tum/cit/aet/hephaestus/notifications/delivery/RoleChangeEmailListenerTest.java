@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Address;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailTestSupport;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -174,7 +174,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(
                         workspaceChange(RoleChangedEvent.Role.MEMBER, RoleChangedEvent.Role.ADMIN), OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+                .isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @Test
@@ -193,7 +193,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(
                         RoleChangedEvent.instanceAdmin(AFFECTED, true, false, ACTOR, NOW), OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+                .isEqualTo(Prepared.withhold(EmailOutcome.NO_RECIPIENT));
     }
 
     @ParameterizedTest
@@ -230,7 +230,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(
                         workspaceChange(RoleChangedEvent.Role.MEMBER, RoleChangedEvent.Role.ADMIN), OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
     }
 
     @Test
@@ -246,7 +246,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
                 false);
 
         assertThat(listener.prepare(new RoleChangeEmailRequested(change, OWNER)))
-                .isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+                .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));
     }
 
     @Test

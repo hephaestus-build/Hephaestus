@@ -56,9 +56,8 @@ Notifications owns email preferences, delivery, export and erasure, while Mentor
 
 | Part | Responsibility |
 | --- | --- |
-| `notifications.subscriptions` | Read or change the choices of the signed-in account. Check the subscription again before delivery. |
+| `notifications.subscriptions` | Read or change the choices of the signed-in account. Check the subscription again before delivery. Export choices without unsubscribe tokens and erase the subscriptions of an account. |
 | `notifications.delivery` | Select recipients, prepare messages and send email through the outbox. |
-| `notifications.privacy` | Export choices without unsubscribe tokens and erase the subscriptions of an account. |
 
 A connection problem can affect several administrators.
 The transaction that records the problem publishes a request for each eligible recipient.

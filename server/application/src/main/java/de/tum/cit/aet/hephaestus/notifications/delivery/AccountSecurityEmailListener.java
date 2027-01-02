@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.notifications.delivery;
 
 import de.tum.cit.aet.hephaestus.accounts.account.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -52,7 +52,7 @@ public class AccountSecurityEmailListener implements EmailNotice<AccountSecurity
     public Prepared prepare(AccountSecurityChangedEvent event) {
         var recipient = contacts.activeVerifiedPrimaryEmail(event.accountId());
         if (recipient.isEmpty()) {
-            return Prepared.withhold(Outcome.NO_RECIPIENT);
+            return Prepared.withhold(EmailOutcome.NO_RECIPIENT);
         }
         String change = switch (event.kind()) {
             case IDENTITY_LINKED -> "A sign-in identity is now linked to your account.";
