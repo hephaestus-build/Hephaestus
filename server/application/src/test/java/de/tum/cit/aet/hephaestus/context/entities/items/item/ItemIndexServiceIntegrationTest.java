@@ -635,6 +635,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                                 "Find by ID.",
                                 Map.of(PartType.TEXT, Declared.text("Read the description.")),
                                 Map.of())));
+        // No version of an item is gone here.
+        when(parts.open(any(), any())).thenReturn(Gap.UNSUPPORTED);
         // Who may see an item may see each part of it here.
         when(parts.visibility(any(), any())).thenAnswer(call -> {
             String item = call.<Address>getArgument(1).item();
